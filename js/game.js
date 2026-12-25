@@ -12,7 +12,7 @@ export const ALT = 1500, EYE = 6, FAST = 8;
 export const quick = () => G.fastT > 0 ? 1.7 : 1;
 
 export const G = {
-  state: 'title', now: 0, tool: -1, faults: [], view: 'title', ct: 1, az: 0, el: 0, rps: 1.1, alt: ALT, oil: 1, dark: 0, darkT: 0, dawn: 0, flash: 0, vib: 0, vibT: 0, shake: 0, xT: 0, fastT: 0, loss: {}, gauge: .7, gearsIn: true, tweens: [], beads: [], hard: false, w: 1, h: 1, stepN: 0, slow: 1, spray: 0, sayT: 9, nth: 0,
+  state: 'title', now: 0, tool: -1, faults: [], view: 'title', ct: 1, az: 0, el: 0, rps: 1.1, alt: ALT, oil: 1, dark: 0, darkT: 0, dawn: 0, flash: 0, vib: 0, vibT: 0, shake: 0, xT: 0, fastT: 0, loss: {}, fall: [1.23, 1.81], gauge: .7, gearsIn: true, tweens: [], beads: [], hard: false, w: 1, h: 1, stepN: 0, slow: 1, spray: 0, sayT: 9, nth: 0,
   vp: { x: 0, y: 0 }, cur: null, held: null, weld: null, fl: 1, bk: null, endT: 0, ox: 0, oy: 0, // cur 镜头正对着的那处；held 手上正在动的那处；vp 换算以后的虚拟指针；fl 工具飞过去的进度；bk 弹开
   get fz() { return this.hud.touch ? 1.3 : 1; }, // 手指比鼠标粗，判定放宽一点
   // ---- 坐标 ----
@@ -115,8 +115,8 @@ export const G = {
     // 联动：漏油 → 油压低 → 全体升温；漏的那个缸和邻居升得最快；太烫就起火
     const leak = this.faults.filter(f => f instanceof Union && !f.done); this.oil = clamp(this.oil + (leak.length ? -.035 * leak.length : .06) * gd); let hot = 0;
     for (const c of e.cyls) { let t = .36 + (1 - this.oil) * .30 + (this.hard ? .06 : 0); for (const f of leak) { const d = Math.min(mod(f.k - c.k, N), mod(c.k - f.k, N)); t += d === 0 ? .85 : d === 1 ? .55 : 0; } if (c.stuck != null) t += .22; const fi = this.faults.some(f => f instanceof Fire && f.k === c.k && !f.done); if (fi) t += .55; c.temp += (t - c.temp) * gd * .13; if (c.temp > .8) hot++; if (c.temp > 1.02) { c.over = (c.over || 0) + gd; if (c.over > 5 && !fi) { c.over = -4; this.add(new Fire(c.k)); this.say(`${c.k + 1} 号缸起火了！`, 'panic'); } } else c.over = Math.min(0, c.over || 0); c.shake = c.temp > .95 ? .012 : 0; }
-    let dr = 0; for (const f of this.faults.slice()) { f.upd(gd); if (!f.done) { dr += f.drain; if (f.drain) this.loss[f.label] = (this.loss[f.label] || 0) + f.drain * gd * (this.hard ? 1.7 : 1); } } this.faults = this.faults.filter(f => !f.dead);
-    const want = (this.gearsIn ? 2.2 : -13) - dr - this.vib * 2.5 - hot * .5; this.vs = damp(this.vs, want * (want < 0 ? this.hard ? 1.7 : 1.2 : 1), 2, gd); this.alt = clamp(this.alt + this.vs * gd, 0, ALT * 1.05); this.low = Math.min(this.low, this.alt);
+    let dr = 0; for (const f of this.faults.slice()) { f.upd(gd); if (!f.done) { dr += f.drain; if (f.drain) this.loss[f.label] = (this.loss[f.label] || 0) + f.drain * gd * this.fall[+this.hard]; } } this.faults = this.faults.filter(f => !f.dead);
+    const want = (this.gearsIn ? 2.2 : -13) - dr - this.vib * 2.5 - hot * .5; this.vs = damp(this.vs, want * (want < 0 ? this.fall[+this.hard] : 1), 2, gd); this.alt = clamp(this.alt + this.vs * gd, 0, ALT * 1.05); this.low = Math.min(this.low, this.alt);
     // 手上的活
     this.spray = 0; this.grips(dt); if (this.spr && grip.t) this.cool(grip.t, gd, dt); if (this.held && this.held.hold && grip.touch) this.held.hold(gd, this.vp.x, this.vp.y, dt);
     if (this.alt <= 0) { this.over = true; this.ot = 0; this.shown = 0; this.flash = 1; this.cancel(); A.quiet(); A.fail(); this.shake = 20; for (let i = 0; i < 26; i++) this.fx.smoke(V(rnd(-4, 4), rnd(-4, 4), rnd(1, 3)), 1, .04, { s1: 3, life: 2.4 }); }
