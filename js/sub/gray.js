@@ -1,0 +1,35 @@
+// 灰盒：只用基本体搭出来，先确认玩法。节点名字和 Blender 模型一致
+import { THREE, V, TAU, box, cyl, at, mg, mesh, grp, clamp, lerp } from '../kit.js';
+import L from './layout.js';
+export class GrayBoat {
+  constructor(M) {
+    this.M = M; this.root = new THREE.Group(); this.n = {}; const add = (k, o, x, y, z, par = this.root) => { o.position.set(x, y, z); o.userData.p0 = o.position.clone(); if (k) this.n[k] = o; par.add(o); return o; }; this.w = [];
+    L.comps.forEach((c, k) => {
+      const [x, y] = c.c, th0 = Math.acos(L.cut / c.r); add(null, mesh(new THREE.SphereGeometry(c.r, 48, 32, 0, TAU, th0, Math.PI - th0).rotateX(TAU / 4), Object.assign(M.alu.clone(), { side: THREE.DoubleSide })), x, y, 0); add(null, mesh(new THREE.TorusGeometry(Math.sqrt(c.r ** 2 - L.cut ** 2) + .03, .07, 12, 64), M.zinc), x, y, L.cut);
+      const u = { lv: { value: 0 }, t: { value: 0 }, r: { value: c.ri }, tilt: { value: 0 } }; const w = new THREE.Mesh(new THREE.CircleGeometry(c.ri * .93, 48), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: u, vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 p;uniform float lv,t,r,tilt;void main(){float y=-r+2.*r*lv+sin(p.x*6.+t*3.)*.015+p.x*tilt;if(p.y>y)discard;float e=smoothstep(.04,.0,y-p.y);gl_FragColor=vec4(mix(vec3(.02,.16,.24),vec3(.5,.9,1.),e),.62+.3*e);}' })); w.position.set(x, y, .42); w.renderOrder = 3; this.root.add(w); this.w.push(u);
+      const lamp = new THREE.PointLight(0xffe2b0, 3, 4, 1.4); lamp.position.set(x, y + .7, .3); this.root.add(lamp); u.lamp = lamp; if (c.wheel != null) { const q = c.wheel * Math.PI / 180; add('wheel' + k, grp(mesh(new THREE.TorusGeometry(.17, .03, 8, 28), M.red), mesh(mg([box(.32, .035, .035), box(.035, .32, .035)]), M.red)), x + Math.cos(q) * (c.r + .02), y + Math.sin(q) * (c.r + .02), L.cut + .16); }
+      for (const [nm, F] of [['flangeA', L.flange], ['flangeB', L.flange2]]) { const [fx, fy] = F[k], z = -Math.sqrt(c.ri ** 2 - fx * fx - fy * fy); add(nm + k, mesh(at(cyl(.13, .16, 6), 0, 0, 0, TAU / 4), M.brass), x + fx, y + fy, z + .12); }
+    });
+    for (const [a, b] of L.links) { const A = L.comps[a].c, B = L.comps[b].c, d = Math.hypot(B[0] - A[0], B[1] - A[1]); const t = mesh(cyl(.38, d - 1.9, 32), M.steel); t.position.set((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, -.15); t.rotation.z = Math.atan2(B[1] - A[1], B[0] - A[0]) - TAU / 4; this.root.add(t); }
+    const PX = (k, p) => [L.comps[k].c[0] + p[0], L.comps[k].c[1] + p[1], p[2]];
+    add('fuse', mesh(at(cyl(.09, .42, 16), 0, 0, 0), M.ceramic.clone()), ...PX(0, L.fuse)); add('cell', mesh(box(1.1, .42, .5), M.enamel), ...PX(0, [L.cell[0], L.cell[1] - .05, -.4])); add('lever', mesh(box(.09, .44, .08), M.red), ...PX(0, L.main)); add('can', mesh(at(cyl(.21, .5, 24), 0, 0, 0, TAU / 4), M.steel.clone()), ...PX(1, L.can));
+    for (let i = 0; i < 3; i++) add(null, mesh(cyl(.16, 1.1, 20), M.copper), ...PX(1, [-.55 + i * .34, .1, -.6])); add('motor', mesh(at(cyl(.36, 1, 32), 0, 0, 0, 0, 0, TAU / 4), M.enamel), ...PX(2, [-.12, 0, -.35])); add('crank', grp(mesh(at(cyl(.24, .08, 28), 0, 0, 0, TAU / 4), M.steel), mesh(at(cyl(.05, .14, 12), L.bearR, 0, .06, TAU / 4), M.brass)), ...PX(2, L.bear));
+    this.pl = [0, 1, 2].map(i => add(null, mesh(cyl(.08, .4, 16), M.bright), ...PX(3, [-.26 + i * .38, .5, -.1]))); add('valve', mesh(at(cyl(.11, .16, 6), 0, 0, 0, TAU / 4), M.brass), ...PX(3, L.valve)); add('drum', grp(mesh(at(cyl(L.drumR, .2, 28), 0, 0, 0, TAU / 4), M.steel), mesh(box(.5, .04, .24), M.dark)), ...PX(3, L.drum));
+    add(null, mesh(box(.7, .5, .3), M.black), ...PX(4, [.2, -.2, -.7])); L.pane.forEach((p, i) => add('pane' + i, mesh(at(cyl(.09, .1, 6), 0, 0, 0, TAU / 4), M.brass), ...PX(4, p)));
+    const [cx, cy] = L.core.c, z = L.core.z; add(null, mesh(at(new THREE.CylinderGeometry(.62, .62, .9, 48, 1, true), 0, 0, 0, TAU / 4), Object.assign(M.steel.clone(), { side: THREE.DoubleSide })), cx, cy, .1); add(null, mesh(at(cyl(.6, .05, 48), 0, 0, 0, TAU / 4), M.dark), cx, cy, -.34); const hg = new THREE.Group(); hg.position.set(cx - .62, cy, z); this.root.add(hg); this.hinge = hg; add('cover', mesh(at(cyl(.62, .08, 48), 0, 0, 0, TAU / 4), M.zinc), .62, 0, 0, hg);
+    L.bolts.forEach((b, i) => { const q = b * Math.PI / 180; add('bolt' + i, mesh(at(cyl(.07, .08, 6), 0, 0, 0, TAU / 4), M.steel), cx + Math.cos(q) * L.boltR, cy + Math.sin(q) * L.boltR, z + .07); }); add('disc', grp(mesh(at(cyl(.46, .1, 40), 0, 0, 0, TAU / 4), M.brass), mesh(box(.3, .08, .12), M.red)), cx, cy, .36); add('floodw', mesh(new THREE.TorusGeometry(.10, .025, 8, 24), M.red), cx + L.flood[0], cy + L.flood[1], L.flood[2]); add('spool', mesh(cyl(.26, .8, 40), M.steel), cx, cy, 0);
+    const cu = { lv: { value: 0 }, t: { value: 0 }, r: { value: .6 }, tilt: { value: 0 } }; const cw = new THREE.Mesh(new THREE.CircleGeometry(.58, 40), this.root.children.find(o => o.material && o.material.uniforms).material.clone()); cw.material.uniforms = cu; cw.position.set(cx, cy, .5); cw.renderOrder = 3; this.root.add(cw); this.cu = cu;
+    for (let i = 0; i < 6; i++) { const b = add('iron' + i, mesh(box(.5, .28, .6), M.dark), -3.2 + i * .62, -2.95, 0); b.userData.i = i; }
+  }
+  spoolZ(x) { return Math.sqrt(Math.max(0, .26 ** 2 - x * x)); }
+  crack(L_, r = .012) { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(L_.filter((_, i) => i % 6 === 0)), 60, r, 5), new THREE.MeshBasicMaterial({ color: 0x050808 })); this.root.add(m); return m; }
+  chip() { const m = mesh(new THREE.TetrahedronGeometry(.1), new THREE.MeshStandardMaterial({ color: 0xffb070, emissive: 0xff3a08, emissiveIntensity: .6 })); this.root.add(m); return m; }
+  burnt(n, on) { if (n) { n.material.color.set(on ? 0x1a1512 : 0xe8e4d8); } }
+  reset() { for (const k in this.n) { const o = this.n[k]; o.position.copy(o.userData.p0); o.rotation.set(0, 0, 0); o.visible = true; } this.burnt(this.n.fuse, false); this.burnt(this.n.can, false); }
+  xray(on) { this.xr = on; } dent() { }
+  frame(G, dt) {
+    const m = G.m, s = G.sim, n = this.n; this.w.forEach((u, k) => { u.lv.value = s.lv[k]; u.t.value = G.now; u.tilt.value = m.roll + Math.sin(G.now * 2.2) * m.slosh * .05; const on = s.sealed[k] ? 0 : 1 - G.dark; u.lamp.intensity = G.state === 'play' ? 2.6 * on + .25 : 2.6; u.lamp.color.set(on > .4 ? 0xffe2b0 : 0xff3a20); }); this.cu.lv.value = m.cw; this.cu.t.value = G.now;
+    this.pl.forEach((p, i) => { const f = m.pump - i / 3; p.position.y = p.userData.p0.y + Math.cos(f * TAU) * .13; }); n.crank.rotation.z = m.motor * TAU; n.drum.rotation.z = m.pump * TAU * .42; n.disc.rotation.z = m.disc * TAU; n.disc.position.z = .36 + m.out * 1.2; n.disc.visible = m.out < .9; this.hinge.rotation.y = -m.open * 2.1; n.lever.rotation.x = lerp(-.9, .9, m.lever); n.lever.position.y = n.lever.userData.p0.y + lerp(.2, -.2, m.lever); n.spool.position.y = m.spool * .1;
+    for (let i = 0; i < 6; i++) { const b = n['iron' + i], q = clamp(m.iron * 1.5 - i * .08); b.position.y = b.userData.p0.y - q * q * 9; b.visible = q < 1; }
+  }
+}

@@ -1,0 +1,185 @@
+// 深潜器的规则：镜头、手势、水密门、看穿、每帧推进。故障在 faults.js，流程在 mission.js，数值在 sim.js
+import { THREE, V, TAU, clamp, lerp, rnd, sm, damp, mod } from '../kit.js';
+import { WR, CO, TOOLS } from '../tools.js';
+import { S as A } from './audio.js';
+import { WORD } from './shared.js';
+import L from './layout.js';
+import { Sim, TUNE, D0, SILL, LINE, blank, ahead, ELEC, GAS, MOTOR, PUMP, CREW } from './sim.js';
+import { Wheel } from './faults.js';
+import { mission, make } from './mission.js';
+
+const hyp = Math.hypot, FOV = 36, TN = Math.tan(FOV / 2 * Math.PI / 180);
+export const EYE = 6, FAST = 8, COMPS = L.comps, NAME = COMPS.map(c => c.name);
+export const P = (k, x, y, z = 0) => V(COMPS[k].c[0] + x, COMPS[k].c[1] + y, z);                       // 舱内坐标 → 世界
+export const wall = (k, x, y) => -Math.sqrt(Math.max(0, COMPS[k].ri ** 2 - x * x - y * y));            // 舱壁在这一点的深度
+export const CORE = V(L.core.c[0], L.core.c[1], L.core.z);
+export const D2 = (a, x, y) => hyp(x - a.x, y - a.y);
+export const quick = () => (G.fastT > 0 ? 1.7 : 1) * (G.sim.o2 < .15 ? .85 : 1);
+const NEXT = [1, 4, 0, 2, 3]; // → 键的顺序：配电 → 气 → 载人 → 泵 → 推进
+
+export const G = {
+  state: 'menu', now: 0, tool: WR, ptr: { x: 0, y: 0, down: false, touch: false, seen: false, mv: 0, t: 0 }, faults: [], view: 'menu', ct: 1, az: 0, el: 0, sim: new Sim(false), e: blank(), hard: false,
+  dark: 0, flash: 0, shake: 0, xT: 0, fastT: 0, gauge: .7, floats: [], tweens: [], beads: [], seen: {}, known: {}, nth: 0, sayT: 9, slow: 1, spray: 0, grip: null, held: null, weld: null, w: 1, h: 1, fz: 1,
+  m: { pump: 0, motor: 0, disc: 0, open: 0, out: 0, cw: 0, pulse: 0, lever: 0, spool: 0, iron: 0, roll: 0, slosh: 0 }, // 机器上会动的东西
+
+  // ---- 坐标 ----
+  scr(v) { const p = v.clone().project(this.cam), d = -v.clone().applyMatrix4(this.cam.matrixWorldInverse).z; return { x: (p.x * .5 + .5) * this.w, y: (.5 - p.y * .5) * this.h, d, k: this.h / 2 / TN / Math.max(.1, d) }; },
+  wld(x, y, D) { const q = V(x / this.w * 2 - 1, 1 - y / this.h * 2, .5).unproject(this.cam).sub(this.cam.position).normalize(), f = V(0, 0, -1).applyQuaternion(this.cam.quaternion); return q.multiplyScalar(D / Math.max(.2, q.dot(f))).add(this.cam.position); },
+
+  // ---- 镜头 ----
+  fit(rw, rh) { const uh = this.port ? 1 - 330 / this.h : 1 - (this.h < 480 ? 96 : 210) / this.h; return Math.max(rh / TN / uh, rw / TN / (this.w / this.h) / .94); },
+  target(v) {
+    let look, n, d, m = 1; const now = this.now;
+    if (v === 'menu') { d = this.fit(5.0, 3.5); const s = d * TN, a = this.w / this.h; look = this.port ? V(.2, -s * .30, 0) : V(-s * a * .30, .1, 0); n = V(Math.sin(now * .11) * .42 + .22, .10 + Math.sin(now * .17) * .09, 1); if (!this.port) d *= .94; }
+    else if (v === 'all') { d = this.fit(4.95, 3.05); look = V(.12, this.port ? 0 : .1, .1); n = V(.05, .08, 1); }
+    else if (v === 'core') { d = this.fit(1.0, .92); look = V(CORE.x, CORE.y, .5); n = V(.06, .10, 1); m = .5; }
+    else if (v === 'spool') { d = this.fit(.60, .54); look = V(CORE.x, CORE.y, .1); n = V(0, .02, 1); m = .25; }
+    else { const c = COMPS[v]; d = this.fit(c.r * 1.12, c.r * 1.10); look = V(c.c[0], c.c[1], .1); n = V(0, .07, 1); m = .45; }
+    const st = this.ptr.touch || !this.ptr.seen || this.state !== 'play', px = st ? 0 : (this.ptr.x / this.w - .5) * -.10, py = st ? 0 : (this.ptr.y / this.h - .5) * .07; n.normalize(); n.applyAxisAngle(V(0, 1, 0), this.az * m + px); n.applyAxisAngle(V(1, 0, 0), this.el * m + py);
+    const pos = look.clone().addScaledVector(n, d); return { pos, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, look, V(0, 1, 0))), d };
+  },
+  go(v, dur = .7) { if (v === this.view && this.ct >= 1) return; this.from = { pos: this.cam.position.clone(), q: this.cam.quaternion.clone() }; this.view = v; this.ct = 0; this.cd = dur; this.az = this.el = 0; this.cancel(); if (this.state === 'play') A.whoosh(); this.ui.view(v); },
+  camera(dt) {
+    const t = this.target(this.view), c = this.cam; if (this.ct < 1) { this.ct = Math.min(1, this.ct + dt / this.cd); const k = sm(0, 1, this.ct); c.position.lerpVectors(this.from.pos, t.pos, k); c.quaternion.slerpQuaternions(this.from.q, t.q, k); } else { c.position.copy(t.pos); c.quaternion.copy(t.q); }
+    const s = this.shake * .0015 / (this.view === 'spool' ? 2 : 1); c.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(-s, s) + Math.sin(this.now * .6) * .003, rnd(-s, s), 0))); this.shake = Math.max(0, this.shake - dt * 14);
+    c.aspect = this.w / this.h; c.fov = FOV; const off = this.state === 'play' ? this.port ? 52 : this.h < 480 ? 14 : 22 : 0; this.vo = damp(this.vo || 0, off, 5, dt); c.setViewOffset(this.w, this.h, 0, this.vo, this.w, this.h); c.updateMatrixWorld(); this.dist = t.d;
+  },
+
+  // ---- 过程 ----
+  say(s, m = 'calm') { this.sayT = 0; this.ui.say(s, m); A.radio(); if (m === 'panic') A.low(); },
+  tween(o, k, to, t, f) { this.tweens = this.tweens.filter(w => w.o !== o || w.k !== k); this.tweens.push({ o, k, a: o[k], b: to, t: 0, d: t, f }); },
+  add(f) { if (this.locked(f)) { f.done = f.dead = true; return f; } if (this.faults.every(x => x.done || this.locked(x))) this.nth++; this.faults.push(f); f.born && f.born(); this.plan = null; this.ui.tickets(this.faults); return f; }, // 封掉的舱不会再添新毛病
+  locked(f) { return typeof f.view === 'number' && this.sim.sealed[f.view]; },
+  open_() { return this.faults.filter(f => !f.done && !this.locked(f)); },
+  sink(m) { this.sim.d = Math.max(0, this.sim.d - m); this.ui.drop(m); this.shake = Math.max(this.shake, 5); },
+  rate(q, p, o = {}) {
+    const w = o.w || 1; this.tally[q]++; this.qs.push([q, w]);
+    if (q >= 3) { this.combo++; this.maxC = Math.max(this.maxC, this.combo); this.gauge = Math.min(1, this.gauge + (q === 4 ? .085 : .06) * w * (this.hard ? 1.4 : 1)); } else if (q < 2) { this.combo = 0; this.sink(q ? 12 : 24); }
+    this.score += [0, 40, 120, 240, 400][q] * w * (1 + Math.min(10, this.combo) * .08) | 0; A.rate(q, this.combo); this.floats.push({ s: o.txt || WORD[q], q, p: p.clone(), t: 0 }); this.ui.score();
+  },
+  note(s, p, q = 1) { this.floats.push({ s, q, p: p.clone(), t: 0 }); },
+  bead(f, j) { if (j % 3) return; const p = f.at(j), m = new THREE.Mesh(this.beadG, this.beadM); m.position.copy(p); m.scale.set(1, 1, .5); m.rotation.z = rnd(TAU); this.boat.root.add(m); this.beads.push(m); },
+  jolt(v = 1) { this.shake = Math.max(this.shake, 14 * v); this.m.slosh = 1; this.rv = (this.rv || 0) + rnd(.5, .9) * (Math.random() < .5 ? -1 : 1) * v; A.buckle(); this.boat.dent && this.boat.dent(v); },
+
+  start(hard) {
+    this.boat.xray(false); this.faults.forEach(f => f.gone && f.gone()); this.beads.forEach(m => m.parent && m.parent.remove(m));
+    Object.assign(this, { state: 'play', hard: !!hard, sim: new Sim(hard), e: blank(), faults: [], floats: [], tweens: [], beads: [], dark: 0, flash: 0, shake: 0, gauge: .7, xT: 0, fastT: 0, seen: {}, known: {}, nth: 0, loss: {}, full: 0, combo: 0, maxC: 0, score: 0, qs: [], tally: [0, 0, 0, 0, 0], time: 0, over: false, paused: false, wait: null, sayT: 9, grip: null, held: null, weld: null, lastBolt: null, boltN: 0, used: 0, low: D0, warned: 0, shown: 0, stage: 0, main: false, core: false, rise: false, coreOpen: false, plan: null, planT: 0, wet: [0, 0, 0, 0, 0], sealN: 0, lostT: 0, seep: 0, rv: 0, brT: 0, grT: 6, lit: [1, 1, 1, 1, 1] });
+    Object.assign(this.m, { open: 0, out: 0, cw: 0, lever: 0, spool: 0, iron: 0, slosh: 0, roll: 0 }); this.wheels = [0, 1, 2, 3].map(k => new Wheel(k)); this.boat.reset(); this.run = mission(); this.view = 'menu'; this.ct = 1; this.go('all', 1.6); this.pick(WR); this.ui.play();
+  },
+  menu() { this.start(false); this.state = 'menu'; this.view = 'menu'; this.ct = 1; this.run = null; A.quiet(); },
+  pick(k) { if (this.held) this.cancel(); this.tool = k; this.swap = 1; this.ui.pick(k); if (this.state === 'play') A.sel(); },
+
+  // ---- 由故障拼出这一帧的状态 ----
+  gather(skip) { const e = blank(); for (const f of this.faults) if (!f.done && f !== skip && f.fx) f.fx(e); if (this.seep) for (let k = 0; k < 4; k++) e.leak[k] += this.seep; e.main = this.main; e.core = this.core; e.rise = this.rise; return e; },
+
+  step(dt) {
+    this.now += dt; const sl = this.slow = this.xT > 0 ? .012 : 1, gd = dt * sl, p = this.ptr, m = this.m, s = this.sim; this.sayT += dt; this.swap = Math.max(0, (this.swap || 0) - dt * 5); this.swing = Math.max(0, (this.swing || 0) - dt * 6);
+    this.flash *= Math.exp(-dt * 5.5); this.floats = this.floats.filter(f => (f.t += dt) < 1.15);
+    for (const w of this.tweens.slice()) { w.t = Math.min(1, w.t + gd / w.d); w.o[w.k] = lerp(w.a, w.b, sm(0, 1, w.t)); if (w.t >= 1) { this.tweens = this.tweens.filter(x => x !== w); w.f && w.f(); } }
+    m.slosh = Math.max(0, m.slosh - gd * .22); this.rv += (-m.roll * 5 - this.rv * .9) * gd; m.roll += this.rv * gd * .12; // 船身摇晃，水面跟着斜
+    this.machines(gd); this.camera(dt);
+    if (this.state !== 'play') { this.dark = 0; if (this.state === 'win') { this.wt += dt; s.d = Math.min(D0 * 1.6, s.d + dt * 60); this.az += dt * .06; for (let k = 0; k < 5; k++) s.lv[k] = Math.max(0, s.lv[k] - dt * .12); if (this.wt > 5.6 && !this.shown) { this.shown = 1; this.ui.result(this.res); } } this.loops(); return; }
+    if (this.over) { this.ot += dt; this.shake = Math.max(this.shake, 9 * (1 - this.ot / 2)); for (let k = 0; k < 5; k++) s.lv[k] = Math.min(1, s.lv[k] + dt * .5); if (this.ot > 1.7 && !this.shown) { this.shown = 1; this.ui.fail(); } this.loops(); return; }
+    // 看穿：时间停住，一动手就接着走
+    if (this.xT > 0) { p.t += dt; this.xT -= dt; if ((this.hb = (this.hb || 0) - dt) < 0) { this.hb = .85; A.tn(54, .16, .5, 'sine', 32); } if (this.xT <= 0) { this.xT = 1; this.open(); } else if (p.down && !this.held && this.tool === CO && p.t > .2 && p.mv < 8) this.open(); this.loops(); return; }
+    this.time += gd; this.fastT = Math.max(0, this.fastT - dt);
+    if (this.gauge >= 1 && !this.full && this.sayT > 2.4 && this.open_().filter(f => f.fx).length > 1) { this.full = 1; this.say(`分不清先后就用“看穿”，${p.touch ? '点右下角' : '按空格'}。时间停住，病根、剩多少秒、先救哪个，都会标出来。`, 'alert'); }
+    // 流程脚本：产出数字就等几秒，产出函数就等到它为真
+    while (!this.wait || this.wait(gd)) { const r = this.run.next(); if (r.done) { this.wait = () => false; break; } if (typeof r.value === 'number') { let t = r.value; this.wait = d => (t -= d) <= 0; } else this.wait = r.value; break; }
+    if (this.state !== 'play') return;
+    for (const f of this.faults.slice()) f.upd(gd); const n0 = this.faults.length; this.faults = this.faults.filter(f => !f.dead); if (n0 !== this.faults.length) { this.plan = null; this.ui.tickets(this.faults); }
+    const e = this.e = this.gather(), pw = s.power, d0 = s.d; s.step(gd, e); this.chain(gd, pw, d0);
+    this.dark = damp(this.dark, s.power ? 0 : 1, s.power ? 4 : 14, dt); this.low = Math.min(this.low, s.d);
+    // 按住类手势
+    p.t += dt; this.spray = 0; if (p.down && !this.held && this.tool === CO && (p.t > .12 || p.mv > 8)) this.cool(gd, dt); if (this.held && this.held.hold) this.held.hold(gd, p.x, p.y, dt);
+    for (const f of this.faults) if (f.view === this.view && !f.done) f.idle += dt;
+    if (this.sayT > 2.6 && !this.hard && this.ct >= 1) for (const f of this.faults) if (f.view === this.view && !f.done && !this.locked(f) && f.tip) { const t = f.tip(); if (t && !this.known[t[0]]) { this.known[t[0]] = 1; this.say(t[1], 'calm'); break; } }
+    this.think(gd); if (s.d <= 0 || s.o2 <= 0) this.lose(s.d <= 0 ? 'crush' : 'air');
+    if (s.d < 300 && !this.warned && !this.rise) { this.warned = 1; this.say('离压溃深度不到三百米。', 'panic'); A.alarm(); } if (s.d > 420) this.warned = 0;
+    this.loops();
+  },
+  // 泵、电机、分配盘的转动，以及柱塞到顶的那一响
+  machines(gd) {
+    const m = this.m, s = this.sim, play = this.state === 'play'; const cut = play && (this.main || s.sealed[PUMP]), stuck = play && this.e.pump < .05;
+    this.pr = damp(this.pr ?? .9, cut ? 0 : stuck ? .8 : s.power ? .62 + .38 * s.pumpEff : .46, 2.2, gd); this.mr = damp(this.mr ?? 1, !play ? 1 : s.motorEff, 1.4, gd);
+    const a0 = m.pump, st0 = Math.floor(a0 * 6); m.pump += this.pr * gd; m.motor += this.mr * gd * 2.4; m.disc += (this.main || this.core ? 0 : .16) * gd * (this.mr * .6 + .4); m.pulse += gd / 1.35;
+    for (let i = 0; i < 3; i++) if (Math.floor(a0 - i / 3) !== Math.floor(m.pump - i / 3)) { this.beat = i; this.beatT = 1; if (this.state !== 'done') A.thump(i, play ? stuck ? 0 : s.pumpEff : .7); }
+    this.beatT = Math.max(0, (this.beatT || 0) - gd * 3.2); const dead = play && (this.main || this.core); this.stepT = (this.stepT || 0) + (dead ? gd * 5 : 0); if (dead ? this.stepT > 1 : Math.floor(m.pump * 6) !== st0) { this.stepT = 0; A.step(this.stepN = (this.stepN || 0) + 1, play ? clamp((this.open_().length ? .9 : .4) + (1 - s.d / D0) * 1.3 + this.dark * .3, 0, 2.4) : .3, dead); }
+  },
+  // 连锁：短路、淹过的保险要换、涨水却没有漏点时说明水从哪来
+  chain(gd, pw, d0) {
+    const s = this.sim, e = this.e; if (d0 > s.d) { const W = s.lv.reduce((a, v, k) => a + v * COMPS[k].vol, 0); this.loss.water = (this.loss.water || 0) + W * TUNE.weight * gd; if (!s.motorEff) this.loss.motor = (this.loss.motor || 0) + TUNE.thrust * gd; if (e.core) this.loss.core = (this.loss.core || 0) + TUNE.core * gd; }
+    if (pw && !s.power && !this.main) { A.blackout(); this.flash = .25; if (s.lv[ELEC] >= LINE && !s.sealed[ELEC]) this.say('配电舱淹过设备线，短路，全船停电。', 'panic'); }
+    if (!pw && s.power) { A.lamp(true); }
+    for (let k = 0; k < 5; k++) { const u = s.lv[k] >= LINE; if (u && !this.wet[k]) { this.wet[k] = 1; if (k !== ELEC && !s.sealed[k]) this.say(['', '气舱淹过设备线，吸收罐停了，氧气掉得更快。', '推进舱淹过设备线，电机停转。', '泵舱淹过设备线，主泵只剩三成多。', '载人球淹过设备线，这里不能封。'][k], 'panic'); } if (!u && this.wet[k] && s.lv[k] < LINE - .06) { this.wet[k] = 0; if (k === ELEC && !s.sealed[k]) this.spawn('Fuse', 'wet'); } }
+    if (!this.hard && this.sayT > 6) for (const [a, b, ty] of L.links) for (const [x, y] of ty === 'v' ? [[a, b]] : [[a, b], [b, a]]) if (s.lv[y] > .16 && s.net[y] > .008 && e.leak[y] < .012 && s.lv[x] > SILL && !this.known['from' + y]) { this.known['from' + y] = 1; this.say(`${NAME[y]}没有漏点，水是从${NAME[x]}漫过来的。`, 'alert'); return; }
+  },
+  spawn(name, why) { if (this.faults.some(f => f.constructor.name === name && !f.done)) return; this.add(make(name, why)); },
+  // 往后推演：每帧算一处，算完一轮再从头来
+  think(gd) {
+    if ((this.planT -= gd) <= 0 || !this.plan) { this.planT = .6; const L = this.open_().filter(f => f.fx); this.plan = { base: ahead(this.sim, this.gather()), q: L.slice() }; }
+    const f = this.plan.q.pop(); if (f) f.save = Math.max(.1, this.plan.base.loss - ahead(this.sim, this.gather(f)).loss);
+  },
+  forecast() { const L = this.open_().filter(f => f.fx), b = ahead(this.sim, this.gather()); this.plan = { base: b, q: [] }; for (const f of L) f.save = Math.max(.1, b.loss - ahead(this.sim, this.gather(f)).loss); },
+  gain(f) { return (f.save || .1) / (f.fix || 3); }, // 每花一秒能少掉多少，越大越该先救
+
+  lose(why) { this.over = true; this.why = why; this.ot = 0; this.shown = 0; this.flash = why === 'crush' ? 1 : 0; this.cancel(); A.quiet(); if (why === 'crush') { A.crush(); this.shake = 24; this.boat.dent && this.boat.dent(3); } else { A.blackout(); A.breath(1, 1); } this.ui.mood('panic'); },
+  win() {
+    this.cancel(); this.boat.xray(false); this.xT = this.fastT = 0; this.state = 'win'; this.wt = 0; this.shown = 0; A.win(); this.go('all', 2.8); let a = 0, b = 0; this.qs.forEach(([q, w]) => { a += [0, .35, .65, .88, 1][q] * w; b += w; }); a = b ? a / b : 0; const s = this.sim, lost = s.sealed.filter(Boolean).length;
+    const v = a * .62 + clamp(s.d / (D0 * (this.hard ? .45 : .7))) * .30 + (1 - lost / 2) * .08; this.score += Math.round(s.d) * 4 + (3 - Math.min(3, lost)) * 300; this.res = { rank: v >= .92 ? 'S' : v >= .80 ? 'A' : v >= .64 ? 'B' : 'C', v, low: this.low, lost, o2: s.o2, time: this.time, tally: this.tally, maxC: this.maxC, score: this.score }; this.ui.win();
+  },
+
+  // ---- 声音跟着状态走 ----
+  loops() {
+    const s = this.sim, live = this.state === 'play' && !this.over && !this.paused, deep = 1 - clamp(s.d / D0); if (this.xT > 0) { for (const k of ['jet', 'jetlow', 'fall', 'slosh', 'spray', 'weld', 'oil', 'fire', 'fan', 'grind', 'air']) A.loop(k, 0); A.loop('sea', .25, 90); A.motor(0); return; }
+    const near = this.view, any = this.faults.filter(f => !f.done && f.flow); let j = 0, jl = 0; for (const f of any) { const q = f.flow() / .045 * (f.view === near ? 1 : near === 'all' ? .45 : .16), uw = f.a && f.a().y < this.surf(f.view); if (uw) jl += q; else { j += q * .8; jl += q * .35; } }
+    A.loop('sea', this.state === 'menu' ? .5 : .45 + deep * .5, 100 + deep * 90); A.loop('jet', live ? clamp(j, 0, 1.2) : 0); A.loop('jetlow', live ? clamp(jl + (this.seep ? .15 : 0) + (this.view === 'spool' ? .3 : 0), 0, 1.2) : 0); A.loop('fall', live ? clamp(s.flow.reduce((a, v) => a + Math.abs(v), 0) * 12) : 0); A.loop('slosh', live ? clamp(s.lv[typeof near === 'number' ? near : 3] * .5 + this.m.slosh * .6) : 0);
+    A.loop('spray', live && this.spray ? 1 : 0); A.loop('weld', live && this.weld ? 1 : 0); A.loop('oil', live && this.held && this.held.ok ? .8 : 0); A.loop('fire', live ? this.e.fire * .9 : 0); A.loop('fan', live && s.scrub && s.power ? .8 : this.state === 'menu' ? .5 : 0); A.loop('grind', live ? this.faults.some(f => !f.done && f.dry) ? near === MOTOR ? 1 : .4 : 0 : 0);
+    A.motor(this.over ? 0 : this.mr * (this.state === 'menu' ? .5 : 1), this.faults.some(f => !f.done && f.dry) ? .8 : 0); A.muffle(live && (this.view === 'spool' || (typeof near === 'number' && s.lv[near] > .93)));
+    if (!live) return; const dt = 1 / 60; if ((this.grT -= dt * (.6 + deep * 2.2)) < 0) { this.grT = rnd(5, 11); A.groan(.3 + deep * .8); if (deep > .35) { this.shake = Math.max(this.shake, 2 + deep * 4); this.boat.dent && this.boat.dent(.25); } }
+    if (s.o2 < .4 && (this.brT -= dt) < 0) { this.brI = !this.brI; const q = 1 - s.o2 / .4; this.brT = lerp(1.9, 1.0, q); A.breath(this.brI, .35 + q * .65); } if (Math.random() < dt * .5 * s.lv.reduce((a, v) => a + (v > .02 ? 1 : 0), 0)) A.drip(); if (this.view === 'spool' && Math.random() < dt * 5) A.bubble();
+  },
+  surf(k) { if (typeof k !== 'number') return this.view === 'spool' ? 9 : -9; const c = COMPS[k]; return c.c[1] - c.ri + 2 * c.ri * this.sim.lv[k]; }, // 水面高度，世界坐标
+
+  // ---- 冷却瓶：灭火、把水柱冻住 ----
+  cool(gd, dt) {
+    const p = this.ptr; this.spray = 1; let hit = false; for (const f of this.faults) if (f.wet && !f.done && f.view === this.view && !this.locked(f)) { const q = this.scr(f.a()); if (hyp(q.x - p.x, q.y - p.y) < Math.max(66 * this.fz, q.k * .34)) { f.wet(gd); hit = true; } }
+    if (Math.random() < dt * (hit ? 46 : 16)) this.fx.frost(this.wld(p.x, p.y, this.dist * .9), hit);
+  },
+
+  drop() { this.held = null; this.grip = null; this.weld = null; }, cancel() { const f = this.held; this.drop(); if (f && f.up) f.up(); this.ptr.down = false; },
+
+  // ---- 指针 ----
+  down(x, y) {
+    const p = this.ptr; Object.assign(p, { x, y, down: true, t: 0, mv: 0, seen: true, nav: false, orb: false }); if (this.state !== 'play' || this.over || this.paused || this.ct < .75) return; this.fz = p.touch ? 1.3 : 1;
+    let b = null, bd = 1e9; for (const f of this.faults) { if (f.done || f.view !== this.view || this.locked(f)) continue; const d = f.hit(x, y) - (f.need() === this.tool ? 18 : 0); if (d < bd && d < 9e8) { bd = d; b = f; } }
+    const wh = this.wheelAt(x, y); if (wh && this.tool === WR && (!b || wh.hit(x, y) < bd)) { if (this.xT > 0) this.open(); wh.down(x, y); this.held = wh; return; }
+    if (b && b.need() === this.tool) { if (this.xT > 0) { this.open(); if (b.beat) return; } b.idle = 0; b.touched = 1; if (b.down(x, y) !== false && !b.done && p.down) this.held = b; }
+    else if (b && this.tool !== CO) { b.bad++; this.combo = 0; this.sink(10); A.wrong(); this.note(this.hard ? '工具不对' : `要用${TOOLS[b.hint()[0]].name}`, b.a(), 0); b.idle = 9; }
+    else { p.nav = !this.faults.some(f => !f.done && f.view === this.view && D2(this.scr(f.a()), x, y) < f.rad * this.fz * 2); p.orb = this.tool !== CO; }
+  },
+  wheelAt(x, y) { let b = null, bd = 1e9; for (const w of this.wheels) { if (this.view !== 'all' && this.view !== w.k) continue; const d = w.hit(x, y); if (d < bd) { bd = d; b = w; } } return b; },
+  move(x, y) {
+    const p = this.ptr, dx = x - p.x, dy = y - p.y; p.x = x; p.y = y; p.seen = true; if (!p.down) return; p.mv += hyp(dx, dy); if (this.held) { this.held.move && this.held.move(x, y, dx, dy); return; }
+    if (this.state === 'play' && p.orb && p.mv > 8 && !this.over) { this.az = clamp(this.az - dx / this.w * 2.4, -.95, .95); this.el = clamp(this.el - dy / this.h * 1.5, -.55, .55); }
+  },
+  up() { const p = this.ptr; if (!p.down) return; p.down = false; if (this.held) { const f = this.held; this.drop(); f.up && f.up(); return; } if (this.state !== 'play' || this.over || !p.nav || p.mv > 10 || p.t > .35) return; this.tap(p.x, p.y); },
+  tap(x, y) {
+    if (this.view === 'spool') return; const mk = this.ui.mark(x, y); if (mk != null) { this.go(mk); return; } const c = this.scr(CORE); if (this.coreOpen && hyp(x - c.x, y - c.y) < c.k * .62) { if (this.view !== 'core') this.go('core'); return; }
+    let b = -1, bd = 1e9; COMPS.forEach((o, k) => { const q = this.scr(V(o.c[0], o.c[1], .2)), d = hyp(x - q.x, y - q.y) - q.k * o.r; if (d < 14 && d < bd) { bd = d; b = k; } }); if (b >= 0 && b !== this.view) this.go(b);
+  },
+  back() { if (this.state === 'play' && this.view !== 'all' && this.view !== 'spool' && !this.over) this.go('all'); },
+  side(d) { if (this.state !== 'play' || this.view === 'spool') return; const ord = [0, 1, 4, 3, 2], i = ord.indexOf(this.view); this.go(i < 0 ? (d > 0 ? 0 : 2) : ord[mod(i + d, 5)], .55); },
+
+  // ---- 看穿 ----
+  focus() { if (this.state !== 'play' || this.over || this.paused) return; if (this.xT > 0) { this.open(); return; } if (this.gauge < 1) { A.wrong(); this.say('“看穿”还没攒满。每一下越到位，攒得越快。'); return; } this.cancel(); this.gauge = 0; this.fastT = 0; this.xT = EYE; this.used++; this.flash = .4; this.forecast(); this.boat.xray(true, this.open_().map(f => f.part && f.part())); A.focus(); this.ui.toast('时间停住，看清楚再动手'); },
+  open() { if (!(this.xT > 0)) return; this.xT = 0; this.fastT = FAST; this.boat.xray(false); this.flash = .3; A.unfocus(); this.ui.toast('手上更快，持续 8 秒'); },
+
+  // ---- 提示 ----
+  lead() { if (this.hard || this.xT > 0 || this.held || this.ct < .8 || this.over) return null; const L = this.faults.filter(f => !f.done && f.view === this.view && !this.locked(f)); if (!L.length) return null; if (L.every(f => f.bolt)) return L.find(f => f.p > 0) || (this.boltN % 2 && L.find(f => f.i === mod(this.lastBolt + 2, 4))) || L[0]; return L.find(f => f.touched) || L.reduce((a, f) => this.gain(f) > this.gain(a) ? f : a); },
+  hint() { const f = this.lead(); if (!f) return null; const h = f.hint(), k = f.constructor.name + h[1]; f.hs = f.hs || {}; if (!f.hs[k]) { this.seen[k] = (this.seen[k] || 0) + 1; f.hs[k] = this.seen[k]; } return f.hs[k] < 3 || f.idle > 3 ? { f, tool: h[0], text: h[1] } : null; }, // 前两次直接给，之后停手三秒再给
+  where(f) { if (f.view === 'core' || f.view === 'spool') return CORE.clone(); const c = COMPS[f.view]; return V(c.c[0], c.c[1], .3); },
+  told(f) { return !this.hard && f.t > (this.nth < 2 ? 2 : 5); }, // 这处故障的位置能不能说破
+  // 某个舱是不是快保不住了：漏得比抽得快，而且十二秒内要漫出去
+  lost(k) { const s = this.sim, b = this.plan && this.plan.base; return !s.sealed[k] && k !== CREW && this.e.leak[k] * s.press > .062 && b && (s.lv[k] >= SILL || (b.sill[k] || 99) < 12); },
+};
