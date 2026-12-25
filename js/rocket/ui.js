@@ -58,9 +58,9 @@ export const UI = {
 };
 // 会坏的地方，全景取景和量间距都用它：[x, y, 半径, z]
 UI.pts = () => [...L.valves, ...L.pumps, ...Object.values(L.flanges), ...Object.values(L.tubes).map(t => t.p), L.gas, L.jet, ...L.seams.map(([x, y]) => [x, y, .35])];
-// 标题画面的机位：发动机放进屏幕右边 46%–100%，左边的燃料箱伸到色板底下
+// 标题画面的机位：从尾部斜着看，切开的尾舱落在屏幕右边 46%–100%，整支箭往左上方收过去，头锥刚好不被左边的色板盖住
 UI.title = function () {
-  const w = G.w, h = G.h, id = w + ',' + h; if (this.ti && this.ti.id === id) return this.ti; const F = h / 2 / Math.tan(18 * Math.PI / 180), X = [-1.9, 3.5], Y = [-1.45, 1.45], look = [(X[0] + X[1]) / 2, 0, 0], W = w * .54, s = Math.min(W * .96 / (X[1] - X[0]), h * .92 / (Y[1] - Y[0])); return this.ti = { id, d: F / s, look, az: .10, el: .04, x: w * .73, y: h * .5 };
+  const w = G.w, h = G.h, id = w + ',' + h; if (this.ti && this.ti.id === id) return this.ti; const F = h / 2 / Math.tan(18 * Math.PI / 180), s = Math.min(w * .52 / 8.8, h * .92 / 6.5); return this.ti = { id, d: F / s, look: [.1, 0, 0], az: .12, el: .05, x: w * (w / h < 2 ? .81 : .79), y: h * .60 };
 };
 // 全景放多大、放哪：所有会坏的地方一起放大，直到碰上界面或屏幕边。at 是世界坐标，放到屏幕的 x, y，每单位 s 像素。壁温条出来时助手会往下挪一行，要多留 16 像素
 UI.put = function () {

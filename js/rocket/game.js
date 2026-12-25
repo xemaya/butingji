@@ -28,7 +28,7 @@ export const G = {
     let look, n, d; const Q = v === 'all' && this.ui.put(); if (Q) { d = this.h / 2 / TN / Q.s; look = V(...Q.at, 0); n = V(.05, .08, 1); } else { const T = this.ui.title(), a = this.tt * .22; d = T.d; look = V(...T.look); n = this.face(Math.sin(a) * T.az, Math.sin(a * .7) * T.el); }
     n.normalize().applyAxisAngle(V(0, 1, 0), this.az).applyAxisAngle(V(1, 0, 0), this.el); const pos = look.clone().addScaledVector(n, d); return { pos, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, look, V(0, 1, 0))), d };
   },
-  face(a, e) { return V(.34 + a, .16 + e, 1).normalize(); }, // 标题画面从哪边看，a e 是慢慢摆动的量
+  face(a, e) { return V(2.05 + a, .82 + e, 1).normalize(); }, // 标题画面从哪边看，a e 是慢慢摆动的量
   go(v, dur = .7) { if (v === this.view && this.ct >= 1 && !this.cur) return; if (v === this.view && this.cur) dur = .35; this.from = { pos: this.cam.position.clone(), q: this.cam.quaternion.clone(), vo: this.vo, wo: this.wx }; this.view = v; this.ct = 0; this.cd = dur; this.az = this.el = 0; this.cancel(); },
   camera(dt) {
     const f = this.cur, t = f ? close(f) : this.target(this.view), c = this.cam; let k = 1; if (this.ct < 1) { this.ct = Math.min(1, this.ct + dt / this.cd); k = f ? 1 - (1 - this.ct) ** 3 : sm(0, 1, this.ct); c.position.lerpVectors(this.from.pos, t.pos, k); c.quaternion.slerpQuaternions(this.from.q, t.q, k); } else { c.position.copy(t.pos); c.quaternion.copy(t.q); }

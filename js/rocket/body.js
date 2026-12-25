@@ -1,14 +1,14 @@
 // 机器的样子。灰盒：全用基本形拼，第二轮只换这个文件。外面要用的东西都挂在 n 里，名字就是零件名
 import { THREE, V, TAU, clamp, lerp, rnd, damp, box, cyl, tube, lathe, at, mg, mesh, grp } from '../kit.js';
 import L from './layout.js';
+import { Hull, NOISE, axis } from './hull.js';
+import { F0 } from './sim.js';
 const D = Math.PI / 180, W = L.wall;
 // 外壁在 x 处的半径，曲线过每个点
 export const rad = x => { x = clamp(x, W[0][0], W[W.length - 1][0]); let i = 0; while (i < W.length - 2 && x > W[i + 1][0]) i++; const p = j => W[clamp(j, 0, W.length - 1)], a = p(i - 1), b = p(i), c = p(i + 1), d = p(i + 2), t = (x - b[0]) / (c[0] - b[0]), m0 = (c[1] - a[1]) / (c[0] - a[0] || 1) * (c[0] - b[0]), m1 = (d[1] - b[1]) / (d[0] - b[0] || 1) * (c[0] - b[0]), t2 = t * t, t3 = t2 * t; return b[1] * (2 * t3 - 3 * t2 + 1) + m0 * (t3 - 2 * t2 + t) + c[1] * (3 * t2 - 2 * t3) + m1 * (t3 - t2); };
 export const skin = (x, y, up = 0) => { const r = rad(x) + up; return V(x, y, Math.sqrt(Math.max(.0004, r * r - y * y))); }; // 外壁朝镜头那一面上的点
-const axis = (pts, a0 = 0, al = TAU, n = 72) => { const g = new THREE.LatheGeometry(pts.map(([x, r]) => new THREE.Vector2(r, x)), n, a0, al); g.rotateZ(-TAU / 4); return g; }; // 绕 x 轴转出来的面
 const ring = (x, r, w, n = 64) => at(new THREE.TorusGeometry(r, w, 12, n), x, 0, 0, 0, TAU / 4);
 
-const NOISE = `float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float n1(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}`;
 // 壁：一圈冷却管排出来的细棱，按三段的温度从暗到红到黄
 function wallMat(u) {
   const m = new THREE.MeshStandardMaterial({ color: 0x9a8f88, metalness: .85, roughness: .42, side: THREE.DoubleSide }); m.onBeforeCompile = s => {
@@ -28,19 +28,19 @@ const starry = () => { const n = 420, p = new Float32Array(n * 3), c = new Float
 export class Body {
   constructor(M) {
     const R = this.root = new THREE.Group(), n = this.n = {}, u = this.u = { uT: { value: V(.2, .28, .18) }, uS: { value: 1 }, uF: { value: 1 }, uL: { value: 0 }, uSh: { value: 0 }, t: { value: 0 } }; this.M = M;
-    const cream = M.alu.clone(); cream.color.set(0xd9dcd2); cream.metalness = .25; const cold = this.cold = M.steel.clone(); cold.color.set(0xb9c6cc); const gold = M.brass.clone(); gold.color.set(0xc98f3a); gold.roughness = .5; const cop = M.copper.clone(); cop.color.set(0xc4764a); const band = M.enamel.clone(); band.color.set(0x5e9fbc);
+    const cream = M.alu.clone(); cream.color.set(0xd9dcd2); cream.metalness = .25; const cold = this.cold = M.steel.clone(); cold.color.set(0xb9c6cc); const gold = M.brass.clone(); gold.color.set(0xc98f3a); gold.roughness = .5; const cop = M.copper.clone(); cop.color.set(0xc4764a);
     // ---- 外壁：外皮、内皮和两条切口 ----
     const xs = []; for (let i = 0; i <= 64; i++) xs.push(lerp(W[0][0], L.lip, i / 64)); const out = xs.map(x => [x, rad(x)]), inn = xs.map(x => [x, rad(x) - .05]).reverse(), loop = [...out, ...inn, out[0]], [c0, c1] = L.cut.map(a => a * D);
     const wall = mesh(axis(loop, -c0, TAU - (c1 - c0), 140), wallMat(u)); wall.castShadow = false; R.add(wall); const sh = new THREE.Shape(loop.map(p => new THREE.Vector2(...p))), cap = a => at(new THREE.ShapeGeometry(sh), 0, 0, 0, TAU / 4 - a); const cm = new THREE.MeshStandardMaterial({ color: 0xd8b28c, metalness: .6, roughness: .5, side: THREE.DoubleSide }); R.add(mesh(mg([cap(c0), cap(c1)]), cm, false));
     R.add(mesh(mg([ring(L.lip, rad(L.lip), .038), ring(-.35, .55, .05), ring(1.0, rad(1.0) + .02, .03)]), M.steel), mesh(ring(L.ring, rad(L.ring) + .07, .085), cold));
     // ---- 火 ----
-    const jet = (k, end, w, open) => { const p = []; for (let i = 0; i <= 40; i++) { const x = lerp(-.33, end, i / 40), r = x < L.lip ? rad(x) * k : rad(L.lip) * k * (1 + (x - L.lip) * open); p.push([x, Math.max(.02, r * w)]); } return axis(p, 0, TAU, 40); };
+    const jet = (k, end, w, open) => { const p = []; for (let i = 0; i <= 40; i++) { const x = lerp(-.33, end, i / 40), r = x < L.lip ? rad(x) * k : rad(L.lip) * k * (1 + (x - L.lip) * open); p.push([x, Math.max(.02, x < L.lip ? Math.min(r * w, rad(x) - .068) : r * w)]); } return axis(p, 0, TAU, 40); };
     this.fl = [[jet(.62, 6.4, .62, .10), { a: [3.2, 2.35, 1.25], b: [1.5, .72, .35], p: 1.6, dia: 1.6, end: 6.4 }], [jet(.93, 9.5, 1, .42), { a: [1.5, .62, .22], b: [.17, .24, .52], p: 2.2, dia: .5, end: 9.5 }]].map(([g, o], i) => { const m = new THREE.Mesh(g, fire(u, o)); m.renderOrder = 3 + i; m.frustumCulled = false; R.add(m); return m; });
     // ---- 喷注盘和推力架 ----
-    R.add(mesh(axis([[-1.02, 0], [-1.0, .16], [-.88, .34], [-.66, .50], [-.42, .58], [-.35, .58], [-.35, 0]], 0, TAU, 56), cream), mesh(mg([[.34, .34], [.34, -.34], [-.34, .34], [-.34, -.34]].map(([y, z]) => tube([[-.98, y * .35, z * .35], [-3.95, y * 1.7, z * 1.3 - .25]], .035, 2, 8))), M.dark), mesh(at(new THREE.SphereGeometry(.15, 24, 16), -1.08, 0, 0), M.steel));
+    R.add(mesh(axis([[-1.02, 0], [-1.0, .16], [-.88, .34], [-.66, .50], [-.42, .58], [-.35, .58], [-.35, 0]], 0, TAU, 56), cream), mesh(at(new THREE.SphereGeometry(.15, 24, 16), -1.08, 0, 0), M.steel));
     n.jet = grp(mesh(mg([at(cyl(.115, .12, 6), 0, 0, 0, TAU / 4), at(cyl(.155, .05, 28), 0, 0, -.06, TAU / 4)]), M.bright), mesh(at(cyl(.07, .04, 24), 0, 0, .07, TAU / 4), M.brass)); n.jet.position.set(...L.jet); R.add(n.jet);
-    // ---- 燃料箱和气瓶 ----
-    const T = L.tank; R.add(mesh(axis([[-9, T.r], [T.x - .62, T.r], [T.x - .42, T.r * .97], [T.x - .16, T.r * .78], [T.x - .02, T.r * .45], [T.x + .03, 0]], 0, TAU, 72), cream), mesh(mg([ring(T.x - .66, T.r + .01, .05), ring(T.x - 1.5, T.r + .01, .05)]), M.steel), mesh(axis([[T.x - 1.30, T.r + .012], [T.x - .86, T.r + .012]], 0, TAU, 72), band));
+    // ---- 气瓶。燃料箱和箭壳在 hull.js ----
+    const T = L.tank;
     R.add(mesh(at(new THREE.SphereGeometry(.31, 36, 24), L.gas[0], 0, 0), gold), mesh(tube([[L.gas[0] - .28, 0, 0], [-3.7, .02, 0], [T.x, .1, 0]], .04, 12, 8), M.steel)); n.gas = grp(mesh(mg([at(cyl(.12, .10, 28), 0, 0, 0, TAU / 4), at(cyl(.05, .07, 6), .0, 0, .07, TAU / 4)]), M.brass), mesh(at(cyl(.095, .012, 28), 0, 0, .055, TAU / 4), M.ceramic)); n.needle = mesh(at(box(.012, .075, .008, .002), 0, .03, 0), M.red, false); n.needle.position.z = .066; n.gas.add(n.needle); n.gas.position.set(...L.gas); R.add(n.gas);
     // ---- 管路：两路进料、一路去冷却环、一路进喷注盘 ----
     const [A, B, C] = L.valves, [P0, P1] = L.pumps, K = L.flanges.K, H = L.flanges.H, ry = rad(L.ring); const hose = (p, r, m = cold) => R.add(mesh(tube(p, r, 40, 14), m));
@@ -65,7 +65,8 @@ export class Body {
     // ---- 外面：星星和脚下的地球 ----
     const S = this.sky = new THREE.Group(); S.add(starry()); const eu = this.eu = { t: u.t, v: { value: 0 } }; const vs = 'varying vec3 vN,vV,vP;void main(){vP=normalize(position);vec4 m=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-m.xyz);gl_Position=projectionMatrix*m;}';
     const globe = this.globe = new THREE.Mesh(new THREE.SphereGeometry(46, 96, 64), new THREE.ShaderMaterial({ uniforms: eu, vertexShader: vs, fragmentShader: `varying vec3 vN,vV,vP;uniform float t;${NOISE}void main(){vec2 q=vP.xz*9.+vec2(t*.012,0.);float c=n1(q)*.5+n1(q*2.3+4.)*.3+n1(q*5.1)*.2,l=smoothstep(.50,.60,n1(vP.xz*4.+9.)),f=1.-max(0.,dot(vN,vV));vec3 k=mix(vec3(.010,.045,.105),vec3(.045,.060,.038),l);k=mix(k,vec3(.30,.36,.40),smoothstep(.50,.78,c)*.8);k*=.55+.5*vN.y;k+=vec3(.10,.30,.62)*pow(f,3.2)*.9;gl_FragColor=vec4(k,1.);}` }));
-    const air = new THREE.Mesh(new THREE.SphereGeometry(47.1, 96, 64), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: vs, fragmentShader: 'varying vec3 vN,vV,vP;void main(){float f=max(0.,-dot(vN,vV));gl_FragColor=vec4(vec3(.16,.46,.95)*pow(f*3.2,2.4)*.55,1.);}' })); globe.add(air); globe.position.set(5, -54, -34); S.add(globe); R.add(S);
+    const air = new THREE.Mesh(new THREE.SphereGeometry(47.1, 96, 64), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: vs, fragmentShader: 'varying vec3 vN,vV,vP;void main(){float f=max(0.,-dot(vN,vV));gl_FragColor=vec4(vec3(.16,.46,.95)*pow(f*3.2,2.4)*.55,1.);}' })); air.renderOrder = -2; globe.add(air); globe.position.set(5, -54, -34); S.add(globe); R.add(S);
+    this.hull = new Hull(u, +new URLSearchParams(location.search).get('hull') || L.hull.x1); R.add(this.hull.root); // 地址里写 ?hull=2 可以临时换箭壳包到哪
     this.ang = [0, 0]; this.reset();
   }
   reset() { const n = this.n; for (const k in n) if (!n[k].userData.p0) n[k].userData.p0 = n[k].position.clone(); for (const k in n) { n[k].position.copy(n[k].userData.p0); } for (const k of 'ab') this.burnt(n['tube' + k], false); for (const k of [0, 1]) this.burnt(n['rotor' + k], false); for (let z = 0; z < 3; z++) this.hole(z, false); this.beads.length = 0; this.bm.count = 0; this.pop = 0; (this.cr || []).forEach(m => m.removeFromParent()); this.cr = []; }
@@ -74,7 +75,7 @@ export class Body {
   crack(P, w = .013) { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P, false, 'catmullrom', .1), P.length * 2, w, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 1.5, .35) })); this.root.add(m); this.cr.push(m); return m; }
   bead(p, now) { if (this.beads.length > 319) this.beads.shift(); this.beads.push({ p, t: now }); }
   frame(G, dt) {
-    const s = G.sim, u = this.u, n = this.n, m = G.m; u.t.value += dt * G.slow; u.uT.value.set(...s.T); u.uF.value = m.flame; u.uSh.value = damp(u.uSh.value, G.e.shake ? 1 : 0, 6, dt); u.uL.value = damp(u.uL.value, G.e.lean ? 1 : 0, 3, dt); this.fl.forEach(f => f.visible = m.flame > .01);
+    const s = G.sim, u = this.u, n = this.n, m = G.m; u.t.value += dt * G.slow; u.uT.value.set(...s.T); u.uF.value = m.flame; u.uSh.value = damp(u.uSh.value, G.e.shake ? 1 : 0, 6, dt); u.uL.value = damp(u.uL.value, G.e.lean ? 1 : 0, 3, dt); this.fl.forEach(f => f.visible = m.flame > .01); this.hull.frame(G, F0);
     for (let k = 0; k < 2; k++) { const r = n['rotor' + k], f = r.userData, w = f.bad ? .02 : 0; this.ang[k] += s.spd[k] * dt * G.slow * 17; f.sp.rotation.z = -this.ang[k]; f.sp.position.set(Math.cos(this.ang[k]) * w, Math.sin(this.ang[k]) * w, 0); }
     this.ice.forEach((o, k) => { const v = s.ice[k], d = o.userData; if (Math.abs(v - d.v) < .004) return; d.v = v; const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(); d.B.forEach((b, i) => { const g = clamp((v - b.at) / .22), r = b.r * d.s * (.35 + .65 * g) * (g > 0 ? 1 + v * .35 : 0); M.compose(V(d.p[0] + b.x * d.s, d.p[1] + b.y * d.s - (b.drip ? r * 1.4 : 0), d.p[2] - .06 + b.z * d.s), Q.setFromEuler(b.drip ? E.set(0, b.a, 0) : E.set(b.a, b.a * 2, 0)), V(r, b.drip ? r * 2.6 : r, r)); o.setMatrixAt(i, M); }); o.instanceMatrix.needsUpdate = true; o.count = v > .004 ? d.B.length : 0; });
     for (let k = 0; k < 2; k++) n['valve' + k].children[1].rotation.z = 0; n.needle.rotation.z = -1.9 + 3.6 * (G.e.press < 1 ? .18 + .1 * Math.sin(G.now * 9) : .8);
