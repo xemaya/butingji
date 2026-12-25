@@ -45,12 +45,13 @@ export const G = {
 
   // ---- 场次 ----
   start(hard) {
-    this.free(); this.hud.start(hard); this.body.reset(); this.fx.a.length = 0; Object.assign(this, { state: 'play', hard: !!hard, paused: false, sim: new Sim(hard), e: blank(), faults: [], cur: null, leave: 0, xT: 0, fastT: 0, gauge: hard ? .5 : .3, combo: 0, maxC: 0, score: 0, tally: [0, 0, 0, 0, 0], end: 0, time: 0, wait: null, lit: 0, big: 0, bigTo: 0, flick: 0, late: 0, warned: 0, taught: 0, used: 0, knocks: 0, run: mission() }); this.go(1.4);
+    this.free(); this.hud.start(hard); this.body.reset(); this.fx.a.length = 0; Object.assign(this, { state: 'play', hard: !!hard, paused: false, sim: new Sim(hard), e: blank(), faults: [], cur: null, leave: 0, xT: 0, fastT: 0, gauge: hard ? .5 : .3, combo: 0, maxC: 0, score: 0, tally: [0, 0, 0, 0, 0], end: 0, time: 0, wait: null, lit: 0, big: 0, bigTo: 0, flick: 0, late: 0, warned: 0, taught: 0, used: 0, knocks: 0, slips: 0, run: mission() }); this.go(1.4);
   },
   menu() { this.free(); this.hud.stop(); this.body.reset(); this.fx.a.length = 0; this.sim = new Sim(); this.state = 'menu'; this.faults = []; this.cur = null; this.lit = 4; this.big = this.bigTo = this.flick = 0; this.go(1.1); A.quiet(); }, // 回标题画面
   add(f) { this.faults.push(f); f.born(); this.plan = 0; return f; },
+  oily() { const f = new Slip(1, true); return this.room() && !this.open_().some(x => x.kind === 'Slip' && x.r === 1) && this.apart(f) >= 56 ? this.add(f) : null; }, // 漏的油滴到黄排离合上，又滑了
   win() {
-    const n = this.tally, q = (n[4] + n[3] * .85 + n[2] * .55 + n[1] * .2) / Math.max(1, n.reduce((a, b) => a + b)), s = this.sim, v = q * .55 + clamp(s.t / ((this.hard ? TUNE.hard : TUNE.dawn) * (this.hard ? .14 : .55))) * .45; this.over('win'); A.win();
+    const n = this.tally, q = (n[4] + n[3] * .85 + n[2] * .55 + n[1] * .2) / Math.max(1, n.reduce((a, b) => a + b)), s = this.sim, v = q * .55 + clamp(s.t / ((this.hard ? TUNE.hard : TUNE.dawn) * (this.hard ? .14 : .30))) * .45; this.over('win'); A.win();
     this.score += Math.round(s.t) * 60; this.res = { rank: v > .90 ? 'S' : v > .76 ? 'A' : v > .58 ? 'B' : 'C', score: this.score }; this.ui.played = true;
   },
   over(how) { this.free(); this.cur = null; this.leave = 0; this.go(1.2); this.state = how; this.end = how === 'win' ? 2.4 : 3.2; this.ot = 0; A.quiet(); this.hud.over(); }, // 画面先停好，再出结算
@@ -58,14 +59,15 @@ export const G = {
   // ---- 停这排 ----
   act() { const f = this.cur; return f && grip.t === f && !f.done && f.run && !this.leave && this.xT <= 0 && this.fl >= 1 ? '停' : null; }, // 只对着正咬住的那一排，这排在转才有
   halt() {
-    const f = this.cur; if (!this.act()) return; const w = this.sim.halt(f.r); A.halt(); this.hud.buzz(30); this.shake = 6; if (w * LAP[f.r] > .6) this.hud.note(() => this.scr(f.a()), `−${Math.round(w * LAP[f.r])} 秒`, 0); this.plan = 0;
+    const f = this.cur; if (!this.act()) return; const n = this.sim.lamps, w = this.sim.halt(f.r); A.halt(); this.hud.buzz(30); this.shake = 6; if (this.sim.lamps < n) { this.lit = this.sim.lamps; A.dead2(); this.shake = 9; this.hud.note(() => this.scr(f.a()), '丢了一个字母'); } else if (w * LAP[f.r] > .6) this.hud.note(() => this.scr(f.a()), `−${Math.round(w * LAP[f.r])} 秒`, 0); this.plan = 0;
     if (f.kind === 'Skew' || f.st == null) return; f.numb = 0;
   },
+  jam(r) { this.plan = 0; return this.sim.jam(r) * LAP[r]; }, // 手滑，这一圈白算，返回丢了几秒
   fixed(f) { if (f.r >= 0 && this.sim.off[f.r]) { this.sim.free(f.r); A.roll(.5); } this.plan = 0; },
   next(f) { grip.free(); this.held = this.weld = null; this.spray = false; const a = this.hud.host.need(f); this.ct = Math.min(this.ct, .999); this.from = this.now_; this.go(.35); if (a === this.tool) { grip.take(f, spec(f)); grip.cool = .3; this.fl = 0; } }, // 这一步做完，下一步要换别的工具就等着
   join(n) { this.sim.loose[[2, 1, 0][n]] = false; },
-  knock(f) { // 手滑碰坏旁边的：隔一个鼓的指针错开一格
-    if (!this.room() || f.r < 0) return; const O = f.c < 0 ? [] : [-2, 2, -3, 3].map(d => f.c + d).filter(c => L.bad.includes(c)).map(c => new Skew(f.r, c)); for (const r of [f.r - 1, f.r + 1]) if (r >= 0 && r < 3 && f.c >= 0) for (const c of [f.c - 1, f.c + 1]) if (L.bad.includes(c)) O.push(new Skew(r, c)); const P = O.filter(x => this.apart(x) >= GAP && !this.open_().some(y => y.r === x.r && y.kind === 'Skew')); if (!P.length) return; this.add(P[0]); this.knocks++; A.clang(.7); this.hud.note(() => this.scr(P[0].a()), '碰歪了', 0);
+  knock(f) { // 手滑碰坏旁边的：隔一个鼓的指针错开一格。标准前半分钟只坏一处，不碰歪
+    if (!this.room() || f.r < 0 || !this.hard && this.time < 31) return; const O = f.c < 0 ? [] : [-2, 2, -3, 3].map(d => f.c + d).filter(c => L.bad.includes(c)).map(c => new Skew(f.r, c)); for (const r of [f.r - 1, f.r + 1]) if (r >= 0 && r < 3 && f.c >= 0) for (const c of [f.c - 1, f.c + 1]) if (L.bad.includes(c)) O.push(new Skew(r, c)); const P = O.filter(x => this.apart(x) >= GAP && !this.open_().some(y => y.r === x.r && y.kind === 'Skew')); if (!P.length) return; this.add(P[0]); this.knocks++; A.clang(.7); this.hud.note(() => this.scr(P[0].a()), '碰歪了', 0);
   },
   // 新坏的一处要离已经坏的远一点。算的是 750×270 看全机时差多少像素，别的屏幕只会更宽
   gap(a, b) { return Math.hypot(a.x - b.x, a.y - b.y) * PX; },
@@ -86,7 +88,8 @@ export const G = {
   note(text, at) { const v = at.clone(); this.hud.note(() => this.scr(v), text); },
 
   // ---- 谁最该先修：不修它，再找到两个字母要晚几秒 ----
-  gather(skip) { const e = blank(); for (const f of this.faults) if (!f.done && f !== skip) f.fx(e); return e; },
+  gather(skip) { const e = blank(); for (const f of this.faults) if (!f.done && f !== skip) f.fx(e); return this.lean(e, skip); },
+  lean(e, skip) { const c = this.cur; if (c && c !== skip && grip.t === c && !c.done && c.run) e.row[c.r] *= TUNE.press; return e; },
   ahead(e) { const s = this.sim.clone(), n = Math.min(N, s.lamps + 2); let t = 0; s.off = [false, false, false]; s.hold = false; while (t < 60 && s.lamps < n) { s.step(.25, e, false); t += .25; } return t; },
   think(dt) { // 一半看先修它能早几秒，一半看只剩它没修要晚几秒：几排一起坏着的时候，单修哪一排都快不了，不能只看前一半
     if ((this.plan -= dt) > 0) return; this.plan = .5; const O = this.open_(), b = this.ahead(this.gather()), z = this.ahead(blank()); for (const f of O) { const e = blank(); f.fx(e); f.save = f.boss || f.kind === 'Lamp' ? 60 : (b - this.ahead(this.gather(f)) + this.ahead(e) - z) / 2 + (f.kind === 'Hair' && !f.stuck ? 2 + 40 / (f.left + 3) : 0) + (f.kind === 'Leak' ? 25 : 0) + f.t * .1 + .5; }
@@ -94,7 +97,7 @@ export const G = {
   gain: f => (f.save || .5) / f.secs,
   first() { if (this.cur && !this.cur.done) return this.cur; const O = this.open_(); return O.length ? O.reduce((a, f) => this.gain(f) > this.gain(a) ? f : a) : null; },
   advise(f) { // 停还是不停：拿现在的局面往后推，哪样先找到两个字母
-    const O = this.open_().filter(x => x !== f && x.r >= 0).map((x, i) => [x.r, (i + 1) * 5]), q = 1 / this.skill, w = weigh(this.sim, this.gather(), f.r, 2.4 * q, (KICK[f.r] * 1.1 + 5) * q, O); return w.wait < w.stop && w.wait < w.go ? 'wait' : w.stop < w.go ? 'stop' : 'go';
+    const O = this.open_().filter(x => x !== f && x.r >= 0).map((x, i) => [x.r, (i + 1) * 5]), q = 1 / this.skill, w = weigh(this.sim, this.gather(), f.r, 2.4 * q, f.lag * q, O); return w.wait < w.stop && w.wait < w.go ? 'wait' : w.stop < w.go ? 'stop' : 'go';
   }, skill: 1,
 
   // ---- 每帧 ----
@@ -113,7 +116,7 @@ export const G = {
   shaft(dt) { // 三排怎么转、凸块转到哪、离合片开多大，只管看得见的
     const s = this.sim, play = this.state === 'play', live = play || this.state === 'win', F = play ? this.open_() : [];
     for (let r = 0; r < 3; r++) {
-      const held = play && (s.off[r] || s.hold || s.loose[r]) || this.state === 'lost' || this.state === 'win', e = blank(); for (const f of F) if (f.kind !== 'Wire') f.fx(e); const to = held ? 0 : e.row[r] * (play ? s.rpm : 1); this.vis[r] += (to - this.vis[r]) * (1 - Math.exp(-dt * (to < this.vis[r] ? 7 : 2.4)));
+      const held = play && (s.off[r] || s.hold || s.loose[r]) || this.state === 'lost' || this.state === 'win', e = blank(); for (const f of F) if (f.kind !== 'Wire') f.fx(e); play && this.lean(e); const to = held ? 0 : e.row[r] * (play ? s.rpm : 1); this.vis[r] += (to - this.vis[r]) * (1 - Math.exp(-dt * (to < this.vis[r] ? 7 : 2.4)));
       const was = this.turn[r], v = this.vis[r], lv = held ? v : .62 + .38 * v; this.lugv[r] = lv / KICK[r]; this.lug[r] += this.lugv[r] * dt; this.turn[r] = this.lug[r]; if (play && s.loose[r]) this.turn[r] = this.lug[r] -= dt * .16; if (live && Math.floor(was * 8) !== Math.floor(this.turn[r] * 8)) A.tick(r, v); this.gapx[r] = damp(this.gapx[r], play && (s.off[r] || s.loose[r]) ? 1 : 0, 14, dt);
     }
     this.main += dt * .9 * (play ? (s.loose[0] || s.loose[2] ? 0 : s.rpm) : this.state === 'menu' ? 1 : 0); const fl = this.flick ? (Math.sin(this.now * 31) + Math.sin(this.now * 17.3) > .4 ? 1 : .08) : this.bigTo; this.big = damp(this.big, fl, this.flick ? 40 : 12, dt);
@@ -129,7 +132,7 @@ export const G = {
   host: {
     live: () => G.state === 'play' && !G.paused, ready: () => G.ct >= .6 && !G.leave, need: f => f.need(),
     find(x, y) { let b = null, m = G.hud.REACH; for (const f of G.open_()) { const s = G.scr(f.mid && grip.t !== f ? f.mid() : f.a()), d = Math.hypot(s.x - x, s.y - y) - size(f) * s.k; if (d < m) { m = d; b = f; } } return b; }, // 点到哪一处：最近的算
-    bite(f) { G.awake0(); G.cur = f; f.home = null; G.go(.32); grip.take(f, spec(f)); if (f.by === 'turn') grip.ang = .55; G.fl = 0; f.idle = 0; if (!G.hard && f.run && !G.ui.taught && !G.taught) { G.taught = G.ui.taught = 1; G.hud.say('点停修得快，这一圈白算。', 'alert'); } },
+    bite(f) { G.awake0(); G.cur = f; f.home = null; G.go(.32); grip.take(f, spec(f)); if (f.by === 'turn') grip.ang = .55; G.fl = 0; f.idle = 0; if (!G.hard && f.run && !G.ui.taught && !G.taught) { G.taught = G.ui.taught = 1; G.hud.say('圈没过半就停，过了半别停。', 'alert'); } },
     wrong(f, k) { if (k < 0) return; G.bk = { f, t: 0 }; A.wrong(); if (G.hard) G.sim.t = Math.max(1, G.sim.t - 2); },
     loose(stay) { if (stay) { grip.free(); G.held = G.weld = null; G.spray = false; return; } G.free(); G.host.home(); }, home() { if (G.cur) { G.free(); G.cur = null; G.go(.5); } }, see() { G.host.home(); }, dial() { G.host.home(); },
     sight() { if (G.gauge < 1 || G.xT > 0) return; G.host.home(); G.gauge = 0; G.xT = LOOK; G.fastT = 0; G.used++; G.plan = 0; G.think(1); for (const f of G.open_()) f.tip = f.r >= 0 && f.run ? { stop: '现在停', go: '别停', wait: '转满再停' }[G.advise(f)] : ''; A.focus(); }, act: () => G.halt(),

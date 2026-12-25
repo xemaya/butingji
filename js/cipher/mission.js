@@ -6,7 +6,7 @@ import { Screw, Hair, Skew, Cup, Slip, Leak, Relay, Wire, Lamp, Motor, Plug, Rin
 const R3 = [0, 1, 2], drums = K => (r = -1) => (r < 0 ? R3 : [r]).flatMap(r => L.bad.map(c => () => new K(r, c))), F = { // 每种故障能出在哪几处
   Screw: drums(Screw), Hair: drums(Hair), Skew: drums(Skew), Cup: drums(Cup), Slip: r => (r >= 0 ? [r] : [0, 2]).map(r => () => new Slip(r)), Leak: () => [() => new Leak()], Relay: () => [() => new Relay()], Wire: r => (r >= 0 ? [r] : R3).map(r => () => new Wire(r)), Motor: () => [() => new Motor()], Plug: () => [() => new Plug()], Lamp: () => [() => new Lamp()],
 };
-export const GAP = 56, any = a => a[Math.floor(Math.random() * a.length)];
+export const GAP = 59, any = a => a[Math.floor(Math.random() * a.length)];
 const fits = f => !G.faults.some(x => !x.done && x.kind === f.kind && (x.r === f.r || f.r < 0)) && G.apart(f) >= GAP, opts = (n, r) => F[n](r).map(f => f()).filter(fits); // 离别的坏处够远，手指才点得开；同一排不会同时坏两处一样的
 export const make = (n, r) => { const O = opts(n, r); return O.length ? G.add(any(O)) : null; };
 const clear = () => !G.open_().length, within = (sec, f) => { let t = 0; return d => (t += d) > sec || f(); }, lamps = n => () => G.sim.lamps >= n;
@@ -26,7 +26,7 @@ export function* mission() {
   // 二、一次来两处。然后第一次三排齐停：灯亮了，又灭了
   yield lamps(2); yield () => H || G.time > 31; yield* wave(['Slip', 2], ['Hair', 0]); if (H) { yield* next(5, 'Cup', 1); yield* next(4, 'Screw', 2); } yield lamps(3); yield* check(); tip('对不上，接着找。', 'calm'); yield* nope();
   // 三、黄排老打滑，病根在上面
-  yield 1.4; yield () => G.room(2); make('Leak'); A.drop(.2, .8); yield .3; G.add(new Slip(1, true)); yield* next(6, 'Screw', 2); if (H) yield* next(5, 'Cup', 0); yield lamps(4); yield* wave(['Wire'], ['Skew', 2]); if (H) { yield* next(5, 'Hair', 0); yield* next(5, 'Cup', 2); }
+  yield 1.4; yield () => G.room(2); const k = make('Leak'); A.drop(.2, .8); yield .3; yield () => G.oily() || !k || k.done; yield* next(6, 'Screw', 2); if (H) yield* next(5, 'Cup', 0); yield lamps(4); yield* wave(['Wire'], ['Skew', 2]); if (H) { yield* next(5, 'Hair', 0); yield* next(5, 'Cup', 2); }
   // 四、电机：先是整台变慢，再是三排齐停，可灯没亮
   yield lamps(5); yield* wave(['Motor'], ['Skew', 0]); if (H) yield* next(4, 'Screw', 2); yield* next(6, 'Relay'); if (H) yield* next(5, 'Hair', 1); yield clear; if (s.lamps < 6) { yield 1; make('Plug'); A.brake(); yield 1; tip('灯没亮，不是找到了。', 'panic'); if (H) yield* next(3, 'Cup', 2); }
   // 五、第二次齐停：灯一亮一灭，灯线虚接，补好才算数

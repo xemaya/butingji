@@ -1,18 +1,18 @@
 /* 密码破译机自动试玩：按人的速度操作整场，走的是 js/hud.js 的点按规则。只在本地用，不发布。
    await bot({ way:'smart'|'never'|'always', skill:1, hard:false, eye:0|1, think:秒, stop:秒, until:G=>bool, side:1|-1, first:1, hold:1 })
-   way 停不停：never 从不停；always 一咬住就停；smart 看右上角那条：刚起头就停，已经转满就停，快满了等它满，其余不停
-   skill 手速，think 每处新故障要琢磨多久（用“看穿”就不用想），eye 攒满就用“看穿”，照它排的次序和它说的停不停来
+   way 停不停：never 从不停；always 一咬住就停；smart 看“停”外面那圈：没过半就停，过了半边躲边修，转满了再停
+   skill 手速，think 每处新故障要琢磨多久（用“看穿”就不用想），eye 攒满就用“看穿”，照它排的次序来；它说别停就不停，说停也先看一眼圈过没过半
    first 当成第一次玩（会多几句教学）。tap 每点一下多少秒（默认 0.6） */
 window.JH_BOT = true;
 window.bot = async (o = {}) => {
-  const { G, frame, UI, grip } = window.JH, { DANGER } = await import('/js/cipher/faults.js'), { LAP } = await import('/js/cipher/sim.js'), hud = G.hud, sk = o.skill || 1, q2 = Math.sqrt(sk), dt = 1 / 60, tau = Math.PI * 2, way = o.way || 'smart', TAP = o.tap ?? .6; window.JH_HOLD = true;
+  const { G, frame, UI, grip } = window.JH, { DANGER } = await import('/js/cipher/faults.js'), { TUNE } = await import('/js/cipher/sim.js'), hud = G.hud, sk = o.skill || 1, q2 = Math.sqrt(sk), dt = 1 / 60, tau = Math.PI * 2, way = o.way || 'smart', TAP = o.tap ?? .6; window.JH_HOLD = true;
   UI.played = !o.first; UI.taught = !o.first; UI.best = 0; if (!o.resume) UI.go(!!o.hard); let tk = 0, taps = 0, peak = 0, early = 0; const log = [], live = () => G.state === 'play', busy = {}, kinds = {};
   const S = async (n = 1) => { for (let i = 0; i < n && live(); i++) { frame(dt, !!o.draw); const k = G.open_().length; peak = Math.max(peak, k); if (G.time < 30) early = Math.max(early, k); if (o.each) o.each(G); if (o.stop && G.time > o.stop) throw 'stop'; if (o.until && o.until(G)) throw 'stop'; if (++tk % 600 === 0) await new Promise(r => setTimeout(r)); if (tk % 900 === 0) log.push(`${Math.round(G.time)}:${G.sim.lamps}/${Math.round(G.sim.t)}${G.open_().map(f => f.kind.slice(0, 2)).join('')}`); } };
   const er = (a = 9) => (Math.random() - .5) * a / sk, sec = t => S(Math.round(t * 60)), seen = new Set(), tap = async (f, t = TAP) => { await sec(t); taps++; f(); };
   const diag = async f => { if (seen.has(f)) return; seen.add(f); await sec((o.think || 0) * (.6 + Math.random() * .8) * (f.boss ? .3 : 1)); };
   const side = o.side || 1, pad = () => ({ x: G.w * (side > 0 ? .86 : .14), y: G.h * .62 }), at = p => { hud.down(p.x, p.y); hud.up(); }, pick = async k => { if (G.tool !== k) await tap(() => hud.pick(k)); }, hit = f => tap(() => { const s = G.scr(f.mid ? f.mid() : f.a()); at({ x: s.x + er(18), y: s.y + er(18) }); });
   // 停不停
-  const halt = async () => { await tap(() => { if (G.act()) G.host.act(); }, TAP * .8); }, want = f => { if (!f.run || f.done || grip.t !== f || !G.act() || way === 'never') return false; if (way === 'always') return true; const s = G.sim, k = s.phi(f.r), left = 1 - f.p; if (s.full(f.r)) return left > .3; if (tips.has(f)) return tips.get(f) === 'stop' && !f.p; return k * LAP[f.r] < 3.4 / sk && left > .45; }, tips = new Map();
+  const halt = async () => { await tap(() => { if (G.act()) G.host.act(); }, TAP * .8); }, want = f => { if (!f.run || f.done || grip.t !== f || !G.act() || way === 'never') return false; if (way === 'always') return true; const s = G.sim, k = s.phi(f.r), left = 1 - f.p; if (s.full(f.r)) return left > .3; if (tips.has(f) && tips.get(f) !== 'stop') return false; return k < TUNE.half - .04 && left > .45; }, tips = new Map();
   // 不停的时候躲着凸块：看着红弧转过来，手停一下。手慢的人更容易没躲开
   let kid = -1, skip = false; const duck = f => { if (!f.run || f.by === 'tap') return false; const l = f.late(), id = Math.round(G.lug[f.r] - f.phase()); if (id !== kid) { kid = id; skip = Math.random() < .10 / sk; } return !skip && Math.abs(l) < DANGER / 2 + .09; };
   const mid = async f => { if (want(f)) { hud.up(); await halt(); return true; } return false; };
@@ -36,10 +36,10 @@ window.bot = async (o = {}) => {
     await S(2);
   } } catch (x) { if (x !== 'stop') { window.JH_HOLD = false; throw x; } }
   const end = G.state === 'play' ? 'stop' : G.state; if (end !== 'stop' && !o.hold) for (let i = 0; i < 300; i++) frame(dt, false); frame(dt); if (!o.hold) window.JH_HOLD = false;
-  return { end, time: +G.time.toFixed(0), t: Math.round(G.sim.t), lamps: G.sim.lamps, stops: G.sim.stops, lost: Math.round(G.sim.lost), knocks: G.knocks, rank: end === 'win' && G.res ? G.res.rank : null, used: G.used, taps, peak, early, tally: G.tally.join('/'), left: G.open_().map(f => f.kind).join(), log: log.join(' ') };
+  return { end, time: +G.time.toFixed(0), t: Math.round(G.sim.t), lamps: G.sim.lamps, stops: G.sim.stops, lost: Math.round(G.sim.lost), knocks: G.knocks, slips: G.slips, rank: end === 'win' && G.res ? G.res.rank : null, used: G.used, taps, peak, early, tally: G.tally.join('/'), left: G.open_().map(f => f.kind).join(), log: log.join(' ') };
 };
 // 一批：每种设置跑 n 场，给出通关率和余量
-window.bots = async (sets, n = 6) => { const out = []; for (const s of sets) { const R = []; for (let i = 0; i < n; i++) R.push(await bot(s)); const w = R.filter(r => r.end === 'win'), av = (k, Q = R) => Q.length ? +(Q.reduce((a, r) => a + r[k], 0) / Q.length).toFixed(1) : 0; out.push({ set: JSON.stringify(s), win: w.length, n, time: av('time'), t: w.map(r => r.t), lamps: R.filter(r => r.end !== 'win').map(r => r.lamps), stops: av('stops'), lost: av('lost'), knocks: av('knocks'), used: av('used'), taps: av('taps'), peak: Math.max(...R.map(r => r.peak)), early: Math.max(...R.map(r => r.early)), rank: R.map(r => r.rank || 'x').join(''), log: R[0].log }); } return out; };
+window.bots = async (sets, n = 6) => { const out = []; for (const s of sets) { const R = []; for (let i = 0; i < n; i++) R.push(await bot(s)); const w = R.filter(r => r.end === 'win'), av = (k, Q = R) => Q.length ? +(Q.reduce((a, r) => a + r[k], 0) / Q.length).toFixed(1) : 0; out.push({ set: JSON.stringify(s), win: w.length, n, time: av('time'), t: w.map(r => r.t), lamps: R.filter(r => r.end !== 'win').map(r => r.lamps), stops: av('stops'), lost: av('lost'), knocks: av('knocks'), slips: av('slips'), used: av('used'), taps: av('taps'), peak: Math.max(...R.map(r => r.peak)), early: Math.max(...R.map(r => r.early)), rank: R.map(r => r.rank || 'x').join(''), log: R[0].log }); } return out; };
 // 摆一个静止的画面看效果：still({ f:G=>{…}, n:帧数, t:剩几秒, q:[三排转到哪], hard, menu })
 window.still = (o = {}) => {
   const G = JH.G; window.JH_BOT = true; window.JH_HOLD = true; if (o.menu) { G.menu(); for (let i = 0; i < (o.n || 90); i++) JH.frame(1 / 60, i > 80); return 0; } if (G.state !== 'play' || o.fresh) JH.UI.go(!!o.hard);

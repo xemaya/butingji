@@ -42,16 +42,17 @@ export const UI = {
     if (!f.run || f.by === 'tap') return; const drum = f.c >= 0, h = G.scr(f.hub()), r = drum ? .47 * h.k : R(f, h) + 15, half = DANGER / 2 * G.lugv[f.r] * TAU, to = drum ? -TAU / 4 + (f.notch || 0) * TAU : -TAU / 4, a = to + f.phase() * TAU, hot = f.kick;
     pen.arc(h.x, h.y, r); pen.ink(hot ? 5 : 2, hot ? HOT : '#fff4d2', hot ? .9 : .35); pen.arc(h.x, h.y, r, a - half, a + half); pen.ink(9, HOT); const c = Math.cos(to), s = Math.sin(to); pen.g.beginPath(); pen.g.moveTo(h.x + c * (r - 9), h.y + s * (r - 9)); pen.g.lineTo(h.x + c * (r + 11), h.y + s * (r + 11)); pen.ink(4, '#fff');
   },
-  cost(pen, f) { // 停的代价：按钮外面一圈，就是这一圈已经转了几成，停了全白算
+  cost(pen, f) { // 停的代价：按钮外面一圈，就是这一圈已经转了几成
     const o = G.hud.app.getBoundingClientRect(), q = G.hud.e.act.getBoundingClientRect(), x = (q.left + q.right) / 2 - o.left, y = (q.top + q.bottom) / 2 - o.top, r = G.hud.e.act.offsetWidth / 2 + 6, full = G.sim.full(f.r); if (r < 20) return;
-    pen.arc(x, y, r); pen.ink(4, '#fff4d2', .30); pen.arc(x, y, r, -TAU / 4, -TAU / 4 + TAU * (full ? 1 : G.sim.phi(f.r))); pen.ink(7, full && Math.sin(G.now * 9) > 0 ? '#fff' : INK[f.r]);
+    const top = -TAU / 4, mid = top + TAU * TUNE.half, k = G.sim.phi(f.r), late = G.sim.tardy(f.r); pen.arc(x, y, r, top, mid); pen.ink(4, '#fff4d2', .45); pen.arc(x, y, r, mid, top + TAU); pen.ink(4, HOT, .75); // 前半圈白，后半圈红：转进红的那半，停就要丢字母
+    pen.arc(x, y, r, top, top + TAU * (full ? 1 : k)); pen.ink(8, full ? Math.sin(G.now * 9) > 0 ? '#fff' : INK[f.r] : late ? HOT : '#fff4d2'); const c = Math.cos(mid), s = Math.sin(mid); pen.g.beginPath(); pen.g.moveTo(x + c * (r - 6), y + s * (r - 6)); pen.g.lineTo(x + c * (r + 7), y + s * (r + 7)); pen.ink(3, '#fff');
   },
   mini(g) { // 右上角的小图：上面八个格子，找到的字母一个个填进去；下面三条是三排这一圈各转到哪了
     const s = G.sim, n = s.lamps, word = G.body.word, w8 = (W - 16) / 8; g.fillStyle = 'rgba(12,20,19,.78)'; g.beginPath(); g.roundRect(0, 0, W, H, 6); g.fill(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 12px "B612",Arial,sans-serif';
     for (let i = 0; i < 8; i++) { const x = 8 + i * w8, on = i < n; g.fillStyle = on ? '#ffe3a0' : '#26302c'; g.fillRect(x + .75, 4, w8 - 1.5, 15); g.fillStyle = on ? '#1b1408' : '#c9a55a'; const t = on ? word[i] : i === n ? ABC[Math.floor(G.now * 9) % ABC.length] : ''; if (t) g.fillText(t, x + w8 / 2, 12.2); }
     for (let r = 0; r < 3; r++) {
       const y = 24 + r * 10, w = W - 16, k = n >= 8 ? 1 : s.phi(r), v = clamp(s.v[r]), full = s.full(r), bad = s.off[r] || s.loose[r] || v < .15 && !full; g.fillStyle = bad ? '#5a1f18' : '#2a332f'; g.fillRect(8, y, w, 7); g.save(); g.beginPath(); g.rect(8, y, w * k, 7); g.clip(); g.fillStyle = full ? '#fff4d2' : INK[r]; g.fillRect(8, y, w, 7);
-      if (!full) { g.fillStyle = 'rgba(0,0,0,.28)'; const o = (G.turn[r] * 26) % 12; for (let x = -12 + (o + 12) % 12; x < w; x += 12) g.fillRect(8 + x, y, 5, 7); } g.restore(); if (bad || !full && G.e.row[r] < .9 && Math.sin(G.now * 8) > -.3) { g.strokeStyle = HOT; g.lineWidth = 2; g.strokeRect(8, y, w, 7); } // 这排有毛病，闪红框
+      if (!full) { g.fillStyle = 'rgba(0,0,0,.28)'; const o = (G.turn[r] * 26) % 12; for (let x = -12 + (o + 12) % 12; x < w; x += 12) g.fillRect(8 + x, y, 5, 7); } g.restore(); g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(8 + w * TUNE.half - .75, y, 1.5, 7); if (bad || !full && G.e.row[r] < .9 && Math.sin(G.now * 8) > -.3) { g.strokeStyle = HOT; g.lineWidth = 2; g.strokeRect(8, y, w, 7); } // 白线是一半；这排有毛病，闪红框
     }
   },
 };
