@@ -55,7 +55,7 @@ export const G = {
   add(f) { if (this.faults.every(x => x.done)) this.nth++; this.faults.push(f); f.born && f.born(); return f; },
   sink(m) { this.alt = Math.max(0, this.alt - m); this.shake = Math.max(this.shake, 5); buzz(m > 20 ? 45 : 25); },
   rate(q, p, o = {}) { this.tally[q]++; this.qs.push([q, o.w || 1]); if (q >= 3) { this.combo++; this.maxC = Math.max(this.maxC, this.combo); this.gauge = Math.min(1, this.gauge + (q === 4 ? .08 : .055) * (o.w || 1) * (this.hard ? 1.4 : 1)); } else if (q < 2) { this.combo = 0; this.sink(q ? 15 : 30); } this.score += [0, 40, 120, 240, 400][q] * (o.w || 1) * (1 + Math.min(10, this.combo) * .08) | 0; A.rate(q, this.combo); this.hud.pop(this.pin(p), q, q >= 3 ? this.combo : 0); },
-  note(s, p, q = 1) { this.hud.note(this.pin(p), s, q); }, pin(p) { const s = this.scr(p); return { x: s.x, y: s.y }; }, // 字钉在屏幕上蹦出来的地方，镜头转去下一颗也不跟着跑
+  note(s, p, q = 1) { this.hud.note(this.pin(p), s, q); }, pin(p) { const s = this.scr(p), f = this.cur; return f && this.ct >= 1 ? { x: s.x - Math.max(22, size(f) * s.k * 1.2 + 7) - 64, y: s.y + 68 } : { x: s.x, y: s.y }; }, // 字钉在屏幕上蹦出来的地方，镜头转去下一颗也不跟着跑；咬着的时候放在零件左边，上面是提示牌，右边是工具
   strike() { this.flash = 1; this.sky.u.bx.value = rnd(-.9, .9); A.thunder(); this.shake = 14; },
   reset() {
     const e = this.e; this.cancel(); e.xray(false); this.faults.forEach(f => f.m && f.m.parent && f.m.parent.remove(f.m)); this.beads.forEach(m => m.parent && m.parent.remove(m)); e.planets.forEach(p => p.userData.mt.emissive.setRGB(0, 0, 0));

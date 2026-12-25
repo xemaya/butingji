@@ -60,7 +60,7 @@ export function pose(f, tool) {
     else if (k === 'Shard') q.a = 1.1;
   } else if (tool === WD) { q.a = trail(f); q.f = .24; q.tilt = .22; if (G.weld === f) { const s = G.scr(q.v), x = G.vp.x - s.x, y = G.vp.y - s.y, l = Math.hypot(x, y) || 1, m = Math.min(1, 30 / l); q.v = G.wld(s.x + x * m, s.y + y * m, s.d - .02); } }
   else if (tool === CO) { q.v = f.a(); q.v.add(V(.55, .35, .5).multiplyScalar(t.s)); q.a = .55; q.f = .15; }
-  else if (tool === OI) { q.a = .95; q.v.y += .05; q.tilt = .12; q.f = .12; }
+  else if (tool === OI) { q.a = .52; q.v.y += .05; q.tilt = .12; q.f = .12; }
   else if (tool === HM) { q.a = .30; q.tilt = .15; q.up = .04; q.f = .14; }
   if (q.f) { q.v.lerp(G.cam.position, q.f); q.s *= 1 - q.f; } return q;
 }
