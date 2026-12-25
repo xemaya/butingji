@@ -60,7 +60,8 @@ export class Grip {
       if (!this.v) this.start(); const k = Math.ceil(Math.abs(d) / .8); for (let i = 0; i < k && this.v; i++) { this.ang = wrap(this.ang + d / k); this.feed(); } if (this.t && (this.notch += Math.abs(d)) > TAU / 12) { this.notch = 0; this.h.notch && this.h.notch(this.t); } return;
     }
     if (m === 'tap' || m === 'hold') return; if (this.mv < SLACK && !this.v) return; if (!this.v) this.start(); if (!this.v) return;
-    this.dx += dx * g; this.dy += dy * g; const M = val(this.spec.max ?? 0), l = hyp(this.dx, this.dy); if (M && l > M) { this.dx *= M / l; this.dy *= M / l; } this.feed();
+    const t = this.t, n = m === 'drag' ? Math.ceil(hyp(dx, dy) * g / 16) || 1 : 1, M = val(this.spec.max ?? 0); // 拖：甩得再快也一小步一小步走，不会从要对准的地方跳过去
+    for (let i = 0; i < n && this.v && this.t === t; i++) { this.dx += dx * g / n; this.dy += dy * g / n; const l = hyp(this.dx, this.dy); if (M && l > M) { this.dx *= M / l; this.dy *= M / l; } this.feed(); }
   }
   up() { const tap = this.mv < 10 && this.tt < .35; this.touch = false; this.wait = false; if (this.t && this.v && (this.spec.mode === 'hold' || this.spec.mode === 'trace')) { const t = this.t; this.v = null; this.h.lift(t); } return tap; } // 画圈和拖：抬手只是停下，进度和位置都留着
 

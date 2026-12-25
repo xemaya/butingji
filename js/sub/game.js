@@ -30,8 +30,9 @@ export const G = {
   // ---- 镜头 ----
   fit(rw, rh) { const p = this.pad, uh = p ? 1 - (p.t + p.b) / this.h : 1 - 210 / this.h; return Math.max(rh / TN / uh, rw / TN / (this.w / this.h) / .94); },
   target(v) {
-    let look, n, d, m = 1; const now = this.now;
-    if (v === 'menu') { d = this.fit(5.0, 3.5); const s = d * TN, a = this.w / this.h; look = this.port ? V(.2, -s * .30, 0) : V(-s * a * .30, .1, 0); n = V(Math.sin(now * .11) * .42 + .22, .10 + Math.sin(now * .17) * .09, 1); if (!this.port) d *= .94; }
+    let look, n, d, m = 1; const now = this.now, Q = this.spot(v);
+    if (Q) { d = this.h / 2 / TN / Q.s; look = V(Q.at[0], Q.at[1], .1); n = v === 'all' ? V(.05, .06, 1) : v === 'spool' ? V(0, .02, 1) : v === 'core' ? V(.06, .10, 1) : V(0, .07, 1); m = v === 'all' ? 1 : v === 'spool' ? .25 : v === 'core' ? .5 : .45; }
+    else if (v === 'menu') { d = this.fit(5.0, 3.5); const s = d * TN, a = this.w / this.h; look = this.port ? V(.2, -s * .30, 0) : V(-s * a * .30, .1, 0); n = V(Math.sin(now * .11) * .42 + .22, .10 + Math.sin(now * .17) * .09, 1); if (!this.port) d *= .94; }
     else if (v === 'all') { if (this.port) { d = Math.max(this.fit(4.36, 2.75), this.wb > 1 ? 2.9 / TN / (1 - this.wb / this.h) : 0); look = V(.09, 0, .1); n = V(0, .05, 1); } else { d = this.fit(4.95, 3.05); look = V(.12, .1, .1); n = V(.05, .08, 1); } } // 竖屏把船头船尾让到画外，五个舱占满屏宽
     else if (v === 'core') { d = this.fit(1.0, .92); look = V(CORE.x, CORE.y, .5); n = V(.06, .10, 1); m = .5; }
     else if (v === 'spool') { d = this.fit(.60, .54); look = V(CORE.x, CORE.y, .1); n = V(0, .02, 1); m = .25; }
@@ -39,11 +40,12 @@ export const G = {
     const st = this.ptr.touch || !this.ptr.seen || this.state !== 'play', px = st ? 0 : (this.ptr.x / this.w - .5) * -.10, py = st ? 0 : (this.ptr.y / this.h - .5) * .07; n.normalize(); n.applyAxisAngle(V(0, 1, 0), this.az * m + px); n.applyAxisAngle(V(1, 0, 0), this.el * m + py);
     const pos = look.clone().addScaledVector(n, d); return { pos, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, look, V(0, 1, 0))), d };
   },
-  go(v, dur = .7) { if (v === this.view && this.ct >= 1 && !this.cur) return; if (v === this.view && this.cur) dur = .35; this.from = { pos: this.cam.position.clone(), q: this.cam.quaternion.clone(), vo: this.vo }; this.view = v; this.ct = 0; this.cd = dur; this.az = this.el = 0; this.cancel(); if (this.state === 'play') A.whoosh(); this.ui.view(v); },
+  spot(v) { return this.wide && this.state === 'play' && v !== 'menu' ? this.ui.put(v) : null; }, // 手机横屏：船和舱放在仪表、工具和按钮让出来的最大空处
+  go(v, dur = .7) { if (v === this.view && this.ct >= 1 && !this.cur) return; if (v === this.view && this.cur) dur = .35; this.from = { pos: this.cam.position.clone(), q: this.cam.quaternion.clone(), vo: this.vo, wo: this.wx }; this.view = v; this.ct = 0; this.cd = dur; this.az = this.el = 0; this.cancel(); if (this.state === 'play') A.whoosh(); this.ui.view(v); },
   camera(dt) {
     const f = this.cur, t = f ? close(f) : this.target(this.view), c = this.cam; let k = 1; if (this.ct < 1) { this.ct = Math.min(1, this.ct + dt / this.cd); k = f ? 1 - (1 - this.ct) ** 3 : sm(0, 1, this.ct); c.position.lerpVectors(this.from.pos, t.pos, k); c.quaternion.slerpQuaternions(this.from.q, t.q, k); } else { c.position.copy(t.pos); c.quaternion.copy(t.q); }
     const s = this.shake * .0015 / (this.view === 'spool' || f ? 2 : 1); c.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(-s, s) + Math.sin(this.now * .6) * .003, rnd(-s, s), 0))); this.shake = Math.max(0, this.shake - dt * 14);
-    this.wb = damp(this.wb || 0, this.state === 'win' && this.port ? this.ui.billH : 0, 2.2, dt); c.aspect = this.w / this.h; c.fov = FOV; const off = f ? this.h / 2 - eyeline() : this.state === 'play' ? this.pad ? (this.pad.b - this.pad.t - (this.port && this.view === 'all' ? 40 : 0)) / 2 : 22 : this.wb / 2; /* 竖屏结算时船让到成绩单上面 */ this.vo = this.ct < 1 && this.state === 'play' && this.from.vo != null ? lerp(this.from.vo, off, k) : damp(this.vo || 0, off, this.state === 'win' ? 2.2 : f ? 14 : 5, dt); this.wx = damp(this.wx || 0, this.state === 'win' && !this.port && this.ui.billH ? this.ui.billW / 2 : 0, 2.2, dt); c.setViewOffset(this.w, this.h, this.wx, this.vo, this.w, this.h); c.updateMatrixWorld(); this.dist = t.d;
+    this.wb = damp(this.wb || 0, this.state === 'win' && this.port ? this.ui.billH : 0, 2.2, dt); c.aspect = this.w / this.h; c.fov = FOV; const Q = f ? this.wide && this.state === 'play' ? this.ui.hold() : null : this.spot(this.view), off = Q ? this.h / 2 - Q.y : f ? this.h / 2 - eyeline() : this.state === 'play' ? this.pad ? (this.pad.b - this.pad.t - (this.port && this.view === 'all' ? 40 : 0)) / 2 : 22 : this.wb / 2; /* 竖屏结算时船让到成绩单上面 */ this.vo = this.ct < 1 && this.state === 'play' && this.from.vo != null ? lerp(this.from.vo, off, k) : damp(this.vo || 0, off, this.state === 'win' ? 2.2 : f ? 14 : 5, dt); const ox = Q ? this.w / 2 - Q.x : this.state === 'win' && !this.port && this.ui.billH ? this.ui.billW / 2 : 0; this.wx = Q && this.ct < 1 && this.from.wo != null ? lerp(this.from.wo, ox, k) : damp(this.wx || 0, ox, Q ? f ? 14 : 5 : 2.2, dt); c.setViewOffset(this.w, this.h, this.wx, this.vo, this.w, this.h); c.updateMatrixWorld(); this.dist = t.d;
   },
 
   // ---- 过程 ----
@@ -76,7 +78,7 @@ export const G = {
   // ---- 咬住：点中一处，镜头推近，工具飞过去咬在零件上；松开之前，手在屏幕哪里动都算数 ----
   fits(f, k = this.tool) { return f.need() === k || k === CO && !!f.wet; },
   aim(f) { // 镜头推到这一处；从别的舱点故障牌过来也是这一下
-    if (this.cur === f && !this.endT) return; const far = f.view !== this.view; this.free(); this.from = { pos: this.cam.position.clone(), q: this.cam.quaternion.clone(), vo: this.vo }; this.ct = 0; this.cd = far ? .6 : .32; this.far = far; this.cur = f; this.look = 0; if (far) { this.view = f.view; this.az = this.el = 0; A.whoosh(); } this.ui.view(this.view);
+    if (this.cur === f && !this.endT) return; const far = f.view !== this.view; this.free(); this.from = { pos: this.cam.position.clone(), q: this.cam.quaternion.clone(), vo: this.vo, wo: this.wx }; this.ct = 0; this.cd = far ? .6 : .32; this.far = far; this.cur = f; this.look = 0; if (far) { this.view = f.view; this.az = this.el = 0; A.whoosh(); } this.ui.view(this.view);
   },
   bite(f) { grip.take(f, spec(f, this.tool)); if (grip.mode === 'turn' && !this.relay) grip.ang = .55; this.fl = this.far ? -1.4 : 0; this.far = false; f.idle = 0; },
   snap() { const f = grip.t; f.bt = this.now; A.bite(); buzz(18); }, // 咔
@@ -118,7 +120,7 @@ export const G = {
     // 看穿：时间停住，一动手就接着走
     if (this.xT > 0) { p.t += dt; this.xT -= dt; if ((this.hb = (this.hb || 0) - dt) < 0) { this.hb = .85; A.tn(54, .16, .5, 'sine', 32); } if (this.xT <= 0) { this.xT = 1; this.open(); } this.loops(); return; }
     this.time += gd; this.fastT = Math.max(0, this.fastT - dt);
-    if (this.gauge >= 1 && !this.full && this.sayT > 2.4 && !this.gt && this.open_().filter(f => f.fx).length > 1) { this.full = 1; this.say(`分不清先后就用“看穿”，${p.touch ? '点右下角' : '按空格'}。时间停住，病根、剩多少秒、先救哪个，都会标出来。`, 'alert'); }
+    if (this.gauge >= 1 && !this.full && this.sayT > 2.4 && !this.gt && this.open_().filter(f => f.fx).length > 1) { this.full = 1; this.say(`分不清先后就用“看穿”，${p.touch ? this.wide && this.lefty ? '点左下角' : '点右下角' : '按空格'}。时间停住，病根、剩多少秒、先救哪个，都会标出来。`, 'alert'); }
     // 流程脚本：产出数字就等几秒，产出函数就等到它为真
     while (!this.wait || this.wait(gd)) { const r = this.run.next(); if (r.done) { this.wait = () => false; break; } if (typeof r.value === 'number') { let t = r.value; this.wait = d => (t -= d) <= 0; } else this.wait = r.value; break; }
     if (this.state !== 'play') return;

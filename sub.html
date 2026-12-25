@@ -34,10 +34,11 @@
       <p id="note"></p>
     </div>
     <button id="snd" type="button" aria-label="声音开关"></button>
+    <button id="fs" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg><b>全屏</b></button>
   </section>
   <section id="result"><div id="bill"></div></section>
   <section id="fail"><div class="box"><h2 id="f-h">到了压溃深度</h2><p id="f-p"></p><div class="row"><button id="f-re" class="main" type="button">再潜一次</button><button id="f-me" class="ghost" type="button">回主页</button></div></div></section>
-  <section id="pause"><div class="box"><h2>暂停</h2><p>点坏的地方，工具对了就咬在零件上。之后手在屏幕哪里动都算，抬手只是停一下。点别的坏处、换别的工具，或看全船，就松开。</p><p class="kb">1–6 换工具，左右键换相邻的舱，Q 或右键看全船，空格看穿。</p><p>水过黄线就漫到隔壁，再高设备就停转。救不过来时，用扳手顺时针拧舱边的手轮封舱；逆时针能再打开。</p><p>“看穿”攒满后能用：时间停 6 秒，病根和先救哪个都标出来。一动手时间就接着走，之后 8 秒手上更快。</p><div class="row"><button id="p-go" class="main" type="button">继续</button><button id="p-re" class="ghost" type="button">重来</button><button id="p-me" class="ghost" type="button">回主页</button><button id="p-sn" class="ghost" type="button"></button></div></div></section>
+  <section id="pause"><div class="box"><h2>暂停</h2><div class="tx"><p>点坏的地方，工具对了就咬在零件上。之后手在屏幕哪里动都算，抬手只是停一下。点别的坏处、换别的工具，或看全船，就松开。</p><p class="kb">1–6 换工具，左右键换相邻的舱，Q 或右键看全船，空格看穿。</p><p>水过黄线就漫到隔壁，再高设备就停转。救不过来时，用扳手顺时针拧舱边的手轮封舱；逆时针能再打开。</p><p>“看穿”攒满后能用：时间停 6 秒，病根和先救哪个都标出来。一动手时间就接着走，之后 8 秒手上更快。</p></div><div class="row"><button id="p-go" class="main" type="button">继续</button><button id="p-re" class="ghost" type="button">重来</button><button id="p-me" class="ghost" type="button">回主页</button><button id="p-sn" class="ghost" type="button"></button><button id="p-fs" class="ghost" type="button" hidden><b>全屏</b></button><button id="p-hd" class="ghost" type="button"></button></div></div></section>
   <section id="gone"><div class="box"><h2>画面断开了</h2><p id="g-p">显卡把画面收走了，正在接回来。这一场不会丢。</p><div class="row"><button id="g-re" class="main" type="button" hidden>重新载入</button></div></div></section>
   <div id="boot"><b>深潜器</b><span id="bootp">正在注水</span></div>
 </div>

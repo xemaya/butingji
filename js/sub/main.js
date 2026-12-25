@@ -13,9 +13,11 @@ import { UI } from './ui.js';
 import { grip, pose } from './bite.js';
 import { S as A } from './audio.js';
 import { Show } from './show.js';
+import { shell } from '../shell.js';
 const el = id => document.getElementById(id), cv = el('gl'), ov = el('ov'); let r, scene, cam, view, K, tools, last = 0, q = 1, was = 0, q0 = 1, lock = false, acc = 0, cnt = 0, slowN = 0;
 const mob = matchMedia('(hover:none) and (pointer:coarse)').matches || /[?&]phone\b/.test(location.search); // 手机档；电脑上加 ?phone 也能看
-function fit() { const a = el('app'); if (!a) return; const w = G.w = a.clientWidth, h = G.h = a.clientHeight; if (!w || !h) return; G.port = h > w; const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt((mob ? 1.2e6 : 3.2e6) / (w * h * d * d))) * q; r.setPixelRatio(d * k); r.setSize(w, h, false); view.size(w, h, d * k); UI.d = d; ov.width = w * d; ov.height = h * d; if (UI.tools) UI.room(); }
+let fk = ''; // 尺寸没变就不重设：重设会清掉画面，转屏时会闪
+function fit(force) { const a = el('app'); if (!a) return; const w = a.clientWidth, h = a.clientHeight, key = [w, h, devicePixelRatio, q].join(); if (!w || !h || key === fk && !force) return false; fk = key; G.w = w; G.h = h; G.port = h > w; G.wide = !G.port && h < 480; const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt((mob ? 1.2e6 : 3.2e6) / (w * h * d * d))) * q; r.setPixelRatio(d * k); r.setSize(w, h, false); view.size(w, h, d * k); UI.d = d; ov.width = w * d; ov.height = h * d; if (UI.tools) UI.room(); return true; }
 async function boot() {
   try { r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' }); } catch (e) { el('bootp').textContent = '这个浏览器打不开 WebGL2，换用新版 Chrome、Edge 或 Safari 再试。'; return; }
   r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.shadowMap.enabled = false; r.info.autoReset = false; scene = new THREE.Scene(); cam = G.cam = new THREE.PerspectiveCamera(36, 1, .4, 60); const env = scene.environment = Sky.env(r), M = materials(); let got = 0; const all = mob ? 4.11e6 : 9.71e6;
@@ -59,17 +61,19 @@ function tick(now) {
   // 掉帧就降渲染分辨率；降了没变快，说明是屏幕或浏览器限帧，退回去
   if (raw < .2 && !lock) { acc += raw; if (++cnt >= 60) { const a = acc / cnt; acc = cnt = 0; if (was) { if (a > was * .88) { q = q0; lock = true; fit(); } was = 0; } else if (a > .0225 && q > .5) { if (++slowN > 1) { was = a; q0 = q; q *= .78; slowN = 0; fit(); } } else slowN = 0; } }
 }
-addEventListener('resize', () => r && view && fit()); new ResizeObserver(() => { if (view && UI.g) fit(); }).observe(el('app'));
-let id = null; const pt = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+addEventListener('resize', () => r && view && fit()); new ResizeObserver(() => { if (view && UI.g && fit() && window.JH && !window.JH_HOLD && !gone) frame(1e-4); }).observe(el('app')); // 这时候这一帧已经画过了，清掉了要补一张
+let id = null, ix = 0; const pt = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+// 横屏两只手拿着：换工具那只手的拇指搭在画面上，不能挡住修东西那只手
+const act = x => (x > G.w / 2) !== !!G.lefty, swap = e => { if (!G.wide || e.pointerType !== 'touch' || !act(e.clientX) || act(ix)) return false; G.ptr.mv = 99; G.up(); return true; };
 const skip = () => { if (!G.show || !G.show.active) return false; if (G.show.t > .6) G.show.stop(); return true; }; el('film').addEventListener('click', () => G.show.start());
-cv.addEventListener('pointerdown', e => { if (skip()) return; if (e.button === 2) { G.back(); return; } if (e.button > 0 || id != null) return; e.preventDefault(); id = e.pointerId; try { cv.setPointerCapture(id); } catch (x) { } if (G.state !== 'menu') A.start(); G.ptr.touch = e.pointerType === 'touch'; G.down(...pt(e)); });
+cv.addEventListener('pointerdown', e => { if (skip()) return; if (e.button === 2) { G.back(); return; } if (e.button > 0 || id != null && !swap(e)) return; e.preventDefault(); id = e.pointerId; ix = e.clientX; try { cv.setPointerCapture(id); } catch (x) { } if (G.state !== 'menu') A.start(); G.ptr.touch = e.pointerType === 'touch'; G.down(...pt(e)); });
 cv.addEventListener('pointermove', e => { if (id != null && e.pointerId !== id) return; const l = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const k of l.length ? l : [e]) G.move(...pt(k)); }); const up = e => { if (e.pointerId !== id) return; id = null; G.up(); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('contextmenu', e => e.preventDefault()); el('app').addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 let wh = 0; addEventListener('wheel', e => { if (G.state !== 'play' || G.paused) return; const t = performance.now(); if (t - wh < 260) return; wh = t; if (e.deltaY > 0) G.cur ? G.go(G.view) : G.back(); else if (G.view === 'all') G.tap(G.ptr.x, G.ptr.y); }, { passive: true });
 addEventListener('keydown', e => { if (e.repeat || e.metaKey || e.ctrlKey) return; if (G.show && G.show.active && e.code === 'KeyM') { UI.sound(); return; } if (skip()) return; const k = +e.key, c = e.code; if (G.state === 'play') { if (c === 'Escape' || c === 'KeyP') UI.pause(!G.paused); else if (G.paused) return; else if (k >= 1 && k <= 6) G.pick(k - 1); else if (c === 'Space') { e.preventDefault(); G.focus(); } else if (c === 'KeyQ' || c === 'ArrowDown') G.back(); else if (c === 'ArrowRight' || c === 'KeyD') G.side(1); else if (c === 'ArrowLeft' || c === 'KeyA') G.side(-1); else if ((c === 'ArrowUp' || c === 'KeyW') && G.coreOpen) UI.jump('core'); } if (c === 'KeyM') UI.sound(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (G.state === 'play' && !G.over && !window.JH_BOT) UI.pause(true); if (A.on) A.x.suspend(); } else if (A.on) A.x.resume(); });
+shell.away(off => { if (off) { if (G.state === 'play' && !G.over && !window.JH_BOT) UI.pause(true); if (A.on) A.x.suspend(); } else if (A.on) A.x.resume(); });
 // 显卡收回了画面：停下来，等系统还回来再把算出来的那几张图重做一遍，这一场接着修
 let gone = false; cv.addEventListener('webglcontextlost', e => { e.preventDefault(); gone = true; if (G.state === 'play' && !G.over) UI.pause(true); el('app').classList.add('gone'); setTimeout(() => { if (gone) { el('g-p').textContent = '画面没有接回来，重新载入再试。'; el('g-re').hidden = false; } }, 6000); });
-cv.addEventListener('webglcontextrestored', async () => { try { scene.environment = Sky.env(r); await G.boat.relight(r); view.redo(); fit(); gone = false; el('app').classList.remove('gone'); } catch (e) { console.error(e); el('g-re').hidden = false; } }); el('g-re').addEventListener('click', () => location.reload());
+cv.addEventListener('webglcontextrestored', async () => { try { scene.environment = Sky.env(r); await G.boat.relight(r); view.redo(); fit(true); gone = false; el('app').classList.remove('gone'); } catch (e) { console.error(e); el('g-re').hidden = false; } }); el('g-re').addEventListener('click', () => location.reload());
 // 离开页面（或选关把 iframe 拿掉）时马上还掉显存，不等浏览器回收；手机上反复进出才不会越积越多
 addEventListener('pagehide', () => { if (!r) return; window.JH_HOLD = 1; r.dispose(); r.forceContextLoss(); A.on && A.x.close && A.x.close().catch(() => { }); }); addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 for (const t of ['gesturestart', 'dblclick', 'selectstart']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
