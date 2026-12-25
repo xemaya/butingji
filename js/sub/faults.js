@@ -41,7 +41,7 @@ export class Flange extends Leak {
 // 沿缝走焊：焊点按自己的速度追着焊枪，走太快就断弧
 const seam = (L, step) => { const o = []; for (let i = 1; i < L.length; i++) { const a = L[i - 1], b = L[i], n = Math.max(1, Math.round(a.distanceTo(b) / step)); for (let j = 0; j < n; j++) o.push(a.clone().lerp(b, j / n)); } o.push(L[L.length - 1].clone()); return o; };
 const weldy = {
-  a() { return this.at(Math.min(this.L.length - 1, Math.floor(this.i))); }, at(i) { return this.L[Math.max(0, Math.min(this.L.length - 1, i))].clone(); },
+  a() { return this.at(Math.min(this.L.length - 1, Math.floor(this.i))); }, at(i) { return this.L[Math.max(0, Math.min(this.L.length - 1, Math.floor(i)))].clone(); }, // i 是焊到哪了，可以带小数
   init(pts, step = .0125) { this.L = seam(pts, step); this.i = 0; this.dev = this.dn = 0; this.cut = 0; },
   weld(rd, x, y, v) {
     this.idle = 0; const s = G.scr(this.a()), d = D2(s, x, y); if (d > 88 * G.fz) { this.cut += .7; A.slip(); G.note('断弧', this.a(), 1); G.drop(); return; }

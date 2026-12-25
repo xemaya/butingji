@@ -21,7 +21,7 @@ export const UI = {
     const on = (i, f) => el(i).addEventListener('click', f), dive = () => { A.start(); this.pause(false); G.start(this.hard); };
     on('go', dive); on('f-re', dive); on('p-re', dive); on('p-go', () => this.pause(false)); for (const i of ['f-me', 'p-me']) on(i, () => { this.pause(false); this.menu(); });
     on('hard', () => { this.hard = !this.hard; A.start(); A.sel(); this.note(); }); on('back', () => G.back()); on('log', e => { const q = e.target.closest('li'), f = q && q.f; if (!f) return; if (G.hard) this.jump(f.view); else G.call(f); });
-    el('dial').addEventListener('pointerdown', e => { e.stopPropagation(); const v = this.pickDial(e); if (v != null) this.jump(v); }); on('focus', () => G.focus()); on('pz', () => this.pause(true)); on('snd', () => this.sound()); on('p-sn', () => this.sound()); A.mute = store.get('mute', false); this.icon(); this.note(); el('game').textContent = TITLE; document.title = TITLE + ' 深潜器'; // 游戏名只在 words.js 里定一次
+    el('dial').addEventListener('pointerdown', e => { e.stopPropagation(); const v = this.pickDial(e); if (v != null) this.jump(v); }); on('focus', () => G.focus()); el('door').querySelector('img').src = ic[WR]; on('door', () => { const w = this.gw; if (w) G.door(w.k); }); on('pz', () => this.pause(true)); on('snd', () => this.sound()); on('p-sn', () => this.sound()); A.mute = store.get('mute', false); this.icon(); this.note(); el('game').textContent = TITLE; document.title = TITLE + ' 深潜器'; // 游戏名只在 words.js 里定一次
     for (const t of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, () => { if (G.state === 'menu' && !A.on) return; if (!A.on || A.x.state !== 'running') A.start(); }, { capture: true, passive: true }); // 从接诊页直接进来时还没碰过屏幕，声音等第一次触碰再响
     for (const i of ['f-me', 'p-me']) el(i).textContent = BACK;
   },
@@ -43,7 +43,7 @@ export const UI = {
     const W = G.port ? G.w - 24 : 0; let x = 0, more = 0; Q.forEach((m, i) => {
       let li = [...box.children].find(e => e.dataset.l === m.l && !e.classList.contains('ok')); if (!li) { li = document.createElement('li'); li.dataset.l = m.l; box.append(li); } const f = m.f, k = f.view, named = typeof k === 'number' && m.l.startsWith(NAME[k]), told = !G.hard || named, bolts = f.bolt ? `剩 ${m.n} 颗` : '', sec = m.t < 99 ? m.t < .5 ? '淹到设备' : `${Math.ceil(m.t)} 秒` : '', place = !G.hard && typeof k === 'number' && !named && f.view !== G.view ? NAME[k] : '', h = `<b>${m.l}${m.n > 1 && !f.bolt ? `<u>${m.n} 处</u>` : ''}</b>${bolts || sec || place ? `<i>${[place, sec, bolts].filter(Boolean).join(' ')}</i>` : ''}`;
       if (li.h !== h) { li.h = h; li.innerHTML = h; } li.f = told && k !== 'spool' ? f : null; li.style.order = i; li.className = `${i ? '' : 'top'}${!i && Q.length > 1 && !G.hard && f.fx ? ' first' : ''}${G.cur && G.cur.label === m.l ? ' cur' : ''}${li.f ? ' tap' : ''}${m.t < 6 ? ' hot' : ''}`; if (W) { li.hidden = false; x += li.offsetWidth + 6; if (x - 6 > W - (i < Q.length - 1 ? 34 : 0) && i) { li.hidden = true; more++; } } else li.hidden = i > (G.h < 480 ? 3 : 6);
-    });
+    }); if (W) { x = [...box.children].reduce((a, e) => a + (e.hidden || e.classList.contains('ok') ? 0 : e.offsetWidth + 6), 0); for (const e of box.children) if (e.classList.contains('ok') && !e.hidden && (x += e.offsetWidth + 6) - 6 > W) e.hidden = true; } // 刚修好的牌还没退场，放不下就先撤它，别把新牌挤出屏幕
     el('more').textContent = more ? `+${more}` : '';
   },
   frame() {
@@ -53,7 +53,7 @@ export const UI = {
       const o = Math.round(s.o2 * 100); if (o !== L.o) { L.o = o; el('oxy').querySelector('i').style.setProperty('--p', o + '%'); el('oxy').querySelector('b').textContent = o + '%'; el('oxy').classList.toggle('low', o < 40); }
       const g = G.xT > 0 ? G.xT / EYE * 100 : G.fastT > 0 ? G.fastT / FAST * 100 : G.gauge * 100; if (Math.round(g) !== L.g) { L.g = Math.round(g); el('fg').style.strokeDasharray = g + ' 100'; el('focus').classList.toggle('full', g >= 100 || G.xT > 0); el('focus').classList.toggle('fast', G.fastT > 0); }
       const bt = !!G.cur; if (bt !== L.b) { L.b = bt; this.app.classList.toggle('bite', bt); } if (!bt) this.sv += Math.max(0, G.now - this.sn); this.sn = G.now; const sl = Math.max(4.5, 2 + el('line').textContent.length * .16), os = !bt && (this.sv > sl || G.now - this.s0 > sl + 6); /* 手上忙的时候说的话，松开以后再看得见 */ if (os !== L.os) { L.os = os; el('say').classList.toggle('old', os); }
-      const h = this.hint = G.hint(), k = h && h.tool !== G.tool ? h.tool : -1; if (k !== L.k) { L.k = k; this.tools.forEach((b, i) => b.classList.toggle('want', i === k)); } if (Math.floor(G.now * 4) !== L.t) { L.t = Math.floor(G.now * 4); this.tickets(G.faults); this.room(); } this.dial();
+      const h = this.hint = G.hint(), k = h && h.tool !== G.tool ? h.tool : -1; if (k !== L.k) { L.k = k; this.tools.forEach((b, i) => b.classList.toggle('want', i === k)); } if (Math.floor(G.now * 4) !== L.t) { L.t = Math.floor(G.now * 4); this.tickets(G.faults); this.room(); } this.dial(); this.gate();
     }
     this.over();
   },
@@ -92,12 +92,13 @@ export const UI = {
     if ((G.ct >= .8 || G.cur) && !G.over) { if (G.xT > 0) this.see(); else { O.late = []; const f = G.cur || G.lead(); // 只有正在修的那处有圈、箭头和一句话，别的坏处只留一个亮点
       for (const x of G.faults) if (x !== f && !x.done && x.view === G.view && !G.locked(x)) O.dot(O.at(x)); if (f && !f.done && !G.endT) { if (f.wheel) this.wheel(f); else f.draw(O); const q = this.hint; if (q && !q.f.done && q.f === f) { const s = O.at(f), ic = this.ic[q.tool], on = q.tool === G.tool; O.chip(G.cur ? G.w / 2 : s.x, this.lift(s, f), on ? q.text : `${TOOLS[q.tool].name}：${q.text}`, { ic, hot: !on, s: G.cur ? null : s }); } this.pad(f); }
       this.tags(); if (!G.cur) { this.doors(); this.nav(); } O.late.forEach(f => f()); O.late = null; this.tags(1); } }
-    for (const f of G.floats) { const s = G.scr(f.p), k = f.t, z = k < .12 ? lerp(2, 1, k / .12) : 1; g.save(); g.globalAlpha = k > .8 ? clamp(1 - (k - .8) / .35) : 1; const lo = G.cur && !G.endT; g.translate(clamp(s.x, 80, w - 80), lo ? s.y + O.R(s, G.cur) + 52 - k * 16 : Math.max(90, s.y - 84 - k * 30)); g.rotate(-.05); g.scale(z, z); const c = ['#ff6a4a', '#ffb08f', '#ece8d6', '#ffd77a', '#fff'][f.q]; g.font = `900 ${f.s.length > 3 ? 24 : f.q === 4 ? 46 : 38}px "Noto Sans SC",sans-serif`; g.textAlign = 'center'; g.lineWidth = 9; g.strokeStyle = f.q === 4 ? '#8a5a08' : 'rgba(10,16,15,.9)'; g.strokeText(f.s, 0, 0); g.fillStyle = c; g.fillText(f.s, 0, 0); g.restore(); }
+    for (const f of G.floats) { const s = G.scr(f.p), k = f.t, z = k < .12 ? lerp(2, 1, k / .12) : 1; g.save(); g.globalAlpha = k > .8 ? clamp(1 - (k - .8) / .35) : 1; const lo = G.cur && !G.endT, fs = f.s.length > 3 ? 24 : f.q === 4 ? 46 : 38, B = this.safe(); g.font = `900 ${fs}px "Noto Sans SC",sans-serif`; const tw = g.measureText(f.s).width / 2 * z + 10; /* 落在仪表和故障牌之间的空处，不会被它们盖住 */ g.translate(clamp(s.x, B.l + tw, B.r - tw), lo ? Math.min(s.y + O.R(s, G.cur) + 52, (this.rt || h) - 16) - k * 16 : Math.max(90, (G.top || 0) + 12 + fs * z, s.y - 84 - k * 30)); g.rotate(-.05); g.scale(z, z); const c = ['#ff6a4a', '#ffb08f', '#ece8d6', '#ffd77a', '#fff'][f.q]; g.textAlign = 'center'; g.lineWidth = 9; g.strokeStyle = f.q === 4 ? '#8a5a08' : 'rgba(10,16,15,.9)'; g.strokeText(f.s, 0, 0); g.fillStyle = c; g.fillText(f.s, 0, 0); g.restore(); }
   },
-  // 水密门：快保不住的那个舱，在手轮旁边提示封舱；一次只提示一个
-  doors() {
-    const W = G.wheels.filter(w => G.view === 'all' || G.view === w.k), l = W.filter(w => !w.shut && G.lost(w.k)).sort((a, b) => G.sim.lv[b.k] - G.sim.lv[a.k])[0], w = l || G.view !== 'all' && W.find(w => w.shut); if (!w) return; const s = O.at(w), y = s.y + (s.y < G.h / 2 ? 62 : -62); O.ring(s, 0, 0, w); if (l && !G.hard) O.chip(s.x, y, `封${NAME[w.k]}`, { ic: this.ic[WR], red: 1, s }); else if (w.shut) O.chip(s.x, y, `打开${NAME[w.k]}`, { ic: this.ic[WR], s });
+  // 封舱按钮：眼前的舱快保不住时，出现在拇指够得着的固定位置，点了直接咬住手轮。不画在船上，免得压着坏点。一次只给一个
+  gate() {
+    const o = G.gate(), w = o && o.w, k = w ? w.k + (w.shut ? 'o' : 's') : ''; if (k === this.gk) return; this.gk = k; this.gw = w; const b = el('door'); b.hidden = !w; if (!w) return; b.className = w.shut ? 'open' : ''; b.querySelector('b').textContent = `${w.shut ? '打开' : '封'}${NAME[w.k]}`;
   },
+  doors() { if (!G.hard) return; const W = G.wheels.filter(w => G.view === 'all' || G.view === w.k), w = W.find(w => !w.shut && G.lost(w.k)) || G.view !== 'all' && W.find(w => w.shut); if (w) O.ring(O.at(w), 0, 0, w); }, // 严苛工况没有按钮，只在手轮上留一圈细线
   wheel(w) { const s = O.at(w); O.turn(s, w, spin(w)); O.chip(G.w / 2, this.lift(s, w), `${w.shut ? '逆' : '顺'}时针画圈，${w.shut ? '打开' : '封'}${NAME[w.k]}`, { ic: this.ic[WR], red: !w.shut }); },
   spotOf(k) { const o = this.app.getBoundingClientRect(), b = this.tools[k].getBoundingClientRect(); return { x: (b.left + b.right) / 2 - o.left, y: (b.top + b.bottom) / 2 - o.top }; }, // 工具从工具栏的这一格飞出去
   // 头几回用一种手势：在下半屏空处示范一遍手怎么动
@@ -123,7 +124,7 @@ UI.tags = function (ink) { // 先占位，别的牌让开；最后才画，圈�
 };
 // 看全船：坏的地方各一个亮点，最急的那处套个圈。画面外的不再指路，故障牌点了直接到
 UI.nav = function () {
-  if (G.hard || G.view !== 'all') return; const F = G.faults.filter(f => !f.done && !G.locked(f) && G.told(f) && f.view !== 'spool'), top = F.reduce((a, f) => !a || G.gain(f) > G.gain(a) ? f : a, null); for (const f of F) { const s = f.view === 'core' ? G.scr(CORE) : O.at(f); if (f === top) O.ring(s, 24, 1); O.dot(s); }
+  if (G.hard || G.view !== 'all') return; const F = G.faults.filter(f => !f.done && !G.locked(f) && G.told(f) && f.view !== 'spool'), top = F.reduce((a, f) => !a || G.gain(f) > G.gain(a) ? f : a, null); for (const f of F) { const s = f.view === 'core' ? G.scr(CORE) : O.at(f); if (f === top && !G.gt) O.ring(s, 24, 1); O.dot(s); }
 };
 UI.edge = (p, B) => { const cx = (B.l + B.r) / 2, cy = (B.t + B.b) / 2, dx = p.x - cx, dy = p.y - cy, k = Math.min((B.r - B.l) / 2 / Math.max(1, Math.abs(dx)), (B.b - B.t) / 2 / Math.max(1, Math.abs(dy))); return { x: cx + dx * k, y: cy + dy * k, a: Math.atan2(dy, dx) }; };
 // 看穿：每处病根一张牌，写明多少秒后出事；最该先救的那张标出来

@@ -31,7 +31,7 @@ export function* mission() {
 
   // 四、救还是封
   G.jolt(1.6); const v = pick(...[MOTOR, GAS, ...(H ? [ELEC] : [])].filter(ok), ...(ok(MOTOR) || ok(GAS) ? [] : [ELEC])); G.stage = 1; G.victim = v; G.add(new Rift(v)); yield .8; A.alarm(); G.say('船壳被压瘪了。', 'panic'); yield H ? 1.5 : 3; G.jolt(.6); G.add(new Rift(v, true)); yield H ? 2 : 3; G.add(new Flange(v, true)); yield .6;
-  if (!H) G.say(`泵抽不过来。能救就救，救不过来就封舱：用扳手关${NAME[v]}的手轮。`, 'panic'); yield H ? 3 : 6; yield room; G.add(new Flange(PUMP, true)); if (H) { yield 5.5; G.add(new Bearing()); yield 4; G.add(new Chip(1)); } yield clear(); G.stage = 0; yield .6; { const z = s.sealed.findIndex(Boolean); G.say(z < 0 ? '五个舱全保住了。' : H ? '其余的稳住了。' : `其余的稳住了。${NAME[z]}还封着，腾得出手就打开它，补完漏再抽干。`, z < 0 ? 'joy' : 'calm'); } yield 3;
+  if (!H) G.say(`泵抽不过来。能救就救，救不过来就把${NAME[v]}封掉。`, 'panic'); yield H ? 3 : 6; yield room; G.add(new Flange(PUMP, true)); if (H) { yield 5.5; G.add(new Bearing()); yield 4; G.add(new Chip(1)); } yield clear(); G.stage = 0; yield .6; { const z = s.sealed.findIndex(Boolean); G.say(z < 0 ? '五个舱全保住了。' : H ? '其余的稳住了。' : `其余的稳住了。${NAME[z]}还封着，腾得出手就打开它，补完漏再抽干。`, z < 0 ? 'joy' : 'calm'); } yield 3;
 
   // 五、水从哪来
   G.seep = .009; A.groan(1.2); yield 4.5; G.say(H ? '四个舱一起涨水，没有漏点。' : '四个舱一起涨水，却找不到漏点。所有管子都从中间的主阀过，毛病在那里。', 'alert'); yield 2; G.coreOpen = true; G.lastBolt = null; G.boltN = 0; for (let i = 0; i < 4; i++) G.add(new Bolt(i, true));
