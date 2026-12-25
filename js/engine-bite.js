@@ -24,17 +24,17 @@ function look(f) {
     case 'Crack': { const X = f.L.map(q => q[0]), Y = f.L.map(q => q[1]), a = Math.min(...X) - r, b = Math.max(...X) + r, c = Math.min(...Y) - r, d = Math.max(...Y) + r; return { at: cr((a + b) / 2, (c + d) / 2, .27), n: V(0, 0, 1), up: cr(0, 1, 0), pts: [cr(a, c, .27), cr(b, c, .27), cr(a, d, .27), cr(b, d, .27)] }; }
     case 'Shard': case 'Dry': { const c = f.a(), o = V(c.x, c.y, 0).normalize(); return { at: c, n: V(0, 0, 1).addScaledVector(o, -.10), up: o, pts: ring(c, r) }; }
     case 'Bolt': { const c = f.a(); return { at: c, n: V(.03, .10, 1), up: UP, pts: ring(c, r) }; }
-    case 'Door': return { at: V(-.1, 0, .6), n: V(.10, .10, 1), up: UP, pts: [V(-1.7, -1.35, .6), V(1.5, 1.35, .6), V(-2.1, 0, 1.4)] };
+    case 'Door': return { at: V(-.1, 0, .6), n: V(.10, .10, 1), up: UP, pts: [V(0, -1.35, .6), V(1.5, 1.35, .6), V(-2.35, 0, 3)], l: .33 };
     case 'Gate': { const z = f.a().z; return { at: V(0, 0, z), n: V(0, .05, 1), up: UP, pts: [...ring(V(0, 0, z), 1.17 + r), V(0, 1.2 + r * 1.4, z)] }; }
     default: { const c = f.hole ? f.hole() : f.a(); return { at: c, n: V(0, .10, 1), up: UP, pts: ring(c, r) }; }
   }
 }
-export function close(f) { const l = look(f); return G.place(l.pts, l.at, l.n, l.up, G.ui.hold()); }
+export function close(f) { const l = look(f), B = G.ui.hold(); return G.place(l.pts, l.at, l.n, l.up, l.l ? { ...B, l: G.w * l.l } : B); } // 前盖往左拉开，左边让出来给左手拇指
 
 // 用哪种手势
 export function spec(f, tool) {
   const k = kind(f); if (tool === CO) return { mode: 'hold', co: true }; if (tool === WR) return { mode: 'turn' }; if (tool === WD) return { mode: 'trace', gain: 1, base: () => G.scr(f.at(0)) }; if (tool === OI) return { mode: 'hold' }; if (tool === HM) return { mode: 'tap' };
-  if (k === 'Door') return { mode: 'drag', flat: 1, gain: () => G.scr(V(0, 0, .6)).k * 1.75 / 130 }; if (k === 'Cap') return { mode: 'drag', gain: 1.4, max: 175 }; if (k === 'Shard') return { mode: 'drag', gain: 1.2, max: 130 };
+  if (k === 'Door') return { mode: 'drag', flat: 1, gain: () => G.scr(V(0, 0, .6)).k * 1.75 / 108 }; if (k === 'Cap') return { mode: 'drag', gain: 1.4, max: 175 }; if (k === 'Shard') return { mode: 'drag', gain: 1.2, max: 130 };
   return { mode: 'drag', gain: 1.25, max: 140, from: f.st === 2 ? () => { const a = f.jaw ? G.scr(f.jaw) : null, h = G.scr(f.hole()), x = a ? a.x - h.x : 1, y = a ? a.y - h.y : 0, l = Math.hypot(x, y) || 1, m = clamp(l, 96, 128) / l; return { x: x * m, y: y * m }; } : null };
 }
 // 拖的方向（屏幕角度，往下为正），给箭头和示范用。画圈：1 顺时针，-1 逆时针
