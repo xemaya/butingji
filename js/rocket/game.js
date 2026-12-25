@@ -15,7 +15,7 @@ const spotOf = f => f.hole ? f.hole() : f.L ? V().addVectors(f.L[0], f.L[f.L.len
 
 export const G = {
   state: 'menu', now: 0, tt: 0, faults: [], view: 'menu', ct: 1, az: 0, el: 0, sim: new Sim(false), e: blank(), hard: false, as: [null, null, null],
-  flash: 0, shake: 0, xT: 0, fastT: 0, gauge: .7, tweens: [], nth: 0, sayT: 9, slow: 1, vp: { x: 0, y: 0 }, cur: null, held: null, weld: null, fl: 1, bk: null, w: 1, h: 1,
+  flash: 0, shake: 0, xT: 0, fastT: 0, gauge: .7, tweens: [], nth: 0, sayT: 9, slow: 1, vp: { x: 0, y: 0 }, jm: [0, 0, 0], cur: null, held: null, weld: null, fl: 1, bk: null, w: 1, h: 1,
   get tool() { return this.hud.tool; }, get fz() { return this.hud.touch ? 1.3 : 1; }, // 手指比鼠标粗，判定放宽
   m: { pulse: 0, flame: 1, shut: [0, 0] }, // 机器上会动的东西
 
@@ -55,7 +55,7 @@ export const G = {
 
   start(hard) {
     this.hud.start(hard); this.cancel(); this.faults.forEach(f => f.gone && f.gone());
-    Object.assign(this, { state: 'play', hard: !!hard, sim: new Sim(hard), e: blank(), as: [null, null, null], faults: [], tweens: [], flash: 0, shake: 0, gauge: .7, xT: 0, fastT: 0, nth: 0, full: 0, combo: 0, maxC: 0, score: 0, qs: [], tally: [0, 0, 0, 0, 0], time: 0, over: false, paused: false, wait: null, sayT: 9, held: null, weld: null, cur: null, bk: null, fl: 1, endT: 0, used: 0, warned: 0, shown: 0, plan: null, planT: 0, lastF: '', cool1: 0, coolN: 0, coolT: 0, hbT: 0, ping: null });
+    Object.assign(this, { state: 'play', hard: !!hard, sim: new Sim(hard), e: blank(), as: [null, null, null], jm: [0, 0, 0], faults: [], tweens: [], flash: 0, shake: 0, gauge: .7, xT: 0, fastT: 0, nth: 0, full: 0, combo: 0, maxC: 0, score: 0, qs: [], tally: [0, 0, 0, 0, 0], time: 0, over: false, paused: false, wait: null, sayT: 9, held: null, weld: null, cur: null, bk: null, fl: 1, endT: 0, used: 0, warned: 0, shown: 0, plan: null, planT: 0, lastF: '', cool1: 0, coolN: 0, coolT: 0, hbT: 0, ping: null });
     this.m.flame = 1; this.m.shut = [0, 0]; this.body.reset(); this.run = mission(); this.view = 'menu'; this.ct = 1; this.go('all', 1.4);
   },
   menu(ease) { this.start(false); this.hud.stop(); this.state = 'menu'; this.run = null; this.tt = 0; if (ease) this.go('menu', 1.1); else { this.view = 'menu'; this.ct = 1; } A.quiet(); }, // 标题画面。ease 是从修理画面慢慢退过去
@@ -90,6 +90,7 @@ export const G = {
   // 连锁：冰长到出牌、壁红久了自己裂、裂了还红就烧穿
   chain() {
     const s = this.sim; for (let k = 0; k < 3; k++) {
+      if (s.jam[k] !== this.jm[k] && (this.jm[k] = s.jam[k])) { A.choke(); this.shake = Math.max(this.shake, 6); }
       if (s.ice[k] >= CARD && !this.has(Frost, k)) { const f = new Frost(k, this.as[k]); if (this.can(f)) { this.add(f); this.as[k] = null; A.crackle(); } }
       const old = this.has(Seam, k), burn = this.has(Burn, k); if (s.hole[k] && !burn) { if (old) { old.gone(); old.dead = true; } this.jolt(1.2); this.add(new Burn(k)); if (!this.hard) this.say(`${L.zname[k]}烧穿了，先盖钢板。`, 'panic'); A.alarm(); } else if (s.red[k] >= TUNE.split && !old && !burn && this.room() && this.clearOf(...L.seams[k])) { this.jolt(.6); this.add(new Seam(k, 'hot')); }
     }
@@ -129,8 +130,8 @@ export const G = {
   music(dt) { if (this.state === 'win' || this.over || this.xT > 0) return; if ((this.stepT = (this.stepT || 0) - dt) > 0) return; const n = this.state === 'play' ? this.open_().length : 0; this.stepT = .27; A.step(this.stepN = (this.stepN || 0) + 1, this.state === 'play' ? clamp(.4 + n * .3 + (this.sim.hot > .7 ? .5 : 0) + (this.sim.reach < 1 ? .4 : 0), 0, 2.2) : .3, false); },
   loops() {
     const s = this.sim, live = this.state === 'play' && !this.over && !this.paused, x = this.xT > 0, px = v => clamp((this.scr(v).x / this.w - .5) * 1.6, -.85, .85), e = this.e, fl = this.m.flame;
-    A.roar(x ? .05 : this.paused ? 0 : fl * (this.state === 'menu' ? .5 : 1), e.shake && live ? 1 : 0, e.lean && live ? 1 : 0); A.pumps(live && !x ? s.spd : [0, 0], live && !x ? this.faults.map(f => f.constructor.name === 'Rotor' && !f.done && !f.st ? f.k : -1).filter(k => k >= 0) : []);
-    const lk = this.open_().filter(f => f.leaky && f.flow); if (lk[0] && live) A.pan('hiss', px(spotOf(lk[0]))); A.loop('hiss', live && !x ? clamp(lk.reduce((a, f) => a + f.flow(), 0) * .8) : 0); A.loop('sizzle', live && !x ? clamp((s.hot - .62) * 2.2) : 0); A.loop('blow', live && e.blow >= 0 ? 1 : 0); A.loop('weld', live && this.weld ? 1 : 0); A.loop('gas', live && this.held && this.held.ok ? .9 : 0); A.loop('cool', live && !x ? s.cold * .8 : 0);
+    const ic = Math.max(...s.ice); A.slow = x ? .5 : 1; A.roar(x ? .22 : this.paused ? 0 : fl * (this.state === 'menu' ? .5 : live ? clamp(.35 + .65 * s.thrust, 0, 1.1) : 1), e.shake && live ? 1 : 0, e.lean && live ? 1 : 0, live ? Math.max(s.ice[2] * .9, ic * .6) ** 1.4 : 0, clamp((s.hot - .6) * 2.5)); A.pumps(x || this.paused ? [0, 0] : live || this.over ? s.spd : this.state === 'win' ? [fl, fl] : [0, 0], live && !x ? this.faults.map(f => f.constructor.name === 'Rotor' && !f.done && !f.st ? f.k : -1).filter(k => k >= 0) : [], s.ice, L.pumps.map(p => px(V(p[0], p[1], 0))));
+    const lk = this.open_().filter(f => f.leaky && f.flow); A.leak(live && !x ? clamp(lk.reduce((a, f) => a + f.flow(), 0) * .8) : 0, lk[0] ? px(spotOf(lk[0])) : 0); A.loop('quake', live && !x && e.shake ? .9 : 0); A.loop('frost', live && !x ? clamp((ic - .35) * 1.5) : 0); A.loop('sizzle', live && !x ? clamp((s.hot - .62) * 2.2) : 0); A.loop('blow', live && e.blow >= 0 ? 1 : 0); A.loop('weld', live && this.weld ? 1 : 0); A.loop('gas', live && this.held && this.held.ok ? .9 : 0); A.loop('cool', live && !x ? s.cold * .8 : 0);
     if (live && !x) { const c = Math.max(...s.ice); if (Math.random() < .02 * c) A.creak(c); if (s.hot > .86 && (this.hbT -= 1 / 60) < 0) { this.hbT = .55; A.beep(); } }
   },
 

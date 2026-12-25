@@ -39,7 +39,7 @@ export class Frost extends Fault { // 阀上结冰，冻死以后化开还要拧
   fx(e) { if (this.on) { e.blow = this.k; e.melt = quick(); } } heal(s) { s.ice[this.k] = 0; s.jam[this.k] = 0; } after() { if (G.sim.jam[this.k]) return this.k < 2 ? '推力少了四成' : '冷却只剩两成'; const n = secs('jam', this.k); return n ? `${n} 秒后冻死` : '阀越开越小'; }
   a() { return V(...L.valves[this.k]); } need() { return this.st ? WR : HA; } hint() { return this.st ? [WR, '逆时针画圈'] : [HA, '按住，吹到化']; } part() { return G.body.n['valve' + this.k]; }
   down(x, y) { if (this.st) this.turn0(x, y); else this.on = true; } up() { this.on = false; }
-  hold(gd) { if (this.st) return; this.idle = 0; this.on = true; const v = G.sim.ice[this.k]; if (Math.random() < .5) G.fx.steam(this.a().add(V(rnd(-.2, .2), rnd(-.1, .2), .1)), 1, { s1: .5, a: .16 }); if (Math.random() < gd * 9) A.crackle(); if (v > .02) return; this.on = false; if (G.sim.jam[this.k]) { this.st = 1; this.p = 0; A.ice(); G.drop(); } else { A.ice(); this.finish(qt(this.tw, 4, 7, 12)); } }
+  hold(gd) { if (this.st) return; this.idle = 0; this.on = true; const v = G.sim.ice[this.k]; if (Math.random() < .5) G.fx.steam(this.a().add(V(rnd(-.2, .2), rnd(-.1, .2), .1)), 1, { s1: .5, a: .16 }); if (Math.random() < gd * 9) A.crackle(); if (v > .02) return; this.on = false; if (G.sim.jam[this.k]) { this.st = 1; this.p = 0; A.shatter(); G.drop(); } else { A.shatter(); this.finish(qt(this.tw, 4, 7, 12)); } }
   move(x, y) { if (!this.st) return; const d = this.turn(x, y, -1, 1.5); this.part().rotation.z += d; if (this.p >= 1) { A.seat(); this.finish(qt(this.tw, 8, 13, 20) - .4, 1.5); } }
   draw(o) { const s = o.at(this); if (this.st) o.turn(s, this, -1); else if (this.touched) o.gauge(s, 1 - G.sim.ice[this.k], this); else o.mark(s, this); }
 }
