@@ -32,10 +32,10 @@ python3 tools/serve.py 8797
 - `js/engine.js`：装配和运动，先 `await Engine.load()` 再 `new Engine()`；`js/sky.js`：天空和反射环境；`js/light.js`：主灯和影子；`js/fx.js`：粒子和后期
 - `js/show.js`：约一分钟的演示，每个镜头横屏、竖屏各有机位（`f` 和 `v`），`G.show.start()` 开始，`G.show.stop()` 停，`G.show.active` 表示正在演，`G.show.onend` 是演完的回调
 - `js/ui.js`：界面、提示牌和指路；`js/audio.js`：声音；`js/feel.js`：六件工具的声音和手机震动
-- `js/title.js` `js/theatre.js`：主界面的标题和无影灯；`js/ward.js`：选关页；`js/machines.js`：机器清单，加一台机器在这里加一项
+- `home.html` `css/home.css` `js/home.js`：主界面，也是选关：左边色板，右边机器，机器页在后台载入，消息约定写在 `js/home.js` 开头；`js/machines.js`：机器清单，加一台机器在这里加一项
 - `js/mate.js`：助手；`js/words.js`：游戏名和评分用词，改名只改这里
 - `js/tools.js`：六件工具的模型，所有机器共用；`js/hand.js`：拿工具的姿势、会动的零件和作业痕迹，不认识发动机，别的机器直接引用
-- `assets/cards/`：选关大图，1080×1440
+- `assets/cards/<id>-wide.webp`：主界面右边的静态图，1600×740，和机器页的标题画面同一个取景
 - `js/main.js`：启动、灯光和输入；`JH.sleep(true)` 停掉渲染循环，`JH.sleep(false)` 接着转，切到后台会自己停，显卡断线会自己接回来；`js/kit.js`：公用小工具
 - `view.html`：单独看模型；`tools/bot.js`：自动试玩，用来测难度。两个都只在本地用
 

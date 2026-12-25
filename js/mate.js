@@ -1,6 +1,7 @@
 // 助手：跟着玩家到处修机器的小机器人。一体的蛋形身子，玻璃脸，两只夹子，身下四个小轮。
 // 只依赖 three，不引用任何一台机器的代码，哪台机器的页面都能直接用：
 //   const m = mountMate(el); m.mood('calm' | 'alert' | 'panic' | 'joy'); m.talk(秒);
+//   m.look(x, y, 秒)：转头看一边，x -1 左 1 右；m.cheer(秒, 等几毫秒)：高兴一会儿再平静下来
 // el 有多大就画多大；el 看不见时不渲染。多处挂载共用一个 WebGL 画布。
 // 分两层：Actor 算神情、眼神、说话、小动作和进场，Look 是造型。定稿图在 docs/mate，尺寸和 tools/blender/mate/bot.py 的 buildD() 一致。
 import * as THREE from 'three';
@@ -166,7 +167,7 @@ const WIDE = 1.24; // 画布比 el 宽出这么多，跑动、伸手不会被边
 const ptr = { x: 0, y: 0, t: -99 }, calmMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches;
 class Actor {
   constructor() {
-    this.look = new Look(); this.scene = this.look.scene; this.scene.environment = stage.env; this.cam = new THREE.PerspectiveCamera(20, 1, 1, 40); this.m = 'calm'; this.s = {}; this.v = {}; for (const k of NUM) { this.s[k] = MOOD.calm[k]; this.v[k] = 0; } this.f = FACE.map(k => +(k === 'calm')); this.t = rnd(0, 9); this.talk = 0; this.talkN = 0; this.bl = 0; this.nb = 1.5; this.gz = { x: 0, y: 0, tx: 0, ty: 0, n: 0 }; this.act = null; this.na = 5; this.hop = 0; this.hv = 0; this.kick = 0; this.sq = 0; this.amp = 1; this.base = .35; this.tight = 0; this.tw = 0; this.en = null; this.ox = 0; this.hands = [-1, 1].map(k => ({ k, p: V(...MOOD.calm[k < 0 ? 'L' : 'R']), v: V() }));
+    this.look = new Look(); this.scene = this.look.scene; this.scene.environment = stage.env; this.cam = new THREE.PerspectiveCamera(20, 1, 1, 40); this.m = 'calm'; this.s = {}; this.v = {}; for (const k of NUM) { this.s[k] = MOOD.calm[k]; this.v[k] = 0; } this.f = FACE.map(k => +(k === 'calm')); this.t = rnd(0, 9); this.talk = 0; this.talkN = 0; this.bl = 0; this.nb = 1.5; this.gz = { x: 0, y: 0, tx: 0, ty: 0, n: 0 }; this.act = null; this.na = 5; this.hop = 0; this.hv = 0; this.kick = 0; this.sq = 0; this.amp = 1; this.base = .35; this.tight = 0; this.tw = 0; this.en = null; this.ox = 0; this.eye = null; this.tn = 0; this.hands = [-1, 1].map(k => ({ k, p: V(...MOOD.calm[k < 0 ? 'L' : 'R']), v: V() }));
   }
   setMood(m) { if (!MOOD[m]) return; if (m !== this.m) { this.m = m; this.bl = Math.max(this.bl, .16); this.kick = 1; this.act = null; this.na = rnd(4, 8); if (m === 'joy' || m === 'panic') this.hv = m === 'joy' ? 2.7 : 1.9; if (m === 'joy' && !calmMotion && rnd() < .5) this.tw = TAU * (this.base > 0 ? -1 : 1); } }
   // 从旁边滑进来：x 是起点离站位多远
@@ -181,14 +182,14 @@ class Actor {
     // 跳一下，落地有弹性；原地转圈
     this.hv -= 13 * dt; this.hop += this.hv * dt; if (this.hop <= 0) { if (this.hv < -1) this.sq = Math.min(.12, -this.hv * .04); this.hop = 0; this.hv = joy && this.t % 1.6 < dt && !calmMotion ? 2.1 : 0; } this.sq *= Math.exp(-dt * 9); if (this.tw) { this.tw -= this.tw * near(4.2, dt); if (Math.abs(this.tw) < .02) this.tw = 0; }
     // 眼神：手边有动静就看过去，没有就自己四处看
-    const g = this.gz; if (performance.now() / 1000 - ptr.t < 3 && this.rect) { const b = this.rect, dx = ptr.x - (b.left + b.width / 2), dy = ptr.y - (b.top + b.height * .45), L = Math.hypot(dx, dy) || 1, k = Math.min(1, L / 260); g.tx = dx / L * k; g.ty = -dy / L * k; g.n = .6; } else if ((g.n -= dt) < 0) { g.n = pan ? rnd(.12, .4) : rnd(.7, 2.6); const f = rnd() < .45 ? 0 : 1; g.tx = rnd(-1, 1) * f * .8; g.ty = rnd(-.7, .6) * f * .7; } if (is('look')) { g.tx = A.s * (A.t < A.d / 2 ? 1 : -1); g.ty = .1; } if (is('hand')) { g.tx = .8; g.ty = -.1; } const gk = near(20, dt); g.x = lerp(g.x, g.tx, gk); g.y = lerp(g.y, g.ty, gk);
+    const g = this.gz; if (this.eye && (this.eye.t -= dt) < 0) this.eye = null; const E = this.eye; this.tn = lerp(this.tn, E ? E.x * .5 - this.base * .6 : 0, near(9, dt)); if (E) { g.tx = E.x; g.ty = E.y; g.n = .5; } else if (performance.now() / 1000 - ptr.t < 3 && this.rect) { const b = this.rect, dx = ptr.x - (b.left + b.width / 2), dy = ptr.y - (b.top + b.height * .45), L = Math.hypot(dx, dy) || 1, k = Math.min(1, L / 260); g.tx = dx / L * k; g.ty = -dy / L * k; g.n = .6; } else if ((g.n -= dt) < 0) { g.n = pan ? rnd(.12, .4) : rnd(.7, 2.6); const f = rnd() < .45 ? 0 : 1; g.tx = rnd(-1, 1) * f * .8; g.ty = rnd(-.7, .6) * f * .7; } if (is('look')) { g.tx = A.s * (A.t < A.d / 2 ? 1 : -1); g.ty = .1; } if (is('hand')) { g.tx = .8; g.ty = -.1; } const gk = near(20, dt); g.x = lerp(g.x, g.tx, gk); g.y = lerp(g.y, g.ty, gk);
     // 眨眼
     if (this.bl > 0) this.bl -= dt; else if ((this.nb -= dt) < 0) { this.bl = .16; this.nb = rnd() < .18 ? .22 : pan ? rnd(.6, 1.6) : rnd(2, 5.2); } const bk = this.bl > 0 ? Math.sin(clamp(1 - this.bl / .16) * Math.PI) : 0;
     // 两只手要去的地方，带一点弹性
     for (const a of this.hands) { const q = a.k < 0 ? T.L : T.R; _t.set(...q); if (is('hand') && a.k > 0) _t.lerp(_a.set(1.22, 1.315, .52), ak); _t.x *= 1 - .24 * this.tight; if (joy) { _t.y += Math.sin(t * 9.5 + a.k) * .09 * cm; _t.x += Math.cos(t * 9.5 + a.k) * .04 * cm; } if (pan) { _t.x += Math.sin(t * 21 + a.k) * .03 * cm; _t.y += Math.cos(t * 25) * .03 * cm; } if (this.m === 'calm') _t.y += Math.sin(t * 2.1 + a.k * .6) * .02 * this.amp * cm; if (tk > .01 && this.m === 'calm') { _t.y += tk * (.10 * (a.k > 0 ? 1.5 : .6) + Math.sin(t * 6.3 + a.k) * .04); _t.z += tk * .14 * (1 - .8 * this.tight); } a.v.addScaledVector(_a.copy(_t).sub(a.p), 95 * dt).multiplyScalar(Math.exp(-dt * 13)); a.p.addScaledVector(a.v, dt); }
     // 进场
     let run = 0; if (this.en) { const e = this.en; e.t += dt; const u = clamp(e.t / e.d); this.ox = e.x * (1 - u) ** 3; run = e.t > 0 ? -3 * e.x * (1 - u) ** 2 / e.d : 0; if (u >= 1) { this.en = null; this.ox = 0; } }
-    this.look.pose({ t, dt, cm, s, f: this.f, tk, syl, pan, joy, gx: g.x, gy: g.y, bk, hop: this.hop, sq: this.sq, kick: this.kick, hands: this.hands, amp: this.amp, run, base: this.base, tw: this.tw, tight: this.tight, is, side: A ? A.s : 1 });
+    this.look.pose({ t, dt, cm, s, f: this.f, tk, syl, pan, joy, gx: g.x, gy: g.y, bk, hop: this.hop, sq: this.sq, kick: this.kick, hands: this.hands, amp: this.amp, run, base: this.base + this.tn, tw: this.tw, tight: this.tight, is, side: A ? A.s : 1 });
   }
   frame(w, h) { const c = this.cam, a = w / h; c.aspect = a; const T = Math.tan(c.fov * DEG / 2), z = this.look.size, d = Math.max(z.h / T, z.w * WIDE / T / a), y = d * T - z.foot; this.px = 2 * d * T / h; c.position.set(0, y + .049 * d, d); c.lookAt(0, y, 0); c.updateProjectionMatrix(); }
   draw() { this.frame(this.w, this.h); stage.draw(this, this.w, this.h, this.cv); }
@@ -200,7 +201,7 @@ const actors = []; let last = 0;
 const wake = (a, ms) => { a.up = Math.max(a.up || 0, performance.now() + ms); };
 function asleep(a, now) { if (now < a.up || a.hop > .002 || a.en || a.tw) return false; if (a.m === 'panic') return a.sk = !a.sk; if (!a.nap) a.nap = now + rnd(1400, 2900); if (now < a.nap) return true; a.nap = 0; a.nb = .12; a.up = now + 1300; return false; }
 // 刚露面或者换了地方：贴着屏幕边的从屏幕外滑进来，不然从旁边一小段路外滑过来
-function arrive(a, b) { const w = b.width, R = innerWidth - b.right, L = b.left, near = Math.min(L, R) < w * 1.3; a.base = b.left + w / 2 > innerWidth / 2 ? -.35 : .35; a.tight = +getComputedStyle(a.el).getPropertyValue('--tight') || 0; if (calmMotion) return; a.far = !near; a.frame(a.w, a.h); const px = near ? (L < R ? -(L + w) : R + w) : w * 1.1; a.enter(px * a.px * (a.h / a.el.clientHeight)); wake(a, 2200); }
+function arrive(a, b) { const w = b.width, R = innerWidth - b.right, L = b.left, near = Math.min(L, R) < w * 1.3; a.base = b.left + w / 2 > innerWidth / 2 ? -.35 : .35; a.tight = +getComputedStyle(a.el).getPropertyValue('--tight') || 0; if (calmMotion) return; a.far = !near; a.frame(a.w, a.h); const F = parseFloat(getComputedStyle(a.el).getPropertyValue('--from')), px = F ? F * w : near ? (L < R ? -(L + w) : R + w) : w * 1.1; /* 样式里的 --from：从几个身位外滚进来，负的是左边 */ a.enter(px * a.px * (a.h / a.el.clientHeight)); wake(a, 2200); }
 function tick(now) {
   requestAnimationFrame(tick); if (now - last < (lite ? 48 : 30)) return; last = now;
   for (const a of actors) {
@@ -213,5 +214,6 @@ export function mountMate(el) {
   let a = null; try {
     stage.init(); a = new Actor(); a.el = el; a.cv = document.createElement('canvas'); a.cv.style.cssText = `display:block;width:${WIDE * 100}%;height:100%;margin-left:${(1 - WIDE) * 50}%`; a.cv.setAttribute('role', 'img'); a.cv.setAttribute('aria-label', '助手'); el.replaceChildren(a.cv); if (!actors.length) { requestAnimationFrame(tick); addEventListener('pointermove', e => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.t = performance.now() / 1000; }, { passive: true, capture: true }); } actors.push(a);
   } catch (e) { console.warn('助手没画出来', e); } // 画不出来也不影响游戏
-  return { name: '助手', mood(m) { if (!a) return; if (m !== a.m) wake(a, 2600); a.setMood(m); }, talk(s) { if (!a) return; a.talk = Math.max(0, s || 0); wake(a, a.talk * 1000 + 700); }, actor: a };
+  return { name: '助手', mood(m) { if (!a) return; if (m !== a.m) wake(a, 2600); a.setMood(m); }, talk(s) { if (!a) return; a.talk = Math.max(0, s || 0); wake(a, a.talk * 1000 + 700); },
+    look(x, y = 0, s = 1.5) { if (!a) return; a.eye = { x, y, t: s }; wake(a, s * 1000 + 500); }, cheer(s = 1.7, ms = 0) { if (!a) return; clearTimeout(a.ch); a.ch = setTimeout(() => { this.mood('joy'); a.ch = setTimeout(() => this.mood('calm'), s * 1000); }, ms); }, actor: a };
 }
