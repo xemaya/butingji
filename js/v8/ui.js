@@ -52,6 +52,7 @@ export const UI = {
       cards: G.open_().map(x => ({ text: x.label, w: Math.max(1e-6, G.gain(x) * (x.fx ? 1 : .01)) * (x.hid ? 50 : 1), t: x })), tip: h && h[0] === G.tool ? { key: bit.constructor.name + h[1], text: h[1], way: m === 'turn' ? spin(bit) : m === 'drag' ? way(bit) : m === 'trace' ? this.along(bit) : 0 } : null,
       draw: p => { O.p = p; if (bit && !bit.done && !G.over && !dark && !(G.endT > 0)) bit.draw(O); },
     });
+    const H = this.hud, l = H.les; if (l) { this.lf = 1.2; H.face(l.st ? 'joy' : 'alert'); } else if (this.lf > 0 && (this.lf -= dt) <= 0 && !(H.pals && H.sayT > 0)) H.face('calm'); // 教松油：水温红着是急的，退下来才笑，松手以后再笑一会儿
   },
   along(f) { const a = G.scr(f.at(f.i)), b = G.scr(f.at(f.L.length - 1)); return Math.atan2(b.y - a.y, b.x - a.x); },
   mini(g) {

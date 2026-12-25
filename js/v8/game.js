@@ -100,7 +100,7 @@ export const G = {
     const H = this.hud, talk = H.calling, ice = this.state === 'play' && !talk && H.frozen; this.now += dt; const sl = this.slow = ice ? .05 : this.see || this.rv || this.calm ? .3 : 1, gd = dt * sl, m = this.m, s = this.sim; this.sayT += dt; this.flashT = Math.max(0, this.flashT - dt * 5); this.flash *= Math.exp(-dt * 5.5);
     for (const w of this.tweens.slice()) { w.t = Math.min(1, w.t + (ice ? 0 : dt) / w.d); w.o[w.k] = lerp(w.a, w.b, sm(0, 1, w.t)); if (w.t >= 1) { this.tweens = this.tweens.filter(x => x !== w); w.f && w.f(); } }
     this.machines(gd); this.camera(dt); this.spray = 0; if (this.rv) this.show_(dt);
-    if (this.state !== 'play') { this.tt += dt; if (this.state === 'win') { this.wt += dt; s.step(gd, blank()); s.T = Math.min(s.T, .7); s.d = Math.min(D0 * 1.6, s.d + dt * 6); this.az = Math.sin(this.wt * .25) * .25; if (this.wt > 1.6 && !this.shown) { this.shown = 1; H.call([{ who: 'partner', text: '赢了。我这就进厂。', mood: 'joy' }], () => this.ui.result(this.res)); } } else s.s = (s.s + dt) % LAP; this.loops(); return; }
+    if (this.state !== 'play') { this.tt += dt; if (this.state === 'win') { this.wt += dt; s.step(gd, blank()); s.T = Math.min(s.T, .7); s.d = Math.min(D0 * 1.6, s.d + dt * 6); this.az = Math.sin(this.wt * .25) * .25; if (this.wt > 1.6 && !this.shown) { this.shown = 1; H.call([{ who: 'partner', text: '赢了。我这就进厂。', mood: 'joy' }, { who: 'mate', text: 'K，第三个字母。', mood: 'alert' }], () => this.ui.result(this.res)); } } else s.s = (s.s + dt) % LAP; this.loops(); return; }
     if (this.over) { this.ot += dt; if (this.ot > 2.7 && !this.shown) { this.shown = 1; this.ui.fail(); } this.loops(); return; }
     if (talk || ice) { H.step(dt); this.loops(); return; } // 说话的时候、教学没按着的时候，比赛停在原地
     if (this.see && (this.hb = (this.hb || 0) - dt) < 0) { this.hb = .85; A.tn(54, .16, .5, 'sine', 32); }
@@ -166,7 +166,7 @@ export const G = {
   // ---- 铜圈夹出来以后，飞到镜头前转一圈，看清刻的是什么 ----
   reveal() { const n = this.body.in.ring; this.rv = { t: 0, p: n.position.clone(), q: n.quaternion.clone(), k: 0 }; this.go(this.view, .8); A.ringOut(); },
   show_(dt) {
-    const r = this.rv, n = this.body.in.ring, c = this.cam, D = 1.3; n.visible = true; r.t += dt; this.hud.pops = []; if (r.t > 1.5 && !r.said) { r.said = 1; this.hud.call([{ who: 'mate', text: '鸦牌的，又是它。', mood: 'alert' }], () => { r.end = r.t; }); }
+    const r = this.rv, n = this.body.in.ring, c = this.cam, D = 1.3; n.visible = true; r.t += dt; this.hud.pops = []; if (r.t > 1.5 && !r.said) { r.said = 1; this.hud.call([{ who: 'mate', text: '鸦牌的，又是它。', mood: 'alert' }, { who: 'mate', text: '和师傅留下的那只一样。', mood: 'alert' }], () => { r.end = r.t; }); }
     const a = sm(0, 1, clamp(r.t / 1.1)), z = r.end ? sm(0, 1, clamp((r.t - r.end) / .45)) : 0, p = this.wld(this.w / 2, this.h * lerp(.39, -.6, z), D), q = c.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.16 + Math.sin(r.t * .9) * .10, (1 - a) * -TAU - .17 + .09 * Math.sin(r.t * 1.25), 0))); n.position.lerpVectors(r.p, p, a); n.quaternion.slerpQuaternions(r.q, q, a); n.scale.setScalar(lerp(1, 2 * D * TN * .315 / .15, a));
     if (z >= 1) { n.visible = false; n.scale.setScalar(1); this.rv = null; }
   },
