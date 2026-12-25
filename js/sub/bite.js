@@ -2,13 +2,12 @@
 import { THREE, V, TAU, clamp, lerp } from '../kit.js';
 import { WR, PL, WD, CO, OI, HM } from '../tools.js';
 import { Grip } from '../grip.js';
-import { shell } from '../shell.js';
 import L from './layout.js';
 import { MOTOR, CREW, ELEC, PUMP } from './sim.js';
 import { G, P, CORE } from './game.js';
 
 const TN = Math.tan(18 * Math.PI / 180), kind = f => f.constructor.name, mid = P => P.reduce((a, p) => a.add(p), V()).multiplyScalar(1 / P.length);
-export const buzz = v => { if (G.ptr.touch) shell.buzz(v); };
+export const buzz = v => G.hud.buzz(v);
 
 // r 推近后画面半宽是多少，p 零件半径，s 工具大小（都是世界单位）
 const T = {
@@ -31,20 +30,13 @@ function look(f) {
 const reach = f => {
   const o = (c, u, d = u) => [c.y + u, c.y - d]; switch (kind(f)) { case 'Chip': return o(P(PUMP, ...L.drum), L.drumR * .8); case 'Bearing': return o(P(MOTOR, ...L.bear), L.bearR); case 'Main': return o(P(ELEC, ...L.main), .16); case 'Rift': case 'Crack': return [Math.max(...f.L.map(p => p.y)), Math.min(...f.L.map(p => p.y))]; default: return o(f.hole ? f.hole() : f.a(), 0); }
 };
+// 零件放进界面让出来的空处，工具栏沉下去以后的上面
 export function close(f) {
-  if (G.wide) return near(f); const l = (f.look = f.look && kind(f) !== 'Bearing' ? f.look : look(f)).clone(), r = T[kind(f)].r || f.span + (f.view === 'spool' ? .15 : .24), [hi, lo] = f.rg ??= reach(f), z = size(f) * 1.3, a = tipline() + 30, b = G.port ? G.h * .6 : G.h * .86; // 提示牌以下、手以上，零件要整个落在这一段里
-  const k = Math.min(G.w * .5 / r, G.h * .36 / r, (b - a - 14) / (hi - lo + z * 2)), e = eyeline(); l.y -= Math.max(0, e + (l.y - lo + z) * k + 7 - b) / k; l.y += Math.max(0, a + 7 - e + (hi + z - l.y) * k) / k;
-  const d = G.h / 2 / TN / k, pos = l.clone().addScaledVector(V(0, f.view === 'spool' ? .02 : .07, 1).normalize(), d); return { pos, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, l, V(0, 1, 0))), d };
-}
-// 手机横屏：零件放进工具栏和手之间的空处，上面让出提示牌
-function near(f) {
-  const B = G.ui.hold(), l = (f.look = f.look && kind(f) !== 'Bearing' ? f.look : look(f)).clone(), r = T[kind(f)].r || f.span + (f.view === 'spool' ? .15 : .24), [hi, lo] = f.rg ??= reach(f), z = size(f) * 1.3, H = B.b - B.t, W = B.r - B.l;
+  const B = G.hud.box.bite, l = (f.look = f.look && kind(f) !== 'Bearing' ? f.look : look(f)).clone(), r = T[kind(f)].r || f.span + (f.view === 'spool' ? .15 : .24), [hi, lo] = f.rg ??= reach(f), z = size(f) * 1.3, H = B.b - B.t, W = B.r - B.l;
   const k = Math.min(W * .5 / r, H * .5 / r, (H - 20) / (hi - lo + z * 2)); l.y -= Math.max(0, B.y + (l.y - lo + z) * k + 9 - B.b) / k; l.y += Math.max(0, B.t + 9 - B.y + (hi + z - l.y) * k) / k;
   if (f.fresh) l.x += clamp(W / 2 - z * k - 8, 0, 56) / k; // 保险、吸收罐要往右拔出来，右边多留点
   const d = G.h / 2 / TN / k, pos = l.clone().addScaledVector(V(0, f.view === 'spool' ? .02 : .07, 1).normalize(), d); return { pos, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, l, V(0, 1, 0))), d };
 }
-export const tipline = () => G.wide ? G.ui.tipY : G.port ? (G.top || 0) + 30 : 40; // 咬住以后提示牌的位置
-export const eyeline = () => G.wide ? G.ui.hold().y : G.h * (G.port ? clamp(Math.max(.40, ((G.top || 0) + 128) / G.h), .35, .46) : .47); // 零件放在离顶多高：下半屏留给手
 
 // 用哪种手势
 export function spec(f, tool) {
@@ -64,7 +56,7 @@ export const grip = new Grip({
 
 // 咬着的工具画在哪：p 屏幕位置，s 大小，a 手柄朝向（逆时针）。手柄一律朝右上，让开零件、进度和手；只有扳手跟着转
 export function pose(f, tool) {
-  const t = T[kind(f)], q = { s: t.s, a: .42, tx: 0, ty: .25, up: .45 }; let v = tool === CO && f.mid ? f.mid() : f.a(); if (f.mid) q.up = .85 - v.z; // 裂缝在球壁上，工具要画到窗口法兰前面才不会被挡住
+  const t = T[kind(f)], q = { s: t.s, a: .42, tx: 0, ty: .25, up: .45 }; let v = tool === CO && f.mid ? f.mid() : f.a(); q.up = Math.max(f.mid ? 0 : .45, .85 - v.z); // 画到窗口法兰前面，手柄才不会被挡住
   if (tool === WR) { q.a = -grip.ang; q.ty = .06; }
   else if (tool === PL) { const k = kind(f); if (f.hole && f.jaw && G.held !== f) v = f.jaw; if (k === 'Cover') { const a = G.m.open * 1.85; v = V(CORE.x - .65 + Math.cos(a) * .95, 0, CORE.z + .12 + Math.sin(a) * .95); } if (k === 'Cap') v.z += .12; if (f.hole && G.held === f) { q.p = { ...G.vp, d: G.scr(f.hole()).d - .25 }; return q; } if (k === 'Chip' && G.held === f) { const s = G.scr(v); q.p = { x: lerp(s.x, G.vp.x, .18), y: lerp(s.y, G.vp.y, .18), d: s.d }; return q; } }
   else if (tool === WD) { q.a = .62; if (G.weld === f) { const s = G.scr(v), x = G.vp.x - s.x, y = G.vp.y - s.y, l = Math.hypot(x, y) || 1, m = Math.min(1, 46 / l); q.p = { x: s.x + x * m, y: s.y + y * m, d: s.d }; return q; } }

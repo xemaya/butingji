@@ -1,38 +1,24 @@
-// 手里的工具：怎么拿、怎么转、夹、压、敲，和焊缝、油滴这些留下的痕迹。
-// 不认识任何机器，只吃一份状态。两台机器的 G 长得一样，用 read(G) 直接读出来；别的机器自己拼一份也行。
-// 只管画出来的样子：点没点中、拧了多少、焊没焊上，都由游戏那边按指针的真实位置算
+// 咬在零件上的工具：怎么转、夹、压、敲，和焊缝、油滴这些留下的痕迹。
+// 不认识任何机器，只吃一份状态。画在哪、多大、朝哪边由机器给（at），点没点中、拧了多少、焊没焊上，都由机器自己算
 import { THREE, V, TAU, clamp, lerp, damp, rnd } from './kit.js';
 import { WR, PL, WD, CO, OI, HM } from './tools.js';
 const wrap = a => a - TAU * Math.round(a / TAU), ss = k => (k = clamp(k), k * k * (3 - 2 * k));
 
-// ok 该不该有工具；on 现在拿着（手指要按着才算）；tip 工具头指定画在哪，tip.w 钳口该张多大（弧度）；beat 0–1，离下一个该敲的点有多近
-export function read(G, o = {}) {
-  const p = G.ptr, b = G.grip, f = G.held, ok = G.state === 'play' && p.seen && !G.over && !G.paused && !(G.xT > 0) && G.ct > .5; let beat = 0;
-  if (ok && G.tool === HM) for (const q of G.faults) if (q.beat && !q.done && q.view === G.view) { const h = q.phase ? q.phase() : q.f ? q.f() : 0; beat = Math.max(beat, h); }
-  return { ok, on: ok && (!p.touch || p.down), tool: G.tool, x: p.x, y: p.y, touch: p.touch, down: p.down, D: Math.min(G.dist * (o.k || .8), 9), port: G.port, w: G.w, swap: G.swap || 0, swing: G.swing || 0, spray: !!G.spray, held: !!f, pull: b && b.pull ? 1 : 0, turn: b && b.turn ? G.scr(b.turn.a()) : null, p: b && b.turn ? b.turn.p : 0, weld: G.weld ? G.scr(G.weld.a()) : null, beat, ...o };
-}
-
 export class Hand {
-  // wld(x, y, 离镜头多远) 把屏幕上的点变成空间里的点；on.drop / on.spray / on.strike 是可选的回调，参数是工具头的位置
-  constructor({ tools, cam, wld, on = {} }) {
-    Object.assign(this, { tools, cam, wld, on, a: -.95, rel: 0, jaw: .24, ht: 0, pr: 1, trg: 0, oc: 0, dr: 0, r: .6, rv: 0, ring: 9, sw: 0, lg: 0, inn: 0, vx: 0, t: 0, tool: -1, x: 0, y: 0, lp: 0, la: 0, tn: 0 }); this.tip = V(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler();
+  // on.drop / on.spray / on.strike 是可选的回调，参数是工具头的位置
+  constructor({ tools, cam, on = {} }) {
+    Object.assign(this, { tools, cam, on, a: .42, rel: 0, jaw: .24, ht: 0, pr: 1, trg: 0, oc: 0, r: .6, rv: 0, ring: 9, sw: 0, t: 0, tool: -1, lp: -1, la: 0, p0: 0, dir: 1, tn: 0 }); this.tip = V(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler();
     if (tools[WD].userData.mv) tools[WD].add(this.fl = flame()); if (tools[OI].userData.mv) { this.dp = new THREE.Mesh(new THREE.SphereGeometry(.03, 10, 8), oilM()); this.dp.visible = false; tools[OI].add(this.dp); }
   }
+  // s：tool 哪一件；at 画在哪 { v 位置, s 大小, a 手柄朝向, tilt 翘起多少 }，没有就收起来；snap 扳手咬着，a 就是手柄的角度；p 拧了多少；pull 夹着东西；w 钳口张多大；weld 在焊；spray 在喷；held 在压油壶；beat 0–1 离该敲的点有多近；swing 落锤
   step(dt, s) {
-    const T = this.tools; this.t += dt; this.idle(dt, s); if (s.on) this.lg = s.tool === HM ? .5 : .28; else this.lg -= dt; const show = s.on || (s.ok && s.touch && this.lg > 0 && s.tool === this.tool);
-    for (let i = 0; i < T.length; i++) T[i].visible = show && i === s.tool; if (!show) { this.inn = 0; this.tool = -1; return; } const t = T[s.tool], first = this.tool !== s.tool, z = s.touch; if (first) { this.inn = z ? 0 : 1; this.r = .6; this.rv = 0; if (z) this.a = .95; } this.tool = s.tool; this.inn = Math.min(1, this.inn + dt * 9);
-    // 手指按着的时候，工具头在指尖上方，手柄朝上，不挡作业点；鼠标就跟着指针
-    let x = this.x, y = this.y, a = (z ? .95 : -.95) + s.swap * .7, tilt = .28, snap = 0; const up = 50 * ss(this.inn);
-    if (s.on) { x = s.x; y = s.y; if (z && s.tool !== HM) { x += up * .22; y -= up; } }
-    if (s.turn && s.on) { x = s.turn.x; y = s.turn.y; a = Math.atan2(-(s.y - y), s.x - x); tilt = .1; snap = 1; } else if (s.weld) { const k = z ? 1 : .6; x = lerp(s.x, s.weld.x, k); y = lerp(s.y, s.weld.y, k); } else if (s.tip && s.on) { x = s.tip.x; y = s.tip.y; }
-    this.vx = damp(this.vx, dt > 0 && !first ? clamp((x - this.x) / dt, -1500, 1500) : 0, 9, dt); if (s.on || !z) { this.x = x; this.y = y; }
-    if (s.tool === OI) { a = z ? .92 + .62 * ss(x / (s.w || 1e9) * 2.6 - 1.15) : s.held ? -.6 : a; } // 靠近屏幕右边就竖起来，壶身留在画面里
-    if (snap) { this.ratchet(a, s); this.a = a; } else { const back = this.tn > 0 ? .5 * this.dir : 0; this.tn -= dt; this.a = damp(this.a, wrap(a - back - this.a) + this.a, 15, dt); this.lp = -1; }
-    let ang = this.a - (snap ? 0 : clamp(this.vx * .00022, -.22, .22)), r = 0; if (s.pull && s.on) { x += rnd(-.7, .7); y += rnd(-.7, .7); } if (s.spray) { x += rnd(-1, 1); y += rnd(-1, 1); }
-    if (s.tool === HM) { r = this.r; tilt = .15; ang += Math.sin(this.ring * 120) * .035 * Math.exp(-this.ring * 14); }
-    const k = s.D * .155 * (s.port ? .72 : 1) * (.86 + .14 * this.inn); t.position.copy(this.wld(x, y, s.D)); this.tip.copy(t.position); t.quaternion.copy(this.cam.quaternion).multiply(this.q.setFromEuler(this.e.set(0, 0, ang)));
+    const T = this.tools, on = !!s.at; this.t += dt; s = { ...s, on }; this.idle(dt, s); for (let i = 0; i < T.length; i++) T[i].visible = on && i === s.tool; if (!on) { this.tool = -1; this.lp = -1; return; }
+    const t = T[s.tool], q = s.at, first = this.tool !== s.tool; if (first) { this.r = .6; this.rv = 0; this.a = q.a; this.lp = -1; } this.tool = s.tool;
+    if (s.snap) { this.ratchet(q.a, s); this.a = q.a; } else { const back = this.tn > 0 ? .5 * this.dir : 0; this.tn -= dt; this.a = first ? q.a : damp(this.a, wrap(q.a - back - this.a) + this.a, 15, dt); this.lp = -1; }
+    let ang = this.a, r = 0; if (s.tool === HM) { r = this.r; ang += Math.sin(this.ring * 120) * .035 * Math.exp(-this.ring * 14); }
+    const k = q.s; t.position.copy(q.v); if (s.pull || s.spray) t.position.add(V(rnd(-.004, .004), rnd(-.004, .004), 0)); this.tip.copy(t.position); t.quaternion.copy(this.cam.quaternion).multiply(this.q.setFromEuler(this.e.set(0, 0, ang)));
     if (r) t.position.add(V(1.75 * (1 - Math.cos(r)) - .41 * Math.sin(r), 0, 1.75 * Math.sin(r) + .41 * (1 - Math.cos(r))).multiplyScalar(k).applyQuaternion(t.quaternion)); // 锤子绕着手腕抬，不是绕着锤头转
-    t.quaternion.multiply(this.q.setFromEuler(this.e.set(0, r - tilt, 0))); t.scale.setScalar(k);
+    t.quaternion.multiply(this.q.setFromEuler(this.e.set(0, r - q.tilt, 0))); t.scale.setScalar(k);
     if (s.tool === CO && s.spray && this.on.spray) this.on.spray(this.tip, dt); if (s.tool === OI && this.shot) { this.shot = 0; this.on.drop && this.on.drop(this.tip); }
   }
   // 棘轮：往使劲的方向走，芯子咬着螺栓一起转；往回走，只有手柄空摆，芯子一格一格地打滑
@@ -40,7 +26,7 @@ export class Hand {
   // 每件工具自己会动的部分。手里没拿着也继续走，喷嘴慢慢凉、表针慢慢回
   idle(dt, s) {
     const T = this.tools, g = i => T[i].userData.mv || {}, use = i => s.on && s.tool === i; let m = g(WR); if (m.h) m.h.rotation.z = Math.round(this.rel / (TAU / 48)) * (TAU / 48);
-    m = g(PL); this.jaw = damp(this.jaw, use(PL) && s.pull ? (s.tip && s.tip.w) || .06 : use(PL) && s.down ? .03 : .24, s.pull ? 30 : 16, dt); if (m.a) { m.a.rotation.z = -this.jaw; m.b.rotation.z = this.jaw; }
+    m = g(PL); this.jaw = damp(this.jaw, use(PL) && s.pull ? s.w || .06 : .24, s.pull ? 30 : 16, dt); if (m.a) { m.a.rotation.z = -this.jaw; m.b.rotation.z = this.jaw; }
     const w = s.weld ? 1 : 0; this.ht = clamp(this.ht + (w ? dt / 1.1 : -dt / 3.6)); m = g(WD); if (m.glow) { const h = this.ht; m.glow.setRGB(3.4 * h * h, 1.15 * h * h * h, .22 * h ** 5); } if (this.fl) { const u = this.fl.material.uniforms; u.t.value = this.t % 60; u.on.value = damp(u.on.value, w ? 1 : .42, 14, dt); u.len.value = damp(u.len.value, w ? .15 : .13, 12, dt); }
     const sp = use(CO) && s.spray ? 1 : 0; this.pr = clamp(this.pr + (sp ? -dt * .13 : dt * .18), .10, 1); this.trg = damp(this.trg, sp, 22, dt); m = g(CO); if (m.n) { m.n.rotation.z = lerp(1.92, -1.92, this.pr) + (sp ? rnd(-.05, .05) : 0); m.t.rotation.z = this.trg * .15; }
     m = g(OI); if (use(OI) && s.held) { const o = this.oc; this.oc += dt / .40; if (Math.floor(this.oc + .5) > Math.floor(o + .5)) this.shot = 1; } else this.oc = this.oc % 1 > .04 ? this.oc + dt / .4 : 0; if (m.t) { const h = this.oc % 1; m.t.rotation.z = -.17 * Math.sin(Math.PI * ss(h)); if (this.dp) { const q = h < .5 ? h * 2 : 0; this.dp.visible = q > .05; this.dp.scale.set(q, q * (1 + q * .5), q); this.dp.position.set(0, -.022 * q, 0); } }

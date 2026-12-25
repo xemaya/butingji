@@ -12,32 +12,39 @@ python3 tools/serve.py 8797
 
 然后打开 <http://localhost:8797>。不用安装依赖，也没有构建步骤。
 
+单独打开发动机：`engine.html#full-0` 直接开修，`#full-1` 是严苛，`#title` 是主界面用的标题画面，发动机在屏幕右边。
+
 ## 操作
 
-前两台的六件工具：扳手画圈拧，钳子夹住拖，焊枪沿缝慢走，冷却按住喷，油壶跟着轴心滴，铁锤踩准节奏敲。
+先点工具，再点坏的地方，镜头推近，工具咬在零件上。之后手指在屏幕哪里动都算，抬手只是停下：扳手画圈拧，钳子拖，焊枪沿缝走，冷却和油壶按住，铁锤踩准节奏点。点空白处松开。这六件是前两台用的，以后的机器可以带自己的工具，手势不变。
 
 | 按键 | 作用 |
 |---|---|
 | 1–6 | 换工具 |
-| ← → | 换相邻的缸 |
-| Q / 右键 | 看全机 |
+| ← → | 看相邻的缸 |
+| Q / ↓ | 松开，再按回全景 |
 | 空格 | 看穿（攒满后可用） |
 | P / Esc | 暂停 |
+| M | 静音 |
 
 手机可以触屏玩。
 
 ## 代码
 
-- `js/game.js`：规则、镜头、故障和整场流程
+- `engine.html` `css/engine.css`：发动机单独一页
+- `js/game.js`：规则和镜头；`js/faults.js`：十二种故障；`js/mission.js`：整场流程
+- `js/engine-bite.js`：每种故障咬住时镜头推多近、工具多大朝哪边、用哪种手势；`js/grip.js`：把手指的动作换算到零件旁边，两台机器共用
+- `js/hud.js` `css/hud.css`：操作界面，两台机器共用，用法写在文件开头
+- `js/stage.js`：标题画面的手术室，开修时退场
 - `js/engine.js`：装配和运动，先 `await Engine.load()` 再 `new Engine()`；`js/sky.js`：天空和反射环境；`js/light.js`：主灯和影子；`js/fx.js`：粒子和后期
 - `js/show.js`：约一分钟的演示，每个镜头横屏、竖屏各有机位（`f` 和 `v`），`G.show.start()` 开始，`G.show.stop()` 停，`G.show.active` 表示正在演，`G.show.onend` 是演完的回调
-- `js/ui.js`：界面、提示牌和指路；`js/audio.js`：声音；`js/feel.js`：六件工具的声音和手机震动
+- `js/ui.js`：把发动机的状态接到 `hud.js`，画点火环和零件旁边的圈；`js/audio.js`：声音；`js/feel.js`：六件工具的声音和手机震动
 - `js/title.js` `js/theatre.js`：主界面的标题和无影灯；`js/ward.js`：选关页；`js/machines.js`：机器清单，加一台机器在这里加一项
 - `js/mate.js`：助手；`js/words.js`：游戏名和评分用词，改名只改这里
 - `js/tools.js`：六件工具的模型，所有机器共用；`js/hand.js`：拿工具的姿势、会动的零件和作业痕迹，不认识发动机，别的机器直接引用
-- `assets/cards/`：选关大图，1080×1440
-- `js/main.js`：启动、灯光和输入；`JH.sleep(true)` 停掉渲染循环，`JH.sleep(false)` 接着转，切到后台会自己停，显卡断线会自己接回来；`js/kit.js`：公用小工具
-- `view.html`：单独看模型；`tools/bot.js`：自动试玩，用来测难度。两个都只在本地用
+- `assets/cards/`：选关大图，1080×1440；`*-wide.webp` 是标题画面的静态图，1600×740，和 `#title` 同一个机位
+- `js/main.js`：启动、灯光和每帧的循环；`JH.sleep(true)` 停掉渲染循环，`JH.sleep(false)` 接着转，切到后台会自己停，显卡断线会自己接回来；`js/kit.js`：公用小工具
+- `view.html`：单独看模型；`tools/bot.js`：自动试玩，走 `hud.js` 的点按，用来测难度。两个都只在本地用
 
 ## 重新生成模型和贴图
 

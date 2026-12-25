@@ -1,6 +1,6 @@
 // 手感：把手势接到六件工具各自的声音和震动上。
 // 故障代码照旧调 A.click、A.zap、A.seat 这些老名字，不用改；这里在修东西的时候接过来，按手里拿的工具换成 A.toolXxx。
-// 菜单里、别的场合照原样响。另一台机器有自己的 G 和 A，也可以接：feel(G, A, { way, hot, wrong })
+// 菜单里、别的场合照原样响。另一台机器有自己的 G 和 A，也可以接：feel(G, A, { way, nth, hot })
 import { clamp } from './kit.js';
 const WR = 0, PL = 1, WD = 2, CO = 3, OI = 4, HM = 5, HOLD = { weld: WD, spray: CO, oil: OI };
 // 震动，单位毫秒：震、停、震。扳手每格轻轻一下，铁锤重一下，失手两下
@@ -30,7 +30,7 @@ export function feel(G, A, o = {}) {
   take('clink', () => mine() && done(G.tool === WR ? 'out' : undefined));
   take('seat', () => mine() && done(G.tool === PL ? 'in' : undefined));
   take('slip', () => mine() && miss());
-  take('wrong', () => { if (act === 'down') { Buzz.tool('miss'); o.wrong && o.wrong(G.tool); } return false; });
+  take('wrong', () => { Buzz.tool('miss'); return false; });
   take('rate', q => { if (mine()) { if (!end) end = { k: G.tool }; end.q = q; } return false; });
   take('sel', () => { if (act !== 'pick') return false; A.toolPick(G.tool); return true; });
   const loop = was.loop = A.loop; A.loop = (n, v, ...a) => {
@@ -42,12 +42,12 @@ export function feel(G, A, o = {}) {
     if (!got) touch(); const h = o.hot ? clamp(o.hot()) : 0; A.toolHold(CO, v, { hot: h }); if (hot > .4 && h < .08) { A.toolDone(CO, 3); hot = 0; } else hot = Math.max(hot, h); // 烫的地方喷凉了，叮叮两声
   };
   const quiet = A.quiet; A.quiet = (...a) => { A.toolRest(); return quiet.apply(A, a); };
-  // act 记着现在是谁在动：点下、移动、松手、走一步、换工具
+  // act 记着现在是谁在动：使上劲、动、松劲、走一步、换工具（press、drag、lift 是 G 把手指换算到零件上以后的动作）
   const wrap = (n, tag, post) => { const f = G[n]; if (!f) return; G[n] = function (...a) { const p = act; act = tag; if (!p) h0 = G.held; let r; try { r = f.apply(this, a); } finally { act = p; } if (post) post(...a); if (!p) flush(); return r; }; };
   let px = 0, py = 0;
-  wrap('down', 'down', (x, y) => { px = x; py = y; if (G.held && !got) touch(); });
-  wrap('move', 'move', (x, y) => { if (live() && G.tool === PL && G.held) { const d = Math.hypot(x - px, y - py); far += d; run += d; if (run > 24) { run = 0; A.toolTick(PL, clamp(far / 150)); } } px = x; py = y; });
-  wrap('up', 'up', () => { got = false; if (G.tool < 2 && A.on) A.toolRest(); });
+  wrap('press', 'down', (f, x, y) => { px = x; py = y; if (G.held && !got) touch(); });
+  wrap('drag', 'move', (f, x, y) => { if (live() && G.tool === PL && G.held) { const d = Math.hypot(x - px, y - py); far += d; run += d; if (run > 24) { run = 0; A.toolTick(PL, clamp(far / 150)); } } px = x; py = y; });
+  wrap('lift', 'up', () => { got = false; if (G.tool < 2 && A.on) A.toolRest(); });
   wrap('step', 'step', () => { if (!G.held && !G.spray) got = false; });
   wrap('pick', 'pick', () => { if (live() && last !== G.tool) Buzz.tool('pick'); last = G.tool; });
   return { was };

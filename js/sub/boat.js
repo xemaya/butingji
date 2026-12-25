@@ -126,6 +126,11 @@ export class Boat {
     this.lamps = d.lamps; d.lamps.forEach(([k, p]) => { if (!this['l' + k]) { this['l' + k] = 1; U.uLq.value[k].set(p[0], p[1] - .1, p[2]); } }); U.uLq.value[5].set(cx + .2, cy + .4, .36);
     this.leaf = Object.keys(this.n).filter(k => k.startsWith('leaf')).map(k => { const [i, e] = [+k[4], +k[5]]; return { o: this.n[k], k: L.links[i][e], t: i > 1 ? 1 : 0, fix: i > 1 }; }); this.dents = []; this.pw = new Float32Array(7).fill(1); this.fk = new Float32Array(6); this.decals(d.decals, small ? .5 : 1); this.beadInit(); this.extra = [];
   }
+  // 整条船的外廓：往四周 26 个方向最远的那些点，标题画面摆机位用
+  hull() {
+    const D = []; for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) if (x || y || z) D.push([x, y, z]); const B = D.map(() => [-1e9]), a = this.geo.attributes.pq.array, st = this.d.step, v = V(); this.root.updateMatrixWorld(true);
+    for (let i = 0; i < a.length; i += 12) { v.set(a[i] * st, a[i + 1] * st, a[i + 2] * st).applyMatrix4(this.nodes[a[i + 3]].matrixWorld); for (let j = 0; j < 26; j++) { const d = D[j], q = v.x * d[0] + v.y * d[1] + v.z * d[2]; if (q > B[j][0]) B[j] = [q, v.x, v.y, v.z]; } } return B.map(b => b.slice(1));
+  }
   spoolZ(x) { return Math.sqrt(Math.max(0, .26 ** 2 - x * x)); }
 
   // ---- 贴画：表盘、铭牌、船号，画在一张画布上 ----
