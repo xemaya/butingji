@@ -9,7 +9,7 @@ import { TOOLS, CO } from './tools.js';
 import { Buzz, feel } from './feel.js';
 import { grip, size, way, spin } from './engine-bite.js';
 const el = id => document.getElementById(id), M = 84, BONE = '#fff4d2', RED = '#ff5a3a', K = 'CBAS'; // M 点火环的边长
-export const home = link('engine', { start: h => UI.want(h ? 'h' : 'n'), show: () => UI.want('show'), stop: () => { UI.next = null; if (G.show) G.show.stop(); } });
+export const home = link('engine', { start: (h, best) => { UI.old = best; UI.want(h ? 'h' : 'n'); }, mute: v => UI.hud ? UI.hud.setMute(v) : store.set('mute', !!v), show: () => UI.want('show'), stop: () => { UI.next = null; if (G.show) G.show.stop(); } });
 
 // 每处坏的在画面里怎么画。圈和箭头的画法都在 hud.pen，两台机器一样
 const O = {
@@ -24,18 +24,17 @@ const O = {
 };
 
 export const UI = {
-  next: null, ready: false,
+  next: null, ready: false, old: null, // old 主界面带来的历史最高分
   init(ic) {
     this.app = el('app'); const hud = this.hud = G.hud = new Hud({ app: this.app, cv: el('gl'), grip, tools: TOOLS.map((t, i) => ({ name: t.name, icon: ic[i] })), unit: '米', mini: [M, M], host: G.host });
     feel(G, A, { way: spin, nth: () => { const f = grip.t; return f && f.n || 1; }, hot: () => { const f = grip.t; return f ? clamp(Math.max((G.e.cyls[f.k].temp - .3) / .55, f.hp > 0 ? .45 + f.hp * .55 : 0)) : 0; } });
     if (home.inside) G.host.next = () => this.quit('next'); A.mute = hud.mute; for (const t of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, () => { if (G.state === 'title' && !G.show.active && !A.on) return; if (!A.on) A.start(); else if (A.x.state !== 'running' && !window.JH_NAP) A.x.resume(); }, { capture: true, passive: true }); // 直接进来时还没碰过屏幕，声音等第一次触碰再响
-    addEventListener('storage', e => { if (e.key !== 'butingji.mute') return; hud.mute = store.get('mute', false); hud.icons(); }); // 主界面上关了声音，这边跟着关
   },
   want(k) { if (!this.ready) { this.next = k; return; } this.next = null; if (k === 'show') G.show.start(); else { if (G.show.active) G.show.stop(true); A.start(); G.start(k === 'h'); } }, // 还没载完就点了开始，载完马上开修
   st(s) { this.app.dataset.s = s; },
   play() { this.st('play'); this.hud.start(G.hard); }, win() { this.st('win'); }, quit(m = 'exit') { this.st('title'); this.hud.stop(); G.title(); home.send(m); }, // 回到标题画面，不重新载入
   // 成绩和主界面存在同一个地方，格式也一样；放在主界面里时由它来存
-  result(r) { const k = G.hard ? 'h' : 'n', B = store.get('best', {}), o = B[k], nb = !!o && r.score > o.score; if (!home.inside) { B[k] = { score: Math.max(r.score, o ? o.score : 0), rank: o && K.indexOf(o.rank) > K.indexOf(r.rank) ? o.rank : r.rank }; store.set('best', B); } this.st('done'); A.stamp(); this.hud.win({ rank: r.rank, score: r.score, best: nb }); home.send('done', { hard: !!G.hard, rank: r.rank, score: r.score }); },
+  result(r) { const k = G.hard ? 'h' : 'n', B = store.get('best', {}), o = B[k], m = this.old ?? (o ? o.score : 0), nb = m > 0 && r.score > m; if (this.old != null) this.old = Math.max(m, r.score); if (!home.inside) { B[k] = { score: Math.max(r.score, o ? o.score : 0), rank: o && K.indexOf(o.rank) > K.indexOf(r.rank) ? o.rank : r.rank }; store.set('best', B); } this.st('done'); A.stamp(); this.hud.win({ rank: r.rank, score: r.score, best: nb }); home.send('done', { hard: !!G.hard, rank: r.rank, score: r.score }); },
   fail() { const T = Object.entries(G.loss).sort((a, b) => b[1] - a[1])[0]; this.st('done'); this.hud.fail(T ? `${T[0]}没及时修，掉了 ${Math.round(T[1])} 米` : '高度用完了'); },
   say(s, m) { this.hud.say(s, m); },
 
