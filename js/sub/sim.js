@@ -9,7 +9,7 @@ const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 
 export const TUNE = {
-  pump: .050,      // 主泵总排量，舱/秒
+  pump: .054,      // 主泵总排量，舱/秒
   suck: .12,       // 单个舱抽得多快跟着水位走，浅了抽不动，所以一处漏水也会积起来
   pumpDark: .40,   // 停电时靠备用电池剩几成
   pumpWet: .35,    // 泵舱淹了剩几成
@@ -21,8 +21,8 @@ export const TUNE = {
   core: 8,         // 阀芯拆开、液压全失时
   rise: 4.4,       // 抛载之后往上走
   trap: .72,       // 封住的舱里空气被压住，水灌到这里就进不去了
-  mul: 1, hardMul: 1.35, hardLeak: 1.22,
-  o2: .0016, o2Dark: .0010, o2Scrub: .0034, o2Fire: .0065,
+  mul: .93, hardMul: 1.34, hardLeak: 1.30,
+  o2: .0015, o2Dark: .00094, o2Scrub: .0034, o2Fire: .0065,
 };
 
 // 每帧由没修好的故障填一遍

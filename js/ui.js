@@ -39,15 +39,15 @@ export const UI = {
   say(s, m) { this.hud.say(s, m); },
 
   // ---- 屏幕上哪块是空的 ----
-  free() { const B = this.hud.box.open, c = this.hud.W / 2, k = Math.min(c - B.l, B.r - c); return { l: c - k, r: c + k, t: this.hud.box.solid[1].b + 6, b: B.b }; }, // 看全机、看一个缸时，机器放这里：故障牌下面、工具栏上面，左右对着工具栏居中
+  free() { const B = this.hud.box.open, c = this.hud.W / 2, k = Math.min(c - B.l, B.r - c); return { l: c - k, r: c + k, t: this.hud.box.solid[1].b + 6, b: B.b - (this.hud.H < 330 ? 11 : 0) }; }, // 看全机、看一个缸时，机器放这里：故障牌下面、工具栏上面，左右对着工具栏居中
   hold() { return this.hud.box.bite; }, // 咬住以后，零件放这里
   stage() { return { l: G.w * .475, r: G.w * .985, t: G.h * .17, b: G.h * .965 }; }, // 标题画面：右边 46% 到 100%
 
   frame(dt) {
     const hud = this.hud; Buzz.on = hud.buz; if (G.state !== 'play') { hud.frame(dt, {}); return; } const xt = G.xT > 0, L = xt || G.over ? [] : G.faults.filter(f => !f.done), top = xt ? null : G.lead(), bit = grip.t, m = grip.mode, live = bit && !bit.done && !G.over && !(G.endT > 0), h = live ? G.tool === CO ? '按住' : bit.hint() : '';
     const see = L.filter(f => f !== bit && (G.view === 'crank') === (f.view === 'crank') && G.told(f) && (f === top || !f.row || !top || f.constructor !== top.constructor));
-    hud.frame(dt, {
-      main: G.alt, rate: G.vs, bar: G.alt / ALT, low: G.alt < 400, gas: G.oil < .6 ? { name: '油压', v: G.oil } : null, sight: xt ? 0 : G.gauge, mini: g => this.mini(g),
+    hud.frame(dt, { // 矮屏上提示牌和油压条在同一个位置，提示牌在就先不画油压
+      main: G.alt, rate: G.vs, bar: G.alt / ALT, low: G.alt < 400, gas: G.oil < .6 && !(hud.H < 330 && !hud.e.tip.classList.contains('off')) ? { name: '油压', v: G.oil } : null, sight: xt ? 0 : G.gauge, mini: g => this.mini(g),
       cards: G.faults.filter(f => !f.done).map(f => ({ text: G.told(f) ? f.name : f.label, w: Math.max(1e-6, G.gain(f)), t: f })),
       spots: see.map(f => { const s = O.at(f); return { t: f, x: s.x, y: s.y, r: G.view === 'all' ? 19 : O.R(s, f), top: f === top }; }),
       tip: h ? { key: bit.constructor.name + h, text: h, way: m === 'turn' ? spin(bit) : m === 'drag' ? way(bit) : m === 'trace' ? this.along(bit) : 0 } : null,

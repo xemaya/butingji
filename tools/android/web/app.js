@@ -1,22 +1,21 @@
-// 只在安装包里有：和安卓壳对接。游戏本身不知道它
+// 只在安装包里有：和安卓壳对接。游戏本身不知道它。三层页面（外壳 → 主界面 → 机器）里各有一份
 (() => {
-  const top_ = window === window.top, kids = () => [...document.querySelectorAll('iframe')].map(f => { try { return f.contentWindow; } catch (e) { return null; } }).filter(Boolean);
-  const put = p => { const r = document.documentElement.style;['--st', '--sr', '--sb', '--sl'].forEach((k, i) => r.setProperty(k, p[i] + 'px')); };
+  const top_ = window === window.top, kid = () => { const f = document.querySelector('iframe'); try { return f && f.contentWindow.APP || null; } catch (e) { return null; } };
+  const esc = () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); return true; };
   const APP = window.APP = {
-    pads: [0, 0, 0, 0],
-    inset(...p) { this.pads = p; put(p); for (const w of kids()) w.APP && w.APP.inset(...p); },
-    // 返回键。用掉了就回 true
+    pads: null,
+    // 挖孔和圆角的边距，只告诉外壳，由 js/shell.js 往里传
+    inset(...p) { this.pads = p; const s = window.SHELL; if (!s) return; s.probe.style.padding = p.map(v => v + 'px').join(' '); s.told = null; s.fit(); },
+    // 返回键。用掉了就回 true；主界面上什么都没开着时回 false，由安卓那边“再按一次退出”
     back() {
-      for (const w of kids()) if (w.APP) return w.APP.back();
-      const s = (document.getElementById('app') || { dataset: {} }).dataset.s, key = () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); return true; };
-      if (window.JH && JH.G.show && JH.G.show.active) return key();
-      if (s === 'play' || s === 'ward') return key();
-      if (s === 'done') { const b = document.getElementById('f-me'); if (b) { b.click(); return true; } }
-      return !top_;
+      const H = window.HOME, G = window.JH && window.JH.G, h = G && G.hud;
+      if (H) { const s = H.s; if (!document.getElementById('all').hidden) return esc(); if (s.state === 'show') { H.stop(); return true; } if (s.want) { H.start(s.want.hard); return true; } if (s.state === 'title') return false; }
+      if (h) { if (h.end.classList.contains('on')) { h.end.querySelector('button:last-of-type').click(); return true; } return esc(); } // 结算时是退出，修的时候是暂停和继续
+      const k = kid(); return k ? k.back() : false;
     },
   };
-  { const c = document.createElement('style'); c.textContent = '#fs,#p-fs{display:none!important}'; document.head.append(c); } // 壳里本来就是全屏
-  if (!top_) { try { parent.APP && APP.inset(...parent.APP.pads); } catch (e) { } return; }
+  if (!top_) return;
+  addEventListener('load', () => APP.pads && APP.inset(...APP.pads)); // 安卓可能比外壳先说边距
   const v = +(/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1]; // 太旧的系统网页组件跑不动，直接说清楚
   if (v && v < 94) addEventListener('DOMContentLoaded', () => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:99;display:grid;place-content:center;gap:12px;text-align:center;background:#0c1413;color:#ece8d6;font:18px/1.6 sans-serif'; d.textContent = `系统网页组件太旧（${v}），需要 94 以上。请在应用商店更新 Android System WebView 或 Chrome。`; document.body.append(d); });
 })();
