@@ -15,7 +15,7 @@ export const S = Object.assign(Object.create(Base), {
     const cb = x.createBuffer(1, n, sr), q = cb.getChannelData(0); let e = 0; for (let i = 0; i < n; i++) { if (Math.random() < 260 / sr) e = .3 + Math.random() ** 3 * .7; e *= .9965; q[i] = (Math.random() * 2 - 1) * e; } for (let i = 0; i < 2000; i++) q[i] = lerp(q[n - 2000 + i], q[i], i / 2000);
     // 混响：铝壳子里又短又亮，加一条压低的长尾
     const rv = this.rv = x.createConvolver(), rb = x.createBuffer(2, sr * 2.4 | 0, sr); for (let k = 0; k < 2; k++) { const r = rb.getChannelData(k); let l = 0; for (let i = 0; i < r.length; i++) { const t = i / sr, w = Math.random() * 2 - 1; l += (w - l) * .10; r[i] = w * Math.exp(-t * 9) * .9 + l * Math.exp(-t * 2) * 1.2; } } rv.buffer = rb; chain(rv, ga(.24), this.out);
-    this.mk('hiss', 'highpass', 2300, .6, .20); this.mk('whis', 'bandpass', 3100, 16, 2.0); this.mk('sizzle', 'highpass', 5600, .8, .10, true); this.mk('weld', 'bandpass', 2600, .8, .34, true); this.mk('blow', 'bandpass', 1300, .7, .34); this.mk('gas', 'highpass', 3400, .9, .26); this.mk('cool', 'bandpass', 760, 1.0, .75); this.mk('frost', 'bandpass', 5200, 3, .10, true); this.mk('quake', 'lowpass', 62, 1.4, 1.5);
+    this.mk('hiss', 'highpass', 2300, .6, .20); this.mk('whis', 'bandpass', 3100, 16, 2.0); this.mk('sizzle', 'highpass', 5600, .8, .10, true); this.mk('weld', 'bandpass', 2600, .8, .34, true); this.mk('blow', 'bandpass', 1300, .7, .34); this.mk('gas', 'highpass', 3400, .9, .26); this.mk('cool', 'bandpass', 760, 1.0, .75); this.mk('frost', 'bandpass', 5200, 3, .10, true); this.mk('slosh', 'lowpass', 420, 1.6, .9); this.mk('quake', 'lowpass', 62, 1.4, 1.5);
     // 火
     const f = this.f = { v: -1, sh: 0 }, src = (B, r) => { const s = x.createBufferSource(); s.buffer = B; s.loop = true; s.playbackRate.value = r; s.start(); return s; }; f.g = ga(0); f.mu = fl('lowpass', 9000, .5); chain(f.g, f.mu, this.eng);
     f.lo = fl('lowpass', 92, 1); chain(src(b, .5), f.lo, ga(1.25), f.g); f.mi = fl('bandpass', 240, .5); chain(src(b, .8), f.mi, f.mg = ga(.46), f.g); f.hi = fl('bandpass', 1500, .45); chain(src(cb, 1), f.hi, f.hg = ga(.34), f.g); f.su = osc('sine', 41); chain(f.su, ga(.26), f.g);
@@ -35,9 +35,9 @@ export const S = Object.assign(Object.create(Base), {
     S(f.mu.frequency, clamp(9000 * Math.pow(.045, ice) * (s < 1 ? .25 : 1), 260, 12000), .2);
   },
   // s 两台转速，bad 哪台在晃，ice 各自阀上的冰，pan 各自在左在右
-  pumps(s, bad, ice = [0, 0], pan) {
+  pumps(s, bad, ice = [0, 0], pan, up = 1) {
     if (!this.on || !this.pu) return; const t = this.x.currentTime; this.pu.forEach((p, i) => {
-      const v = clamp(s[i]), B = bad.includes(i), f = (120 + 560 * v * v) * p.k * this.slow, c = ice[i] || 0; p.g.gain.setTargetAtTime(v * v * (B ? .15 : .060) * (1 - .35 * c), t, .15); p.o.frequency.setTargetAtTime(f, t, .08); p.o2.frequency.setTargetAtTime(f * 2.01, t, .08); p.B.frequency.setTargetAtTime(f * 1.7, t, .1); p.wf.frequency.setTargetAtTime(f * 3.1, t, .1);
+      const v = clamp(s[i]), B = bad.includes(i), f = (120 + 560 * v * v) * p.k * this.slow, c = ice[i] || 0; p.g.gain.setTargetAtTime(v * v * (B ? .15 : .060) * up * (1 - .35 * c), t, .15); p.o.frequency.setTargetAtTime(f, t, .08); p.o2.frequency.setTargetAtTime(f * 2.01, t, .08); p.B.frequency.setTargetAtTime(f * 1.7, t, .1); p.wf.frequency.setTargetAtTime(f * 3.1, t, .1);
       p.m.frequency.setTargetAtTime(lerp(8000, 420, clamp(c * 1.15)), t, .2); p.wg.gain.setTargetAtTime(B ? f * .085 : 0, t, .1); p.wb.frequency.setTargetAtTime((5 + 8 * v) * this.slow, t, .1); if (pan && p.p.pan) p.p.pan.setTargetAtTime(pan[i], t, .15);
     });
   },

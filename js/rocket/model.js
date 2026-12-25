@@ -46,8 +46,9 @@ void main(){
   al*=.88+.20*D2.a;al*=1.-.40*(1.-ss(.0085,.019,rv))*(1.-rb)*fd;al*=1.-.7*sm*fd;bump=(rb*.004-sm*.003)*fd+D.r*.0008;al=mix(al,al*vec3(.44,.38,.31),ss(.54,.80,run)*(.34+.6*cav));ro=clamp(ro+.18*(D2.a-.5),.1,1.);}
  else if(dt==12){float h=ss(.30,.30+max(.12,fwidth(vP.x+vP.y-vP.z)*9.),abs(fract((vP.x+vP.y-vP.z)*9.)-.5));al=mix(al,vec3(.03,.025,.015),h*.80);em=al*.22;ao=1.;frk=0.;}
  else if(dt==13){ // 箭体外皮：蒙皮缝、淌下来的水痕，越靠近喷口越黑
-  float th=atan(vP.y,vP.z),d=min(tri(vP.x,1.7),tri(th,.7853982)*${f(L.hull.r)}),w=fwidth(d)+.001,sm=1.-ss(.004,.004+w,d);vec2 q=vec2(vP.x*.5,th*2.4);float st=fb(q*vec2(1.,9.)),bg=fb(q*1.3);al=mix(al,al*vec3(.52,.47,.40),ss(.48,.74,st)*.45);al=mix(al,vec3(.10,.085,.07),ss(-1.5,3.2,vP.x)*ss(.3,.7,bg)*.7);al*=1.-.75*sm*ss(.05,.01,w);ro=clamp(ro+.2*(bg-.5),.1,1.);frk=0.;}
- else if(dt==14){float d=min(tri(vP.x,.175),tri(atan(vP.y,-vP.z)*${f(L.tank.r - .05)},.175)),w=fwidth(d)+.001,g=1.-ss(.010,.010+max(w,.006),d);bump=g*.010*ss(.03,.008,w);al*=mix(.70,1.05,g)*(.88+.22*D2.a);frk=0.;}
+  float th=atan(vP.y,vP.z),d=min(tri(vP.x,1.7),tri(th,.7853982)*${f(L.hull.r)}),w=fwidth(d)+.001,sm=1.-ss(.004,.004+w,d);vec2 q=vec2(vP.x*.5,th*2.4);float st=fb(q*vec2(1.,9.)),bg=fb(q*1.3);al=mix(al,al*vec3(.60,.55,.48),ss(.52,.80,st)*.30);al=mix(al,vec3(.10,.085,.07),ss(-.8,3.2,vP.x)*ss(.3,.7,bg)*.6);al*=1.-.75*sm*ss(.05,.01,w);ro=clamp(ro+.2*(bg-.5),.1,1.);frk=0.;}
+ else if(dt==14){float d=min(tri(vP.x,.175),tri(atan(vP.y,-vP.z)*${f(L.tank.r - .05)},.175)),w=fwidth(d)+.001,g=1.-ss(.010,.010+max(w,.006),d);bump=g*.010*ss(.03,.008,w);al*=mix(.70,1.05,g)*(.88+.22*D2.a);frk=0.;
+  float hh=vP.y-uLv-uSl.x*(vP.x+6.7);if(hh>-.05){float an_=atan(vP.y,-vP.z)*1.4,ru=texture(tDt,vec2(vP.x*.55+an_*.06,hh*.16+t*.035)).a,wt=ss(.75+uSl.z*14.,.02,hh)*ss(.44,.60,ru+.22*ss(.22,.0,hh));al=mix(al,al*vec3(.45,.80,.95)+vec3(.02,.07,.09),wt);ro=mix(ro,.07,wt);bump+=wt*.006*ru;em+=vec3(.03,.10,.13)*wt*ss(.10,.0,hh)*mix(.2,1.,uKy);}} // 液面刚退下去的地方挂着一层液膜，一道道往下淌
  else if(dt==15){bump=(D3.a*.7+D.r*.4)*.012;al*=.62+.62*D3.a;}
  al*=1.-.50*cav*(.6+.6*D2.a);ro=mix(ro,.8,cav*.5);al=mix(al,al*vec3(.50,.42,.34),grime*(dt==1?.22:.32)*(1.-.5*edge));
  if(bump!=0.){vec3 a=dFdx(vP),b=dFdy(vP);float hx=dFdx(bump),hy=dFdy(bump);vec3 g=(cross(N,b)*hx+cross(a,N)*hy)*sign(dot(cross(a,b),N))/max(1e-9,abs(dot(cross(a,b),N)));N=normalize(N-g*bk);}
@@ -69,7 +70,7 @@ void main(){
  if(uX>0.){float ln=ss(.04,.22,abs(wr))*.6+pow(1.-nv,3.)*.75;vec3 x=vec3(.010,.040,.060)*(.4+ao)+vec3(.10,.42,.56)*ln*(dt>9?.45:1.);if(dt==7||dt==8)x+=heatc(twx(vP.x))*.16*gap;x=mix(x,vec3(2.4,.72,.08)*(.35+.65*pow(1.-nv,1.5)+.35*ln),vO.x);col=mix(col,x,uX);}
  float dm=dimk();oC=vec4(min(col,vec3(24.))*(dt==12?dm*dm:dm),1.);}`;
 
-const get = async (u, tick, as) => { const r = await fetch(u); if (!r.ok) throw Error(u + ' ' + r.status); const rd = r.body && r.body.getReader(); if (!rd) return r[as](); const q = []; for (; ;) { const { done, value } = await rd.read(); if (done) break; q.push(value); tick(value.length); } const b = new Blob(q); return as === 'json' ? JSON.parse(await b.text()) : b; };
+const get = (u, tick, as) => get1(u, tick, as).catch(() => get1(u, () => { }, as)), get1 = async (u, tick, as) => { const r = await fetch(u); if (!r.ok) throw Error(u + ' ' + r.status); const rd = r.body && r.body.getReader(); if (!rd) return r[as](); const q = []; for (; ;) { const { done, value } = await rd.read(); if (done) break; q.push(value); tick(value.length); } const b = new Blob(q); return as === 'json' ? JSON.parse(await b.text()) : b; };
 async function decode(d) {
   const z = Uint8Array.from(atob(d.data), c => c.charCodeAt(0)), raw = new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()); let o = 0;
   const col = (n, by) => { const out = new Int32Array(n); let v = 0; for (let i = 0; i < n; i++) { let q = raw[o + i]; for (let j = 1; j < by; j++) q |= raw[o + j * n + i] << 8 * j; v += q & 1 ? -((q + 1) >> 1) : q >> 1; out[i] = v; } o += n * by; return out; };
