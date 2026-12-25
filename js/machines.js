@@ -10,4 +10,5 @@
 export const MACHINES = [
   { id: 'engine', name: '星形发动机', line: '雷雨里气缸接连熄火，再停就要坠机。', color: '#b4bd49', still: 'assets/cards/engine-wide.webp', page: 'engine.html', best: ['best'] },
   { id: 'sub', name: '深潜器', line: '五个舱接连进水，还在往下沉。', color: '#eab243', still: 'assets/cards/sub-wide.webp', page: 'sub.html', act: ['封舱'], best: ['best.sub', 'sub.best'] }, // 后一个是它单独试玩时存的
+  { id: 'v8', name: 'V8发动机', line: '最后几圈，水温压不住了。', color: '#e2683f', still: 'assets/cards/v8-wide.webp', page: 'v8.html', act: ['松油', '踩油'] },
 ];

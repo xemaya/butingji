@@ -9,22 +9,25 @@ const SEG = []; { let t = 0; for (const [k, d] of L.track) { SEG.push({ c: k ===
 export const CORNERS = SEG.filter(q => q.c);
 
 export const TUNE = {
-  straight: 3.4,   // 直道上，力气少一成每秒丢半米
-  corner: .7,     // 弯里谁都快不了，丢得少
-  rival: .18,      // 后车本来就快一点，什么都没坏也往下掉
-  lift: .30,       // 松油以后还剩几成力
-  liftMin: 4,      // 松一次至少几秒；还在弯里就等出弯再踩
-  heat: .040,      // 满油门每秒升多少
+  straight: 9.3,   // 直道上，力气少一成每秒丢将近一米
+  corner: .18,     // 弯里谁都快不了，丢得少
+  rival: .06,      // 后车本来就快一点，什么都没坏也往下掉
+  lift: .05,       // 松油以后还剩几成力
+  liftMin: 5,      // 松一次至少几秒；还在弯里就等出弯再踩
+  heat: .043,      // 满油门每秒升多少
   late: .34,       // 越往后越热：到最后多出三成多
   cool: .044,      // 散热，跟着水温走
   rest: .040,      // 松油的时候，每秒另外多降多少
   bend: .45,       // 弯里油门只用到几成
-  knock: .65,      // 水温到顶时掉几成力
-  boil: 5.5,       // 开锅：发动机自己断油几秒
+  knock: .36,      // 水温到顶时掉几成力
+  boil: 5.2,       // 开锅：发动机自己断油几秒
   after: .88,      // 开锅以后水温回到哪
-  stress: .30,     // 过热攒多快，攒满一次就再坏一处
+  stress: .42,     // 过热攒多快，攒满一次就再坏一处
+  row: 2.7,          // 停掉一排丢几个缸的力：真停了四个，另一排踩到底补回来一点
   back: 2.6,       // 修好一处往前窜的快慢，米/秒
-  hard: 1.18, hardHeat: 1.10,
+  fix: [0, .9, 2.2, 4, 6], // 修好一处按评分涨几米：失手、勉强、合格、到位、精准
+  near: [2.3, .28],  // 落后时修好一处涨得多，领先时涨得少：没有领先时乘多少、领先满时乘多少
+  hard: 1.92, hardHeat: 1.10, hardFix: .8, hardEye: 3.5, eye: 4.8, // 严苛：丢得快、热得快、修好涨得少，看穿攒得快；看穿以后那几秒修好一处多涨多少
 };
 // 每帧由没修好的故障填一遍。dead 少几个缸的力，cut 近的一排停了，cool 散热剩几成，hot 多发多少热，stuck 油门卡在全开
 export const blank = () => ({ dead: 0, cut: false, cool: 1, hot: 1, pow: 1, drag: 0, wear: 1, stuck: false });
@@ -41,7 +44,7 @@ export class Sim {
     const U = TUNE; this.t += dt; this.s += dt; if (this.s >= LAP) { this.s -= LAP; this.lap++; } const c = this.bend = this.turn, W = lerp(1, U.bend, c);
     if (this.lift) { this.lt += dt; if (e.stuck || this.lt > U.liftMin && this.next > 0 || this.T < .30) this.lift = false; }
     if (this.cut > 0) this.cut -= dt; const go = this.cut > 0 ? 0 : this.lift ? U.lift : 1; this.thr += (go - this.thr) * (1 - Math.exp(-dt * 7));
-    const cyl = 1 - Math.min(7, (e.cut ? 4 : 0) + e.dead) / 8, kn = 1 - U.knock * soft(WARN, 1.02, this.T); this.pow = cyl * e.pow * kn;
+    const cyl = 1 - Math.min(7, (e.cut ? U.row : 0) + e.dead) / 8, kn = 1 - U.knock * soft(WARN, 1.02, this.T); this.pow = cyl * e.pow * kn;
     let want = lerp(U.straight, U.corner, c) * (this.pow * this.thr - 1) - U.rival - e.drag; if (this.hard) want *= U.hard; const b = Math.min(this.bank, U.back * dt); this.bank -= b;
     this.vs += (want + b / dt - this.vs) * (1 - Math.exp(-dt * 2.2)); this.d = clamp(this.d + this.vs * dt, 0, D0 * 1.6);
     const h = U.heat * (1 + U.late * this.age) * (this.hard ? U.hardHeat : 1) * W * this.thr * e.hot * (e.cut ? .62 : 1); this.T = Math.max(.2, this.T + (h - U.cool * e.cool * this.T - (this.lift ? U.rest * (.4 + .6 * e.cool) : 0)) * dt);
