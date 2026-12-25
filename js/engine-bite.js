@@ -7,7 +7,7 @@ import { Buzz } from './feel.js';
 import { G } from './game.js';
 
 const kind = f => f.constructor.name, cr = (x, y, z) => { const a = -G.e.ang; return V(x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z); };
-export const buzz = v => { if (G.ptr.touch) Buzz.play(v, 1); };
+export const buzz = v => { if (G.hud.touch) Buzz.play(v, 1); };
 
 // r 推近后上下左右各要看清多远，p 零件半径，s 工具大小（都是世界单位）
 const T = {
