@@ -1,37 +1,50 @@
 // 咬在零件上的工具：怎么转、夹、压、敲，和焊缝、油滴这些留下的痕迹。
 // 不认识任何机器，只吃一份状态。画在哪、多大、朝哪边由机器给（at），点没点中、拧了多少、焊没焊上，都由机器自己算
+//
+//   const hand = new Hand({ tools, table: TOOLS, cam, on });     每帧 hand.step(dt, 状态)
+//   tools   模型，顺序和工具栏一样。工作点在原点，手柄朝 +x
+//   table   工具表，每件写明用哪种手势（by），见 js/grip.js。不给就按排第几算：画圈、拖、描线、按住到完、按到刻度线、踩点敲
+//
+// 动作跟着手势走，不看是第几件。模型里会动的部件放在 userData.mv，有哪个就动哪个，都没有也能用：
+//   画圈        h  棘轮芯子，往回空摆时一格一格打滑
+//   拖          a b  两片钳口，夹住时合拢
+//   描线        glow  喷嘴的颜色，干着活慢慢烧红；有它才带火苗，胶枪、绑带不要给
+//   按住到完    n 表针，压力往下掉    t 扳机
+//   按到刻度线  t  压杆，一下一下地压；有它才带油滴
+//   踩点敲      整件抬起、落下、弹回，不用部件
 import { THREE, V, TAU, clamp, lerp, damp, rnd } from './kit.js';
-import { WR, PL, WD, CO, OI, HM } from './tools.js';
+import { ways } from './grip.js';
+const WR = 0, PL = 1, WD = 2, CO = 3, OI = 4, HM = 5; // 手势编号，见 ways()
 const wrap = a => a - TAU * Math.round(a / TAU), ss = k => (k = clamp(k), k * k * (3 - 2 * k));
 
 export class Hand {
   // on.drop / on.spray / on.strike 是可选的回调，参数是工具头的位置
-  constructor({ tools, cam, on = {} }) {
-    Object.assign(this, { tools, cam, on, a: .42, rel: 0, jaw: .24, ht: 0, pr: 1, trg: 0, oc: 0, r: .6, rv: 0, ring: 9, sw: 0, t: 0, tool: -1, lp: -1, la: 0, p0: 0, dir: 1, tn: 0 }); this.tip = V(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler();
-    if (tools[WD].userData.mv) tools[WD].add(this.fl = flame()); if (tools[OI].userData.mv) { this.dp = new THREE.Mesh(new THREE.SphereGeometry(.03, 10, 8), oilM()); this.dp.visible = false; tools[OI].add(this.dp); }
+  constructor({ tools, table, cam, on = {} }) {
+    Object.assign(this, { tools, by: ways(table || tools.map(() => ({}))), cam, on, a: .42, rel: 0, jaw: .24, ht: 0, pr: 1, trg: 0, oc: 0, r: .6, rv: 0, ring: 9, sw: 0, t: 0, tool: -1, lp: -1, la: 0, p0: 0, dir: 1, tn: 0 }); this.tip = V(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler();
+    this.fl = []; this.dp = []; tools.forEach((t, i) => { const m = t.userData.mv || {}; if (this.by[i] === WD && m.glow) t.add(this.fl[i] = flame()); if (this.by[i] === OI && m.t) { const d = this.dp[i] = new THREE.Mesh(new THREE.SphereGeometry(.03, 10, 8), oilM()); d.visible = false; t.add(d); } });
   }
-  // s：tool 哪一件；at 画在哪 { v 位置, s 大小, a 手柄朝向, tilt 翘起多少 }，没有就收起来；snap 扳手咬着，a 就是手柄的角度；p 拧了多少；pull 夹着东西；w 钳口张多大；weld 在焊；spray 在喷；held 在压油壶；beat 0–1 离该敲的点有多近；swing 落锤
+  // s：tool 哪一件；at 画在哪 { v 位置, s 大小, a 手柄朝向, tilt 翘起多少 }，没有就收起来；snap 画圈的咬着，a 就是手柄的角度；p 拧了多少；pull 夹着东西；w 钳口张多大；weld 在描线；spray 按着喷；held 在压油壶；beat 0–1 离该敲的点有多近；swing 落锤
   step(dt, s) {
     const T = this.tools, on = !!s.at; this.t += dt; s = { ...s, on }; this.idle(dt, s); for (let i = 0; i < T.length; i++) T[i].visible = on && i === s.tool; if (!on) { this.tool = -1; this.lp = -1; return; }
-    const t = T[s.tool], q = s.at, first = this.tool !== s.tool; if (first) { this.r = .6; this.rv = 0; this.a = q.a; this.lp = -1; } this.tool = s.tool;
+    const t = T[s.tool], way = this.by[s.tool], q = s.at, first = this.tool !== s.tool; if (first) { this.r = .6; this.rv = 0; this.a = q.a; this.lp = -1; } this.tool = s.tool;
     if (s.snap) { this.ratchet(q.a, s); this.a = q.a; } else { const back = this.tn > 0 ? .5 * this.dir : 0; this.tn -= dt; this.a = first ? q.a : damp(this.a, wrap(q.a - back - this.a) + this.a, 15, dt); this.lp = -1; }
-    let ang = this.a, r = 0; if (s.tool === HM) { r = this.r; ang += Math.sin(this.ring * 120) * .035 * Math.exp(-this.ring * 14); }
+    let ang = this.a, r = 0; if (way === HM) { r = this.r; ang += Math.sin(this.ring * 120) * .035 * Math.exp(-this.ring * 14); }
     const k = q.s; t.position.copy(q.v); if (s.pull || s.spray) t.position.add(V(rnd(-.004, .004), rnd(-.004, .004), 0)); this.tip.copy(t.position); t.quaternion.copy(this.cam.quaternion).multiply(this.q.setFromEuler(this.e.set(0, 0, ang)));
     if (r) t.position.add(V(1.75 * (1 - Math.cos(r)) - .41 * Math.sin(r), 0, 1.75 * Math.sin(r) + .41 * (1 - Math.cos(r))).multiplyScalar(k).applyQuaternion(t.quaternion)); // 锤子绕着手腕抬，不是绕着锤头转
     t.quaternion.multiply(this.q.setFromEuler(this.e.set(0, r - q.tilt, 0))); t.scale.setScalar(k);
-    if (s.tool === CO && s.spray && this.on.spray) this.on.spray(this.tip, dt); if (s.tool === OI && this.shot) { this.shot = 0; this.on.drop && this.on.drop(this.tip); }
+    if (way === CO && s.spray && this.on.spray) this.on.spray(this.tip, dt); if (way === OI && this.shot) { this.shot = 0; this.on.drop && this.on.drop(this.tip); }
   }
   // 棘轮：往使劲的方向走，芯子咬着螺栓一起转；往回走，只有手柄空摆，芯子一格一格地打滑
   ratchet(a, s) { if (this.lp >= 0) { const d = wrap(a - this.la); if (s.p > this.lp + 1e-6) this.dir = Math.sign(d) || this.dir; else if (Math.abs(d) > 1e-4) this.rel -= d; } else this.rel = 0; this.lp = s.p; this.la = a; this.tn = .22; }
   // 每件工具自己会动的部分。手里没拿着也继续走，喷嘴慢慢凉、表针慢慢回
   idle(dt, s) {
-    const T = this.tools, g = i => T[i].userData.mv || {}, use = i => s.on && s.tool === i; let m = g(WR); if (m.h) m.h.rotation.z = Math.round(this.rel / (TAU / 48)) * (TAU / 48);
-    m = g(PL); this.jaw = damp(this.jaw, use(PL) && s.pull ? s.w || .06 : .24, s.pull ? 30 : 16, dt); if (m.a) { m.a.rotation.z = -this.jaw; m.b.rotation.z = this.jaw; }
-    const w = s.weld ? 1 : 0; this.ht = clamp(this.ht + (w ? dt / 1.1 : -dt / 3.6)); m = g(WD); if (m.glow) { const h = this.ht; m.glow.setRGB(3.4 * h * h, 1.15 * h * h * h, .22 * h ** 5); } if (this.fl) { const u = this.fl.material.uniforms; u.t.value = this.t % 60; u.on.value = damp(u.on.value, w ? 1 : .42, 14, dt); u.len.value = damp(u.len.value, w ? .15 : .13, 12, dt); }
-    const sp = use(CO) && s.spray ? 1 : 0; this.pr = clamp(this.pr + (sp ? -dt * .13 : dt * .18), .10, 1); this.trg = damp(this.trg, sp, 22, dt); m = g(CO); if (m.n) { m.n.rotation.z = lerp(1.92, -1.92, this.pr) + (sp ? rnd(-.05, .05) : 0); m.t.rotation.z = this.trg * .15; }
-    m = g(OI); if (use(OI) && s.held) { const o = this.oc; this.oc += dt / .40; if (Math.floor(this.oc + .5) > Math.floor(o + .5)) this.shot = 1; } else this.oc = this.oc % 1 > .04 ? this.oc + dt / .4 : 0; if (m.t) { const h = this.oc % 1; m.t.rotation.z = -.17 * Math.sin(Math.PI * ss(h)); if (this.dp) { const q = h < .5 ? h * 2 : 0; this.dp.visible = q > .05; this.dp.scale.set(q, q * (1 + q * .5), q); this.dp.position.set(0, -.022 * q, 0); } }
+    const now = s.on ? this.by[s.tool] : -1, each = (k, f) => this.by.forEach((w, i) => { if (w === k) f(this.tools[i].userData.mv || {}, i); }); each(WR, m => { if (m.h) m.h.rotation.z = Math.round(this.rel / (TAU / 48)) * (TAU / 48); });
+    this.jaw = damp(this.jaw, now === PL && s.pull ? s.w || .06 : .24, s.pull ? 30 : 16, dt); each(PL, m => { if (m.a) { m.a.rotation.z = -this.jaw; m.b.rotation.z = this.jaw; } });
+    const w = s.weld ? 1 : 0; this.ht = clamp(this.ht + (w ? dt / 1.1 : -dt / 3.6)); each(WD, (m, i) => { if (m.glow) { const h = this.ht; m.glow.setRGB(3.4 * h * h, 1.15 * h * h * h, .22 * h ** 5); } if (this.fl[i]) { const u = this.fl[i].material.uniforms; u.t.value = this.t % 60; u.on.value = damp(u.on.value, w ? 1 : .42, 14, dt); u.len.value = damp(u.len.value, w ? .15 : .13, 12, dt); } });
+    const sp = now === CO && s.spray ? 1 : 0; this.pr = clamp(this.pr + (sp ? -dt * .13 : dt * .18), .10, 1); this.trg = damp(this.trg, sp, 22, dt); each(CO, m => { if (m.n) m.n.rotation.z = lerp(1.92, -1.92, this.pr) + (sp ? rnd(-.05, .05) : 0); if (m.t) m.t.rotation.z = this.trg * .15; });
+    if (now === OI && s.held) { const o = this.oc; this.oc += dt / .40; if (Math.floor(this.oc + .5) > Math.floor(o + .5)) this.shot = 1; } else this.oc = this.oc % 1 > .04 ? this.oc + dt / .4 : 0; each(OI, (m, i) => { if (!m.t) return; const h = this.oc % 1, d = this.dp[i], q = h < .5 ? h * 2 : 0; m.t.rotation.z = -.17 * Math.sin(Math.PI * ss(h)); d.visible = q > .05; d.scale.set(q, q * (1 + q * .5), q); d.position.set(0, -.022 * q, 0); });
     // 锤子：等点的时候慢慢抬高蓄力，落下去弹回来
-    this.ring += dt; if (s.swing > this.sw + .3 && use(HM)) { this.r = 0; this.rv = 9; this.ring = 0; this.on.strike && this.on.strike(this.tip); } else { const R = .34 + .46 * s.beat ** 2, n = Math.max(1, Math.ceil(dt / .008)), h = dt / n; for (let i = 0; i < n; i++) { this.rv += ((R - this.r) * 170 - this.rv * 13) * h; this.r += this.rv * h; if (this.r < .02) { this.r = .02; this.rv = Math.abs(this.rv) * .35; } } } this.sw = s.swing;
+    this.ring += dt; if (s.swing > this.sw + .3 && now === HM) { this.r = 0; this.rv = 9; this.ring = 0; this.on.strike && this.on.strike(this.tip); } else { const R = .34 + .46 * s.beat ** 2, n = Math.max(1, Math.ceil(dt / .008)), h = dt / n; for (let i = 0; i < n; i++) { this.rv += ((R - this.r) * 170 - this.rv * 13) * h; this.r += this.rv * h; if (this.r < .02) { this.r = .02; this.rv = Math.abs(this.rv) * .35; } } } this.sw = s.swing;
   }
 }
 
