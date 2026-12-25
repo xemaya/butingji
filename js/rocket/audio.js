@@ -8,7 +8,7 @@ export const S = Object.assign(Object.create(Base), {
   start() {
     if (this.on) { if (this.x.state === 'suspended') this.x.resume(); return; } const X = window.AudioContext || window.webkitAudioContext; if (!X) return; const x = this.x = new X(); this.on = true; this.loops = {}; this.tl = null;
     const ga = v => { const n = x.createGain(); n.gain.value = v; return n; }, fl = (ty, f, q = .7) => { const n = x.createBiquadFilter(); n.type = ty; n.frequency.value = f; n.Q.value = q; return n; }, osc = (ty, f) => { const o = x.createOscillator(); o.type = ty; o.frequency.value = f; o.start(); return o; }, chain = (...n) => { for (let i = 1; i < n.length; i++) n[i - 1].connect(n[i]); return n[n.length - 1]; };
-    this.out = ga(this.mute ? 0 : .85); const c = x.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; c.release.value = .18; chain(this.out, c, ga(.84), x.destination);
+    this.out = ga(this.mute ? 0 : .85); const c = x.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; c.release.value = .18; const l = this.end = x.createDynamicsCompressor(); l.threshold.value = -5; l.knee.value = 2; l.ratio.value = 20; l.attack.value = .001; l.release.value = .08; chain(this.out, c, ga(.72), l, x.destination); // 后一级只管压尖峰，不让它削顶
     this.sfx = ga(1); this.eng = ga(.9); this.mus = ga(.5); for (const g of [this.sfx, this.eng, this.mus]) g.connect(this.out);
     const sr = x.sampleRate, n = sr * 2, b = this.nb = x.createBuffer(1, n, sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     // 噼啪：稀疏的尖脉冲各带一小段尾巴，火箭喷流特有的那种撕布声
