@@ -34,7 +34,7 @@
 //   cards                  故障牌 { text: 在哪、怎么了, w: 轻重, t }。同样的字合成一张；最重的排前面、红底；最多三张，多的写 +2
 //   spots                  画面里的坏处 { t, x, y, r }，画亮圈；top 是最该先修的那处，工具栏里跟着闪它要的工具。严苛时不画
 //   tip: { key, text, way } 咬住以后的手势提示。key 是活的种类，前两次给，之后停手三秒才给。way 给示范的手指：画圈 1 或 -1，拖是角度
-//   sight                  看穿攒到几成，满 1 才出现按钮           act: { text, open }  临时按钮，例如 { text: '封舱' }
+//   sight                  看穿攒到几成，满 1 才出现按钮           act: { text, open, keep }  临时按钮，例如 { text: '封舱' }。咬住时默认收起；写 keep 就留着，手机上挪到另一只手那边
 //   draw: pen => { }       机器自己的手势图，用 hud.pen 里现成的画法，两关看起来才一样
 //   notes                  看穿时的说明牌 [{ x, y, tool, text, sub, top }]，自动排开，不压界面
 //
@@ -151,7 +151,7 @@ export class Hud {
     if (Math.floor(this.now * 4) !== this.q4) { this.q4 = Math.floor(this.now * 4); const r = d.rate || 0; this.set('d', Math.abs(r) < .05 ? '' : (r < 0 ? '↓' : '↑') + (Math.abs(r) < 10 ? Math.abs(r).toFixed(1) : Math.round(Math.abs(r))), v => { E.d.textContent = v; cls(E.d, 'up', r > 0); }); }
     this.set('gas', d.gas ? d.gas.name + Math.round(d.gas.v * 100) : '', v => { cls(E.gas, 'off', !v); if (v) { E.gas.firstChild.textContent = d.gas.name; E.gas.lastChild.style.setProperty('--p', d.gas.v * 100 + '%'); } });
     const note = d.notes && d.notes.length; this.set('see', !!note, v => cls(this.root, 'see', v)); this.set('bite', !!G.t, v => cls(this.root, 'bite', v)); this.cards(d.cards || []);
-    this.set('eye', !note && (d.sight || 0) >= 1, v => cls(E.eye, 'off', !v)); this.set('act', d.act && !G.t && !note ? d.act.text : '', v => { cls(E.act, 'off', !v); if (v) E.act.textContent = v; });
+    this.set('eye', !note && (d.sight || 0) >= 1, v => cls(E.eye, 'off', !v)); this.set('act', d.act && (!G.t || d.act.keep) && !note ? d.act.text : '', v => { cls(E.act, 'off', !v); if (v) E.act.textContent = v; });
     const top = this.hard ? null : (d.spots || []).find(s => s.top), n = top && !G.t ? [].concat(H.need(top.t)) : null, want = n && n[0] !== this.tool ? n[0] : -1; this.set('on', this.tool, k => this.tools.forEach((b, i) => { cls(b, 'on', i === k); b.setAttribute('aria-pressed', i === k); })); this.set('want', want, k => this.tools.forEach((b, i) => cls(b, 'want', i === k)));
     // 提示：同一种活前两次给，之后停手三秒才给
     const t = !this.hard && G.t && d.tip ? d.tip : null, id = t ? t.key : null; if (G.t !== this.ht || id !== this.hk) { this.ht = G.t; this.hk = id; if (id) this.seen[id] = (this.seen[id] || 0) + 1; this.idle = 0; } const show = t && (this.seen[id] < 3 || this.idle > 3); this.set('tip', show ? this.tool + t.text : '', v => { cls(E.tip, 'off', !v); cls(this.root, 'tip', !!v); if (v) { E.tip.firstChild.src = this.o.tools[this.tool].icon; E.tip.lastChild.textContent = t.text; } });
