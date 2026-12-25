@@ -120,7 +120,7 @@ export const G = {
     // 按住类手势
     this.spray = 0; this.grips(dt); if (this.spr && grip.t) this.cool(gd, dt); if (this.held && this.held.hold && grip.touch) this.held.hold(gd, this.vp.x, this.vp.y, dt);
     this.think(gd); if (s.d <= 0 || s.o2 <= 0) this.lose(s.d <= 0 ? 'crush' : 'air');
-    if (s.d < 300 && !this.warned && !this.rise) { this.warned = 1; this.say('离压溃不到三百米！', 'panic'); A.alarm(); } if (s.d > 420) this.warned = 0;
+    if (s.d < 300 && !this.warned && !this.rise) { this.warned = 1; A.low(); A.alarm(); } if (s.d > 420) this.warned = 0;
     this.loops(dt);
   },
   // 泵、电机、分配盘的转动，以及柱塞到顶的那一响
