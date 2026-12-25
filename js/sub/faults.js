@@ -61,7 +61,7 @@ export class Rift extends Leak { // 耐压壳裂缝：先冻住水柱，再补�
 }
 Object.assign(Rift.prototype, weldy);
 export class Pane extends Leak { // 观察窗压圈的三个压块
-  constructor(i) { super(CREW, { i, fix: 2.5, q0: LK.pane, cause: '观察窗压圈松了' }); } a() { return P(CREW, ...L.pane[this.i]); } jet() { return { p: this.a(), n: V(-.85, .1 - this.i * .1, .5).normalize(), q: this.flow() / .03 }; }
+  constructor(i) { super(CREW, { i, fix: 2.5, q0: LK.pane, cause: '观察窗压圈松了' }); } a() { return P(CREW, ...L.pane[this.i]); } jet() { return { p: this.a(), n: V(-.95, .16 - this.i * .06, -.02 - .05 * this.i).normalize(), q: this.flow() / .026, len: .05 }; }
   need() { return WR; } hint() { return [WR, '顺时针画圈，压紧']; } tip() { return ['pa', '观察窗的压圈松了，三个压块都要压紧。']; } part() { return G.boat.n['pane' + this.i]; }
   down(x, y) { this.turn0(x, y); } move(x, y) { const d = this.turn(x, y, 1, 1.5), n = this.part(); if (n) n.rotation.z -= d; if (this.p >= 1) { A.seat(); this.finish(qt(this.tw, 4, 7, 12)); } } draw(o) { o.turn(o.at(this), this, 1, 28); if (this.ice > 0) o.ice(o.at(this), this); }
 }
@@ -77,7 +77,7 @@ export class Chip extends Fault { // 滤筒里卡了碎片，跟着转
   constructor(i = 0) { super({ i, view: PUMP, fix: 2.2, label: '主泵没劲', cause: '滤网卡了碎片', rad: 56 }); this.f = i * 2.4; } fx(e) { e.pump *= .5; } after() { return '排量减半'; }
   born() { this.mesh = G.boat.chip(this); } gone() { this.mesh && this.mesh.parent && this.mesh.parent.remove(this.mesh); } c() { return P(PUMP, ...L.drum); } a() { const f = this.f + G.m.pump * TAU * .42, c = this.c(); return V(c.x + Math.cos(f) * L.drumR, c.y + Math.sin(f) * L.drumR, c.z + .16); }
   need() { return PL; } hint() { return [PL, '跟上去夹住，往外拽']; } tip() { return ['g', '滤网里卡着碎片，跟着滤筒转。跟上去夹出来。']; } part() { return this.mesh; }
-  down() { this.hd = true; this.ht = this.q = 0; A.grab(); G.grip = { pull: 1 }; } hold(dt, x, y) { this.idle = 0; this.ht += dt; this.q = D2(G.scr(this.a()), x, y) / (92 * Math.min(1.2, G.fz)); if (this.q >= 1) { A.pull(); A.clink(); G.fx.spark(this.a(), 16, 3); this.finish(qt(this.t, 14, 24, 40), 1.5); } else if (this.ht > 2.4) { G.drop(); this.hd = false; this.bad += .5; A.slip(); G.note('滑脱', this.a(), 1); } } up() { this.hd = false; }
+  down() { this.hd = true; this.ht = this.q = 0; A.grab(); G.grip = { pull: 1 }; } hold(dt, x, y) { this.idle = 0; this.ht += dt; this.q = D2(G.scr(this.a()), x, y) / (92 * Math.min(1.2, G.fz)); if (this.q >= 1) { A.pull(); A.clink(); G.fx.spark(this.a(), 16, 3); this.finish(qt(this.t, 14, 24, 40), 1.5); } else if (this.ht > 2.4) { G.drop(); this.hd = false; this.bad += .5; A.slip(); G.note('滑脱', this.a(), 1); } } move(x, y) { if (this.hd && !this.done) this.hold(0, x, y); } up() { this.hd = false; }
   upd(dt) { super.upd(dt); if (this.done) return; if (this.mesh) this.mesh.position.copy(this.a()); if ((this.ck = (this.ck || 0) + dt) > .5) { this.ck = 0; A.nz(.03, 1700, 4, .16); } } draw(o) { const s = o.at(this); if (this.hd) o.gauge(s, this.q); else { o.ring(s, 30, 1); o.out(s, G.scr(this.c())); } }
 }
 
@@ -100,7 +100,7 @@ export class Cell extends Fault { // 电池起火：冷却瓶按住喷
   constructor() { super({ view: ELEC, fix: 2.5, label: '配电舱冒烟', cause: '电池短路起火' }); this.hp = 1; this.bl = G.hard ? 13 : 18; } fx(e) { e.fire += 1; e.trip = Math.min(e.trip, Math.max(.1, this.bl)); } after() { return `吃氧气，${Math.max(1, Math.ceil(this.bl))} 秒后烧断保险`; } a() { return P(ELEC, ...L.cell); }
   need() { return CO; } hit(x, y) { return super.hit(x, y) + 20; } down() { return false; } hint() { return [CO, '按住喷，喷到灭']; } tip() { return ['ce', '电池短路起火，先灭火。它在吃氧气。']; } part() { return G.boat.n.cell; }
   wet(dt) { this.idle = 0; this.touched = 1; this.hp -= dt * .62 * quick(); if (Math.random() < .4) G.fx.steam(this.a(), 1, { s1: .5, a: .4 }); if (this.hp <= 0) { this.finish(qt(this.t, 8, 14, 24)); A.nz(.5, 3000, .6, .5, 700, 'highpass'); } }
-  upd(dt) { super.upd(dt); if (this.done) return; this.hp = Math.min(1, this.hp + dt * .06); if (G.sim.lv[ELEC] > .45) { this.hp -= dt * .5; if (this.hp <= 0) { this.finish(2); return; } } if ((this.bl -= dt) <= 0) { this.bl = 12; G.spawn('Fuse', 'trip'); } if (Math.random() < dt * 26 * (.4 + this.hp)) G.fx.fire(this.a().add(V(rnd(-.3, .3), rnd(-.12, .12), .1)), 1, .34 + this.hp * .3); if (Math.random() < dt * 7) G.fx.smoke(this.a().add(V(rnd(-.2, .2), .2, 0)), 1, .03, { s1: .5 }); }
+  upd(dt) { super.upd(dt); if (this.done) return; this.hp = Math.min(1, this.hp + dt * .06); if (G.sim.lv[ELEC] > .45) { this.hp -= dt * .5; if (this.hp <= 0) { this.finish(2); return; } } if ((this.bl -= dt) <= 0) { this.bl = 12; G.spawn('Fuse', 'trip'); } if (Math.random() < dt * 34 * (.4 + this.hp)) G.fx.flame(this.a().add(V(rnd(-.32, .32), rnd(.06, .16), rnd(-.05, .14))), .5 + this.hp * .7); if (Math.random() < dt * 16) G.fx.smoke(this.a().add(V(rnd(-.3, .3), .45, 0)), 1, .03, { s0: .10, s1: .55, vy: rnd(.5, 1), a: .6 }); }
   draw(o) { if (this.touched) o.gauge(o.at(this), 1 - this.hp, 44); else o.ring(o.at(this), 40, 1); }
 }
 
@@ -124,7 +124,7 @@ export class Bolt extends Fault { // 护板螺栓：对角着来
   down(x, y) { this.turn0(x, y); } move(x, y) { const d = this.turn(x, y, this.out ? -1 : 1, 1.15), n = this.n; if (n) { n.rotation.z += this.out ? d : -d; n.position.z = n.userData.p0.z + (this.out ? this.p : 1 - this.p) * .22; } if (this.p < 1) return; const ok = G.boltN % 2 === 0 || mod(this.i - G.lastBolt, 4) === 2; G.boltN++; G.lastBolt = this.i; if (this.out) { if (n) n.visible = false; A.clink(); } else { A.seat(); if (n) n.position.z = n.userData.p0.z; } this.finish(ok ? 4 : 3, .5); } draw(o) { o.turn(o.at(this), this, this.out ? -1 : 1, 24); }
 }
 export class Cover extends Fault { // 护板像舱门一样开合
-  constructor(out) { super({ out, view: 'core', label: out ? '拆开护板' : '装回护板', cause: '护板', rad: 60 }); } a() { return this.out ? V(CORE.x + .30, 0, CORE.z + .14) : V(CORE.x - .80, 0, CORE.z + .3); } need() { return PL; } hint() { return [PL, this.out ? '夹住把手，往左拉开' : '夹住边，往右合上']; } part() { return G.boat.n.cover; }
+  constructor(out) { super({ out, view: 'core', label: out ? '拆开护板' : '装回护板', cause: '护板', rad: 60 }); } a() { return this.out ? V(CORE.x + .30, 0, CORE.z + .14) : V(CORE.x - .86, 0, CORE.z + .72); } need() { return PL; } hint() { return [PL, this.out ? '夹住把手，往左拉开' : '夹住边，往右合上']; } part() { return G.boat.n.cover; }
   down(x) { this.x0 = x; this.o0 = G.m.open; A.creak(); G.grip = { pull: 1 }; } move(x) { this.idle = 0; const k = G.scr(CORE).k * .85, v = clamp(this.o0 + (this.x0 - x) / k); G.m.open = v; if (this.out ? v > .82 : v < .1) { G.tween(G.m, 'open', this.out ? 1 : 0, .25); A.clang(.6); G.shake = 5; this.finish(qt(this.tw, 2.5, 5, 9)); } } up() { if (!this.done) G.tween(G.m, 'open', this.out ? 0 : 1, .4); } draw(o) { const s = o.at(this); o.ring(s, 34, 1); if (G.held !== this) o.arrow(s, this.out ? Math.PI : 0, 90); }
 }
 export class Main extends Fault { // 总闸：往下拉断电，往上推合闸

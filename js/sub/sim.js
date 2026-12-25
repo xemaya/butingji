@@ -21,7 +21,7 @@ export const TUNE = {
   core: 8,         // 阀芯拆开、液压全失时
   rise: 4.4,       // 抛载之后往上走
   trap: .72,       // 封住的舱里空气被压住，水灌到这里就进不去了
-  mul: 1, hardMul: 1.4, hardLeak: 1.22,
+  mul: 1, hardMul: 1.35, hardLeak: 1.22,
   o2: .0016, o2Dark: .0010, o2Scrub: .0034, o2Fire: .0065,
 };
 

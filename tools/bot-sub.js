@@ -37,3 +37,8 @@ window.bot = async (o = {}) => {
 };
 // 一批：每种设置跑 n 场，给出通关率和余量
 window.bots = async (sets, n = 6) => { const out = []; for (const s of sets) { const R = []; for (let i = 0; i < n; i++) R.push(await bot(s)); const w = R.filter(r => r.end === 'win'); out.push({ set: JSON.stringify(s), win: `${w.length}/${n}`, time: Math.round(R.reduce((a, r) => a + r.time, 0) / n), low: R.map(r => r.low).join(','), o2: R.map(r => r.o2).join(','), sealed: R.map(r => r.sealed || '-').join(','), rank: R.map(r => r.rank || r.end).join(','), left: R.filter(r => r.end !== 'win').map(r => r.time + ':' + r.left).join(' | ') }); } return out; };
+// 摆一个静止的画面看效果：still('all'|0–4|'core'|'spool', { lv:[…], f:G=>{…}, n:帧数, dark:1 })
+window.still = (view, o = {}) => {
+  const G = JH.G; window.JH_BOT = 1; window.JH_HOLD = true; if (G.state !== 'play' || o.fresh) { G.start(!!o.hard); G.run = (function* () { yield 1e9; })(); G.wait = null; } G.faults.forEach(f => f.gone && f.gone()); G.faults = []; G.boat.reset(); G.main = !!o.main; G.core = !!o.main; if (o.f) o.f(G); G.go(view, .01); const n = o.n || 100;
+  for (let i = 0; i < n; i++) { if (o.lv) G.sim.lv = o.lv.slice(); if (o.dark) G.e.fuse = 1; if (o.each) o.each(G, i); G.sayT = 0; JH.frame(1 / 60, i > n - 50); } return G.faults.length;
+};

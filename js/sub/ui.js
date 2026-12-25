@@ -4,10 +4,12 @@ import { TOOLS, WR } from '../tools.js';
 import { G, EYE, FAST, COMPS, NAME, CORE } from './game.js';
 import { D0, SILL, LINE, ELEC, GAS, MOTOR, PUMP } from './sim.js';
 import { S as A } from './audio.js';
-import { mountMate, WORD } from './shared.js';
+import { mountMate, WORD, RANK, TITLE } from './shared.js';
 import L from './layout.js';
 const el = id => document.getElementById(id), store = { get(k, d) { try { const v = localStorage.getItem('butingji.sub.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('butingji.sub.' + k, JSON.stringify(v)); } catch (e) { } } };
-const LINES = { S: ['满分', '出水的时候，壳体上一处漏点都没有。'], A: ['优秀', '五个舱都干着回来。'], B: ['合格', '回来了，排水泵还得再转一阵。'], C: ['勉强', '回来了。壳体要整个返修。'] };
+const LINES = { S: '出水的时候，壳体上一处漏点都没有。', A: '五个舱都干着回来。', B: '回来了，排水泵还得再转一阵。', C: '回来了。壳体要整个返修。' };
+// 从主界面打开时地址是 sub.html#full-0 或 #full-1（1 是严苛），直接开修；离开时把成绩发回去
+const HOST = /^#full-[01]$/.test(location.hash), INSIDE = HOST && parent !== window, BACK = INSIDE ? '回接诊' : '回主页';
 const CB = '#fff8dc', AMB = '#f0b323';
 
 export const UI = {
@@ -18,9 +20,10 @@ export const UI = {
     const on = (i, f) => el(i).addEventListener('click', f), dive = () => { A.start(); this.pause(false); G.start(this.hard); };
     on('go', dive); on('f-re', dive); on('p-re', dive); on('p-go', () => this.pause(false)); for (const i of ['f-me', 'p-me']) on(i, () => { this.pause(false); this.menu(); });
     on('hard', () => { this.hard = !this.hard; A.start(); A.sel(); this.note(); }); on('back', () => G.back()); on('log', e => { const q = e.target.closest('li'); if (q && q.dataset.v) this.jump(q.dataset.v === 'core' ? 'core' : +q.dataset.v); });
-    el('dial').addEventListener('pointerdown', e => { e.stopPropagation(); const v = this.pickDial(e); if (v != null) this.jump(v); }); on('focus', () => G.focus()); on('pz', () => this.pause(true)); on('snd', () => this.sound()); on('p-sn', () => this.sound()); A.mute = store.get('mute', false); this.icon(); this.note();
+    el('dial').addEventListener('pointerdown', e => { e.stopPropagation(); const v = this.pickDial(e); if (v != null) this.jump(v); }); on('focus', () => G.focus()); on('pz', () => this.pause(true)); on('snd', () => this.sound()); on('p-sn', () => this.sound()); A.mute = store.get('mute', false); this.icon(); this.note(); el('game').textContent = TITLE; for (const i of ['f-me', 'p-me']) el(i).textContent = BACK;
   },
-  st(s) { this.app.dataset.s = s; this.app.classList.remove('failed', 'paused'); }, menu() { this.st('menu'); this.note(); G.menu(); this.st('menu'); },
+  st(s) { this.app.dataset.s = s; this.app.classList.remove('failed', 'paused', 'lost'); }, menu() { if (INSIDE) { A.quiet(); parent.postMessage(Object.assign({ from: 'sub', type: this.ran ? 'done' : 'exit', hard: !!this.hard }, this.ran), '*'); return; } this.st('menu'); this.note(); G.menu(); this.st('menu'); },
+  auto() { if (!HOST) return; this.hard = location.hash.endsWith('1'); A.start(); G.start(this.hard); },
   note() { const b = this.best[this.hard ? 'h' : 'n']; el('hard').setAttribute('aria-pressed', !!this.hard); el('note').textContent = this.hard ? '助手不提示怎么修，也不报位置，漏得更快。' + (b ? `最好 ${b.rank}，${b.score} 分。` : '') : b ? `最好 ${b.rank}，${b.score} 分。` : '一次大约五分钟。戴上耳机，主泵停了听得出来。'; },
   play() { this.st('play'); el('log').innerHTML = ''; this.last = {}; this.score(); this.mood('calm'); el('line').textContent = '准备下潜。'; }, win() { this.app.classList.remove('paused'); this.app.dataset.s = 'win'; },
   view(v) { this.app.dataset.v = v === 'all' || v === 'menu' || v === 'spool' ? v : 'near'; }, pick(k) { this.tools && this.tools.forEach((b, i) => b.classList.toggle('on', i === k)); },
@@ -35,6 +38,7 @@ export const UI = {
     for (const [l, m] of M) { let li = [...box.children].find(x => x.dataset.l === l && !x.classList.contains('ok')); if (!li) { li = document.createElement('li'); li.dataset.l = l; box.append(li); } const n = m.v.filter(v => typeof v === 'number' && !l.startsWith(NAME[v])).map(v => NAME[v]), h = l + (n.length ? `<i>${n.join('、')}</i>` : ''); if (li.h !== h) { li.h = h; li.innerHTML = h; } if (m.v.length) li.dataset.v = m.v.find(v => v !== G.view) ?? m.v[0]; else delete li.dataset.v; }
   },
   frame() {
+    const see = G.state === 'play' && G.xT > 0; if (see !== this.sees) this.app.classList.toggle('see', this.sees = see);
     if (G.state === 'play') {
       const L = this.last, s = G.sim, a = Math.round(s.d); if (a !== L.a) { el('am').textContent = L.a = a; el('ab').style.setProperty('--p', clamp(s.d / D0) * 100 + '%'); el('alt').classList.toggle('low', a < 300 && !G.rise); } const v = Math.round(s.vs * 10) / 10; if (v !== L.v) { L.v = v; el('vs').textContent = Math.abs(v) > .15 ? `${v < 0 ? '沉' : '升'} ${Math.abs(v).toFixed(1)} 米/秒` : ''; el('vs').className = v < -1.5 ? 'dn' : ''; }
       const o = Math.round(s.o2 * 100); if (o !== L.o) { L.o = o; el('oxy').querySelector('i').style.setProperty('--p', o + '%'); el('oxy').querySelector('b').textContent = o + '%'; el('oxy').classList.toggle('low', o < 40); }
@@ -60,9 +64,9 @@ export const UI = {
     });
   },
   result(r) {
-    const h = G.hard ? 'h' : 'n', o = this.best[h], nb = !o || r.score > o.score, K = 'CBAS', mx = Math.max(1, ...r.tally), X = LINES[r.rank]; this.best[h] = { score: Math.max(r.score, o ? o.score : 0), rank: o && K.indexOf(o.rank) > K.indexOf(r.rank) ? o.rank : r.rank }; store.set('best', this.best); this.st('done');
-    const sub = r.lost ? `封掉了 ${G.sim.sealed.map((v, k) => v ? NAME[k] : '').filter(Boolean).join('、')}。` : X[1];
-    el('bill').innerHTML = `<div id="stamp">${r.rank}<small>${X[0]}</small></div><h2>下潜记录</h2><p class="c">${sub}</p>${[4, 3, 2, 1].map(q => `<div class="bar"><span>${WORD[q]}</span><i style="--w:${r.tally[q] / mx * 100}%"></i><span>${r.tally[q]}</span></div>`).join('')}<div class="nums"><div><b>${Math.round(r.low)}</b><small>离压溃最近</small></div><div><b>${Math.round(r.o2 * 100)}%</b><small>剩余氧气</small></div><div><b>${Math.floor(r.time / 60)}:${String(Math.floor(r.time % 60)).padStart(2, '0')}</b><small>用时</small></div></div><div class="total"><span>${nb && o ? '新纪录' : '总分'}</span><b>${r.score}</b></div><div class="row"><button type="button" class="main" id="r-re">再潜一次</button><button type="button" class="ghost" id="r-me">回母船</button></div>`;
+    const h = G.hard ? 'h' : 'n', o = this.best[h], nb = !o || r.score > o.score, K = 'CBAS', mx = Math.max(1, ...r.tally), X = LINES[r.rank]; if (!this.ran || r.score > this.ran.score) this.ran = { hard: !!G.hard, rank: r.rank, score: r.score }; this.best[h] = { score: Math.max(r.score, o ? o.score : 0), rank: o && K.indexOf(o.rank) > K.indexOf(r.rank) ? o.rank : r.rank }; store.set('best', this.best); this.st('done');
+    const sub = r.lost ? `封掉了 ${G.sim.sealed.map((v, k) => v ? NAME[k] : '').filter(Boolean).join('、')}。` : X;
+    el('bill').innerHTML = `<div id="stamp">${r.rank}<small>${RANK[r.rank]}</small></div><h2>下潜记录</h2><p class="c">${sub}</p>${[4, 3, 2, 1].map(q => `<div class="bar"><span>${WORD[q]}</span><i style="--w:${r.tally[q] / mx * 100}%"></i><span>${r.tally[q]}</span></div>`).join('')}<div class="nums"><div><b>${Math.round(r.low)}</b><small>离压溃最近</small></div><div><b>${Math.round(r.o2 * 100)}%</b><small>剩余氧气</small></div><div><b>${Math.floor(r.time / 60)}:${String(Math.floor(r.time % 60)).padStart(2, '0')}</b><small>用时</small></div></div><div class="total"><span>${nb && o ? '新纪录' : '总分'}</span><b>${r.score}</b></div><div class="row"><button type="button" class="main" id="r-re">再潜一次</button><button type="button" class="ghost" id="r-me">${BACK}</button></div>`;
     el('r-re').onclick = () => G.start(this.hard); el('r-me').onclick = () => this.menu(); setTimeout(() => A.stamp(), 850);
   },
   fail() {
@@ -93,12 +97,18 @@ UI.nav = function () {
 UI.edge = (p, B) => { const cx = (B.l + B.r) / 2, cy = (B.t + B.b) / 2, dx = p.x - cx, dy = p.y - cy, k = Math.min((B.r - B.l) / 2 / Math.max(1, Math.abs(dx)), (B.b - B.t) / 2 / Math.max(1, Math.abs(dy))); return { x: cx + dx * k, y: cy + dy * k, a: Math.atan2(dy, dx) }; };
 // 看穿：每处病根一张牌，写明多少秒后出事；最该先救的那张标出来
 UI.see = function () {
-  const g = this.g, w = G.w, h = G.h, B = this.safe(), n = G.port || h < 480; let F = G.open_(); const seen = new Set(); F = F.filter(f => { if (f.fx) return true; if (seen.has(f.label)) return false; seen.add(f.label); return true; });
+  const g = this.g, w = G.w, h = G.h, B = this.safe(), n = G.port || h < 480; if (!G.plan) G.forecast(); if (n) B.l = 12; let F = G.open_(); const seen = new Set(); F = F.filter(f => { if (f.fx) return true; if (seen.has(f.label)) return false; seen.add(f.label); return true; });
   const D = F.filter(f => f.fx), best = D.length > 1 ? D.reduce((a, f) => G.gain(f) > G.gain(a) ? f : a) : null, Q = F.map(f => ({ f, p: f.view === G.view || typeof f.view === 'number' ? G.scr(f.a()) : G.scr(CORE) }));
   g.globalCompositeOperation = 'lighter'; for (const q of Q) { const r = 56 + 10 * Math.sin(G.now * 7), e = g.createRadialGradient(q.p.x, q.p.y, 0, q.p.x, q.p.y, r); e.addColorStop(0, 'rgba(255,120,40,.55)'); e.addColorStop(1, 'rgba(255,60,10,0)'); g.fillStyle = e; g.fillRect(q.p.x - r, q.p.y - r, r * 2, r * 2); } g.globalCompositeOperation = 'source-over';
-  const c = G.scr(CORE); for (const q of Q) { q.off = q.p.x < 10 || q.p.x > w - 10 || q.p.y < 10 || q.p.y > B.b + 60; if (q.off) { const e = this.edge(q.p, B); q.x = e.x; q.y = e.y; q.a = e.a; continue; } q.x = clamp(q.p.x + (q.p.x >= c.x ? 1 : -1) * (G.port ? 20 : 100), G.port ? 118 : 200, w - (G.port ? 118 : 200)); q.y = clamp(q.p.y - 62, B.t, B.b); }
-  Q.sort((a, b) => a.y - b.y); const gp = n ? 62 : 70; for (let i = 1; i < Q.length; i++) if (Q[i].y - Q[i - 1].y < gp) Q[i].y = Q[i - 1].y + gp; const ov = Q.length ? Q[Q.length - 1].y - B.b : 0; if (ov > 0) Q.forEach(q => q.y -= ov);
-  for (const q of Q) { const f = q.f, b = f === best; if (!q.off) { g.beginPath(); g.moveTo(q.p.x, q.p.y); g.lineTo(q.x, q.y); O.ink(2, '#ff9a5a', .9); } const W = O.chip(q.x, q.y, (b ? '先救：' : '') + f.cause, { ic: this.ic[f.hint()[0]], red: b, hot: 1, dir: q.a, B: q.off ? B : null, sub: f.after ? (f.flow ? NAME[f.k] + '，' : '') + f.after() : '' }); if (f.view !== G.view && f.view !== 'spool') this.marks.push({ x: q.x, y: q.y, w: W, v: f.view }); }
+  const c = G.scr(typeof G.view === 'number' ? V(COMPS[G.view].c[0], COMPS[G.view].c[1], 0) : CORE); for (const q of Q) { q.off = q.p.x < 10 || q.p.x > w - 10 || q.p.y < 10 || q.p.y > B.b + 60; if (q.off) { const e = this.edge(q.p, B); q.x = e.x; q.y = e.y; q.a = e.a; continue; } q.x = q.p.x + (q.p.x >= c.x ? 1 : -1); q.y = clamp(q.p.y - (n ? 20 : 62), B.t, B.b); }
+  // 竖屏：机器在中间，上半的牌叠在它上面，下半的牌叠在它下面，把机器让出来
+  if (G.port) { const my = c.y, R = Q.sort((a, b) => a.p.y - b.p.y), nu = clamp(R.filter(q => q.p.y < my).length, R.length - 3, 3); R.forEach((q, i) => { q.off = false; delete q.a; q.x = clamp(q.p.x, 110, w - 110); q.y = i < nu ? 156 + i * 58 : h - 188 - (R.length - 1 - i) * 58; if (i >= nu) q.x = Math.min(q.x, w - 214); }); }
+  else for (const side of [0, 1]) { // 横屏：左半和右半各排一列
+    const R = Q.filter(q => +(q.x >= c.x) === side).sort((a, b) => a.y - b.y), gp = n ? 60 : 70; const I = R.filter(q => !q.off).map(q => q.p.x), cx = side ? clamp(Math.max(...I) + (n ? 118 : 136), 0, w - (n ? 282 : 200)) : clamp(Math.min(...I) - (n ? 118 : 136), n ? 112 : 200, w); for (const q of R) q.x = q.off ? side ? B.r : B.l : cx; if (R.length && side && Math.max(...R.map(q => q.x)) + 105 > w - (n ? 180 : 262)) R[0].y = Math.max(R[0].y, n ? 150 : 224); /* 右上角是总览，牌从它下面排起 */ for (let i = 1; i < R.length; i++) R[i].y = Math.max(R[i].y, R[i - 1].y + gp); const ov = R.length ? R[R.length - 1].y - B.b : 0; if (ov > 0) { R[R.length - 1].y = B.b; for (let i = R.length - 2; i >= 0; i--) R[i].y = Math.min(R[i].y, R[i + 1].y - gp); }
+  }
+  for (const q of Q) if (!q.off) { g.beginPath(); g.moveTo(q.p.x, q.p.y); g.lineTo(q.x, q.y); O.ink(2, '#ff9a5a', .9); } // 引线先画，压在牌的下面
+  for (const q of Q) { const f = q.f, b = f === best; const W = O.chip(q.x, q.y, (b ? '先救：' : '') + f.cause, { ic: this.ic[f.hint()[0]], red: b, hot: 1, dir: q.a, B: q.off ? B : null, sub: f.after ? (f.flow ? NAME[f.k] + '，' : '') + f.after() : '' }); if (f.view !== G.view && f.view !== 'spool') this.marks.push({ x: q.off ? clamp(q.x, B.l + W / 2, B.r - W / 2) : q.x, y: q.y, w: W, v: f.view }); }
+  for (const q of Q) if (!q.off) { g.beginPath(); g.arc(q.p.x, q.p.y, 5, 0, TAU); g.fillStyle = q.f === best ? '#ff4b2b' : '#ff9a5a'; g.fill(); O.ink(2, CB); }
 };
 export const O = {
   ink(w, c = CB, a = 1) { const g = UI.g; g.globalAlpha = a * .8; g.strokeStyle = '#0c1413'; g.lineWidth = w + 4; g.stroke(); g.globalAlpha = a; g.strokeStyle = c; g.lineWidth = w; g.stroke(); g.globalAlpha = 1; }, at(f) { return G.scr(f.a()); },
@@ -114,7 +124,7 @@ export const O = {
     const l = x - W / 2, bg = o.red ? '#ff4b2b' : o.hot ? CB : 'rgba(12,20,19,.9)', fg = o.red ? '#fff' : o.hot ? '#101816' : CB; if (o.s) { const up = y < o.s.y ? 1 : -1, tx = clamp(o.s.x, l + 18, l + W - 18); g.fillStyle = bg; g.beginPath(); g.moveTo(tx - 10, y + up * (H / 2 - 2)); g.lineTo(tx + 10, y + up * (H / 2 - 2)); g.lineTo(tx, y + up * (H / 2 + 11)); g.fill(); } g.fillStyle = bg; g.beginPath(); g.roundRect(l, y - H / 2, W, H, 5); g.fill();
     if (o.ic && o.ic.complete) { const b = o.s && o.hot ? 1.5 * Math.sin(G.now * 9) : 0; if (o.hot || o.red) { g.fillStyle = '#1a2422'; g.beginPath(); g.roundRect(l + 4, y - I / 2 + 4, I - 8, I - 8, 4); g.fill(); } g.drawImage(o.ic, l + 4 - b, y - I / 2 + 4 - b, I - 8 + b * 2, I - 8 + b * 2); }
     g.fillStyle = fg; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `700 ${fs}px "Noto Sans SC",sans-serif`; g.fillText(t, l + iw + 13, y + 1 - (o.sub ? (n ? 9 : 10) : 0)); if (o.sub) { g.font = `700 ${n ? 12 : 14}px "Noto Sans SC",sans-serif`; g.globalAlpha = .82; g.fillText(o.sub, l + iw + 13, y + (n ? 11 : 13)); g.globalAlpha = 1; }
-    if (o.dir != null) { const ax = l + W - 18; g.save(); g.translate(ax, y); g.rotate(o.dir); g.beginPath(); g.moveTo(-7, -7); g.lineTo(7, 0); g.lineTo(-7, 7); g.closePath(); g.fillStyle = o.red ? '#fff' : '#ff4b2b'; g.fill(); g.restore(); } g.textBaseline = 'alphabetic'; return W;
+    if (o.dir != null) { const ax = l + W - 18; g.save(); g.translate(ax, y); g.rotate(o.dir); g.beginPath(); g.moveTo(9, 0); g.lineTo(-7, -8); g.lineTo(-2.5, 0); g.lineTo(-7, 8); g.closePath(); g.fillStyle = o.red ? '#fff' : '#ff4b2b'; g.fill(); g.restore(); } g.textBaseline = 'alphabetic'; return W;
   },
   pips(s, n, m) { const g = UI.g; for (let i = 0; i < m; i++) { g.beginPath(); g.arc(s.x + (i - (m - 1) / 2) * 20, s.y + 46, 6, 0, TAU); g.fillStyle = i < n ? '#ffd77a' : 'rgba(12,20,19,.8)'; g.fill(); g.strokeStyle = CB; g.lineWidth = 2; g.stroke(); } },
   path(f) { const g = UI.g, n = f.L.length, i0 = Math.floor(f.i); g.beginPath(); for (let j = i0; j < n; j += 3) { const s = G.scr(f.at(j)); g[j === i0 ? 'moveTo' : 'lineTo'](s.x, s.y); } g.setLineDash([12, 11]); g.lineDashOffset = -G.now * 26; this.ink(4); g.setLineDash([]); const e = G.scr(f.at(n - 1)); g.beginPath(); g.arc(e.x, e.y, 7, 0, TAU); this.ink(3); if (G.weld === f) { const s = this.at(f); g.beginPath(); g.arc(s.x, s.y, 16, 0, TAU); this.ink(4, '#bff2ff'); } },

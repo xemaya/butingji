@@ -2,22 +2,25 @@
 import { THREE, V, TAU, clamp, lerp, damp, rnd } from '../kit.js';
 import { Sky } from '../sky.js';
 import { materials } from '../kit.js';
-import { Post } from '../fx.js';
 import { SubFx } from './fx.js';
-import { GrayBoat } from './gray.js';
+import { loadBoat } from './boat.js';
+import { View } from './render.js';
+import { U } from './glsl.js';
+import L from './layout.js';
 import { buildTools, icons, WR, PL, WD, CO, OI, HM } from '../tools.js';
 import { G, P } from './game.js';
 import { UI } from './ui.js';
 import { S as A } from './audio.js';
-const el = id => document.getElementById(id), cv = el('gl'), ov = el('ov'); let r, scene, cam, post, L, tools, last = 0, q = 1, was = 0, q0 = 1, lock = false, acc = 0, cnt = 0, slowN = 0;
+const el = id => document.getElementById(id), cv = el('gl'), ov = el('ov'); let r, scene, cam, view, K, tools, last = 0, q = 1, was = 0, q0 = 1, lock = false, acc = 0, cnt = 0, slowN = 0;
 const mob = matchMedia('(hover:none) and (pointer:coarse)').matches;
-function fit() { const a = el('app'), w = G.w = a.clientWidth, h = G.h = a.clientHeight; if (!w || !h) return; G.port = h > w; const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt((mob ? 1.7e6 : 3.2e6) / (w * h * d * d))) * q; r.setPixelRatio(d * k); r.setSize(w, h, false); post.size(w, h, d * k); UI.d = d; ov.width = w * d; ov.height = h * d; }
-function boot() {
+function fit() { const a = el('app'), w = G.w = a.clientWidth, h = G.h = a.clientHeight; if (!w || !h) return; G.port = h > w; const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt((mob ? 1.7e6 : 3.2e6) / (w * h * d * d))) * q; r.setPixelRatio(d * k); r.setSize(w, h, false); view.size(w, h, d * k); UI.d = d; ov.width = w * d; ov.height = h * d; }
+async function boot() {
   try { r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' }); } catch (e) { el('bootp').textContent = '这个浏览器打不开 WebGL2，换用新版 Chrome、Edge 或 Safari 再试。'; return; }
-  r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.shadowMap.enabled = true; scene = new THREE.Scene(); scene.background = new THREE.Color(.004, .014, .02); cam = G.cam = new THREE.PerspectiveCamera(36, 1, .1, 100); const env = scene.environment = Sky.env(r); const M = materials(); G.boat = new GrayBoat(M); scene.add(G.boat.root); G.fx = new SubFx(scene); post = new Post(r, scene, cam); G.ui = UI; UI.g = ov.getContext('2d'); G.beadG = new THREE.SphereGeometry(.026, 8, 6); G.beadM = new THREE.MeshStandardMaterial({ color: 0xaeb8bc, metalness: 1, roughness: .32 });
-  const key = new THREE.DirectionalLight(0xbfe4f0, 1.3); key.position.set(-5, 7, 9); const head = new THREE.SpotLight(0xffecd0, 0, 0, .3, .7, 0), ht = new THREE.Object3D(); head.target = ht; const arc = new THREE.PointLight(0x9fdcff, 0, 4, 1.4); scene.add(key, head, ht, arc); L = { key, head, ht, arc };
-  tools = buildTools(M); const ic = icons(r, tools, env); tools.forEach(t => { t.visible = false; scene.add(t); }); UI.init(ic); fit(); G.menu(); UI.st('menu');
-  Promise.race([Promise.all([document.fonts.load('900 60px "Noto Sans SC"', '不停机离压溃深度'), document.fonts.load('700 40px B612', '0123')]), new Promise(k => setTimeout(k, 2500))]).catch(() => { }).then(() => { requestAnimationFrame(tick); setTimeout(() => el('boot').classList.add('ok'), 160); }); window.JH = { G, UI, A, r, P, frame, V, tools, scene, post };
+  r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.shadowMap.enabled = false; r.info.autoReset = false; scene = new THREE.Scene(); cam = G.cam = new THREE.PerspectiveCamera(36, 1, .4, 60); const env = scene.environment = Sky.env(r), M = materials(); let got = 0; const all = mob ? 3.82e6 : 9.46e6;
+  try { G.boat = await loadBoat(r, mob, n => { got += n; el('bootp').textContent = `正在注水 ${Math.min(99, got / all * 100 | 0)}%`; }); } catch (e) { console.error(e); el('bootp').textContent = '模型没有下载完，刷新再试。'; return; }
+  scene.add(G.boat.root); view = new View(r, scene, cam, G.boat, mob); G.fx = new SubFx(view); G.ui = UI; UI.g = ov.getContext('2d'); const key = new THREE.DirectionalLight(0xd8eef4, 2), head = new THREE.DirectionalLight(0xffecd0, 0); key.position.set(-5, 7, 9); scene.add(key, head, head.target); K = { key, head };
+  tools = buildTools(M); const ic = icons(r, tools, env); tools.forEach(t => { t.visible = false; scene.add(t); }); UI.init(ic); fit(); G.menu(); UI.st('menu'); window.JH = { G, UI, A, r, P, frame, V, tools, scene, view, U };
+  await Promise.race([Promise.all([document.fonts.load('900 60px "Noto Sans SC"', '机械急诊室深潜器离压溃深度'), document.fonts.load('700 40px B612', '0123')]), new Promise(k => setTimeout(k, 2500))]).catch(() => { }); requestAnimationFrame(tick); setTimeout(() => { UI.auto(); el('boot').classList.add('ok'); }, 160);
 }
 // 手里的工具：离镜头比工作面近一点，永远不会插进机器里
 let ta = -.95; const qa = new THREE.Quaternion(), eu = new THREE.Euler();
@@ -28,18 +31,28 @@ function hand(dt) {
   t.position.copy(G.wld(x, y, D)); t.quaternion.copy(cam.quaternion).multiply(qa.setFromEuler(eu.set(0, 0, ta))).multiply(qa.setFromEuler(eu.set(tx, -ty, 0))); t.scale.setScalar(s);
 }
 function lights(dt) {
-  const d = G.dark || 0, p = G.ptr, play = G.state === 'play'; L.key.intensity = 1.2 * (1 - .75 * d) + G.flash * 3; scene.environmentIntensity = .3 * (1 - .8 * d); const hx = p.seen && play ? p.x : G.w * .5, hy = p.seen && play ? p.y : G.h * .5; L.head.position.copy(cam.position); L.ht.position.lerp(G.wld(hx, hy, G.dist), 1 - Math.exp(-dt * 12)); L.head.intensity = play ? .4 + d * 2 : 0; if (G.weld) { L.arc.position.copy(G.weld.a()); L.arc.position.z += .2; L.arc.intensity = rnd(.6, 1.6); } else L.arc.intensity *= Math.exp(-dt * 20);
-  const z = post.u; z.t.value = G.now; z.fc.value = damp(z.fc.value, G.xT > 0 ? .8 : G.fastT > 0 ? .35 : 0, 8, dt); z.dg.value = damp(z.dg.value, play ? clamp((320 - G.sim.d) / 320) * .5 + (G.core ? .2 : 0) : 0, 3, dt); z.fl.value = G.flash * G.flash * .16; z.bl.value = G.over ? clamp(G.ot / 1.6) * .8 : 0;
+  const d = G.dark || 0, p = G.ptr, play = G.state === 'play', cl = G.dist < 9, hx = p.seen && play ? p.x : G.w * .5, hy = p.seen && play ? p.y : G.h * .5, D = Math.max(1, G.dist); K.key.intensity = 2.2 * (1 - .7 * d) + G.flash * 3; scene.environmentIntensity = .55 * (1 - .75 * d); K.head.position.copy(cam.position); K.head.target.position.copy(cam.position).add(V(0, 0, -1).applyQuaternion(cam.quaternion)); K.head.target.updateMatrixWorld(); K.head.intensity = d * .9;
+  const gone = G.over && G.im && G.im[5]; U.uEx.value = damp(U.uEx.value, gone ? (G.ot < 2.9 && Math.random() < .4 ? .5 : .05) : (play ? .78 - .60 * d : 1) * (G.xT > 0 ? .8 : 1), gone ? 16 : 6, dt); U.uHi.value = damp(U.uHi.value, play ? .22 + 1.7 * d : 0, 7, dt); const tg = G.wld(hx, hy, D); view.hl.lerp(tg, 1 - Math.exp(-dt * 13)); const o = V(-.26, .30, 0).multiplyScalar(D * .55).applyQuaternion(cam.quaternion); U.uHp.value.copy(cam.position).add(o); U.uHd.value.copy(view.hl).sub(U.uHp.value).normalize();
+  const R = (cl ? .62 : 1.25) * (1 + .5 * (1 - d)), q = U.uHp.value.distanceTo(view.hl); U.uHc.value.set(Math.cos(Math.atan(R * .55 / q)), Math.cos(Math.atan(R * 1.35 / q))); view.sc.fov = 2 * Math.atan(R * 1.45 / q) * 57.3; view.sc.near = Math.max(.3, q * .5); view.sc.far = q * 1.5 + 2; view.sc.updateProjectionMatrix();
+  const a = U.uAp.value; if (G.weld) { const w = G.weld.a(); a[0].set(w.x, w.y, w.z + .10, rnd(.5, 1.5) * (G.weld.uw && G.weld.uw() ? 1 : 1.9)); } else a[0].w = a[0].w < .01 ? 0 : a[0].w * Math.exp(-dt * 22); const f = G.faults.find(f => !f.done && f.constructor.name === 'Cell'); if (f && G.e.fire) { const w = f.a(); a[1].set(w.x + rnd(-.05, .05), w.y + .32, w.z + .22, .9 + .4 * Math.sin(G.now * 17) * Math.sin(G.now * 11.3)); } else a[1].w = a[1].w < .01 ? 0 : a[1].w * Math.exp(-dt * 9);
+  const z = view.u; z.t.value = G.now; z.fc.value = damp(z.fc.value, G.xT > 0 ? .8 : G.fastT > 0 ? .30 : 0, 8, dt); z.dg.value = damp(z.dg.value, play ? clamp((320 - G.sim.d) / 320) * .5 + (G.core ? .2 : 0) : 0, 3, dt); z.fl.value = G.flash * G.flash * .16; z.bl.value = G.over ? G.why === 'crush' ? clamp((G.ot - 2.7) / 1.3) * .88 : clamp(G.ot / 2.2) * .8 : 0; z.hx.value = damp(z.hx.value, d, 5, dt);
+}
+// 漏点的水柱、舱与舱之间漫过去的水流
+let nid = 0; const LS = L.links.map(([a, b], i) => { const A_ = L.comps[a].c, B_ = L.comps[b].c, out = (k, o) => { const c = L.comps[k]; if (i < 2) { const s = o * (Math.sqrt(c.ri ** 2 - .33 ** 2) - .05); return { p: V(c.c[0] + s, c.c[1] + .03, -.16), v: V(-o * .75, .10, .18), w: .05 }; } const q = L.over[i][k === b ? 1 : 0], n = V(-q[0], -q[1], 0).normalize(); return { p: V(c.c[0] + q[0], c.c[1] + q[1], q[2]), v: n.multiplyScalar(.8), w: .046 }; }; return { a, b, f: out(b, i < 2 ? -1 : 0), r: out(a, i < 2 ? 1 : 0) }; });
+function flows(gd) {
+  const sy = U.uSy.value; if (G.state === 'play') for (const f of G.faults) if (!f.done && f.jet && f.flow) { f.nid = f.nid || 'f' + ++nid; const j = f.jet(), e = view.jet(f.nid, j, f.k ?? 4, G, gd); G.fx.jet(j, gd, e, sy[f.k ?? 4]); }
+  G.sim.flow.forEach((q, i) => { const m = Math.abs(q); if (m < .0012 || G.state !== 'play') return; const l = LS[i], o = q > 0 ? l.f : l.r, e = view.jet('l' + i, { p: o.p, v: o.v, w: o.w * Math.min(1.3, .5 + m * 9), q: Math.min(1.4, .35 + m * 12), wide: 1 }, q > 0 ? l.b : l.a, G, gd); G.fx.fall(e, gd, .06, o); });
+  if (G.m.cw > .01 && G.m.cw < .98 && G.core) { const c = L.core.c, p = V(c[0] + .02, c[1] - .44, .30); if (Math.random() < gd * 60) G.fx.bubbles(p, 2, 2, 5); }
 }
 function frame(dt, draw = true) {
-  if (!G.paused) { G.step(dt); const gd = dt * G.slow; if (G.state === 'play') for (const f of G.faults) if (!f.done && f.jet) { const j = f.jet(); G.fx.jet(j, gd); } G.fx.step(gd); } if (!draw) return; G.boat.frame(G, dt); lights(dt); hand(dt); G.fx.flush(); post.c.render(); UI.frame();
+  if (!G.paused) { G.step(dt); const gd = dt * G.slow; flows(gd); G.fx.step(gd); view.water(G, gd, draw); } if (!draw) return; G.boat.frame(G, G.paused ? 0 : dt); lights(dt); hand(dt); G.fx.flush(); r.info.reset(); view.render(G, G.paused ? 0 : dt); UI.frame();
 }
 function tick(now) {
   requestAnimationFrame(tick); const raw = (now - last) / 1000; last = now; if (window.JH_HOLD) return; frame(clamp(raw, .001, .05));
   // 掉帧就降渲染分辨率；降了没变快，说明是屏幕或浏览器限帧，退回去
   if (raw < .2 && !lock) { acc += raw; if (++cnt >= 60) { const a = acc / cnt; acc = cnt = 0; if (was) { if (a > was * .88) { q = q0; lock = true; fit(); } was = 0; } else if (a > .0225 && q > .5) { if (++slowN > 1) { was = a; q0 = q; q *= .78; slowN = 0; fit(); } } else slowN = 0; } }
 }
-addEventListener('resize', () => r && post && fit()); new ResizeObserver(() => { if (r && post && UI.g) fit(); }).observe(el('app'));
+addEventListener('resize', () => r && view && fit()); new ResizeObserver(() => { if (view && UI.g) fit(); }).observe(el('app'));
 let id = null; const pt = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
 cv.addEventListener('pointerdown', e => { if (e.button === 2) { G.back(); return; } if (e.button > 0 || id != null) return; e.preventDefault(); id = e.pointerId; try { cv.setPointerCapture(id); } catch (x) { } if (G.state !== 'menu') A.start(); G.ptr.touch = e.pointerType === 'touch'; G.down(...pt(e)); });
 cv.addEventListener('pointermove', e => { if (id != null && e.pointerId !== id) return; const l = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const k of l.length ? l : [e]) G.move(...pt(k)); }); const up = e => { if (e.pointerId !== id) return; id = null; G.up(); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('contextmenu', e => e.preventDefault()); el('app').addEventListener('touchmove', e => e.preventDefault(), { passive: false });
