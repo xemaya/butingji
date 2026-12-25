@@ -1,10 +1,18 @@
 // 六件工具的模型。工作点在原点，手柄朝 +x；拿在手里时整体跟着指针走
-import { THREE, TAU, V, box, cyl, tube, at, mg, ext, lathe, mesh, grp, hole, disc } from './kit.js';
+// 精细版由 tools/blender/tools.py 生成：先 await loadTools()，buildTools 就用它；没载入就退回下面拼出来的简版
+import { THREE, TAU, V, box, cyl, tube, at, mg, ext, lathe, mesh, grp, hole, disc, phone, loadMesh, nodeGeo, part, Atlas, pbr } from './kit.js';
 export const WR = 0, PL = 1, WD = 2, CO = 3, OI = 4, HM = 5;
 export const TOOLS = [
   { name: '扳手', verb: '画圈拧', col: '#e8ecdf' }, { name: '钳子', verb: '夹住拖', col: '#ffd23a' }, { name: '焊枪', verb: '沿缝走', col: '#8fe6ff' },
   { name: '冷却', verb: '按住喷', col: '#a9f0e4' }, { name: '油壶', verb: '跟住滴', col: '#e2a04a' }, { name: '铁锤', verb: '踩点敲', col: '#ff8a66' }];
+let D = null; export async function loadTools(on) { if (D) return D; const d = 'assets/tools', a = new Atlas(d, 'd'), [m] = await Promise.all([loadMesh(d + '/mesh_s.json', on), a.put('_s', on)]); return D = { m, a, g: {} }; }
+loadTools.sharpen = async () => { if (D && !D.done) { D.done = true; if (!phone) await loadMesh('assets/tools/mesh.json').then(m => Object.keys(D.g).forEach(k => nodeGeo(m, k, null, D.g[k]))).catch(() => { }); for (const k of phone ? ['base', 'nrm'] : ['nrm', 'base', 'orm']) await D.a.put(phone ? '_m' : '', null, [k]).catch(() => { }); } };
+loadTools.again = () => D ? D.a.again() : null;
+// 会动的部分单独成件，挂在 userData.mv 里给 js/hand.js 用。数字是转轴位置，和 tools/blender/tools.py 的 PIV 一致
+const PIV = [{ h: [0, 0, 0] }, { a: [.56, 0, 0], b: [.56, 0, 0] }, { n: [0, 0, 0] }, { n: [.74, 0, .158], t: [.84, .150, 0] }, { t: [1.155, .135, 0] }, {}];
+const nozzle = a => { const m = pbr(a), f = m.onBeforeCompile; m.onBeforeCompile = s => { f(s); s.fragmentShader = s.fragmentShader.replace('totalEmissiveRadiance+=uGlow;', 'totalEmissiveRadiance+=uGlow*smoothstep(.36,.07,vO.x);'); }; m.customProgramCacheKey = () => 'pbrn'; return m; };
 export function buildTools(M) {
+  if (D) { const m = pbr(D.a), G = k => D.g[k] = nodeGeo(D.m, k); return TOOLS.map((_, i) => { const g = grp(part(G('tool' + i), m, false)), mv = g.userData.mv = {}; for (const k in PIV[i]) { const o = mv[k] = part(G('tool' + i + k), i === WD ? nozzle(D.a) : m, false); o.position.set(...PIV[i][k]); g.add(o); if (i === WD) mv.glow = o.material.u.uGlow.value; } g.userData.i = i; return g; }); }
   const L = [], X = (g, x = 0, y = 0, z = 0) => at(g, x, y, z, 0, 0, TAU / 4);
   { const s = disc(.27); const h = new THREE.Path(); for (let i = 0; i < 6; i++) h[i ? 'lineTo' : 'moveTo'](Math.cos(-i * TAU / 6) * .15, Math.sin(-i * TAU / 6) * .15); h.closePath(); s.holes.push(h); const e = disc(.17); hole(e, 0, 0, .09); L.push(grp(mesh(mg([at(ext(s, .12, .02), 0, 0, -.06), at(ext(e, .10, .02), 1.72, 0, -.05), at(box(1.36, .15, .09, .03), .93, 0, 0), at(box(1.0, .07, .115, .02), .93, 0, 0)]), M.bright))); }
   { const g = grp(); for (const s of [-1, 1]) g.add(mesh(mg([tube([[0, s * .015, 0], [.18, s * .08, 0], [.42, s * .05, 0], [.56, -s * .03, 0]], .05, 16, 10), at(box(.16, .05, .11, .02), .06, s * .035, 0)]), M.steel), mesh(tube([[.56, -s * .03, 0], [.8, -s * .13, 0], [1.2, -s * .2, 0], [1.75, -s * .13, 0]], .068, 24, 12), M.red)); g.add(mesh(at(cyl(.1, .16, 24), .54, 0, 0, TAU / 4), M.brass)); L.push(g); }
