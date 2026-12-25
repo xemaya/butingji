@@ -129,6 +129,7 @@ export class Hud {
   fail(why) { this.over(); this.end.className = 'h-page on'; this.end.querySelector('.h-rank').textContent = ''; this.end.querySelector('p').textContent = why; this.lead(false); }
   over() { this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); }
   lead(next) { const e = this.end; e.querySelector('.h-next').classList.toggle('gone', !next); e.querySelector('.h-re').className = next ? 'h-o h-re' : 'h-b h-re'; }
+  setMute(v) { if (this.mute !== !!v) this.sound(); }
   sound() { this.mute = !this.mute; store.set('mute', this.mute); this.icons(); this.host.sound && this.host.sound(this.mute); }
   shake() { this.buz = !this.buz; store.set('buzz', this.buz); this.icons(); this.touch = true; this.buzz(24); }
   icons() { const s = this.pz.querySelector('.snd'), b = this.pz.querySelector('.buz'); s.innerHTML = ICON.snd[+this.mute]; s.setAttribute('aria-pressed', !this.mute); b.innerHTML = ICON.buz[+!this.buz]; b.setAttribute('aria-pressed', this.buz); b.classList.toggle('gone', !('vibrate' in navigator) || !matchMedia('(pointer:coarse)').matches); this.host.sound && this.host.sound(this.mute); } // 震不了的设备不放这个图标
@@ -138,7 +139,7 @@ export class Hud {
   mood(m) { this.mate.mood(m); this.e.mate.classList.toggle('panic', m === 'panic'); }
   say(s, m = 'calm') { const t = clamp(1.5 + s.length * .11, 2.2, 3.6); this.e.line.textContent = s; this.sayT = t; this.mood(m); this.mate.talk(t - .7); this.host.voice && this.host.voice(t - .9, m); }
   pop(at, q, n = 0) { this.note(at, WORD[q] + (n > 1 ? ` ×${n}` : ''), q); }
-  note(at, s, q = 1) { this.pops.push({ at: typeof at === 'function' ? at : () => at, s: String(s), q, t: 0 }); if (this.pops.length > 4) this.pops.shift(); }
+  note(at, s, q = 1) { this.pops = [{ at: typeof at === 'function' ? at : () => at, s: String(s), q, t: 0 }]; } // 同时只留一个，连着来也不会叠
   flash(k, c) { const b = this.tools[k]; if (!b) return; b.classList.remove(c); void b.offsetWidth; b.classList.add(c); clearTimeout(b['t' + c]); b['t' + c] = setTimeout(() => b.classList.remove(c), c === 'bad' ? 480 : 1400); }
 
   // ================= 每帧 =================
@@ -182,7 +183,7 @@ export class Hud {
     const g = this.g, w = this.W, h = this.H, S = this.box.solid.filter((_, i) => i !== 1 && i !== 5 && i !== 6), key = [this.box.id, ...Q.map(q => q.text + Math.round(q.x / 24) + ',' + Math.round(q.y / 24))].join(), put = [], B = 16, L = 14, F = (n, s) => { g.font = `700 ${n}px "Noto Sans SC",sans-serif`; return g.measureText(s).width; };
     if (this.sk !== key) { this.sk = key; this.sp = Q.map(q => { const X = Math.max(F(B, q.text), q.sub ? F(L, q.sub) : 0) + 62, Y = q.sub ? 54 : 40; let b = [w / 2, h / 2, X, Y], bc = 1e9; for (let x = X / 2 + 8; x <= w - X / 2 - 8; x += 12) for (let y = Y / 2 + 6; y <= h - Y / 2 - 6; y += 10) { let c = hyp(Math.max(0, Math.abs(q.x - x) - X / 2), Math.max(0, Math.abs(q.y - y) - Y / 2)) + Math.abs(q.x - x) * .1; for (const s of S) if (x + X / 2 + 5 > s.l && x - X / 2 - 5 < s.r && y + Y / 2 + 5 > s.t && y - Y / 2 - 5 < s.b) c += 900; for (const s of put) if (Math.abs(s[0] - x) < (s[2] + X) / 2 + 6 && Math.abs(s[1] - y) < (s[3] + Y) / 2 + 6) c += 700; for (const o of Q) if (Math.max(Math.abs(o.x - x) - X / 2, Math.abs(o.y - y) - Y / 2) <= 15) c += 200; if (c < bc) { bc = c; b = [x, y, X, Y]; } } put.push(b); return b; }); }
     g.globalCompositeOperation = 'lighter'; for (const q of Q) { const r = 56 + 10 * Math.sin(this.now * 7), e = g.createRadialGradient(q.x, q.y, 0, q.x, q.y, r); e.addColorStop(0, 'rgba(255,120,40,.55)'); e.addColorStop(1, 'rgba(255,60,10,0)'); g.fillStyle = e; g.fillRect(q.x - r, q.y - r, r * 2, r * 2); } g.globalCompositeOperation = 'source-over';
-    Q.forEach((q, i) => { g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(this.sp[i][0], this.sp[i][1]); this.pen.ink(2, '#ff9a5a', .9); }); Q.forEach((q, i) => { const [x, y, X, Y] = this.sp[i], l = x - X / 2, t = y - Y / 2, m = this.img[q.tool]; g.fillStyle = q.top ? RED : 'rgba(12,20,19,.92)'; g.beginPath(); g.roundRect(l, t, X, Y, 5); g.fill(); if (m && m.complete) { if (q.top) { g.fillStyle = '#1a2422'; g.beginPath(); g.roundRect(l + 6, y - 17, 34, 34, 4); g.fill(); } g.drawImage(m, l + 6, y - 17, 34, 34); } g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle'; F(B, ''); g.fillText(q.text, l + 48, y + (q.sub ? -10 : 1)); if (q.sub) { F(L, ''); g.globalAlpha = .86; g.fillText(q.sub, l + 48, y + 12); g.globalAlpha = 1; } g.textBaseline = 'alphabetic'; g.beginPath(); g.arc(q.x, q.y, 5, 0, TAU); g.fillStyle = q.top ? RED : '#ff9a5a'; g.fill(); this.pen.ink(2, BONE); });
+    Q.forEach((q, i) => { g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(this.sp[i][0], this.sp[i][1]); this.pen.ink(2, '#ff9a5a', .9); }); Q.forEach((q, i) => { const [x, y, X, Y] = this.sp[i], l = x - X / 2, t = y - Y / 2, m = this.img[q.tool]; g.fillStyle = q.top ? RED : 'rgba(12,20,19,.92)'; g.beginPath(); g.roundRect(l, t, X, Y, 5); g.fill(); if (m && m.complete) { g.fillStyle = '#d9d5c3'; g.beginPath(); g.roundRect(l + 6, y - 17, 34, 34, 4); g.fill(); g.drawImage(m, l + 6, y - 17, 34, 34); } g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle'; F(B, ''); g.fillText(q.text, l + 48, y + (q.sub ? -10 : 1)); if (q.sub) { F(L, ''); g.globalAlpha = .86; g.fillText(q.sub, l + 48, y + 12); g.globalAlpha = 1; } g.textBaseline = 'alphabetic'; g.beginPath(); g.arc(q.x, q.y, 5, 0, TAU); g.fillStyle = q.top ? RED : '#ff9a5a'; g.fill(); this.pen.ink(2, BONE); });
   }
 }
 
@@ -209,12 +210,12 @@ export class Pen {
 
 // ================= 和主界面对接 =================
 // 主界面把机器页放在 iframe 里。机器页这样接：
-//   const home = link('sub', { start: hard => …, show: () => 放演示, stop: () => 停演示 });
+//   const home = link('sub', { start: (hard, 以前最高分) => …, show: () => 放演示, stop: () => 停演示, mute: v => hud.setMute(v) });
 //   home.title 为真：地址是 #title，只出标题画面    home.full 是 0 或 1：地址是 #full-0、#full-1，直接开修    都不是就是 null
 //   home.send('load', { p: .5 })  home.send('ready')  home.send('showend')  home.send('done', { hard, rank, score })  home.send('exit')  home.send('next')
 // 没有放在 iframe 里时 home.inside 是假，send 什么都不做
 export function link(id, on) {
-  let inside = false; try { inside = window.parent !== window; } catch (e) { inside = true; } const m = /^#full-([01])$/.exec(location.hash);
-  if (inside) addEventListener('message', e => { const d = e.data; if (e.source !== parent || !d || d.from && d.from !== id) return; if (d.type === 'start') on.start(!!d.hard); else if (d.type === 'show') on.show && on.show(); else if (d.type === 'stop') on.stop && on.stop(); });
-  return { inside, title: location.hash === '#title', full: m ? +m[1] : null, send(type, o) { if (inside) parent.postMessage({ from: id, type, ...o }, '*'); } };
+  let inside = false; try { inside = window.parent !== window; } catch (e) { inside = true; } const m = /^#full-([01])$/.exec(location.hash), O = location.origin === 'null' ? '*' : location.origin;
+  if (inside) addEventListener('message', e => { const d = e.data; if (e.source !== parent || !d || d.from && d.from !== id) return; const f = on[d.type]; if (f) d.type === 'start' ? f(!!d.hard, d.best) : f(d.on); });
+  return { inside, title: location.hash === '#title', full: m ? +m[1] : null, send(type, o) { if (inside) parent.postMessage({ from: id, type, ...o }, O); } };
 }

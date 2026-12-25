@@ -56,7 +56,7 @@ export const grip = new Grip({
 
 // 咬着的工具画在哪：p 屏幕位置，s 大小，a 手柄朝向（逆时针）。手柄一律朝右上，让开零件、进度和手；只有扳手跟着转
 export function pose(f, tool) {
-  const t = T[kind(f)], q = { s: t.s, a: .42, tx: 0, ty: .25, up: .45 }; let v = tool === CO && f.mid ? f.mid() : f.a(); if (f.mid) q.up = .85 - v.z; // 裂缝在球壁上，工具要画到窗口法兰前面才不会被挡住
+  const t = T[kind(f)], q = { s: t.s, a: .42, tx: 0, ty: .25, up: .45 }; let v = tool === CO && f.mid ? f.mid() : f.a(); q.up = Math.max(f.mid ? 0 : .45, .85 - v.z); // 画到窗口法兰前面，手柄才不会被挡住
   if (tool === WR) { q.a = -grip.ang; q.ty = .06; }
   else if (tool === PL) { const k = kind(f); if (f.hole && f.jaw && G.held !== f) v = f.jaw; if (k === 'Cover') { const a = G.m.open * 1.85; v = V(CORE.x - .65 + Math.cos(a) * .95, 0, CORE.z + .12 + Math.sin(a) * .95); } if (k === 'Cap') v.z += .12; if (f.hole && G.held === f) { q.p = { ...G.vp, d: G.scr(f.hole()).d - .25 }; return q; } if (k === 'Chip' && G.held === f) { const s = G.scr(v); q.p = { x: lerp(s.x, G.vp.x, .18), y: lerp(s.y, G.vp.y, .18), d: s.d }; return q; } }
   else if (tool === WD) { q.a = .62; if (G.weld === f) { const s = G.scr(v), x = G.vp.x - s.x, y = G.vp.y - s.y, l = Math.hypot(x, y) || 1, m = Math.min(1, 46 / l); q.p = { x: s.x + x * m, y: s.y + y * m, d: s.d }; return q; } }
