@@ -23,10 +23,11 @@ def block(P):
     lc = rbox(.040, .012, 1.285, .003, .002, 1, 1).tf(T(0, 0, 1.215)); P('block', 'cutr', lc, [NB @ T(i, 0, 0) @ UP @ RZ(q) @ T(BR + .016, 0, 0) for i in NEAR for q in (a, pi - a)], d=1.)
     P('block', 'liner', ring(BR + .016, .012, sg(64, 32), 6).tf(UP @ T(0, 0, 1.862)), [NB @ T(i, 0, 0) for i in NEAR], d=1.)
     # 缸口平面：水孔、螺栓孔、定位销
-    ho = [circle(BR, sg(72, 36), i) for i in NEAR]; ho += [circle(.026, 14, i + cos(q) * .462, sin(q) * .462) for i in NEAR for q in (.62, pi - .62, -.62, pi + .62)]; ho += [circle(.034, 16, x, s * .385) for x in (-1.0, 0, 1.0) for s in (-1, 1)] + [circle(.034, 16, x, s * .385) for x in (-1.98, 1.98) for s in (-1, 1)]
+    ho = [circle(BR, sg(72, 36), i) for i in NEAR]; hs = [(i + cos(q) * .462, sin(q) * .462, .021) for i in NEAR for q in (.62, pi - .62, -.62, pi + .62) if abs(i + cos(q) * .462) < 2.] + [(x, s * .385, .028) for x in (-1.0, 0, 1.0) for s in (-1, 1)]
+    for r0 in (.021, .028): P('block', 'blk2', lathe([(0, .0004), (r0, .0004), (r0 + .005, .0030), (r0 + .011, .0004)][::-1], 16, 1).tf(UP), [NB @ T(x, 1.9058, o) for x, o, r in hs if r == r0], d=.8)  # 水孔和螺栓孔：压了边的黑圆片
     P('block', 'deck', prism(fillet([(-LEN / 2, -HF, .06), (LEN / 2, -HF, .06), (LEN / 2, HF, .06), (-LEN / 2, HF, .06)], 4, True), ho, 1.853, 1.90, .006, 2).tf(UP), [NB], d=1.7)
     P('block', 'copper', ring(BR + .022, .008, sg(64, 32), 6).tf(UP @ T(0, 0, 1.903)), [NB @ T(i, 0, 0) for i in NEAR], d=1.3)   # 缸垫的封火圈
-    gk = [circle(BR + .012, sg(56, 28), i) for i in NEAR]; P('block', 'gask', prism(fillet([(-2.10, -.44, .05), (2.10, -.44, .05), (2.10, .485, .05), (-2.10, .485, .05)], 3, True), gk + ho[4:], 1.8995, 1.9055, .001, 1).tf(UP), [NB], d=1.)
+    gk = [circle(BR + .012, sg(56, 28), i) for i in NEAR]; P('block', 'gask', prism(fillet([(-2.10, -.44, .05), (2.10, -.44, .05), (2.10, .485, .05), (-2.10, .485, .05)], 3, True), gk, 1.8995, 1.9055, .001, 1).tf(UP), [NB], d=1.)
     P('block', 'steel', lathe([(0, 0), (.030, 0), (.030, .075, .012), (0, .080)], 16, 2).tf(UP @ T(0, 0, 1.89)), [NB @ T(x, 0, s * .385) for x in (-1.98, 1.98) for s in (-1, 1)], d=1.)
     def far(x, y, z):
         d = sbox(x, y - 1.20, z, LEN, 1.40, HF * 2, .05)
@@ -97,12 +98,12 @@ def rod(P):
 
 # ---------- 缸盖：原点在缸口平面靠里那条边 ----------
 EX = Y['header']
-WIN = [(-1.93, -1.15), (-.85, -.07), (.07, .85), (1.15, 1.93)]; HB = (-2.05, -1., 0, 1., 2.05)   # 缸盖外侧的四扇窗；留下的柱子上有缸盖螺栓
+WIN = [(-1.93, -1.11), (-.89, -.07), (.07, .89), (1.11, 1.93)]; HB = (-2.05, -1., 0, 1., 2.05)   # 缸盖外侧的四扇窗；留下的柱子上有缸盖螺栓
 def head(P):
     h = HD - DK; CZ = HF + .16   # 切面和缸体的切面在同一个平面上
     def f(x, y, z):
         d = sbox(x, y - h / 2 - .004, z - HF, LEN, h - .008, HF * 2, .035)
-        for e in EX: d = smin(d, sbox(x - e, y - .125, z - .93, .29, .26, .14, .05), .03)
+        for e in EX: d = smin(d, sbox(x - e, y - .125, z - .93, .23, .24, .14, .05), .02)
         for i in NEAR:
             d = smin(d, scyl(x - i, y - .20, z + .01, .150, .07, .02), .05); q = L2((x - i) / .405, (z - HF) / .405, y / .155) - 1; d = smax(d, -q * .15, .010); d = smax(d, -scyl(x - i, z - HF, y - .3, .075, .4, .01), .01)
         for c in HB: d = smin(d, scyl(x - c, z - .90, y - .32, .062, .15, .02), .04)
@@ -111,21 +112,21 @@ def head(P):
             m = x - (a + b) / 2; d = smax(d, -sbox(m, y - .222, z - CZ - .6, b - a, .356, 1.2, .025), .006); d = smax(d, -sbox(m, y - .30, z - .905 - .3, b - a, .51, .6, .02), .006); d = smax(d, -np.maximum(np.maximum(L2(x - i, z - HF) - .396, y - .10), CZ - .02 - z), .004)
             for s in (-1, 1): d = smax(d, -np.maximum(L2((x - i - s * .172) / .078, (y - .215) / .058) * .06 - .06, np.abs(z - CZ) - .10), .01)
         return d
-    P('head', 'calu', voxel(f, (-2.22, -.05, -.12), (2.22, .50, 1.06), .0195, 30000), d=1.15)
+    P('head', 'caluh', voxel(f, (-2.22, -.05, -.12), (2.22, .50, 1.06), .0195, 30000), d=1.15)
     # 切口涂红：燃烧室的弧顶、两个气门的进排气道、一个水套孔都切开来看
     for (a, b), i in zip(WIN, NEAR):
         th = math.asin(.047 / .142); o = [(b - .008, .047), (b - .008, .398, .02), (a + .008, .398, .02), (a + .008, .047)] + [(i - .372 * cos(q), .142 * sin(q)) for q in np.linspace(th, pi - th, 26)]
-        P('head', 'cutr', prism([tuple(p) for p in fillet(o, 3, True)][::-1], [[(i + s * .172 + cos(q) * .076, .215 + sin(q) * .056) for q in np.linspace(0, tau, 24, endpoint=False)] for s in (-1, 1)] + [[(i + cos(q) * .030, .255 + sin(q) * .055) for q in np.linspace(0, tau, 16, endpoint=False)]], CZ - .010, CZ + .010, .003, 1), d=1.2)
+        P('headv', 'cutr', prism([tuple(p) for p in fillet(o, 3, True)][::-1], [[(i + s * .172 + cos(q) * .076, .215 + sin(q) * .056) for q in np.linspace(0, tau, 24, endpoint=False)] for s in (-1, 1)] + [[(i + cos(q) * .030, .255 + sin(q) * .055) for q in np.linspace(0, tau, 16, endpoint=False)]], CZ - .010, CZ + .010, .003, 1), d=1.2)
     # 燃烧室里的气门：第二、三缸各断了一只，只剩一截杆
     for k, i in enumerate(NEAR):
         for s in (-1, 1):
             for r, dz, m in ((.150, -.165, 'valve'), (.122, .175, 'valvx')):
                 M = T(i + s * .172, .062, HF + dz) @ RX(-.22 if dz < 0 else .22) @ Z2Y
                 if (k, s, dz > 0) in ((1, 1, False), (2, -1, False)): P('head', 'steel', lathe([(.026, 0), (.030, .008), (.026, .05), (.0, .05)][::-1], 12, 1), [M @ T(0, 0, .02)], d=1.); P('head', 'mach', lathe([(.118, 0), (.156, 0, .006), (.150, .03), (.112, .03), (.118, 0)], 32, 1), [M], d=1.); continue
-                P('head', m, lathe([(0, .004), (r * .55, .004, .01), (r * .60, -.004, .006), (r - .008, -.004, .004), (r, .008, .004), (r - .02, .03), (0, .03)], sg(36, 20), 2), [M], d=1.6); P('head', 'mach', lathe([(r + .001, -.002), (r + .022, -.002, .005), (r + .018, .03), (r - .005, .03), (r + .001, -.002)], sg(36, 20), 1, *((0, tau) if dz < 0 else (.12, pi - .12))), [M], d=1.)
+                P('head' if dz < 0 else 'headv', m, lathe([(0, .004), (r * .55, .004, .01), (r * .60, -.004, .006), (r - .008, -.004, .004), (r, .008, .004), (r - .02, .03), (0, .03)], sg(36, 20), 2), [M], d=1.6); P('head' if dz < 0 else 'headv', 'mach', lathe([(r + .001, -.002), (r + .022, -.002, .005), (r + .018, .03), (r - .005, .03), (r + .001, -.002)], sg(36, 20), 1, *((0, tau) if dz < 0 else (.12, pi - .12))), [M], d=1.)
                 if dz > 0:  # 外侧这只气门正好在切面上：气门杆、导管、弹簧和压盖都露着
-                    P('head', 'bright', lathe([(0, .02), (.034, .03, .02), (.017, .075, .02), (.017, .335, .004), (0, .335)][::-1], 14, 2), [M], d=1.2); P('head', 'bronze', lathe([(.017, .100), (.032, .100, .004), (.032, .195, .004), (.017, .195)], 16, 1), [M], d=1.)
-                    P('head', 'bright', sweep([(cos(q) * .047, sin(q) * .047, .200 + .108 * q / (4.5 * tau)) for q in np.linspace(0, 4.5 * tau, 64)], .0095, raw=True, m=6), [M], d=1.); P('head', 'steel', lathe([(0, .196), (.062, .196, .003), (.062, .204, .003), (0, .204)][::-1], 20, 1), [M], d=.9); P('head', 'steel', lathe([(0, .305), (.058, .305, .003), (.052, .322, .005), (.024, .326), (0, .326)][::-1], 20, 1), [M], d=1.)
+                    P('headv', 'bright', lathe([(0, .02), (.034, .03, .02), (.017, .075, .02), (.017, .335, .004), (0, .335)][::-1], 14, 2), [M], d=1.2); P('headv', 'bronze', lathe([(.017, .100), (.032, .100, .004), (.032, .195, .004), (.017, .195)], 16, 1), [M], d=1.)
+                    P('headv', 'bright', sweep([(cos(q) * .047, sin(q) * .047, .200 + .108 * q / (4.5 * tau)) for q in np.linspace(0, 4.5 * tau, 50)], .0095, raw=True, m=5), [M], d=1.); P('headv', 'steel', lathe([(0, .196), (.062, .196, .003), (.062, .204, .003), (0, .204)][::-1], 20, 1), [M], d=.9); P('headv', 'steel', lathe([(0, .305), (.058, .305, .003), (.052, .322, .005), (.024, .326), (0, .326)][::-1], 20, 1), [M], d=1.)
         P('head', 'ceramic', lathe([(0, -.012), (.022, -.012, .006), (.030, .06), (0, .06)], 16, 2).tf(Z2Y), [T(i, .125, HF)], d=1.); P('head', 'steel', lathe([(.036, .02), (.052, .02, .004), (.052, .07), (.036, .07), (.036, .02)], 18, 1).tf(Z2Y), [T(i, .10, HF)], d=1.); P('head', 'steel', rbox(.016, .06, .012, .004, .003, 1, 1), [T(i, .095, HF + .03) @ RX(pi / 2)], d=.8)
     # 排气口的法兰垫、缸盖螺栓、堵头
     P('head', 'blk', hexb(.036, .040), [T(c, .468, .90) @ UP for c in HB], d=1.)
@@ -214,8 +215,8 @@ def wheels(P):
 def exhaust(P):
     for j, x in enumerate(EX):
         A = [BK(0, x, 2.02, .56), BK(0, x - .09, 2.00, .70), BK(0, x - .34, 1.66, .75), BK(0, x - .50, 1.12, .73), (x - .44, -.14, 1.13), (x - .12, -.58, 1.16), (x + .45, -.71, 1.16), (x + 1.10, -.73, 1.16)]  # 从镜头看过去正好盖在两个缸中间的隔板上
-        P('exh', 'exh', sweep([tuple(p) for p in A], .098, 60, 18, cap=False), d=1.2); P('exh', 'mach', prism([tuple(p) for p in fillet([(-.145, -.125, .04), (.145, -.125, .04), (.145, .125, .04), (-.145, .125, .04)], 4, True)], [circle(.082, 24)], 0, .055, .010, 2).tf(NB @ T(x, 2.02, .500)), d=1.2)
-        P('exh', 'weld', bead([tuple(BK(0, x + cos(q) * .108, 2.02 + sin(q) * .108, .562)) for q in np.linspace(0, tau, 40)], .016, .026, 8), d=1.3)
+        P('exh', 'exh', sweep([tuple(p) for p in A], lambda s: .082 + .018 * min(1, max(0, (s - .22) / .25)), 60, 18, cap=False), d=1.2); P('exh', 'mach', prism([tuple(p) for p in fillet([(-.118, -.118, .035), (.118, -.118, .035), (.118, .118, .035), (-.118, .118, .035)], 4, True)], [circle(.070, 24)], 0, .055, .010, 2).tf(NB @ T(x, 2.02, .500)), d=1.2)
+        P('exh', 'weld', bead([tuple(BK(0, x + cos(q) * .090, 2.02 + sin(q) * .090, .562)) for q in np.linspace(0, tau, 40)], .016, .026, 8), d=1.3)
         for f in (.30, .62): i = f * (len(A) - 1); C = spline(A, 60); c = C[int(f * 60)]; t = C[int(f * 60) + 1] - c; P('exh', 'weld', ring(.099, .011, 40, 6).tf(aim(c, t)), d=1.)
     P('exh', 'exh', sweep([(.05, -.72, 1.16), (.9, -.74, 1.16), (1.75, -.74, 1.16), (2.2, -.74, 1.16), (3.4, -.76, 1.18)], lambda s: .108 + .052 * min(1, max(0, (s - .28) / .3)), 44, 22, cap=False), d=1.); P('exh', 'weld', ring(.150, .012, 44, 6).tf(aim((1.98, -.74, 1.16), (1, 0, 0))), d=1.); P('exh', 'steel', clamp_band(.165, .08, .014), [aim((2.62, -.745, 1.165), (1, 0, 0))], d=1.)
     P('exh', 'wrap', sweep([(3.3, -.76, 1.18), (4.2, -.78, 1.20), (5.6, -.78, 1.20)], .172, 40, 22), d=.8)

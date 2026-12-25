@@ -2,13 +2,14 @@
 e 缸体、缸盖、排气管；m 会动的零件、小零件和四件工具；c 车头。每张图集一个进程：建模、展开、烘焙、转 WebP。分辨率写 0 只出网格"""
 import os, sys; sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
 import time; t0 = time.time()
-from common import *; import bake, textures, mats, mats8, engine, car, pose, hand
+from common import *; import bake, mats, mats8, engine, car, pose, hand
+from tex8 import fill, convert8
 from bake import *
 a = sys.argv[sys.argv.index('--') + 1:]; ST = a[0]; RES = int(a[1]) if len(a) > 1 else 2048; OUT = os.path.join(HERE, '..', 'build', 'v8'); os.makedirs(OUT, exist_ok=True); DST = os.path.join(ROOT, 'assets', 'v8'); os.makedirs(DST, exist_ok=True)
 MOV = 'crank piston rod damper pump alt spr tpul link clamp tens flange cap filler chainc lead spring lever nut shard rag'.split()
-ATL = {'e': ['block', 'head', 'exh'], 'm': MOV + hand.NODES, 'c': ['car']}; bake.WHERE = {n: k for k, v in ATL.items() for n in v}; bake.WHERE.update(fin='-', belt='-')
+ATL = {'e': ['block', 'head', 'headv', 'exh'], 'm': MOV + hand.NODES, 'c': ['car']}; bake.WHERE = {n: k for k, v in ATL.items() for n in v}; bake.WHERE.update(fin='-', belt='-')
 FIX = ['block', 'exh', 'car', 'fin']
-bake.GROUPS = [(['block'], ['block', 'exh', 'car'], .75), (['exh'], ['exh', 'block', 'head'], .45), (['head'], ['head'], .45), (['car'], ['car', 'fin', 'block'], 1.0), (['crank'], ['crank', 'block'], .40), (['damper'], ['damper'], .20), (['spr'], ['spr'], .12), (['tl'], ['tl', 'tll'], .25), (['tll'], ['tll'], .05)] + [([n], [n], d) for n, d in (('piston', .30), ('rod', .25), ('pump', .15), ('alt', .12), ('tpul', .1), ('link', .05), ('clamp', .1), ('tens', .1), ('flange', .12), ('cap', .1), ('filler', .15), ('chainc', .15), ('lead', .12), ('spring', .05), ('lever', .1), ('nut', .15), ('shard', .15), ('rag', .15), ('sk', .25), ('gl', .25), ('wa', .25))]
+bake.GROUPS = [(['block'], ['block', 'exh', 'car'], .75), (['exh'], ['exh', 'block', 'head'], .45), (['head', 'headv'], ['head', 'headv'], .45), (['car'], ['car', 'fin', 'block'], 1.0), (['crank'], ['crank', 'block'], .40), (['damper'], ['damper'], .20), (['spr'], ['spr'], .12), (['tl'], ['tl', 'tll'], .25), (['tll'], ['tll'], .05)] + [([n], [n], d) for n, d in (('piston', .30), ('rod', .25), ('pump', .15), ('alt', .12), ('tpul', .1), ('link', .05), ('clamp', .1), ('tens', .1), ('flange', .12), ('cap', .1), ('filler', .15), ('chainc', .15), ('lead', .12), ('spring', .05), ('lever', .1), ('nut', .15), ('shard', .15), ('rag', .15), ('sk', .25), ('gl', .25), ('wa', .25))]
 sc = reset(); M = {**mats.build(), **mats8.build8()}; R = Reg(); engine.add(R); car.add(R); pose.belt(R)
 if ST == 'm': hand.add(R)
 N = pose.rig(); N.update({n: [T(0, 0, 60 + 5 * i)] for i, n in enumerate(hand.NODES)}); N['shard'] = [T(0, 30, 0)]; N['rag'] = [T(0, 33, 0)]
@@ -57,31 +58,7 @@ class Bake8(bake.Bake):
                             if n.type == 'AMBIENT_OCCLUSION' and n.samples == 24: n.inputs['Distance'].default_value = dist
                 pick([p['ob'] for p in L]); bpy.ops.object.bake(type='NORMAL' if ps == 'nrm' else 'EMIT', use_clear=False, margin=0)
             px = np.empty(res * res * 4, np.float32); I.pixels.foreach_get(px); px = px.reshape(res, res, 4)[..., :3]; ok = px[..., 0] > -1; bpy.data.images.remove(I); np.save(f'{out}/{at}_{ps}.npy', fill(px, ok).astype(np.float16)); print(f'  bake {ps} {time.time() - t:.0f}s 画到 {ok.mean() * 100:.0f}%', flush=True)
-def fill(a, ok):
-    """空处用周围画到的颜色补满，缩小以后零件边上也不会发黑"""
-    w = ok.astype(np.float32); c = np.where(ok[..., None], a, 0); st = [(c, w)]
-    while c.shape[0] > 1: q = lambda x: (x[::2, ::2] + x[1::2, ::2] + x[::2, 1::2] + x[1::2, 1::2]); W = q(w); c = q(c * w[..., None]) / np.maximum(W, 1e-6)[..., None]; w = np.minimum(W, 1); st.append((c, w))
-    o = st[-1][0]
-    for c, w in st[-2::-1]: o = np.repeat(np.repeat(o, 2, 0), 2, 1); o = c * w[..., None] + o * (1 - w[..., None])
-    return o
 B = Bake8(sc, R, M, ST); B.mesh(OUT)
-def fitto(a, n):
-    """按面积平均缩到 n×n"""
-    while a.shape[0] >= n * 2: a = (a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) / 4
-    if a.shape[0] == n: return a
-    m = a.shape[0]; e = np.linspace(0, m, n + 1); W = np.maximum(0, np.minimum(e[1:, None], np.arange(m) + 1) - np.maximum(e[:-1, None], np.arange(m))).astype(np.float32); W /= W.sum(1, keepdims=True); return np.einsum('ik,jl,klc->ijc', W, W, a, optimize=True)
-def convert8():
-    """四档：_x 4096 只给电脑凑近看，不带后缀是 2048，_m 给手机，_s 512 先上场"""
-    SZ = {'e': dict(_m=1536), 'c': dict(_m=1024), 'm': dict(_m=1024)}[ST]
-    for ps, q in (('base', 82), ('orm', 78), ('nrm', 86)):
-        a = np.load(f'{OUT}/{ST}_{ps}.npy').astype(np.float32); tot = []
-        for tag, n, k in (('_x', 4096, q - 8), ('', 2048, q - 2), ('_m', SZ['_m'] if ps != 'orm' else 1024, q), ('_s', 512, q - 8)):
-            if tag == '_x' and (ps == 'orm' or ST == 'c'): continue
-            b = fitto(a, n)
-            if ps == 'base': b = np.where(b <= .0031308, b * 12.92, 1.055 * np.maximum(b, 1e-6) ** (1 / 2.4) - .055)
-            elif ps == 'nrm': v = b * 2 - 1; b = v / np.maximum(1e-6, np.linalg.norm(v, axis=2))[..., None] * .5 + .5
-            tot.append(f'{tag or "2k"} {textures.save(b, f"{DST}/{ST}_{ps}{tag}.webp", k) / 1e6:.2f}')
-        print(' ', ST, ps, ' '.join(tot), 'MB', flush=True)
 if RES > 1: B.run(OUT, RES)
-if RES: convert8()
+if RES: convert8(ST)
 print(f'{ST} {time.time() - t0:.0f}s')

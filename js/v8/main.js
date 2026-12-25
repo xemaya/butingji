@@ -45,7 +45,7 @@ function flows(gd) {
   if (G.spray && grip.t && G.fl >= 1) { const p = grip.t.a(), t = tools[G.tool].position, d = p.clone().sub(t).normalize(); for (let i = 0; i < 2; i++) G.fx.add({ ty: 2, x: t.x, y: t.y, z: t.z, vx: d.x * 7 + rnd(-.5, .5), vy: d.y * 7 + rnd(-.5, .5), vz: d.z * 7 + rnd(-.5, .5), g: 2, s0: .022, s1: .012, el: 5, life: .10, c: [1.2, 1.5, 1.7], a: .9 }); if (Math.random() < .5) G.fx.steam(p, 1, { a: .2, s1: .35, life: .35 }); }
 }
 // 画面处理的底子：偏青的暗部、暖的高光，泛光只给灯和火
-const SIZE = 3.2e6; function tune() { const u = post.u; u.sat.value = 1.12; u.vg.value = .50; u.gr.value = .016; u.lift.value.set(.0004, .0012, .0018); u.gain.value.set(1.03, 1, .97); Object.assign(post.b, { strength: .55, threshold: 1.25 }); }
+const SIZE = 2.8e6; function tune() { const u = post.u; u.sat.value = 1.12; u.vg.value = .50; u.gr.value = .016; u.lift.value.set(.0004, .0012, .0018); u.gain.value.set(1.03, 1, .97); Object.assign(post.b, { strength: .55, threshold: 1.25 }); }
 let dof = 0; const fw = V();
 function lights(dt) {
   night.step(dt, cam); const f = G.cur, x = G.xT > 0, z = post.u, head = G.view === 'head'; fw.set(0, 0, -1).applyQuaternion(cam.quaternion); const p = f ? (f.look || f.a()) : head ? V(0, .9, 1.2) : V(-.6, .6, .8), d = p.clone().sub(cam.position).dot(fw); dof = damp(dof, x || mob ? 0 : f ? .50 : head ? .16 : .10, 5, dt); post.focus(d, dof < .02 ? 0 : dof);

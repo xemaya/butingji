@@ -13,7 +13,7 @@ def chain(ang=0):
     for i in range(0, n, 2): a, b = p[i], p[(i + 1) % n]; o.append(T(-2.36, a[1], a[0]) @ Matrix(((0, 0, 1, 0), ((b - a)[1] / np.linalg.norm(b - a), (b - a)[0] / np.linalg.norm(b - a), 0, 0), ((b - a)[0] / np.linalg.norm(b - a), -(b - a)[1] / np.linalg.norm(b - a), 0, 0), (0, 0, 0, 1))))
     return o
 def rig(ang=.6, op=0., pull=()):
-    N = {k: [Matrix.Identity(4)] for k in ('block', 'car', 'fin', 'exh', 'belt')}; HD0 = NB @ HN @ RX(-op * 1.22); N['head'] = [HD0, FB @ HN]; N['crank'] = [RX(ang)]; N['piston'], N['rod'] = [], []
+    N = {k: [Matrix.Identity(4)] for k in ('block', 'car', 'fin', 'exh', 'belt')}; HD0 = NB @ HN @ RX(-op * 1.22); N['head'] = [HD0, FB @ HN]; N['headv'] = [HD0]; N['crank'] = [RX(ang)]; N['piston'], N['rod'] = [], []
     for k in range(8):
         b = k > 3; i = k % 4; d = ang + radians(Y['throw'][i]) - (-LN if b else LN); c, z = CR * cos(d), CR * sin(d); t = c + sqrt(RL * RL - z * z); B0 = RX(-LN if b else LN); x = (FAR if b else NEAR)[i]; N['rod'].append(B0 @ T(x, c, z) @ RX(atan2(-z, t - c)))
         if not b: N['piston'].append(B0 @ T(x, t, 0))
@@ -26,4 +26,4 @@ def rig(ang=.6, op=0., pull=()):
         if b: L.append(T(*BK(1, x, *Y['lead'])) @ qz(BK(1, 0, .25, -1), (0, 1, 0)))
         else: q = T(*BK(0, x, *Y['coil'])) @ qz(BK(0, 0, 1, 0), (0, 1, 0)); L.append(HD0 @ (NB @ HN).inverted() @ q)
     N['lead'] = L; N['nut'] = [HD0 @ T(x, CV + .02 - DK + (.4 if op else 0), HF) @ RX(-pi / 2) for x in Y['nut']]
-    N['shard'] = [T(*BK(0, NEAR[j] + (.16 if i else -.16), DK + .10, -.06 if i else .08)) @ qz(BK(0, .8 if i else -.8, .75, .45), (0, 1, 0)) for i, j in enumerate(Y['shard'])] if op else []; return N
+    N['shard'] = [T(*BK(0, NEAR[j] + (.20 if i else -.20), DK - .035, 0 if i else .10)) @ qz(BK(0, .85 if i else -.85, .35, .39), (0, 1, 0)) for i, j in enumerate(Y['shard'])] if op else []; return N

@@ -43,7 +43,7 @@ for s in range(9):
 print('掀缸盖', f'{time.time() - t0:.0f}s'); [print('  ', *k, f'出现 {r[0]} 步，最多 {r[1]} 面，在 {r[2]}%') for k, r in sorted(R.items(), key=lambda q: -q[1][1])]
 # 悬空：每个连着的小块都要挨着别的东西
 P = []
-for n in ('block', 'head', 'exh', 'car', 'damper', 'pump', 'alt', 'spr', 'tpul', 'clamp', 'tens', 'flange', 'cap', 'filler', 'chainc', 'spring', 'lever', 'nut', 'lead', 'crank'):
+for n in ('block', 'head', 'headv', 'exh', 'car', 'damper', 'pump', 'alt', 'spr', 'tpul', 'clamp', 'tens', 'flange', 'cap', 'filler', 'chainc', 'spring', 'lever', 'nut', 'lead', 'crank'):
     for m in N0[n]:
         for V, F, k in mv(G[n], m):
             _, w = np.unique(np.round(V, 4), axis=0, return_inverse=True); w = w.ravel(); par = np.arange(w.max() + 1); E = np.concatenate([w[F][:, :2], w[F][:, 1:]])
