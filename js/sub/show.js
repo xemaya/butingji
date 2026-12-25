@@ -39,7 +39,7 @@ const REEL = [
 export class Show {
   constructor(c) { this.c = c; this.G = c.G; this.active = false; this.dur = REEL.reduce((a, r) => a + r.d, 0); this.did = {}; }
   start() {
-    const { G, view, ui } = this.c; if (this.active) return; A.start(); G.menu(); ui.st('show'); this.active = true; this.t = 0; this.i = -1; this.did = {}; this.lb = 0; this.pr = 0; this.cv = document.getElementById('ov'); const b = G.boat; b.fo = { on: DARK, red: 0, run: 0 }; b.pw.fill(0); view.ov = { vy: .2, dy: 0 }; view.S.uDy.value = 0; G.fx.a.length = 0; U.uRd.value.fill(0); b.hinge.attach(b.n.floodw);
+    const { G, view, ui } = this.c; if (this.active) return; A.start(); G.menu(); ui.st('show'); this.active = true; this.t = 0; this.i = -1; this.did = {}; this.lb = 0; this.pr = 0; this.cv = G.hud.ov; const b = G.boat; b.fo = { on: DARK, red: 0, run: 0 }; b.pw.fill(0); view.ov = { vy: .2, dy: 0 }; view.S.uDy.value = 0; G.fx.a.length = 0; U.uRd.value.fill(0); b.hinge.attach(b.n.floodw);
   }
   stop() {
     if (!this.active) return; const { G, view, ui, cam } = this.c, b = G.boat; this.active = false; b.fo = view.ov = null; b.root.attach(b.n.floodw); b.pw.fill(1); view.u.lb.value = view.u.bl.value = 0; view.S.uDy.value = 0; U.uFq.value.fill(1); U.uHi.value = 0; U.uAp.value[0].w = 0; G.sim.lv.fill(0); G.shake = G.flash = 0; A.quiet(); G.fx.a.length = 0; cam.up.set(0, 1, 0); G.menu(); ui.st('menu'); this.cv.getContext('2d').clearRect(0, 0, this.cv.width, this.cv.height); this.onend && this.onend();

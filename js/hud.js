@@ -1,0 +1,220 @@
+// 操作界面，所有机器共用：左上的数字、故障牌、小图、六件工具、看穿、助手、提示、暂停和结算，外加“点工具、点坏处、咬住”的规则。
+// 这个文件不认识任何机器。机器每帧交一份数据，要问机器的事走回调。
+//
+// 最小用法（页面里放好 <div id="app"><canvas id="gl"></canvas></div>，再引 css/hud.css）：
+//
+//   const grip = new Grip({ … });                                    // js/grip.js，咬住以后的手势
+//   const hud = new Hud({ app, cv: gl, grip, tools: [{ name: '扳手', icon: 图片地址 }, …六件], unit: '米', mini: [118, 76], host: {
+//     live: () => 正在修，没有暂停也没有结束,
+//     ready: () => 镜头停稳了，可以点零件,
+//     find: (x, y) => 点到的坏处或 null,                              // 半径至少 hud.REACH 像素，取最近的；咬着的那处也要能找到
+//     need: t => 这处现在要用第几件工具（0–5；别的也能用就给数组，该用的放第一个）,
+//     bite: t => { 推近镜头; grip.take(t, 手势) },                    // 工具对了
+//     wrong: (t, k) => { 工具 k 弹开一下 },                           // 工具不对
+//     loose: stay => { grip.free(); if (!stay) 镜头退回一步 },         // 松开。stay 为真：只是换工具，镜头别动
+//     home: () => 镜头回全景,
+//     see: t => 镜头移到这处（点了故障牌）,                            // 只移镜头，不咬
+//     dial: (x, y) => 点了小图，坐标和画小图时一样,
+//     again: () => 重开一场, quit: () => 退出, hold: on => 暂停或继续,
+//   } });
+//   开场   hud.start(hard)
+//   每步   hud.step(dt)                    里面会调 grip.step(dt)，机器不用再调
+//   每帧   hud.frame(dt, { main: 1176, rate: -1.8, bar: .78, cards: [{ text: '气舱进水', w: 轻重, t }], spots: [{ t, x, y, r, top }], mini: g => 画小图 })
+//   收场   hud.win({ rank: 'A', score: 27302, best: true }) 或 hud.fail('气舱淹了')，画面先停好再调
+//
+// 可以不给的回调：
+//   at(x, y)       点了空白处，先问机器：靠近了某个舱、某个气缸就返回真，否则回全景
+//   orbit(dx, dy)  拖空白处        picked(k)  拿起一件工具        key(code)  别的键盘按键
+//   sight()        点了看穿        act()      点了右下角的临时按钮
+//   next()         下一台，不给就没有这个按钮                    sound(静音), voice(秒, 情绪), sel()  声音
+//
+// frame 的数据，没有的不用给：
+//   main rate bar low      左上：数字、每秒变化、进度条 0–1、是不是快不行了
+//   gas: { name, v }       油压、氧气。低了才给，不给就不显示
+//   cards                  故障牌 { text: 在哪、怎么了, w: 轻重, t }。同样的字合成一张；最重的排前面、红底；最多三张，多的写 +2
+//   spots                  画面里的坏处 { t, x, y, r }，画亮圈；top 是最该先修的那处，工具栏里跟着闪它要的工具。严苛时不画
+//   tip: { key, text, way } 咬住以后的手势提示。key 是活的种类，前两次给，之后停手三秒才给。way 给示范的手指：画圈 1 或 -1，拖是角度
+//   sight                  看穿攒到几成，满 1 才出现按钮           act: { text, open }  临时按钮，例如 { text: '封舱' }
+//   draw: pen => { }       机器自己的手势图，用 hud.pen 里现成的画法，两关看起来才一样
+//   notes                  看穿时的说明牌 [{ x, y, tool, text, sub, top }]，自动排开，不压界面
+//
+// 摆镜头用 hud.box（尺寸变了 hud.box.id 会变）：
+//   solid  界面占住的矩形 [{ l, r, t, b }]，机器和坏处别放到这些下面
+//   open   看全机用的空处     bite  咬住以后零件放在这里，中心 x, y     W H  画面大小
+// 其他：hud.tool 手里第几件（-1 是空手）  hud.spotOf(k) 工具栏里那件的位置，工具从这里飞出去  hud.say(一句话, 情绪)
+//       hud.pop(点或函数, 质量 0–4, 连续几次)  零件旁边蹦一个“精准 ×5”    hud.note(点或函数, 字, 颜色 0–4)    hud.buzz(毫秒)
+// 和主界面对接用最下面的 link()。
+import { mountMate } from './mate.js';
+import { shell } from './shell.js';
+import { WORD } from './words.js';
+
+const TAU = Math.PI * 2, hyp = Math.hypot, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), BONE = '#fff4d2', INK = '#0c1413', RED = '#ff5a3a';
+const COL = ['#ff7a5c', '#ffb08f', '#ece8d6', '#ffd77a', '#fff'];
+export const store = { get(k, d) { try { const v = localStorage.getItem('butingji.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('butingji.' + k, JSON.stringify(v)); } catch (e) { } } }; // mute 和 buzz 是全游戏共用的开关
+const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, CONE = 'M4 9.5v5h3.5L12 18V6L7.5 9.5z', CASE = 'M8.500 5h7v14h-7z';
+const ICON = { pause: svg('M8 5v14M16 5v14'), snd: [svg(CONE + 'M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11'), svg(CONE + 'M16 9.500l5 5M21 9.500l-5 5')], buz: [svg(CASE + 'M5 9v6M19 9v6M2 11v2M22 11v2'), svg(CASE + 'M4 4l16 16')] };
+const make = (tag, cls, html = '', o = {}) => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; if (tag === 'button') e.type = 'button'; for (const k in o) e.setAttribute(k, o[k]); return e; };
+// 屏幕上按着一根手指时，第二根手指点按钮没有 click，所以自己认抬手
+const press = (e, f) => { let id = null; e.addEventListener('pointerdown', v => { id = v.pointerId; v.stopPropagation(); }); e.addEventListener('pointerup', v => { if (v.pointerId !== id) return; id = null; const r = e.getBoundingClientRect(); if (v.clientX > r.left - 12 && v.clientX < r.right + 12 && v.clientY > r.top - 12 && v.clientY < r.bottom + 12) f(v); }); e.addEventListener('click', v => { if (!v.detail) f(v); }); };
+
+export class Hud {
+  constructor(o) {
+    this.o = o; this.host = o.host; this.grip = o.grip; this.app = o.app; this.cv = o.cv; this.REACH = 56; this.now = 0; this.tool = -1; this.hard = false; this.on = false; this.paused = false; this.seen = {}; this.ord = []; this.pops = []; this.last = {}; this.p = { x: 0, y: 0, mv: 0 }; this.id = null; this.rest = 0; this.idle = 0; this.touch = false; this.sayT = 0;
+    const T = o.tools, r = this.root = make('div', 'hud'); this.ov = make('canvas', 'h-ov'); this.g = this.ov.getContext('2d'); this.pen = new Pen(this);
+    r.innerHTML = `<div class="h-left"><div class="h-num"><b></b><span>${o.unit || ''}</span><em></em><i></i></div><div class="h-gas off"><span></span><i></i></div><div class="h-mate off"><p aria-live="polite"></p><div class="h-face"></div></div></div><div class="h-cards" role="group" aria-label="故障"></div><div class="h-tip off"><img alt=""><b></b></div><canvas class="h-mini"></canvas><button class="h-pz" type="button" aria-label="暂停">${ICON.pause}</button>
+<div class="h-rail" role="group" aria-label="工具">${T.map((t, i) => `<button type="button" class="h-tool" data-k="${i}" aria-label="${t.name}" aria-pressed="false"><span class="bay"><img class="dent" src="${t.icon}" alt=""></span><img class="it" src="${t.icon}" alt=""><i class="tag" aria-hidden="true"></i><kbd>${i + 1}</kbd><b>${t.name}</b></button>`).join('')}</div><button class="h-act off" type="button"></button><button class="h-eye off" type="button">看穿</button>`;
+    const q = s => r.querySelector(s); this.e = { left: q('.h-left'), num: q('.h-num'), v: q('.h-num b'), d: q('.h-num em'), bar: q('.h-num i'), gas: q('.h-gas'), mate: q('.h-mate'), line: q('.h-mate p'), cards: q('.h-cards'), tip: q('.h-tip'), mini: q('.h-mini'), pz: q('.h-pz'), rail: q('.h-rail'), act: q('.h-act'), eye: q('.h-eye') };
+    this.pz = make('section', 'h-page', `<div class="h-row"><button type="button" class="h-b">继续</button><button type="button" class="h-o">重来</button><button type="button" class="h-o">退出</button></div><div class="h-row"><button type="button" class="h-i snd" aria-label="声音"></button><button type="button" class="h-i buz" aria-label="震动"></button></div>`, { 'aria-label': '暂停' });
+    this.end = make('section', 'h-page', `<div class="h-rank"></div><p></p><div class="h-row"><button type="button" class="h-b h-next">下一台</button><button type="button" class="h-o h-re">再来</button><button type="button" class="h-o">退出</button></div>`);
+    this.app.append(this.ov, r, this.pz, this.end); this.tools = [...r.querySelectorAll('.h-tool')]; this.img = T.map(t => { const m = new Image(); m.src = t.icon; return m; }); this.mg = this.e.mini.getContext('2d'); this.mate = mountMate(q('.h-face'));
+
+    this.tools.forEach((b, i) => { b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.pick(i); }); b.addEventListener('click', e => { if (!e.detail) this.pick(i); }); });
+    const H = this.host, go = (s, f, n = this.pz) => press(n.querySelectorAll('button')[s], f), out = f => () => { this.shut(); f && f(); };
+    go(0, () => this.pause(false)); go(1, out(() => H.again())); go(2, out(() => H.quit())); go(3, () => this.sound()); go(4, () => this.shake()); go(0, out(() => H.next && H.next()), this.end); go(1, out(() => H.again()), this.end); go(2, out(() => H.quit()), this.end);
+    press(this.e.pz, () => this.pause(true)); press(this.e.act, () => this.live() && H.act && H.act()); press(this.e.cards, v => { const b = v.target.closest('button'); if (b && b.t && this.live()) H.see(b.t); });
+    this.e.mini.addEventListener('pointerdown', e => { e.stopPropagation(); const b = this.e.mini.getBoundingClientRect(), [w, h] = o.mini; if (this.live()) H.dial((e.clientX - b.left) / b.width * w, (e.clientY - b.top) / b.height * h); });
+    this.mute = store.get('mute', false); this.buz = store.get('buzz', true); this.icons(); this.bind(); shell.watch(() => this.room()); new ResizeObserver(() => this.room()).observe(this.app); this.room();
+  }
+  live() { return this.on && !this.paused && this.host.live(); }
+
+  // ================= 点按规则 =================
+  // 1 点工具只是拿起来。咬着东西时换工具：松开，镜头不动，等下一次点
+  pick(k) {
+    const H = this.host; if (!this.live()) return; if (k === this.tool) return; if (this.grip.t) H.loose(true); this.tool = k; this.buzz(8); H.picked && H.picked(k);
+  }
+  // 2 点坏处：工具对就咬住；不对，手里这件弹一下，该用的那件闪一下
+  hit(t) {
+    const n = [].concat(this.host.need(t)); if (n.includes(this.tool)) { this.host.bite(t); this.idle = 0; return; } if (!this.grip.t) this.host.wrong(t, this.tool); this.flash(this.tool, 'bad'); if (!this.hard) this.flash(n[0], 'ask'); this.buzz([14, 40, 14]);
+  }
+  down(x, y) {
+    const p = this.p, on = this.grip.t; Object.assign(p, { x, y, mv: 0, done: false, free: false, seen: true }); this.rest = 0; if (!this.live()) { p.done = true; return; } this.grip.down(x, y, !on); if (on) return; // 3 已经咬住：手在哪动都算
+    if (!this.host.ready()) { p.done = true; return; } const t = this.host.find(x, y); if (t) { p.done = true; this.hit(t); if (this.grip.t) this.grip.wait = true; } else p.free = true;
+  }
+  move(x, y) {
+    const p = this.p, dx = x - p.x, dy = y - p.y; p.x = x; p.y = y; p.mv += hyp(dx, dy); if (!this.grip.touch) return; if (p.mv > 4) this.rest = 0; if (this.grip.t) this.idle = 0; this.grip.move(x, y); if (p.free && p.mv > 8 && !this.grip.t && this.live() && this.host.orbit) this.host.orbit(dx, dy);
+  }
+  up(skip) {
+    const p = this.p, G = this.grip, tap = G.up(); if (p.done || skip || !tap || p.mv > 10 || !this.live()) return; if (!G.t) { if (p.free && !(this.host.at && this.host.at(p.x, p.y))) this.host.home(); return; } if (G.mode === 'tap') return; // 敲的时候点哪都是敲
+    const t = this.host.find(p.x, p.y); if (t === G.t) return; if (t) this.hit(t); else this.host.loose(false); // 6 点空白处松开；没咬着时回全景
+  }
+  back() { if (!this.live()) return; if (this.grip.t) this.host.loose(false); else this.host.home(); }
+  sight() { if (this.live() && !this.e.eye.classList.contains('off')) this.host.sight && this.host.sight(); }
+  cancel() { this.id = null; this.p.done = true; this.p.free = false; this.grip.up(); }
+  step(dt) { this.rest += dt; this.idle += dt; const G = this.grip; if (G.touch && G.mode === 'hold') this.idle = 0; G.step(dt); }
+
+  bind() {
+    const c = this.cv, at = e => { const b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    // 两只手都搭在屏幕上时，动的那根算数；正按住喷、按住加油的不会被另一根抢走
+    const take = e => { if (this.id != null) { if (this.rest < .3 || this.grip.t && this.grip.mode === 'hold') return false; this.up(true); } this.id = e.pointerId; try { e.target.setPointerCapture(e.pointerId); } catch (x) { } this.touch = e.pointerType === 'touch'; this.down(...at(e)); return true; };
+    c.addEventListener('pointerdown', e => { if (!this.on) return; if (e.button === 2) { this.back(); return; } if (e.button > 0) return; e.preventDefault(); take(e); });
+    addEventListener('pointermove', e => { if (this.id == null && e.pointerType === 'mouse') { const p = this.p; [p.x, p.y] = at(e); p.seen = true; return; } if (e.pointerId !== this.id) return; const l = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const k of l.length ? l : [e]) this.move(...at(k)); });
+    const up = e => { if (e.pointerId !== this.id) return; this.id = null; const y = this.eye; this.eye = false; const tap = this.p.mv < 10 && this.rest < .35 && e.type === 'pointerup'; this.up(y); if (y && tap) this.sight(); }; addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    // 看穿就在右手拇指下面：咬着东西时，从它上面起手也算手上的动作，干脆的一点才算按它
+    this.e.eye.addEventListener('pointerdown', e => { e.preventDefault(); if (take(e)) { this.eye = true; if (!this.grip.t) { this.p.done = true; } } }); this.e.eye.addEventListener('click', e => { if (!e.detail) this.sight(); });
+    c.addEventListener('contextmenu', e => e.preventDefault()); this.app.addEventListener('touchmove', e => e.preventDefault(), { passive: false }); for (const t of ['gesturestart', 'dblclick', 'selectstart', 'dragstart']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
+    let wh = 0; c.addEventListener('wheel', e => { const t = performance.now(); if (!this.live() || t - wh < 260) return; wh = t; if (e.deltaY > 0) this.back(); else if (!this.grip.t && this.host.at) this.host.at(...at(e)); }, { passive: true });
+    addEventListener('keydown', e => {
+      if (!this.on || e.repeat || e.metaKey || e.ctrlKey) return; const c = e.code, k = +e.key; if (c === 'KeyM') this.sound(); else if (c === 'Escape' || c === 'KeyP') this.pause(!this.paused); else if (!this.live()) return;
+      else if (k >= 1 && k <= this.tools.length) this.pick(k - 1); else if (c === 'Space') { e.preventDefault(); this.sight(); } else if (c === 'KeyQ' || c === 'ArrowDown' || c === 'KeyS') this.back(); else this.host.key && this.host.key(c);
+    });
+    shell.away(off => { if (off && !window.JH_BOT) this.pause(true); });
+  }
+
+  // ================= 场次 =================
+  start(hard) { this.shut(); this.hard = !!hard; this.on = true; this.tool = -1; this.ord = []; this.pops = []; this.last = {}; this.sayT = 0; this.rest = this.idle = 0; this.key = null; this.e.cards.replaceChildren(); this.root.classList.add('on'); this.mood('calm'); for (const k of ['mate', 'tip', 'gas', 'act', 'eye']) this.e[k].classList.add('off'); this.room(); }
+  stop() { this.shut(); this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); } // 收起全部界面，标题画面用
+  shut() { this.paused = false; this.pz.classList.remove('on'); this.end.classList.remove('on'); }
+  pause(on) { if (on === this.paused || on && !(this.on && this.host.live())) return; this.paused = on; if (on) this.cancel(); this.pz.classList.toggle('on', on); this.host.hold && this.host.hold(on); }
+  win({ rank, score, best }) { this.over(); this.end.className = 'h-page on win'; this.end.querySelector('.h-rank').textContent = rank; this.end.querySelector('p').textContent = best ? `${score}，新纪录` : score; this.lead(!!this.host.next); }
+  fail(why) { this.over(); this.end.className = 'h-page on'; this.end.querySelector('.h-rank').textContent = ''; this.end.querySelector('p').textContent = why; this.lead(false); }
+  over() { this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); }
+  lead(next) { const e = this.end; e.querySelector('.h-next').classList.toggle('gone', !next); e.querySelector('.h-re').className = next ? 'h-o h-re' : 'h-b h-re'; }
+  sound() { this.mute = !this.mute; store.set('mute', this.mute); this.icons(); this.host.sound && this.host.sound(this.mute); }
+  shake() { this.buz = !this.buz; store.set('buzz', this.buz); this.icons(); this.touch = true; this.buzz(24); }
+  icons() { const s = this.pz.querySelector('.snd'), b = this.pz.querySelector('.buz'); s.innerHTML = ICON.snd[+this.mute]; s.setAttribute('aria-pressed', !this.mute); b.innerHTML = ICON.buz[+!this.buz]; b.setAttribute('aria-pressed', this.buz); b.classList.toggle('gone', !('vibrate' in navigator) || !matchMedia('(pointer:coarse)').matches); this.host.sound && this.host.sound(this.mute); } // 震不了的设备不放这个图标
+  buzz(v) { if (this.buz && this.touch) shell.buzz(v); }
+
+  // ================= 助手、字 =================
+  mood(m) { this.mate.mood(m); this.e.mate.classList.toggle('panic', m === 'panic'); }
+  say(s, m = 'calm') { const t = clamp(1.5 + s.length * .11, 2.2, 3.6); this.e.line.textContent = s; this.sayT = t; this.mood(m); this.mate.talk(t - .7); this.host.voice && this.host.voice(t - .9, m); }
+  pop(at, q, n = 0) { this.note(at, WORD[q] + (n > 1 ? ` ×${n}` : ''), q); }
+  note(at, s, q = 1) { this.pops.push({ at: typeof at === 'function' ? at : () => at, s: String(s), q, t: 0 }); if (this.pops.length > 4) this.pops.shift(); }
+  flash(k, c) { const b = this.tools[k]; if (!b) return; b.classList.remove(c); void b.offsetWidth; b.classList.add(c); clearTimeout(b['t' + c]); b['t' + c] = setTimeout(() => b.classList.remove(c), c === 'bad' ? 480 : 1400); }
+
+  // ================= 每帧 =================
+  set(k, v, f) { if (this.last[k] !== v) { this.last[k] = v; f(v); } }
+  frame(dt, d) {
+    const E = this.e, g = this.g, G = this.grip, H = this.host; this.now += dt; g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.W, this.H); if (!this.on) return; const cls = (e, c, on) => e.classList.toggle(c, on);
+    this.set('v', Math.round(d.main), v => { E.v.textContent = v; }); this.set('low', !!d.low, v => cls(E.num, 'low', v)); this.set('bar', Math.round(clamp(d.bar ?? 1) * 200), v => E.bar.style.setProperty('--p', v / 2 + '%'));
+    if (Math.floor(this.now * 4) !== this.q4) { this.q4 = Math.floor(this.now * 4); const r = d.rate || 0; this.set('d', Math.abs(r) < .05 ? '' : (r < 0 ? '↓' : '↑') + (Math.abs(r) < 10 ? Math.abs(r).toFixed(1) : Math.round(Math.abs(r))), v => { E.d.textContent = v; cls(E.d, 'up', r > 0); }); }
+    this.set('gas', d.gas ? d.gas.name + Math.round(d.gas.v * 100) : '', v => { cls(E.gas, 'off', !v); if (v) { E.gas.firstChild.textContent = d.gas.name; E.gas.lastChild.style.setProperty('--p', d.gas.v * 100 + '%'); } });
+    const note = d.notes && d.notes.length; this.set('see', !!note, v => cls(this.root, 'see', v)); this.set('bite', !!G.t, v => cls(this.root, 'bite', v)); this.cards(d.cards || []);
+    this.set('eye', !note && (d.sight || 0) >= 1, v => cls(E.eye, 'off', !v)); this.set('act', d.act && !G.t && !note ? d.act.text : '', v => { cls(E.act, 'off', !v); if (v) E.act.textContent = v; });
+    const top = this.hard ? null : (d.spots || []).find(s => s.top), n = top && !G.t ? [].concat(H.need(top.t)) : null, want = n && n[0] !== this.tool ? n[0] : -1; this.set('on', this.tool, k => this.tools.forEach((b, i) => { cls(b, 'on', i === k); b.setAttribute('aria-pressed', i === k); })); this.set('want', want, k => this.tools.forEach((b, i) => cls(b, 'want', i === k)));
+    // 提示：同一种活前两次给，之后停手三秒才给
+    const t = !this.hard && G.t && d.tip ? d.tip : null, id = t ? t.key : null; if (G.t !== this.ht || id !== this.hk) { this.ht = G.t; this.hk = id; if (id) this.seen[id] = (this.seen[id] || 0) + 1; this.idle = 0; } const show = t && (this.seen[id] < 3 || this.idle > 3); this.set('tip', show ? this.tool + t.text : '', v => { cls(E.tip, 'off', !v); cls(this.root, 'tip', !!v); if (v) { E.tip.firstChild.src = this.o.tools[this.tool].icon; E.tip.lastChild.textContent = t.text; } });
+    if (this.sayT > 0) this.sayT -= dt; this.set('say', this.sayT > 0, v => { cls(E.mate, 'off', !v); if (!v) this.mood('calm'); });
+    if (d.mini) { const m = this.mg, k = E.mini.width / this.o.mini[0]; m.setTransform(k, 0, 0, k, 0, 0); m.clearRect(0, 0, ...this.o.mini); d.mini(m); }
+    g.lineCap = g.lineJoin = 'round'; if (note) this.spread(d.notes); else { if (!this.hard && !G.t) for (const s of d.spots || []) this.pen.ring(s.x, s.y, s.r, !!s.top); d.draw && d.draw(this.pen); if (show && !G.touch) this.pen.ghost(this.box.thumb, G.mode, t.way); } this.floats(dt);
+  }
+  // 故障牌：最重的在最前面，差得不多就不换位置，免得手指点下去时牌跑了
+  cards(L) {
+    const M = new Map(); for (const c of L) { const m = M.get(c.text); if (!m || c.w > m.w) M.set(c.text, c); } const Q = [...M.values()], old = this.ord, ix = c => { const i = old.indexOf(c.text); return i < 0 ? 99 : i; }; Q.sort((a, b) => ix(a) - ix(b) || (this.hard ? 0 : b.w - a.w));
+    if (!this.hard) for (let i = 1; i < Q.length; i++) for (let j = i; j > 0 && Q[j].w > Q[j - 1].w * (ix(Q[j]) < 99 && ix(Q[j - 1]) < 99 ? 1.5 : 1.02); j--) [Q[j], Q[j - 1]] = [Q[j - 1], Q[j]]; this.ord = Q.map(c => c.text); const box = this.e.cards, key = this.ord.join('|') + this.hard + this.W;
+    if (key !== this.ck) { this.ck = key; const have = new Map([...box.children].map(b => [b.dataset.k, b])), N = Q.slice(0, 3).map((c, i) => { let b = have.get(c.text); if (!b) { b = make('button', '', '', { 'data-k': c.text }); b.textContent = c.text; } b.className = !i && !this.hard ? 'top' : ''; return b; }), more = have.get('+') || make('b', '', '', { 'data-k': '+' }); box.replaceChildren(...N, more); let k = N.length; const put = () => { const m = Q.length - k; more.textContent = m > 0 ? '+' + m : ''; }; put(); while (k > 1 && box.scrollWidth > box.clientWidth + 1) { N[--k].remove(); put(); } }
+    for (const b of box.children) if (b.dataset.k !== '+') b.t = M.get(b.dataset.k).t;
+  }
+  floats(dt) {
+    const g = this.g, B = this.box; this.pops = this.pops.filter(f => (f.t += dt) < 1.1); for (const f of this.pops) { const s = f.at(), k = f.t, z = k < .12 ? 2 - k / .12 : 1, fs = f.q === 4 ? 34 : 28; g.save(); g.globalAlpha = k > .75 ? clamp(1 - (k - .75) / .35) : 1; g.font = `900 ${fs}px "Noto Sans SC",sans-serif`; const w = g.measureText(f.s).width / 2 * z + 12, top = B.solid.reduce((a, q) => q.t < 40 && s.x + w > q.l && s.x - w < q.r ? Math.max(a, q.b) : a, 0); g.translate(clamp(s.x, w, B.W - w), clamp(s.y - 58 - k * 22, top + fs * z + 4, B.bite.b - 8)); g.scale(z, z); g.textAlign = 'center'; g.lineWidth = 7; g.strokeStyle = f.q === 4 ? '#7a4d06' : 'rgba(10,16,15,.9)'; g.strokeText(f.s, 0, 0); g.fillStyle = COL[f.q]; g.fillText(f.s, 0, 0); g.restore(); }
+  }
+
+  // ================= 摆位 =================
+  spotOf(k) { const o = this.app.getBoundingClientRect(), b = this.tools[Math.max(0, k)].getBoundingClientRect(); return { x: (b.left + b.right) / 2 - o.left, y: (b.top + b.bottom) / 2 - o.top }; }
+  room() { // 量一遍界面占了哪些地方。刘海和底部横条已经算在里面
+    const W = this.W = this.app.clientWidth, H = this.H = this.app.clientHeight, E = this.e; if (!W || !H) return; const d = this.dpr = Math.min(devicePixelRatio || 1, 2), w = Math.round(W * d), h = Math.round(H * d); if (this.ov.width !== w || this.ov.height !== h) { this.ov.width = w; this.ov.height = h; }
+    const big = H >= 480 ? 1.6 : 1, [mw, mh] = this.o.mini, m = E.mini; m.style.width = mw * big + 'px'; m.style.height = mh * big + 'px'; const pw = Math.round(mw * big * d); if (m.width !== pw) { m.width = pw; m.height = Math.round(mh * big * d); }
+    const R = e => { let l = 0, t = 0, n = e; while (n && n !== this.root) { l += n.offsetLeft; t += n.offsetTop; n = n.offsetParent; } return { l, t, r: l + e.offsetWidth, b: t + e.offsetHeight }; }, num = R(E.num), cards = R(E.cards), mini = R(m), pz = R(E.pz), rail = R(E.rail), eye = R(E.eye), act = R(E.act), tip = R(E.tip), short = H < 330, sink = parseFloat(getComputedStyle(E.rail).getPropertyValue('--sink')) || 0;
+    const mate = { l: num.l, t: num.b + 8, r: num.l + (big > 1 ? 250 : 158), b: num.b + (big > 1 ? 170 : 122) }, solid = [num, cards, { ...mini, r: pz.r }, rail, eye, act, mate], top = Math.max(num.b, cards.b), l = Math.max(W * .2, short ? 200 : 0), b = { l, r: W - l, t: short ? cards.b + 8 : tip.t + 40, b: rail.t + sink - 6 }; b.x = (b.l + b.r) / 2; b.y = (b.t + b.b) / 2;
+    const box = { W, H, solid, bite: b, open: { l: mate.r + 8, r: Math.min(eye.l, W) - 8, t: top + 6, b: rail.t - 6 }, thumb: { x: W * .84, y: (mini.b + eye.t) / 2, r: clamp((eye.t - mini.b) / 2 - 16, 26, 44) } }, key = JSON.stringify(box, (k, v) => typeof v === 'number' ? Math.round(v) : v); if (key !== this.bk) { this.bk = key; this.box = { ...box, id: this.bn = (this.bn || 0) + 1 }; }
+  }
+  // 看穿的说明牌：每块找离自己那处最近的空地，不压界面、别的牌和别的坏处
+  spread(Q) {
+    const g = this.g, w = this.W, h = this.H, S = this.box.solid.filter((_, i) => i !== 1 && i !== 5 && i !== 6), key = [this.box.id, ...Q.map(q => q.text + Math.round(q.x / 24) + ',' + Math.round(q.y / 24))].join(), put = [], B = 16, L = 14, F = (n, s) => { g.font = `700 ${n}px "Noto Sans SC",sans-serif`; return g.measureText(s).width; };
+    if (this.sk !== key) { this.sk = key; this.sp = Q.map(q => { const X = Math.max(F(B, q.text), q.sub ? F(L, q.sub) : 0) + 62, Y = q.sub ? 54 : 40; let b = [w / 2, h / 2, X, Y], bc = 1e9; for (let x = X / 2 + 8; x <= w - X / 2 - 8; x += 12) for (let y = Y / 2 + 6; y <= h - Y / 2 - 6; y += 10) { let c = hyp(Math.max(0, Math.abs(q.x - x) - X / 2), Math.max(0, Math.abs(q.y - y) - Y / 2)) + Math.abs(q.x - x) * .1; for (const s of S) if (x + X / 2 + 5 > s.l && x - X / 2 - 5 < s.r && y + Y / 2 + 5 > s.t && y - Y / 2 - 5 < s.b) c += 900; for (const s of put) if (Math.abs(s[0] - x) < (s[2] + X) / 2 + 6 && Math.abs(s[1] - y) < (s[3] + Y) / 2 + 6) c += 700; for (const o of Q) if (Math.max(Math.abs(o.x - x) - X / 2, Math.abs(o.y - y) - Y / 2) <= 15) c += 200; if (c < bc) { bc = c; b = [x, y, X, Y]; } } put.push(b); return b; }); }
+    g.globalCompositeOperation = 'lighter'; for (const q of Q) { const r = 56 + 10 * Math.sin(this.now * 7), e = g.createRadialGradient(q.x, q.y, 0, q.x, q.y, r); e.addColorStop(0, 'rgba(255,120,40,.55)'); e.addColorStop(1, 'rgba(255,60,10,0)'); g.fillStyle = e; g.fillRect(q.x - r, q.y - r, r * 2, r * 2); } g.globalCompositeOperation = 'source-over';
+    Q.forEach((q, i) => { g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(this.sp[i][0], this.sp[i][1]); this.pen.ink(2, '#ff9a5a', .9); }); Q.forEach((q, i) => { const [x, y, X, Y] = this.sp[i], l = x - X / 2, t = y - Y / 2, m = this.img[q.tool]; g.fillStyle = q.top ? RED : 'rgba(12,20,19,.92)'; g.beginPath(); g.roundRect(l, t, X, Y, 5); g.fill(); if (m && m.complete) { if (q.top) { g.fillStyle = '#1a2422'; g.beginPath(); g.roundRect(l + 6, y - 17, 34, 34, 4); g.fill(); } g.drawImage(m, l + 6, y - 17, 34, 34); } g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle'; F(B, ''); g.fillText(q.text, l + 48, y + (q.sub ? -10 : 1)); if (q.sub) { F(L, ''); g.globalAlpha = .86; g.fillText(q.sub, l + 48, y + 12); g.globalAlpha = 1; } g.textBaseline = 'alphabetic'; g.beginPath(); g.arc(q.x, q.y, 5, 0, TAU); g.fillStyle = q.top ? RED : '#ff9a5a'; g.fill(); this.pen.ink(2, BONE); });
+  }
+}
+
+// ================= 画法 =================
+// 坐标都是屏幕像素，r 是圈的半径，on 表示已经咬上，was 是咬上多久了（秒），刚咬上时圈会往里一收
+export class Pen {
+  constructor(h) { this.h = h; } get g() { return this.h.g; } get now() { return this.h.now; }
+  ink(w, c = BONE, a = 1) { const g = this.g; g.globalAlpha = a * .8; g.strokeStyle = INK; g.lineWidth = w + 4; g.stroke(); g.globalAlpha = a; g.strokeStyle = c; g.lineWidth = w; g.stroke(); g.globalAlpha = 1; }
+  arc(x, y, r, a = 0, b = TAU, back) { this.g.beginPath(); this.g.arc(x, y, r, a, b, back); }
+  ring(x, y, r = 22, top) { const g = this.g, k = top ? 1 + .07 * Math.sin(this.now * 7) : 1; this.arc(x, y, r * k); if (top) { g.strokeStyle = 'rgba(255,244,210,.28)'; g.lineWidth = 11; g.stroke(); this.ink(3.5); } else this.ink(2.5, BONE, .62); } // 坏处的亮圈
+  mark(x, y, r, on, was = 9) { const g = this.g, z = on ? clamp(1 - was / .22) : 0; this.arc(x, y, r * (1 + .45 * z) * (on ? 1 : 1 + .05 * Math.sin(this.now * 6))); if (!on) { g.setLineDash([9, 9]); g.lineDashOffset = this.now * 14; } this.ink(on ? 4 : 3, z > 0 ? '#fff' : BONE); g.setLineDash([]); }
+  gauge(x, y, r, q, c = '#ffd77a') { this.arc(x, y, r, -TAU / 4, -TAU / 4 + TAU * clamp(q)); this.ink(7, c); } // 完成了几成
+  turn(x, y, r, dir) { const g = this.g, R = r + 15, b = this.now * 2.4 * dir + 1.7 * dir, t = b + dir * TAU / 4, X = x + Math.cos(b) * R, Y = y + Math.sin(b) * R; this.arc(x, y, R, b - 1.7 * dir, b, dir < 0); g.moveTo(X - Math.cos(t - .6) * 11, Y - Math.sin(t - .6) * 11); g.lineTo(X, Y); g.lineTo(X - Math.cos(t + .6) * 11, Y - Math.sin(t + .6) * 11); this.ink(3.5); } // 往哪边拧，1 顺时针
+  arrow(x, y, r, a) { const g = this.g, k = this.now * 1.4 % 1, o = r + 6 + 22 * k, X = x + Math.cos(a) * (o + 34), Y = y + Math.sin(a) * (o + 34); g.beginPath(); g.moveTo(x + Math.cos(a) * o, y + Math.sin(a) * o); g.lineTo(X, Y); g.moveTo(X - Math.cos(a - .6) * 12, Y - Math.sin(a - .6) * 12); g.lineTo(X, Y); g.lineTo(X - Math.cos(a + .6) * 12, Y - Math.sin(a + .6) * 12); this.ink(4, BONE, 1 - k * k); } // 往哪边拖，a 是角度
+  link(a, b) { const g = this.g; g.setLineDash([4, 12]); g.lineDashOffset = -this.now * 40; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); this.ink(3, BONE, .8); g.setLineDash([]); }
+  path(P, on, hot) { const g = this.g, s = P[0], e = P[P.length - 1]; g.beginPath(); P.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y)); g.setLineDash([12, 11]); g.lineDashOffset = -this.now * 26; this.ink(4); g.setLineDash([]); this.arc(e.x, e.y, 7); this.ink(3); this.arc(s.x, s.y, 13); if (!on) g.setLineDash([6, 6]); this.ink(4, hot ? '#bff2ff' : BONE); g.setLineDash([]); } // 沿着焊的线，P 从现在的位置到终点
+  level(x, y, q, m) { const g = this.g, H = 132, W = 24, T = y - H / 2, Y = v => T + H * (1 - v), ok = Math.abs(q - m) < .085; g.beginPath(); g.roundRect(x, T, W, H, 5); g.fillStyle = 'rgba(12,20,19,.86)'; g.fill(); g.fillStyle = 'rgba(255,75,43,.5)'; g.fillRect(x + 3, Y(1) + 3, W - 6, H * (1 - m - .085) - 3); g.fillStyle = ok ? '#ffe9a8' : '#e2a04a'; g.fillRect(x + 3, Y(clamp(q)), W - 6, H * clamp(q) - 3); g.beginPath(); g.roundRect(x, T, W, H, 5); this.ink(2.5); g.beginPath(); g.moveTo(x - 7, Y(m)); g.lineTo(x + W + 13, Y(m)); this.ink(ok ? 5 : 3.5, ok ? '#fff' : '#ffd77a'); } // 油位，m 是刻度线
+  beat(x, y, r, q, n, m, hot) { const g = this.g; if (hot) { this.arc(x, y, r); g.fillStyle = 'rgba(255,75,43,.45)'; g.fill(); } this.arc(x, y, r + 70 * q); this.ink(4, '#ff8a66', clamp(1.15 - q * .8)); this.hot = hot; for (let i = 0; i < m; i++) { this.arc(x + (i - (m - 1) / 2) * 20, y + r + 20, 6); g.fillStyle = i < n ? '#ffd77a' : 'rgba(12,20,19,.8)'; g.fill(); g.strokeStyle = BONE; g.lineWidth = 2; g.stroke(); } } // 踩点：q 从 1 缩到 0 时敲，一共 m 下，敲了 n 下
+  ghost(at, mode, way = 0) { // 示范的手指
+    const g = this.g, t = this.now, { x, y, r } = at; let X = x, Y = y, z = 1; if (mode === 'turn') { const d = way || 1, a = t * 4.2 * d; X += Math.cos(a) * r; Y += Math.sin(a) * r; this.arc(x, y, r, a - 2.4 * d, a, d < 0); this.ink(3, BONE, .55); } else if (mode === 'drag' || mode === 'trace') { const u = t * .8 % 1, e = u * u * (3 - 2 * u) - .5, l = r * 2, c = Math.cos(way), s = Math.sin(way); X += c * l * e; Y += s * l * e; g.beginPath(); g.moveTo(x - c * l / 2, y - s * l / 2); g.lineTo(X, Y); this.ink(3, BONE, .55); z = u > .85 ? (1 - u) / .15 : 1; } else z = mode === 'tap' ? this.hot ? 1 : .5 : .75 + .25 * Math.sin(t * 4);
+    g.globalAlpha = .9 * z; g.fillStyle = 'rgba(255,244,210,.35)'; g.strokeStyle = BONE; g.lineWidth = 2.5; this.arc(X, Y, mode === 'tap' && this.hot ? 20 : 16); g.fill(); g.stroke(); g.globalAlpha = 1;
+  }
+}
+
+// ================= 和主界面对接 =================
+// 主界面把机器页放在 iframe 里。机器页这样接：
+//   const home = link('sub', { start: hard => …, show: () => 放演示, stop: () => 停演示 });
+//   home.title 为真：地址是 #title，只出标题画面    home.full 是 0 或 1：地址是 #full-0、#full-1，直接开修    都不是就是 null
+//   home.send('load', { p: .5 })  home.send('ready')  home.send('showend')  home.send('done', { hard, rank, score })  home.send('exit')  home.send('next')
+// 没有放在 iframe 里时 home.inside 是假，send 什么都不做
+export function link(id, on) {
+  let inside = false; try { inside = window.parent !== window; } catch (e) { inside = true; } const m = /^#full-([01])$/.exec(location.hash);
+  if (inside) addEventListener('message', e => { const d = e.data; if (e.source !== parent || !d || d.from && d.from !== id) return; if (d.type === 'start') on.start(!!d.hard); else if (d.type === 'show') on.show && on.show(); else if (d.type === 'stop') on.stop && on.stop(); });
+  return { inside, title: location.hash === '#title', full: m ? +m[1] : null, send(type, o) { if (inside) parent.postMessage({ from: id, type, ...o }, '*'); } };
+}
