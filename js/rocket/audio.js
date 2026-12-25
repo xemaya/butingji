@@ -37,7 +37,7 @@ export const S = Object.assign(Object.create(Base), {
   // s 两台转速，bad 哪台在晃，ice 各自阀上的冰，pan 各自在左在右
   pumps(s, bad, ice = [0, 0], pan, up = 1) {
     if (!this.on || !this.pu) return; const t = this.x.currentTime; this.pu.forEach((p, i) => {
-      const v = clamp(s[i]), B = bad.includes(i), f = (120 + 560 * v * v) * p.k * this.slow, c = ice[i] || 0; p.g.gain.setTargetAtTime(v * v * (B ? .15 : .060) * up * (1 - .35 * c), t, .15); p.o.frequency.setTargetAtTime(f, t, .08); p.o2.frequency.setTargetAtTime(f * 2.01, t, .08); p.B.frequency.setTargetAtTime(f * 1.7, t, .1); p.wf.frequency.setTargetAtTime(f * 3.1, t, .1);
+      const v = clamp(s[i]), B = bad.includes(i), f = (120 + 560 * v * v) * p.k * this.slow, c = ice[i] || 0; p.g.gain.setTargetAtTime(v * v * (B ? .27 : .15) * up * (1 - .35 * c), t, .15); p.o.frequency.setTargetAtTime(f, t, .08); p.o2.frequency.setTargetAtTime(f * 2.01, t, .08); p.B.frequency.setTargetAtTime(f * 1.7, t, .1); p.wf.frequency.setTargetAtTime(f * 3.1, t, .1);
       p.m.frequency.setTargetAtTime(lerp(8000, 420, clamp(c * 1.15)), t, .2); p.wg.gain.setTargetAtTime(B ? f * .085 : 0, t, .1); p.wb.frequency.setTargetAtTime((5 + 8 * v) * this.slow, t, .1); if (pan && p.p.pan) p.p.pan.setTargetAtTime(pan[i], t, .15);
     });
   },
