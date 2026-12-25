@@ -1,5 +1,5 @@
 // 接诊：挑一台机器，选工况，开工。机器清单在 machines.js；这里不认识任何一台具体的机器
-import { clamp } from './kit.js';
+import { clamp, lerp } from './kit.js';
 import { MACHINES } from './machines.js';
 import { RANK, LEVEL } from './words.js';
 import { A } from './audio.js';
@@ -10,8 +10,8 @@ export const W = {
   init(ui) {
     this.ui = ui; this.hard = !!store.get('hard', false); const D = el('deck'), T = el('tabs'), stop = e => e.stopPropagation(); for (const q of [D, T, el('grid')]) q.addEventListener('touchmove', stop, { passive: true }); // 整页禁止滚动，这三处放行
     D.addEventListener('scroll', () => { if (this.sf) return; this.sf = requestAnimationFrame(() => { this.sf = 0; this.glide(); }); }, { passive: true });
-    D.addEventListener('click', e => { const c = e.target.closest('.mc'); if (c && +c.dataset.i !== this.i) this.to(+c.dataset.i); }); T.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { A.sel(); this.to(+b.dataset.i); } });
-    D.addEventListener('pointerdown', () => { this.aim = null; });
+    D.addEventListener('click', e => { if (this.dg) return; const c = e.target.closest('.mc'); if (c && +c.dataset.i !== this.i) this.to(+c.dataset.i); }); T.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { A.sel(); this.to(+b.dataset.i); } });
+    D.addEventListener('pointerdown', () => { this.aim = null; }); this.drag(D);
     let wt = 0; D.addEventListener('wheel', e => { if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return; e.preventDefault(); const t = performance.now(); if (t - wt < 220 || Math.abs(e.deltaY) < 8) return; wt = t; this.to(this.i + Math.sign(e.deltaY)); }, { passive: false });
     const H = el('hard'); H.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const h = b.dataset.h === '1'; if (h === this.hard) return; this.hard = h; store.set('hard', h); A.sel(); this.ui.buzz(8); this.panel(); this.marks(); });
     H.addEventListener('keydown', e => { if (!/^Arrow/.test(e.key)) return; e.preventDefault(); e.stopPropagation(); const b = H.children[this.hard ? 0 : 1]; b.click(); b.focus(); });
@@ -38,7 +38,7 @@ export const W = {
   show() { el('board').hidden = true; this.aim = null; this.i = clamp(this.i, 0, this.list.length - 1); this.marks(); this.fit(); },
   // 放得下就全摆在中间，放不下就左右滑
   fit() {
-    const D = el('deck'); if (!D.clientWidth || !this.cards || !this.cards.length) return; D.classList.remove('still'); const w = this.cards[0].offsetWidth, g = parseFloat(getComputedStyle(D).columnGap) || 0, n = this.cards.length; this.pitch = w + g; this.still = n * w + (n - 1) * g <= D.clientWidth - 32; D.classList.toggle('still', this.still); D.style.setProperty('--pad', `${Math.max(16, (D.clientWidth - w) / 2)}px`);
+    const D = el('deck'); if (!D.clientWidth || !this.cards || !this.cards.length) return; D.classList.remove('still'); const w = this.cards[0].offsetWidth, g = parseFloat(getComputedStyle(D).columnGap) || 0, n = this.cards.length; this.pitch = w + g; this.still = n * w + (n - 1) * g <= D.clientWidth - 32; D.classList.toggle('still', this.still); D.style.setProperty('--pad', `${Math.max(16, (D.clientWidth - w) / 2)}px`); if (this.still) D.scrollLeft = 0;
     const T = el('tabs'), a = el('all'); a.hidden = true; T.parentNode.classList.remove('more'); const more = T.scrollWidth > T.clientWidth + 1; a.hidden = !more; T.parentNode.classList.toggle('more', more); a.textContent = `全部 ${n} 台`; this.jump(); this.sel(this.i, true); this.cards.forEach(c => c.q = null); this.glide();
   },
   jump(soft) { if (!this.still) el('deck').scrollTo({ left: this.i * this.pitch, behavior: soft ? 'smooth' : 'instant' }); },
@@ -47,6 +47,20 @@ export const W = {
   sel(i, first) {
     this.i = i; this.cards.forEach((c, k) => { c.classList.toggle('on', k === i); if (this.still) c.style.setProperty('--d', k === i ? 0 : .8); }); this.tabs.forEach((b, k) => { b.setAttribute('aria-selected', k === i); b.tabIndex = k === i ? 0 : -1; }); const T = el('tabs'), b = this.tabs[i]; T.scrollTo({ left: b.offsetLeft - (T.clientWidth - b.offsetWidth) / 2, behavior: first ? 'instant' : 'smooth' });
     if (!first) store.set('machine', this.list[i].id); this.panel(); this.near(first);
+  },
+  // 鼠标按住拖动翻页。手指走浏览器自己的滑动，不经过这里
+  drag(D) {
+    let p = null; const end = e => {
+      if (!p || e.pointerId !== p.id) return; const q = p, dx = e.clientX - q.x; p = null; if (!q.on) return; setTimeout(() => { this.dg = 0; }); D.classList.remove('drag'); const v = performance.now() - q.t < 90 ? q.v : 0, go = Math.abs(dx) > 44 || Math.abs(v) > .35 ? -Math.sign(Math.abs(v) > .35 ? v : dx) : 0;
+      if (this.still) { D.style.transform = ''; if (go) { A.sel(); this.to(q.i + go); } return; }
+      const w = Math.round((q.s - dx) / this.pitch), i = clamp(Math.abs(w - q.i) > 1 ? w : q.i + go, 0, this.list.length - 1); this.aim = i; if (i !== this.i) this.sel(i); D.scrollTo({ left: i * this.pitch, behavior: 'smooth' }); clearTimeout(this.dt); this.dt = setTimeout(() => D.classList.remove('free'), 520); // 滑到位了再打开吸附，不然会一下跳过去
+    };
+    D.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button) return; p = { id: e.pointerId, x: e.clientX, s: D.scrollLeft, i: this.i, v: 0, t: 0, lx: e.clientX }; });
+    D.addEventListener('pointermove', e => {
+      if (!p || e.pointerId !== p.id) return; const dx = e.clientX - p.x, t = performance.now(); if (!p.on) { if (Math.abs(dx) < 5) return; p.on = this.dg = 1; D.setPointerCapture(p.id); clearTimeout(this.dt); D.classList.add('drag'); D.classList.toggle('free', !this.still); }
+      if (t > p.t) p.v = lerp((e.clientX - p.lx) / Math.max(1, t - (p.t || t - 16)), p.v, .4); p.t = t; p.lx = e.clientX; if (this.still) D.style.transform = `translateX(${(Math.sign(dx) * 46 * (1 - Math.exp(-Math.abs(dx) / 130))).toFixed(1)}px)`; else D.scrollLeft = p.s - dx;
+    });
+    for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) D.addEventListener(k, end);
   },
   // 大图只取眼前这张和左右各一张，停稳了才取
   near(now) { clearTimeout(this.nt); this.nt = setTimeout(() => { for (let k = this.i - 1; k <= this.i + 1; k++) { const c = this.cards[k], g = c && c.querySelector('img'); if (g && !g.getAttribute('src')) g.src = this.list[k].card; } }, now ? 0 : 140); },

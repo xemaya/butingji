@@ -7,6 +7,8 @@ import { WORD } from './words.js';
 export { WORD };
 const hyp = Math.hypot, FOV = 36, TN = Math.tan(FOV / 2 * Math.PI / 180);
 export const ALT = 1500, EYE = 6, FAST = 8;
+// 单个气缸上要用到的地方（缸体坐标），后面是手指和提示圈要占的像素、有多要紧：新火花塞、火花塞孔、油管接头、两个气门、窗缝四角、着火处；最后是缸体轮廓和缸心
+const SPOTS = [[-1.25, 2.6, 1, 42, 1], [0, 3.5, .62, 36, 1], [.72, 2.05, .62, 40, 1], [-.34, 3.96, .66, 32, 1], [.34, 3.96, .66, 32, 1], [-.285, 1.95, .6, 16, 1], [-.285, 3.2, .6, 16, 1], [.285, 3.2, .6, 16, 1], [.285, 2.35, .6, 16, 1], [0, 3.15, .8, 40, 1], [-.6, 1.7, .5, 0, .2], [.6, 1.7, .5, 0, .2], [-.7, 4.2, .5, 0, .2], [.7, 4.2, .5, 0, .2], [0, 2.95, .5, 0, 0]];
 export const G = {
   state: 'menu', now: 0, tool: WR, ptr: { x: 0, y: 0, down: false, sp: 0, touch: false, seen: false }, faults: [], view: 'menu', ct: 1, az: 0, el: 0, rps: 1.1, alt: ALT, oil: 1, dark: 0, darkT: 0, dawn: 0, flash: 0, vib: 0, vibT: 0, shake: 0, xT: 0, fastT: 0, seen: {}, nth: 0, loss: {}, gauge: .7, gearsIn: true, floats: [], tweens: [], beads: [], hard: false, w: 1, h: 1, fz: 1, stepN: 0, grip: null, slow: 1, known: {}, weld: null, spray: 0, sayT: 9,
   // ---- 坐标 ----
@@ -14,13 +16,19 @@ export const G = {
   wld(x, y, D) { const q = V(x / this.w * 2 - 1, 1 - y / this.h * 2, .5).unproject(this.cam).sub(this.cam.position).normalize(), f = V(0, 0, -1).applyQuaternion(this.cam.quaternion); return q.multiplyScalar(D / Math.max(.2, q.dot(f))).add(this.cam.position); },
   // ---- 镜头 ----
   fit(rw, rh) { const uh = this.port ? 1 - 330 / this.h : 1 - (this.h < 480 ? 96 : 210) / this.h; return Math.max(rh / TN / uh, rw / TN / (this.w / this.h) / .94); },
+  // 竖屏修单个气缸：仪表、助手、工具栏占了大半屏，把 SPOTS 这些地方都摆进剩下的空处。朝向不变，只平移；实在摆不下才退远一点。每个缸在每种屏幕上只算一次
+  aim(v, look, n, d0) {
+    const key = [v, this.w, this.h].join(), C = this.aims || (this.aims = {}); if (C[key]) return C[key]; const z = n.clone().normalize(), x = V(0, 1, 0).cross(z).normalize(), y = z.clone().cross(x), K = this.h / 2 / TN, H = this.ui.holes(), mx = this.w / 2, my = (H.top + H.low) / 2, S = SPOTS.map(([a, b, c, r, w]) => { const p = P(v, a, b, c).sub(look); return [p.dot(x), p.dot(y), p.dot(z), r, w]; });
+    const cost = (d, dx, dy) => { let s = 2500 * (d / d0 - 1) ** 2, cx = 0, cy = 0; for (const [a, b, c, r, w] of S) { const k = K / (d - c), X = mx + a * k + dx, Y = this.h / 2 - 52 - b * k + dy; if (!w) { cx = X; cy = Y; continue; } for (const h of H) { const o = Math.min(X + r - h[0], h[2] + r - X, Y + r - h[1], h[3] + r - Y); if (o > 0) s += o * o * w; } } return s + .004 * ((cx - mx) ** 2 + (cy - my) ** 2); };
+    let B = [1e9]; const go = (d, x0, y0, n, e) => { for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const s = cost(d, x0 + i * e, y0 + j * e); if (s < B[0]) B = [s, d, x0 + i * e, y0 + j * e]; } }; for (let f = 1; f < 1.6; f += .04) go(d0 * f, 0, 0, 12, 16); go(B[1], B[2], B[3], 5, 3); return C[key] = { d: B[1], by: x.multiplyScalar(-B[2] * B[1] / K).addScaledVector(y, B[3] * B[1] / K) };
+  },
   target(v) {
     let look, n, up = V(0, 1, 0), d, m = 1;
     if (v === 'menu') { const q = this.ui.poster(), a = this.w / this.h, p = this.ptr, on = p.seen && !p.touch; d = q.hh / TN; this.mx = lerp(this.mx || 0, on ? p.x / this.w - .5 : 0, .05); this.my = lerp(this.my || 0, on ? p.y / this.h - .5 : 0, .05); look = V(-(q.cx - .5) * 2 * q.hh * a, (q.cy - .5) * 2 * q.hh, 0); n = V(Math.sin(this.now * .13) * .10 - .14 + this.mx * .14, -.10 + Math.sin(this.now * .19) * .03 - this.my * .06, 1); }
     else if (v === 'all') { d = this.fit(4.25, 4.2); look = V(0, 0, 0); n = V(.08, .07, 1); }
     else if (v === 'front') { d = this.fit(1.95, 1.85); look = V(0, 0, .3); n = V(.12, .12, 1); m = .5; }
     else if (v === 'crank') { const f = -this.e.ang, r = (x, y, z) => V(x * Math.cos(f) - y * Math.sin(f), x * Math.sin(f) + y * Math.cos(f), z); d = this.port ? this.fit(1.02, .95) : this.fit(1.25, .95); look = r(0, -.5, .2); n = V(0, 0, 1); up = r(0, 1, 0); m = 0; }
-    else { const u = U(v), t = T(v); d = Math.max(4.3, this.fit(Math.abs(u.x) * 1.5 + Math.abs(u.y) * 1.1, Math.abs(u.y) * 1.5 + Math.abs(u.x) * 1.1)); look = u.multiplyScalar(2.75).add(V(0, 0, .3)); n = V(0, .14, 1).addScaledVector(t, -.30); m = .5; }
+    else { const u = U(v), t = T(v); d = Math.max(4.3, this.fit(Math.abs(u.x) * 1.5 + Math.abs(u.y) * 1.1, Math.abs(u.y) * 1.5 + Math.abs(u.x) * 1.1)); look = u.multiplyScalar(2.75).add(V(0, 0, .3)); n = V(0, .14, 1).addScaledVector(t, -.30); m = .5; if (this.port) { const q = this.aim(v, look, n, d); d = q.d; look.add(q.by); } }
     const st = this.ptr.touch || !this.ptr.seen || this.state !== 'play', px = st ? 0 : (this.ptr.x / this.w - .5) * -.12, py = st ? 0 : (this.ptr.y / this.h - .5) * .08; n.normalize(); if (v !== 'crank') { n.applyAxisAngle(V(0, 1, 0), this.az * m + px); n.applyAxisAngle(V(1, 0, 0), this.el * m + py); }
     const pos = look.clone().addScaledVector(n, d), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, look, up)); return { pos, q, d };
   },

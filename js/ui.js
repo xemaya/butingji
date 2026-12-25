@@ -103,6 +103,10 @@ buzz: (p, pri) => Buzz.play(p, pri), // 工具的震动在 feel.js，这里只�
 const CB = '#fff8dc', tp = () => COARSE || G.ptr.touch, fg = () => G.ptr.touch && G.ptr.down; // tp：在用手指玩；fg：手指正按着
 // 指路：别处的故障，在画面里就圈出来，在画面外就在边上给箭头；点一下直接过去
 UI.room = function () { const o = el('app').getBoundingClientRect(), R = i => { const b = el(i).getBoundingClientRect(); return { l: b.left - o.left, r: b.right - o.left, t: b.top - o.top, b: b.bottom - o.top }; }, a = R('alt'), l = R('log'), d = R('dial'), s = R('say'), f = R('focus'), t = R('rail'); this.bx = G.port ? { l: 8, r: G.w - 8, t: Math.max(a.b, l.b, d.b) + 26, b: Math.min(s.t, f.t) - 22 } : { l: Math.max(a.r, l.r) + 12, r: d.l - 12, t: 74, b: t.t - 24, lb: Math.max(a.b, l.b), db: d.b }; }; // 仪表和工具栏以外的地方
+UI.holes = function () { // 竖屏时被挡住的地方，给取景用：左、上、右、下。助手的话按两行、故障按一条算，不跟着变，镜头才不会晃
+  const o = el('app').getBoundingClientRect(), R = i => { const b = el(i).getBoundingClientRect(); return [b.left - o.left, b.top - o.top, b.right - o.left, b.bottom - o.top]; }, a = R('alt'), l = R('log'), d = R('dial'), s = R('say'), f = R('focus'), r = R('rail'), I = 1e4;
+  return Object.assign([[-I, -I, 6, I], [G.w - 6, -I, I, I], [-I, -I, 150, l[1] + 32], [-I, -I, I, Math.max(a[3], d[3])], [-I, s[3] - 170, s[0] + 116, I], [-I, s[3] - 64, s[2], I], [f[0] - 26, f[1] - 56, I, I], [-I, r[1], I, I]], { top: Math.max(a[3], d[3]), low: f[1] - 40 });
+};
 UI.safe = function () { if (!this.bx) this.room(); return this.bx; };
 UI.lift = function (s) { const B = this.safe(), t = G.port || s.x < B.l + 90 || s.x > B.r - 90 ? B.t : 30, y = s.y - 104; return y >= t ? y : s.y - t >= 62 ? t : G.port ? s.y + (tp() ? 124 : 104) : null; }; // 提示牌放在零件上方，手从下面伸过来挡不住。顶到头了：横屏放旁边，竖屏旁边放不下，只好放下面
 UI.nav = function () {

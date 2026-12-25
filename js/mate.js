@@ -99,7 +99,7 @@ const NUM = ['px', 'rz', 'op'];
 //     t 时间  dt 这一步多久  cm 动作幅度（系统设了减弱动态时变小）  s 数值，见 MOOD  f 四种神情各占多少，按 FACE 的顺序
 //     tk 在不在说话 0–1  syl 这个音节张多大 0–1  pan 慌  joy 高兴  gx gy 往哪看 -1–1  bk 眨眼 0–1
 //     hop 跳多高  sq 落地压扁  kick 刚变神情时的一颤  hands 左右两只手的位置  amp 平时晃动的幅度，手机上睡着前会降到 0
-//     run 进场时横着走多快  base 平时面朝哪边  tw 原地转圈还剩多少  is(名字) 小动作做到几成：look 张望 tilt 歪头 hand 抬手看 roll 滑开一小段再回来 snap 夹两下  side 往哪边
+//     run 进场时横着走多快  base 平时面朝哪边  tw 原地转圈还剩多少  tight 地方窄不窄（样式里的 --tight），窄就把手收近、少挪动  is(名字) 小动作做到几成：look 张望 tilt 歪头 hand 抬手看 roll 滑开一小段再回来 snap 夹两下  side 往哪边
 const PV = .16, WR = .105, SH = V(.98, 1.055, 0), _x = V(), _y = V(), _z = V(), _p = V(), _o = V(), _c1 = V(), _c2 = V(), _d = V(), _n = V(), _b = V(), _a = V(), _t = V(), _m = new THREE.Matrix4();
 class Look {
   constructor() {
@@ -125,9 +125,9 @@ class Look {
     const key = new THREE.DirectionalLight(0xfff4e4, 1.45), fill = new THREE.HemisphereLight(0xcfe9ea, 0, .85); fill.position.set(4.8, 1.1, 2.1); key.position.set(-1.62, 5.4, 5.49); key.target.position.set(0, 1.2, 0); key.castShadow = true; key.shadow.mapSize.set(lite ? 512 : 1024, lite ? 512 : 1024); Object.assign(key.shadow.camera, { left: -2, right: 2, top: 1.9, bottom: -1.9, near: 2, far: 11 }); key.shadow.bias = -.0008; key.shadow.normalBias = .03; key.shadow.radius = 5; s.add(key, key.target, fill);
     this.x = this.z = this.ax = this.az = 0; this.yw = null; this.vy = 0; this.rx = this.rz = this.vrx = this.vrz = 0; this.pw = 0; this.hb = 0; this.Y = null;
   }
-  pose({ t, dt, cm, s, f, tk, syl, pan, joy, gx, gy, bk, hop, sq, kick, hands, amp, run, base, tw, is, side }) {
+  pose({ t, dt, cm, s, f, tk, syl, pan, joy, gx, gy, bk, hop, sq, kick, hands, amp, run, base, tw, tight, is, side }) {
     // 走位：平时稳稳停着，偶尔滑开一小段再回来；慌的时候来回小跑，进场时横着滑
-    const P = this.pw = lerp(this.pw, pan * cm, near(6, dt)), w = 5.6, go = is('roll') ** 3.3, x = P * .21 * Math.sin(t * w) + go * .20 * side, z = go * .16, vx = (x - this.x) / dt + run, vz = (z - this.z) / dt; this.x = x; this.z = z;
+    const P = this.pw = lerp(this.pw, pan * cm, near(6, dt)), w = 5.6, go = is('roll') ** 3.3, x = P * .21 * Math.sin(t * w) + go * (.20 - .15 * tight) * side, z = go * .16, vx = (x - this.x) / dt + run, vz = (z - this.z) / dt; this.x = x; this.z = z;
     // 身子转向带一点惯性，横着走时往那边侧过去
     const to = clamp(run * .5, -1, 1), ty = base * (1 - Math.abs(to)) + gx * .24 + P * .30 * Math.cos(t * w) + to * .95; if (this.yw == null) this.yw = ty; this.vy += ((ty - this.yw) * 70 - this.vy * 13) * dt; this.yw += this.vy * dt; const Y = this.yw + tw, dY = this.Y == null || Math.abs(Y - this.Y) > 1 ? 0 : (Y - this.Y) / dt; this.Y = Y;
     // 小轮像椅子的脚轮：各自朝自己那一点实际走的方向摆过去，原地转身时四个轮子绕成一圈
@@ -166,7 +166,7 @@ const WIDE = 1.24; // 画布比 el 宽出这么多，跑动、伸手不会被边
 const ptr = { x: 0, y: 0, t: -99 }, calmMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches;
 class Actor {
   constructor() {
-    this.look = new Look(); this.scene = this.look.scene; this.scene.environment = stage.env; this.cam = new THREE.PerspectiveCamera(20, 1, 1, 40); this.m = 'calm'; this.s = {}; this.v = {}; for (const k of NUM) { this.s[k] = MOOD.calm[k]; this.v[k] = 0; } this.f = FACE.map(k => +(k === 'calm')); this.t = rnd(0, 9); this.talk = 0; this.talkN = 0; this.bl = 0; this.nb = 1.5; this.gz = { x: 0, y: 0, tx: 0, ty: 0, n: 0 }; this.act = null; this.na = 5; this.hop = 0; this.hv = 0; this.kick = 0; this.sq = 0; this.amp = 1; this.base = .35; this.tw = 0; this.en = null; this.ox = 0; this.hands = [-1, 1].map(k => ({ k, p: V(...MOOD.calm[k < 0 ? 'L' : 'R']), v: V() }));
+    this.look = new Look(); this.scene = this.look.scene; this.scene.environment = stage.env; this.cam = new THREE.PerspectiveCamera(20, 1, 1, 40); this.m = 'calm'; this.s = {}; this.v = {}; for (const k of NUM) { this.s[k] = MOOD.calm[k]; this.v[k] = 0; } this.f = FACE.map(k => +(k === 'calm')); this.t = rnd(0, 9); this.talk = 0; this.talkN = 0; this.bl = 0; this.nb = 1.5; this.gz = { x: 0, y: 0, tx: 0, ty: 0, n: 0 }; this.act = null; this.na = 5; this.hop = 0; this.hv = 0; this.kick = 0; this.sq = 0; this.amp = 1; this.base = .35; this.tight = 0; this.tw = 0; this.en = null; this.ox = 0; this.hands = [-1, 1].map(k => ({ k, p: V(...MOOD.calm[k < 0 ? 'L' : 'R']), v: V() }));
   }
   setMood(m) { if (!MOOD[m]) return; if (m !== this.m) { this.m = m; this.bl = Math.max(this.bl, .16); this.kick = 1; this.act = null; this.na = rnd(4, 8); if (m === 'joy' || m === 'panic') this.hv = m === 'joy' ? 2.7 : 1.9; if (m === 'joy' && !calmMotion && rnd() < .5) this.tw = TAU * (this.base > 0 ? -1 : 1); } }
   // 从旁边滑进来：x 是起点离站位多远
@@ -185,10 +185,10 @@ class Actor {
     // 眨眼
     if (this.bl > 0) this.bl -= dt; else if ((this.nb -= dt) < 0) { this.bl = .16; this.nb = rnd() < .18 ? .22 : pan ? rnd(.6, 1.6) : rnd(2, 5.2); } const bk = this.bl > 0 ? Math.sin(clamp(1 - this.bl / .16) * Math.PI) : 0;
     // 两只手要去的地方，带一点弹性
-    for (const a of this.hands) { const q = a.k < 0 ? T.L : T.R; _t.set(...q); if (is('hand') && a.k > 0) _t.lerp(_a.set(1.22, 1.315, .52), ak); if (joy) { _t.y += Math.sin(t * 9.5 + a.k) * .09 * cm; _t.x += Math.cos(t * 9.5 + a.k) * .04 * cm; } if (pan) { _t.x += Math.sin(t * 21 + a.k) * .03 * cm; _t.y += Math.cos(t * 25) * .03 * cm; } if (this.m === 'calm') _t.y += Math.sin(t * 2.1 + a.k * .6) * .02 * this.amp * cm; if (tk > .01 && this.m === 'calm') { _t.y += tk * (.10 * (a.k > 0 ? 1.5 : .6) + Math.sin(t * 6.3 + a.k) * .04); _t.z += tk * .14; } a.v.addScaledVector(_a.copy(_t).sub(a.p), 95 * dt).multiplyScalar(Math.exp(-dt * 13)); a.p.addScaledVector(a.v, dt); }
+    for (const a of this.hands) { const q = a.k < 0 ? T.L : T.R; _t.set(...q); if (is('hand') && a.k > 0) _t.lerp(_a.set(1.22, 1.315, .52), ak); _t.x *= 1 - .24 * this.tight; if (joy) { _t.y += Math.sin(t * 9.5 + a.k) * .09 * cm; _t.x += Math.cos(t * 9.5 + a.k) * .04 * cm; } if (pan) { _t.x += Math.sin(t * 21 + a.k) * .03 * cm; _t.y += Math.cos(t * 25) * .03 * cm; } if (this.m === 'calm') _t.y += Math.sin(t * 2.1 + a.k * .6) * .02 * this.amp * cm; if (tk > .01 && this.m === 'calm') { _t.y += tk * (.10 * (a.k > 0 ? 1.5 : .6) + Math.sin(t * 6.3 + a.k) * .04); _t.z += tk * .14 * (1 - .8 * this.tight); } a.v.addScaledVector(_a.copy(_t).sub(a.p), 95 * dt).multiplyScalar(Math.exp(-dt * 13)); a.p.addScaledVector(a.v, dt); }
     // 进场
     let run = 0; if (this.en) { const e = this.en; e.t += dt; const u = clamp(e.t / e.d); this.ox = e.x * (1 - u) ** 3; run = e.t > 0 ? -3 * e.x * (1 - u) ** 2 / e.d : 0; if (u >= 1) { this.en = null; this.ox = 0; } }
-    this.look.pose({ t, dt, cm, s, f: this.f, tk, syl, pan, joy, gx: g.x, gy: g.y, bk, hop: this.hop, sq: this.sq, kick: this.kick, hands: this.hands, amp: this.amp, run, base: this.base, tw: this.tw, is, side: A ? A.s : 1 });
+    this.look.pose({ t, dt, cm, s, f: this.f, tk, syl, pan, joy, gx: g.x, gy: g.y, bk, hop: this.hop, sq: this.sq, kick: this.kick, hands: this.hands, amp: this.amp, run, base: this.base, tw: this.tw, tight: this.tight, is, side: A ? A.s : 1 });
   }
   frame(w, h) { const c = this.cam, a = w / h; c.aspect = a; const T = Math.tan(c.fov * DEG / 2), z = this.look.size, d = Math.max(z.h / T, z.w * WIDE / T / a), y = d * T - z.foot; this.px = 2 * d * T / h; c.position.set(0, y + .049 * d, d); c.lookAt(0, y, 0); c.updateProjectionMatrix(); }
   draw() { this.frame(this.w, this.h); stage.draw(this, this.w, this.h, this.cv); }
@@ -200,7 +200,7 @@ const actors = []; let last = 0;
 const wake = (a, ms) => { a.up = Math.max(a.up || 0, performance.now() + ms); };
 function asleep(a, now) { if (now < a.up || a.hop > .002 || a.en || a.tw) return false; if (a.m === 'panic') return a.sk = !a.sk; if (!a.nap) a.nap = now + rnd(1400, 2900); if (now < a.nap) return true; a.nap = 0; a.nb = .12; a.up = now + 1300; return false; }
 // 刚露面或者换了地方：贴着屏幕边的从屏幕外滑进来，不然从旁边一小段路外滑过来
-function arrive(a, b) { const w = b.width, R = innerWidth - b.right, L = b.left, near = Math.min(L, R) < w * 1.3; a.base = b.left + w / 2 > innerWidth / 2 ? -.35 : .35; if (calmMotion) return; a.far = !near; a.frame(a.w, a.h); const px = near ? (L < R ? -(L + w) : R + w) : w * 1.1; a.enter(px * a.px * (a.h / a.el.clientHeight)); wake(a, 2200); }
+function arrive(a, b) { const w = b.width, R = innerWidth - b.right, L = b.left, near = Math.min(L, R) < w * 1.3; a.base = b.left + w / 2 > innerWidth / 2 ? -.35 : .35; a.tight = +getComputedStyle(a.el).getPropertyValue('--tight') || 0; if (calmMotion) return; a.far = !near; a.frame(a.w, a.h); const px = near ? (L < R ? -(L + w) : R + w) : w * 1.1; a.enter(px * a.px * (a.h / a.el.clientHeight)); wake(a, 2200); }
 function tick(now) {
   requestAnimationFrame(tick); if (now - last < (lite ? 48 : 30)) return; last = now;
   for (const a of actors) {
