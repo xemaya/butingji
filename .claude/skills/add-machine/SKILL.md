@@ -15,7 +15,7 @@ description: 给《机械急诊室》（butingji）加一台新机器，也就�
 
 1. **看清现状**：`git log --oneline -5`、`js/machines.js`、`js/hud.js` 开头的接口。接口、函数名、文件位置以代码为准；操作、布局、用词以这份技能为准，因为旧代码和旧文档里还留着用户否掉的做法。`docs/sub.md` 只看它怎么写规则和数值；发动机没有设计文档，流程看代码里的 `mission()`。
 2. **建工作目录**：起点里要有 `js/hud.js`、`js/grip.js`、`tools/check.py` 和这份技能，缺了就先把它们合进去，不要从旧的起步。然后 `git worktree add -b machine-<id> ../butingji-<id> main`。编号自己定，不用问。
-3. **起步**：`python3 tools/new.py <id> <名字>`，得到一台能玩的样板机，在上面改。还没有这个命令时，照最近一台机器的文件结构搭。
+3. **起步**：`python3 tools/new.py <id> <名字>`，得到一台能玩的样板机，六种手势各有一处故障，在上面改。
 4. **预览**：`python3 tools/serve.py <端口>`，端口从 8808 起找没人用的。应用里的预览读上一层的 `.claude/launch.json`，加自己那一条，别动别人的。
 
 ## 六步

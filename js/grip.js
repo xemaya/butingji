@@ -26,6 +26,15 @@
 //   place(t, x, y)              只是把虚拟指针摆在这里（手指停着或抬着，镜头在动）
 //   lift(t)                     虚拟指针抬起
 //   notch(t)                    画圈每转过一格，拿来震动
+//
+// 工具按手势认。每台机器有自己的工具表，每件写明用哪种手势（by），排第几、叫什么、长什么样都随意：
+//   export const TOOLS = [{ name: '套筒', by: 'turn' }, { name: '胶枪', by: 'trace' }, …四到六件];
+//   by     turn 画圈  drag 拖  trace 描线  hold 按住到完  fill 按到刻度线  tap 踩点敲
+//   没写 by 的按它排第几算，顺序就是上面这六种：第一件画圈，第二件拖……前两台机器就是这样
+// ways(TOOLS) 换成手势编号 [0, 2, …]，js/hand.js 和 js/feel.js 用它；MODE[编号] 是对应的 spec.mode
+export const BY = ['turn', 'drag', 'trace', 'hold', 'fill', 'tap'], MODE = ['turn', 'drag', 'trace', 'hold', 'hold', 'tap'];
+export const ways = T => T.map((t, i) => { const k = t.by ? BY.indexOf(t.by) : i; if (k < 0) throw new Error(`${t.name}：没有 ${t.by} 这种手势`); return k; });
+
 const TAU = Math.PI * 2, hyp = Math.hypot, wrap = a => a - TAU * Math.round(a / TAU), val = v => typeof v === 'function' ? v() : v ?? 1;
 export const SLACK = 6, STEP = 6, REACH = 70; // 手指动几像素才算动；画圈每走几像素量一次方向；虚拟指针离零件多远画圈
 const SPIN = TAU * 2.6; // 画圈最快一秒两圈半，手抖出来的小圈不能当成飞快地拧
