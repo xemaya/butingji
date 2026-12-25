@@ -13,9 +13,11 @@ void main(){vec3 r=normalize(d);float k=max(abs(r.z),.18);vec2 p=r.xy/k;
  // 三层云循环放大，看着像一直往前飞
  float c=0.,li=0.;for(int i=0;i<3;i++){float f=fract(t*.075+float(i)/3.),s=mix(3.4,.35,f*f),w=sin(f*3.14159);vec2 o=p*s+vec2(float(i)*17.3+floor(t*.075+float(i)/3.)*5.7,2.);float v=fb(o),v2=fb(o+vec2(.12,-.2)*s);c+=w*smoothstep(.34,.78,v);li+=w*clamp((v-v2)*3.2+.35,0.,1.);}
  c=clamp(c*.80,0.,1.);li*=.62;
- float y=r.y;vec3 lo=mix(vec3(.016,.036,.042),vec3(.95,.42,.20),dawn),hi=mix(vec3(.055,.098,.108),vec3(.32,.46,.62),dawn);
- vec3 bg=mix(lo,hi,smoothstep(-.5,.7,y));bg+=mix(vec3(.17,.22,.13),vec3(.95,.46,.18),dawn)*exp(-pow((y+.02)*4.2,2.))*(1.-.5*c);
- vec3 cl=mix(vec3(.008,.015,.019),mix(vec3(.20,.29,.28),vec3(1.05,.66,.46),dawn),li);vec3 col=mix(bg,cl,c*mix(.92,.55,dawn));
+ float y=r.y;vec3 lo=mix(vec3(.016,.036,.042),vec3(.62,.24,.13),dawn),hi=mix(vec3(.055,.098,.108),vec3(.10,.22,.42),dawn);
+ vec3 bg=mix(lo,hi,smoothstep(mix(-.5,-.10,dawn),mix(.7,.40,dawn),y));bg+=mix(vec3(.17,.22,.13),vec3(1.15,.52,.18),dawn)*exp(-pow((y+.02)*mix(4.2,6.,dawn),2.))*(1.-.5*c);
+ vec3 cl=mix(vec3(.008,.015,.019),mix(vec3(.20,.29,.28),vec3(1.15,.66,.42),dawn),li);cl=mix(cl,vec3(.12,.09,.13)+vec3(1.5,.78,.42)*pow(li,1.6),dawn*.75);vec3 col=mix(bg,cl,c*mix(.92,.70,dawn));
+ // 天亮以后，太阳在右后方贴着云顶
+ vec2 sd=vec2(r.x-.40*max(-r.z,0.)-.02,y-.055);float sr=length(sd*vec2(1.,1.25));col+=dawn*(1.-c*.45)*step(r.z,0.)*(vec3(2.3,1.15,.46)*exp(-sr*7.5)+vec3(9.,5.6,2.9)*smoothstep(.040,.022,sr)+vec3(.9,.42,.16)*exp(-abs(sd.y)*16.)*exp(-abs(sd.x)*1.5));
  // 闪电
  float bd=length(p-vec2(bx,.25));col+=fl*vec3(.62,.80,.95)*(exp(-bd*1.7)*(.35+1.6*li)+.10);
  float jx=bx+(fb(vec2(p.y*2.3,bx*40.))-.5)*.42+(n(vec2(p.y*19.,bx*70.))-.5)*.035;float bolt=smoothstep(.013,.0,abs(p.x-jx))*step(-.12,p.y);col+=bolt*fl*vec3(3.4,4.,4.6);
@@ -33,10 +35,13 @@ void main(){vec3 r=normalize(d);float k=max(abs(r.z),.18);vec2 p=r.xy/k;
   }
   size(w, h) { this.rt.setSize(Math.max(4, w * .5 | 0), Math.max(4, h * .5 | 0)); }
   pre(r, cam) { r.setRenderTarget(this.rt); r.render(this.own, cam); r.setRenderTarget(null); }
-  static env(renderer) { // 棚灯式反射：左上大灯箱、右侧窄条、下方暖光
-    const s = new THREE.Scene(), add = (w, h, c, i, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
-    s.add(new THREE.Mesh(new THREE.SphereGeometry(40, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 d;void main(){float y=d.y;vec3 c=mix(vec3(.05,.07,.07),vec3(.30,.42,.44),smoothstep(-.3,.8,y));c+=vec3(.20,.25,.20)*exp(-pow(y*6.,2.));gl_FragColor=vec4(c,1.);}' })));
-    add(11, 7, 0xd8ecf0, 7, -9, 11, 9); add(2, 16, 0xcfe8ea, 6, 14, 2, 5); add(14, 1.4, 0xffffff, 5, 0, 14, -4); add(9, 4, 0xffa860, 1.6, 4, -11, 9); add(3, 3, 0xffffff, 5, 3, 5, 16);
-    const p = new THREE.PMREMGenerator(renderer), t = p.fromScene(s, .02).texture; p.dispose(); return t;
+  static env(renderer) { // 机舱里的反射：左上大灯箱、右侧窄条、下方暖光，外面是雷雨天的云和山脊，灯前挡着几根机身骨架
+    const s = new THREE.Scene(), add = (w, h, c, i, x, y, z, e = .16) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, uniforms: { c: { value: new THREE.Color(c).multiplyScalar(i) }, e: { value: new THREE.Vector2(e * Math.min(w, h) / w, e * Math.min(w, h) / h) } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;uniform vec3 c;uniform vec2 e;void main(){vec2 q=min(u,1.-u)/e,k=smoothstep(0.,1.,q);float v=.72+.42*exp(-dot(u-.5,u-.5)*5.);gl_FragColor=vec4(c*k.x*k.y*v,1.);}' })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
+    const bar = (w, h, x, y, z, r = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: 0x050708, side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); m.rotateZ(r); m.renderOrder = 2; s.add(m); };
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(40, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 d;float h(vec3 p){p=fract(p*vec3(.1031,.11369,.13787));p+=dot(p,p.yzx+19.19);return fract((p.x+p.y)*p.z);}float n(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+void main(){vec3 q=normalize(d);float y=q.y,c=n(q*vec3(3.,6.,3.)+4.)*.6+n(q*vec3(7.,14.,7.))*.4;vec3 k=mix(vec3(.030,.042,.044),vec3(.24,.35,.38),smoothstep(-.25,.8,y))*(.45+1.1*c);float az=atan(q.x,q.z),r=n(vec3(az*4.,1.,3.))*.16+n(vec3(az*11.,5.,1.))*.05-.10;k+=vec3(.30,.36,.28)*exp(-pow((y-.03)*6.5,2.))*(.55+.7*c);k=mix(k,vec3(.012,.018,.019),smoothstep(r+.012,r-.012,y));gl_FragColor=vec4(k,1.);}` })); dome.renderOrder = -1; s.add(dome);
+    add(11, 7, 0xd8ecf0, 7.4, -9, 11, 9); add(2, 16, 0xcfe8ea, 6.6, 14, 2, 5, .3); add(14, 1.4, 0xffffff, 5.4, 0, 14, -4, .35); add(9, 4, 0xffa860, 1.8, 4, -11, 9, .4); add(3, 3, 0xffffff, 5, 3, 5, 16, .45); add(15, 8, 0xc4d6d8, .62, 0, 1.5, 17, .5); add(1.2, 9, 0x9fc4d6, 2.2, -14, -2, 2, .4);
+    bar(.24, 9, -6.6, 8.1, 6.6, .12); bar(9.5, .26, -6.3, 7.5, 6.3, .05); bar(.5, 14, -9.6, 1, 6.2, .1); bar(.22, 4, 1.9, 3.3, 10.6, .4);
+    const p = new THREE.PMREMGenerator(renderer), t = p.fromScene(s, .008).texture; p.dispose(); return t;
   }
 }
