@@ -2,4 +2,3 @@
 export const TITLE = '机械急诊室';
 export const WORD = ['失手', '勉强', '合格', '到位', '精准'];
 export const RANK = { S: '免检', A: '优良', B: '达标', C: '带病运行' };
-export const LEVEL = ['', '平稳', '紧急', '危急'];

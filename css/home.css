@@ -1,0 +1,66 @@
+/* 主界面。所有尺寸以 764×353 的手机为准，--u 是那时的 1 像素，按屏幕同比放大缩小 */
+:root{--st:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);
+  --u:min(100vw / 764,100vh / 353);--ink:#131a17;--bone:#f6f2e2;--deep:#0c1413;
+  --tan:.1361; /* 斜边 7.75 度 */ --edge:51.8vw; /* 斜边在屏幕最上面的位置 */ --pad:max(calc(32 * var(--u)),calc(var(--sl) + 12 * var(--u)));
+  --mid:calc((100vh - 353 * var(--u)) / 2); /* 屏幕比 764×353 高出来的，上下各一半 */
+  --body:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;--num:B612,"Noto Sans SC",sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--deep)}
+#app{position:fixed;inset:0;overflow:hidden;color:var(--ink);font-family:var(--body);touch-action:none;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;touch-action:none}button:focus{outline:none}button:focus-visible{outline:calc(3 * var(--u)) solid var(--bone);outline-offset:calc(2 * var(--u))}[hidden]{display:none!important}
+
+/* ---- 海报：机器铺满整屏，色板盖在左边 ---- */
+#deck{position:absolute;inset:0;isolation:isolate;cursor:grab}#app.drag #deck{cursor:grabbing}
+.po{position:absolute;inset:0;overflow:hidden;visibility:hidden;contain:strict}.po.on{visibility:visible}
+.st{position:absolute;inset:0;background:radial-gradient(70vh 60vh at 73% 48%,#2b3935,#141d1b 70%,var(--deep) 130%);transform-origin:73% 50%}
+.st img,.st iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}.st img{object-fit:cover;object-position:73% 50%;opacity:0;transition:opacity .3s}.st img.ok{opacity:1}
+.st iframe{opacity:0;pointer-events:none;transition:opacity .45s}.st iframe.ok{opacity:1}
+.pn{position:absolute;inset:0;pointer-events:none;transition:transform .5s cubic-bezier(.22,.8,.3,1),visibility 0s}
+/* 板子：漆面、斜边的亮棱和投影 */
+.sl{position:absolute;top:0;bottom:0;left:-30vh;width:calc(var(--edge) + 30vh);transform:skewX(-7.75deg);transform-origin:100% 0;background:linear-gradient(118deg,rgba(255,246,190,.26),rgba(255,246,190,0) 44%,rgba(72,38,0,.2)),var(--c);box-shadow:inset calc(-2.5 * var(--u)) 0 0 rgba(255,250,225,.55),inset calc(-9 * var(--u)) 0 0 rgba(19,26,23,.13),calc(5 * var(--u)) 0 calc(20 * var(--u)) rgba(0,0,0,.6)}
+.pn::before,.pn::after{content:"";position:absolute;left:max(calc(12 * var(--u)),var(--sl));height:calc(12 * var(--u));background:radial-gradient(circle calc(5.6 * var(--u)) at 50% 50%,rgba(255,252,232,.92) 0 36%,rgba(255,250,220,.25) 44%,rgba(24,18,4,.66) 50% 88%,transparent) 0 0/calc(30 * var(--u)) 100% round;z-index:1}
+.pn::before{top:max(calc(15 * var(--u)),calc(var(--st) + 5 * var(--u)));width:calc(var(--edge) - max(12 * var(--u),var(--sl)) - 17 * var(--u))}.pn::after{bottom:max(calc(15 * var(--u)),calc(var(--sb) + 5 * var(--u)));width:calc(var(--edge) - 100vh * var(--tan) - max(12 * var(--u),var(--sl)) - 12 * var(--u))}
+.tx{position:absolute;z-index:1;left:var(--pad);bottom:calc(var(--mid) + 147 * var(--u));display:flex;flex-direction:column;align-items:flex-start}
+.tx small{font-weight:900;font-size:max(14px,calc(17 * var(--u)));line-height:1;letter-spacing:.05em}
+/* 机器名：黑体加两道镂空，像漆在铁板上的喷字。字号由 home.js 按色板的宽度算 */
+.tx h1{position:relative;margin:calc(7 * var(--u)) 0 calc(9 * var(--u)) -.035em;font-weight:900;font-size:var(--fs);line-height:1.06;letter-spacing:-.045em;white-space:nowrap}
+.tx h1 span{display:block}.tx h1 i{display:inline-block;font-style:normal;-webkit-mask:linear-gradient(90deg,#000 47.6%,transparent 0 51.6%,#000 0);mask:linear-gradient(90deg,#000 47.6%,transparent 0 51.6%,#000 0)}
+.tx p{margin:0;font-weight:700;font-size:max(13px,calc(15.5 * var(--u)));line-height:1.35;white-space:nowrap}
+.bd{position:absolute;display:flex}.bd.col{flex-direction:column}
+
+/* ---- 按钮和助手：几张海报共用一份 ---- */
+#ui{position:absolute;inset:0;pointer-events:none;transition:transform .5s cubic-bezier(.22,.8,.3,1),visibility 0s}#ui button{pointer-events:auto}
+#acts{position:absolute;left:var(--pad);top:calc(var(--mid) + 222 * var(--u));display:flex;align-items:center;gap:calc(10 * var(--u))}
+#acts button{position:relative;overflow:hidden;height:max(44px,calc(52 * var(--u)));min-width:calc(112 * var(--u));padding:0 calc(20 * var(--u));border-radius:calc(5 * var(--u));background:var(--ink);color:var(--bone);font-weight:900;font-size:max(17px,calc(22 * var(--u)));line-height:1;transition:transform .12s}
+#acts #hard{min-width:calc(76 * var(--u));padding:0 calc(14 * var(--u));background:none;color:var(--ink);box-shadow:inset 0 0 0 calc(2.6 * var(--u)) currentColor;font-size:max(15px,calc(17 * var(--u)))}
+#acts button:active{transform:translateY(calc(2 * var(--u))) scale(.98)}#acts b{position:relative;font-weight:inherit}
+#acts i{position:absolute;inset:0;transform:scaleX(var(--p,0));transform-origin:0 50%;background:rgba(255,255,255,.26);transition:transform .25s linear}#hard i{background:rgba(19,26,23,.24)}
+#acts .wait b{font-family:var(--num);font-weight:700}#acts .no{animation:no .36s}@keyframes no{20%,60%{transform:translateX(calc(-6 * var(--u)))}40%,80%{transform:translateX(calc(6 * var(--u)))}}
+#mate{--from:-.22;position:absolute;left:calc(var(--edge) - 100vh * var(--tan) - 86 * var(--u));bottom:max(calc(20 * var(--u)),calc(var(--sb) + 8 * var(--u)));width:calc(118 * var(--u));height:calc(112 * var(--u));border-radius:calc(12 * var(--u))}
+#snd,#dots{transition:opacity .3s,visibility 0s}
+#snd{position:absolute;right:calc(var(--sr) + 14 * var(--u));top:calc(var(--st) + 14 * var(--u));width:max(44px,calc(42 * var(--u)));height:max(44px,calc(42 * var(--u)));border-radius:calc(5 * var(--u));background:rgba(12,20,19,.78);color:#ece8d6;display:grid;place-items:center}
+svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}#snd svg{width:54%}
+/* 圆点；多于八台换成“3/20” */
+#dots{position:absolute;left:var(--edge);right:var(--sr);bottom:var(--sb);display:flex;justify-content:center;pointer-events:none;color:#ece8d6}
+#dots button{pointer-events:auto;height:max(44px,calc(42 * var(--u)));padding:0 max(7px,calc(5 * var(--u)));display:grid;place-items:center}
+#dots i{width:calc(9 * var(--u));height:calc(9 * var(--u));border-radius:9em;background:currentColor;opacity:.5;box-shadow:0 0 calc(6 * var(--u)) rgba(0,0,0,.7);transition:width .25s,opacity .25s}#dots [aria-current=true] i{width:calc(24 * var(--u));opacity:1}#dots.wait :is([aria-current=true] i,.n){animation:pu .7s ease-in-out infinite alternate}@keyframes pu{to{opacity:.3}}
+#dots .n{margin-bottom:calc(8 * var(--u));padding:0 calc(15 * var(--u));border-radius:calc(5 * var(--u));background:rgba(12,20,19,.78);font:700 max(15px,calc(17 * var(--u)))/1 var(--num);letter-spacing:.04em}
+
+/* ---- 换机器：下一张从右边斜着推过来 ---- */
+#blade{position:absolute;top:0;bottom:0;left:0;width:calc(7 * var(--u));background:var(--c);transform-origin:0 0;visibility:hidden;box-shadow:calc(-6 * var(--u)) 0 calc(26 * var(--u)) rgba(0,0,0,.7);pointer-events:none}#app.mv #blade{visibility:visible}
+
+/* ---- 开始和退出：色板滑出去，再滑回来 ---- */
+.po.out .pn,#app:not([data-s=title]) #ui{transform:translateX(calc(-1 * var(--edge) - 60 * var(--u)));visibility:hidden;transition:transform .5s cubic-bezier(.55,.02,.75,.3),visibility 0s .5s}
+#app:not([data-s=title]) :is(#snd,#dots){opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
+#app[data-s=play] .st iframe.ok{pointer-events:auto}#app[data-s=play] #deck,#app[data-s=show] #deck{cursor:auto}
+
+/* ---- 评级小章：标准是红圈，严苛是黑底 ---- */
+.bd b{display:grid;place-items:center;width:calc(44 * var(--u));height:calc(44 * var(--u));border-radius:50%;font:700 calc(25 * var(--u))/1 var(--num);letter-spacing:0;color:#c22a10;box-shadow:inset 0 0 0 calc(3 * var(--u)) currentColor,inset 0 0 0 calc(5.4 * var(--u)) var(--c),inset 0 0 0 calc(6.6 * var(--u)) currentColor;transform:rotate(-13deg)}
+.bd .h{background:var(--ink);color:var(--c)}.bd b+b{margin-left:calc(-7 * var(--u));transform:rotate(9deg)}.bd.col b+b{margin:calc(-3 * var(--u)) 0 0 calc(9 * var(--u))}.bd .new{animation:hit .42s cubic-bezier(.3,1.5,.5,1) .35s backwards}@keyframes hit{0%{opacity:0;scale:2.6}45%{opacity:1;scale:.9}}
+
+/* ---- 总览：每格是一张小海报 ---- */
+#all{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;background:rgba(10,16,15,.93);padding:calc(var(--st) + 16 * var(--u)) calc(var(--sr) + 70 * var(--u)) calc(var(--sb) + 16 * var(--u)) calc(var(--sl) + 16 * var(--u));display:grid;grid-template-columns:repeat(auto-fill,minmax(max(150px,calc(158 * var(--u))),1fr));grid-auto-rows:max-content;gap:calc(10 * var(--u));align-content:start}
+#all .x{position:fixed;right:calc(var(--sr) + 14 * var(--u));top:calc(var(--st) + 14 * var(--u));width:max(44px,calc(42 * var(--u)));height:max(44px,calc(42 * var(--u)));display:grid;place-items:center;color:#ece8d6;border-radius:calc(5 * var(--u));background:#24302d}#all .x svg{width:54%}
+.ti{position:relative;overflow:hidden;aspect-ratio:2;border-radius:calc(5 * var(--u));background:#1b2523;text-align:left;touch-action:pan-y}.ti img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:84% 50%}
+.ti s{position:absolute;inset:0 auto 0 -30%;width:88%;background:linear-gradient(118deg,rgba(255,255,255,.2),rgba(52,30,0,.16)),var(--c);transform:skewX(-7.75deg);box-shadow:calc(2 * var(--u)) 0 calc(8 * var(--u)) rgba(0,0,0,.5)}.ti>b{position:absolute;left:calc(10 * var(--u));top:50%;translate:0 -50%;font-weight:900;font-size:max(16px,calc(18 * var(--u)));line-height:1.12;white-space:nowrap}.ti>b span{display:block}
+.ti.on{box-shadow:0 0 0 calc(3 * var(--u)) #ece8d6}.ti .bd .n{background:var(--c)}.ti .bd{left:auto;right:calc(6 * var(--u));bottom:calc(6 * var(--u));zoom:.6}
+@media (prefers-reduced-motion:reduce){.pn,#ui,.st iframe{transition-duration:.01s!important}.bd .new{animation:none}}
