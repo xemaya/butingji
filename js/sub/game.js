@@ -139,7 +139,7 @@ export const G = {
     for (let k = 0; k < 5; k++) { const u = s.lv[k] >= LINE; if (u && !this.wet[k]) { this.wet[k] = 1; if (k !== ELEC && !s.sealed[k]) this.say(['', '气舱淹了，氧气掉得更快。', '推进舱淹了，电机停了。', '泵舱淹了，抽水变慢。', '载人球淹了，先救这里。'][k], 'panic'); } if (!u && this.wet[k] && s.lv[k] < LINE - .06) { this.wet[k] = 0; if (k === ELEC && !s.sealed[k] && this.spawn('Fuse', 'wet') === false) this.wet[k] = 1; } }
     if (!this.hard && this.sayT > 6) for (const [a, b, ty] of L.links) for (const [x, y] of ty === 'v' ? [[a, b]] : [[a, b], [b, a]]) if (s.lv[y] > .16 && s.net[y] > .008 && e.leak[y] < .012 && s.lv[x] > SILL && !this.known['from' + y]) { this.known['from' + y] = 1; this.say(`${NAME[y]}没漏，水是${NAME[x]}漫来的。`, 'alert'); return; }
   },
-  spawn(name, why) { if (this.faults.some(f => f.constructor.name === name && !f.done)) return; if (!this.hard && this.open_().length >= 3) return false; this.add(make(name, why)); }, // 标准工况同时最多坏三处，满了就等修好一处再来
+  spawn(name, why) { if (this.faults.some(f => f.constructor.name === name && !f.done)) return; if (!this.hard && this.open_().length >= 3) return false; this.add(make(name, why)); }, // 标准同时最多坏三处，满了就等修好一处再来
   // 往后推演：每帧算一处，算完一轮再从头来
   think(gd) {
     if ((this.planT -= gd) <= 0 || !this.plan) { this.planT = .6; const L = this.open_().filter(f => f.fx); this.plan = { base: ahead(this.sim, this.gather()), q: L.slice() }; }

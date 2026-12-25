@@ -10,7 +10,7 @@
 //   shell.buzz(ms)   震动，数字或数组
 //   shell.away(fn)   切到后台 fn(true)，回来 fn(false)
 //
-// 做成 app 时只换这个文件：见 docs/submersible.md “做成 app”一节。
+// 做成 app 时只换这个文件：见 docs/sub.md “做成 app”一节。
 const PHONE = matchMedia('(hover:none) and (pointer:coarse)').matches || /[?&]phone\b/.test(location.search);
 
 class Core {

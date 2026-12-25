@@ -1,4 +1,4 @@
-// 一场抢修的流程。生成器：产出数字就等几秒，产出函数就等到它为真
+// 一场的流程。生成器：产出数字就等几秒，产出函数就等到它为真
 import { rnd } from '../kit.js';
 import { S as A } from './audio.js';
 import { G, NAME } from './game.js';
@@ -14,7 +14,7 @@ export function* mission() {
   const H = G.hard, s = G.sim, ok = k => !s.sealed[k], N = !H && !G.ui.best.n, tip = (t, m = 'alert') => { if (!H) G.say(t, m); }; yield N ? 2 : 5.6; // tip：教怎么做的话，严苛不说
   if (N) { tip('左上角到零，船壳就压溃。'); yield 3.6; } // 第一次玩：先认表，再只坏一处
 
-  const room = () => H || G.open_().length < 3; // 标准工况同时最多坏三处，手指点不过来
+  const room = () => H || G.open_().length < 3; // 标准里同时最多坏三处，手指点不过来
 
   // 一、一处漏水
   const k1 = pick(MOTOR, GAS); G.jolt(.5); yield .3; G.add(new Flange(k1)); yield 1; if (N) tip('先点亮着的工具，再点亮圈。');
