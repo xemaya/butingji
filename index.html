@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>不停机</title>
-<meta name="claude:search" content="不停机：3D 机械急救动作游戏。玩家是随机机械师，在风暴里抢修一台还在运转的九缸星形发动机，用扳手、钳子、焊枪、冷却瓶、油壶和铁锤，靠听节奏、看点火环找出故障，拆开前盖和齿轮组修到曲轴。写实金属光照，锌黄机舱漆与雷雨天空。类似外科手术触控游戏的修机器版，engine repair action game。">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="claude:search" content="不停机：3D 机械抢修动作游戏。玩家和机械助手“垫片”在雷雨里抢修一台还在运转的九缸星形发动机，用扳手、钳子、焊枪、冷却瓶、油壶和铁锤，靠听节奏、看点火环找出故障，拆开前盖和齿轮组修到曲轴。写实金属光照，锌黄漆面与雷雨天空。类似外科手术触控游戏的修机器版，engine repair action game。">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=Noto+Sans+SC:wght@500;700;900&display=swap">
 <link rel="stylesheet" href="css/style.css">
@@ -24,20 +24,43 @@
     <button id="focus" type="button"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/><circle id="fg" cx="50" cy="50" r="44" pathLength="100"/></svg><b>看穿</b><small>空格</small></button>
     <div id="cb"></div><div id="toast"></div>
   </div>
+
   <section id="menu">
-    <div id="skin"></div>
-    <div id="card">
-      <h1>不停机</h1>
-      <p id="tag">发动机一停，飞机就掉。<br>你得在它转着的时候把它修好。</p>
-      <div class="row"><button id="go" class="main" type="button">登机</button><button id="hard" class="ghost" type="button" aria-pressed="false">老手单</button></div>
-      <p id="note"></p>
+    <header id="card"><h1 id="title" aria-label="不停机"></h1><p id="tag"></p></header>
+    <div id="top"><button id="see" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v4.5h-4.5"/></svg>看机器</button><button id="snd" type="button" aria-label="声音开关"></button></div>
+    <div id="desk">
+      <div id="crew"><button id="mate" type="button" aria-label="和助手说话"></button><p id="note" aria-live="polite"></p></div>
+      <div id="bench">
+        <div id="rack" role="radiogroup" aria-label="选机器"></div>
+        <div id="cond"><span id="cond-l">工况</span><div id="hard" role="radiogroup" aria-labelledby="cond-l"><button type="button" role="radio" data-h="0">标准</button><button type="button" role="radio" data-h="1">严苛</button></div></div>
+        <button id="go" class="main" type="button">开始抢修</button>
+      </div>
     </div>
-    <button id="snd" type="button" aria-label="声音开关"></button>
   </section>
+
   <section id="result"><div id="bill"></div></section>
-  <section id="fail"><div class="box"><h2>没翻过去</h2><p id="f-p"></p><div class="row"><button id="f-re" class="main" type="button">再飞一趟</button><button id="f-me" class="ghost" type="button">回机库</button></div></div></section>
-  <section id="pause"><div class="box"><h2>停一下</h2><p class="kb">1–6 换工具，左右键换相邻的缸，Q 或右键看全机。右上角点火环、左上角带号码的故障都能直接点。拖空白处绕着看。</p><p class="tp">点工具就能换，点部件或点火环上的号码靠近，拖空白处绕着看。</p><p>右下角“看穿”攒满后能用：时间停住 6 秒，坏在哪、先救哪个一眼看清。一动手时间就接着走，之后 8 秒手上快得多。</p><div class="row"><button id="p-go" class="main" type="button">继续</button><button id="p-re" class="ghost" type="button">重飞</button><button id="p-me" class="ghost" type="button">回机库</button><button id="p-sn" class="ghost" type="button"></button></div></div></section>
-  <div id="boot"><b>不停机</b><span id="bootp">正在热车</span></div>
+
+  <section id="fail"><div class="box"><div class="pal" id="f-mate"></div><h2>没翻过去</h2><p id="f-p"></p><div class="row"><button id="f-re" class="main" type="button">再修一次</button><button id="f-me" class="ghost" type="button">回主界面</button></div></div></section>
+
+  <section id="pause"><div class="box"><h2>暂停</h2>
+    <dl class="kb"><dt><kbd>1</kbd>–<kbd>6</kbd></dt><dd>换工具</dd><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>换相邻的缸</dd><dt><kbd>Q</kbd>或右键</dt><dd>看全机</dd><dt><kbd>空格</kbd></dt><dd>看穿</dd></dl>
+    <p class="kb">点火环和左上角带号码的故障都能直接点。拖空白处，可以绕着机器看。</p>
+    <p class="tp">点工具就能换。点部件或点火环上的号码靠近，拖空白处绕着机器看。</p>
+    <p>右下角的“看穿”攒满后能用：时间停住 6 秒，标出每处故障和该先修哪个。一动手时间就继续，之后 8 秒修得更快。</p>
+    <div class="row"><button id="p-go" class="main" type="button">继续</button><button id="p-re" class="ghost" type="button">重新开始</button><button id="p-me" class="ghost" type="button">回主界面</button><button id="p-sn" class="ghost" type="button"></button></div></div></section>
+
+  <button id="show-x" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>退出</button>
+  <div id="cut" aria-hidden="true"><i></i><i></i></div>
+
+  <div id="boot">
+    <!-- 标题字：主界面用的也是这一份。“停”里的“口”是九段点火环 -->
+    <svg id="logo" viewBox="-6 0 652 200" role="img" aria-label="不停机">
+      <g class="ch"><path d="M4 12H198V42H4Z"/><path d="M92 50H128L20 146L-4 118Z"/><path d="M88 98L122 68V198H88Z"/><path d="M130 92L152 68L206 116L183 142Z"/></g>
+      <g class="ch" transform="translate(220)"><path d="M36 4H70L18 104L-4 78Z"/><path d="M32 86L62 38V198H32Z"/><path d="M119 0H153V15H119Z"/><path d="M72 20H200V41H72Z"/><path d="M72 116H200V158H177V137H95V158H72Z"/><path d="M92 146H180V167H154V198H100V178H122V167H92Z"/><g id="ring"><path style="--i:0" d="M126.6 45.8A34 34 0 0 1 145.4 45.8L139.2 62.8A16 16 0 0 0 132.8 62.8Z"/><path style="--i:5" d="M149.8 47.4A34 34 0 0 1 164.2 59.5L148.5 68.5A16 16 0 0 0 143.7 64.5Z"/><path style="--i:1" d="M166.6 63.6A34 34 0 0 1 169.8 82.0L152.0 78.9A16 16 0 0 0 150.9 72.7Z"/><path style="--i:6" d="M169.0 86.7A34 34 0 0 1 159.6 103.0L148.0 89.1A16 16 0 0 0 151.2 83.6Z"/><path style="--i:2" d="M156.0 106.0A34 34 0 0 1 138.4 112.4L138.4 94.3A16 16 0 0 0 144.3 92.2Z"/><path style="--i:7" d="M133.6 112.4A34 34 0 0 1 116.0 106.0L127.7 92.2A16 16 0 0 0 133.6 94.3Z"/><path style="--i:3" d="M112.4 103.0A34 34 0 0 1 103.0 86.7L120.8 83.6A16 16 0 0 0 124.0 89.1Z"/><path style="--i:8" d="M102.2 82.0A34 34 0 0 1 105.4 63.6L121.1 72.7A16 16 0 0 0 120.0 78.9Z"/><path style="--i:4" d="M107.8 59.5A34 34 0 0 1 122.2 47.4L128.3 64.5A16 16 0 0 0 123.5 68.5Z"/></g></g>
+      <g class="ch" transform="translate(440)"><path d="M0 46H30V2H60V46H88V74H60V198H30V74H0Z"/><path d="M24 84V122L8 156L-6 128Z"/><path d="M66 82L90 112L74 136L66 124Z"/><path d="M102 12H182V160H204V198H152V40H132V112C132 152 124 180 108 199L82 180C96 162 102 142 102 110Z"/></g>
+    </svg>
+    <span id="bootp">正在预热</span>
+  </div>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>
