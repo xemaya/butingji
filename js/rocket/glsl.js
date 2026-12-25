@@ -28,7 +28,7 @@ vec3 env(vec3 p,vec3 r,float ro){
  if(c<${f((RI + .02) ** 2)}){float q=(-b+sqrt(max(b*b-a*(c-${f(RI * RI)}),0.)))/a;vec3 h=p+r*q;float in_=ss(.25,-.10-ro*.4,h.z)*ss(-4.4,-3.9,h.x)*ss(2.75,2.55,h.x);
   if(in_>0.){float an=atan(h.y,-h.z),x=abs(fract((h.x+(h.y>0.?2.79:2.17))/1.24+.5)-.5)*1.24,y=(abs(an)-1.17)*${f(RI)},on=ss(-3.5,-3.2,h.x)*ss(1.4,1.2,h.x)*uLw,bl=.02+ro*q*.5;vec3 w=vec3(.10,.115,.12)*uKy+LC*on*(.42/(max(x-.18,0.)*max(x-.18,0.)+y*y+.12)+26.*sb(abs(x),.18,bl)*sb(abs(y),.03,bl));
    if(h.x>1.18)w=mix(.1,1.,uKy)*vec3(.34,.19,.05)*(.7+.6*ss(.5,1.,abs(fract(h.x/.264)-.5)*2.));w+=heatc(uT.y)*.10+vec3(.03,.10,.16)*(uI.x*exp(-2.*dot(h.xy-VA[0].xy,h.xy-VA[0].xy))+uI.y*exp(-2.*dot(h.xy-VA[1].xy,h.xy-VA[1].xy))+uI.z*exp(-2.*dot(h.xy-VA[2].xy,h.xy-VA[2].xy)));e=mix(e,w,in_);}}
- if(c>.27&&b<0.){float D=b*b-a*(c-.25);if(D>0.){float x=p.x+r.x*(-b-sqrt(D))/a,k=ss(-.40-ro,-.30+ro,x)*ss(3.15+ro,3.05-ro,x)*ss(0.,.05+ro*.2,D);e=mix(e,heatc(twx(x))+vec3(.05,.045,.04),k);}}
+ if(c>.27&&b<0.){float D=b*b-a*(c-.25);if(D>-ro*.1){float x=p.x+r.x*(-b-sqrt(max(D,0.)))/a,k=ss(-.40-ro,-.30+ro,x)*ss(3.15+ro,3.05-ro,x)*ss(-ro*.10,.05+ro*.55,D);e=mix(e,heatc(twx(x))+vec3(.05,.045,.04),k);}}
  return e;}
 float ggx(float nh,float a){float a2=a*a,d=nh*nh*(a2-1.)+1.;return a2/(3.1416*d*d);}
 vec3 spec(vec3 N,vec3 v,vec3 l,float a,vec3 F0){vec3 H=normalize(v+l);float nh=max(dot(N,H),0.),nl=max(dot(N,l),0.),nv=max(dot(N,v),.05),vh=max(dot(v,H),0.);float g=.25/max(mix(nl*nv,1.,a*.5+.1),.02);return (F0+(1.-F0)*pow(1.-vh,5.))*min(ggx(nh,a),60.)*g*nl;}

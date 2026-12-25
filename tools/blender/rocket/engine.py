@@ -65,7 +65,7 @@ RIN = .305; R0, R1 = .044, .098
 def pump(k):
     c = (P0, P1)[k]; m = ('cast', 'green')[k]; body = Piece(); a0, a1 = 62 * D2R, -270 * D2R
     pts, rf = spiral(lambda t: RIN + R0 + (R1 - R0) * t, a0, a1, R0, R1, 72 if LOD >= 1 else 40, .055); body.add(sweep(pts, rf, 20, m)); body.add(sweep([pts[-1], (.14, pts[-1][1], .055)], R1, 20, m, False), aim(weld(R1, .007), (.10, pts[-1][1], .055), (1, 0, 0)))
-    body.add(lathe([(.297, -.035), (.297, .118), (.303, .128), (.350, .128), (.358, .120), (.358, .060)], 88, 'bright', split=.5), lathe([(.297, .115), (.297, -.035)], 72, 'bright'), lathe([(.297, -.035), (.24, -.035), (.24, -.030), (.0, -.030)], 56, 'dark', split=.4))
+    body.add(lathe([(.297, -.035), (.297, .118), (.303, .128), (.350, .128), (.358, .120), (.358, .060)], 88, 'bright', split=.5), lathe([(.297, .115), (.297, -.035)], 72, 'bright'), lathe([(.297, -.035), (.24, -.035), (.24, -.030), (.0, -.030)], 56, 'dark', split=.4), cyl(.060, .066, 28, .004, 'steel').at(z=-.030))
     body.add(lathe([(.352, .062), (.372, .040), (.372, -.055), (.352, -.075)], 72, m)); body.add(bolts(.327, 18 if LOD >= 1 else 12, .017, .016, .128))
     # 背后：轴承座、涡轮壳、排气弯管
     body.add(lathe([(.0, -.40), (.235, -.40), (.245, -.39), (.245, -.20), (.262, -.185), (.352, -.185), (.360, -.177), (.360, -.082), (.352, -.075), (.30, -.075)], 64, m, split=.5), lathe([(.0, -.62), (.20, -.62), (.31, -.58), (.335, -.54), (.335, -.45), (.31, -.41), (.24, -.395)], 56, 'exh', split=.5), bolts(.325, 14, .016, .014, -.075, washer=False)); body.add(torus(.336, .012, 64, 8, 'steel').at(z=-.495))
@@ -139,7 +139,7 @@ def plumbing():
     for x in (-.10, .12, .28, 1.12, 1.84):
         for a in (237.8,): d = on(0, a, 1); S(5, turn(box(.030, .105, .012, .002, 1, 'bright'), np.stack([[1, 0, 0], np.cross(d, [1, 0, 0]), d], 1), on(x, a, rad(x) + .045)))
     # 推力室背后的两只摇摆作动筒
-    for s in (1, -1): a = np.array([-1.75, .40 * s, -1.02]); b = np.array([1.02, .42 * s, -.44]); m = a + (b - a) * .55; S(3, rod(a, m, .062, 'dark', 20), rod(m, b, .030, 'bright', 14), aim(join(cyl(.075, .04, 24, .006, 'steel'), cyl(.075, .04, 24, .006, 'steel').at(z=float(np.linalg.norm(m - a)) - .04)), a, b - a), cyl(.055, .10, 20, .006, 'steel').at(*b).at(z=-.05), cyl(.060, .12, 20, .006, 'steel').at(*a).at(z=-.06))
+    for s in (1, -1): a = np.array([-1.75, .40 * s, -1.02]); b = np.array([1.02, .42 * s, -.44]); m = a + (b - a) * .55; S(3, rod(a, m, .062, 'dark', 20), rod(m, b, .030, 'bright', 14), aim(join(cyl(.075, .04, 24, .006, 'steel'), cyl(.075, .04, 24, .006, 'steel').at(z=float(np.linalg.norm(m - a)) - .04)), a, b - a), cyl(.055, .10, 20, .006, 'steel').at(*b).at(z=-.05), cyl(.060, .12, 20, .006, 'steel').at(*a).at(z=-.06)); q = b * [0, 1, 1]; q /= np.linalg.norm(q); w = np.array([a[0], a[1], -math.sqrt(RI ** 2 - a[1] ** 2)]); S(3, rod(b, q * (rad(b[0]) + .01) + [b[0], 0, 0], .034, 'steel', 14), rod(a, w, .040, 'steel', 14), aim(cyl(.10, .035, 24, .006, 'steel'), w, a - w))  # 一头拉在推力室上，一头座在箭壳上
 
 def bottle():
     g = GAS; S(5, lathe([(.31 * math.sin(i / 22 * math.pi), -.31 * math.cos(i / 22 * math.pi)) for i in range(23)], 64, 'cham', split=9).at(rx=HP).at(g[0], 0, 0), torus(.310, .008, 72, 6, 'weld').at(ry=HP).at(g[0], 0, 0))
@@ -149,16 +149,18 @@ def bottle():
     S(5, sweep(fillet([(g[0] - .29, .0, .0), (-3.74, .0, .0), (-3.80, .16, .0), (TANK['x'] - .05, .16, 0)], .06, 6), .028, 14, 'steel'), aim(join(cyl(.044, .035, 6, .004, 'brass'), cyl(.036, .05, 20, .004, 'steel').at(z=-.05)), (g[0] - .33, 0, 0), (-1, 0, 0)), box(.13, .12, .11, .012, 2, 'cast').at(-3.70), aim(join(cyl(.030, .05, 20, .004, 'steel'), cyl(.040, .03, 20, .005, 'blue').at(z=.05)), (-3.70, .06, 0), (0, 1, 0)), aim(cyl(.075, .026, 28, .005, 'steel'), (TANK['x'] - .012, .16, 0), (1, 0, 0)))
     N('gas', g, ring(.082, .104, .062, 48, .008, 'bright').at(z=-.014), cyl(.090, .010, 40, 0, 'dial').at(z=.018), cyl(.060, .020, 32, .003, 'brass').at(z=-.030), cyl(.012, .016, 14, .003, 'dark').at(z=.028), den=6); N('needle', (0, 0, .040), box(.010, .066, .005, .001, 1, 'red').at(y=.024), den=6, parent='gas')
 
-def patches():  # 补上去的钢板：弯成那一段外壁的弧度，四角各一个点焊
+def patches():  # 补上去的钢板：弯成那一段外壁的弧度，中间压出一块凸台，边上一圈铆钉
     for z, (x, y) in enumerate(L['seams']):
-        c = skin(x, y, .012); n = np.array([0, c[1], c[2]]); n /= np.linalg.norm(n); o = c + n * .02; g = Piece(); m = sg(12, 7); a = []
+        c = skin(x, y, .012); n = np.array([0, c[1], c[2]]); n /= np.linalg.norm(n); o = c + n * .02; g = Piece(); m = sg(24, 14); a = []; lift = lambda u, w: .012 * min(1, max(0, (min(.20 - abs(u), .17 - abs(w)) - .040) / .014)) - .010 * max(0, 1 - min(.20 - abs(u), .17 - abs(w)) / .010) ** 2
         for side, up in ((1, .040), (-1, .014)):
             v = []; f = []; uv = []
             for i in range(m + 1):
-                for j in range(m + 1): u, w = -.20 + .40 * i / m, -.17 + .34 * j / m; r = rad(x + u) + up; th = math.atan2(y, c[2]) + w / rad(x); v.append((x + u - o[0], r * math.sin(th) - o[1], r * math.cos(th) - o[2])); uv.append((u, w))
+                for j in range(m + 1): u, w = -.20 + .40 * i / m, -.17 + .34 * j / m; r = rad(x + u) + up + (lift(u, w) if side > 0 else 0); th = math.atan2(y, c[2]) + w / rad(x); v.append((x + u - o[0], r * math.sin(th) - o[1], r * math.cos(th) - o[2])); uv.append((u, w))
             for i in range(m):
                 for j in range(m): t = (i * (m + 1) + j, (i + 1) * (m + 1) + j, (i + 1) * (m + 1) + j + 1, i * (m + 1) + j + 1); f.append(t if side > 0 else t[::-1])
             g.add(Piece(v, f, [[uv[i] for i in t] for t in f], [0] * len(f), 'patch')); a.append(v)
-        ed = [i * (m + 1) for i in range(m + 1)] + [m * (m + 1) + j for j in range(1, m + 1)] + [i * (m + 1) + m for i in range(m - 1, -1, -1)] + [j for j in range(m - 1, -1, -1)]; g.add(strip([a[1][i] for i in ed], [a[0][i] for i in ed], 'patch')); N(f'patch{z}', o, g, den=5)
+        ed = [i * (m + 1) for i in range(m + 1)] + [m * (m + 1) + j for j in range(1, m + 1)] + [i * (m + 1) + m for i in range(m - 1, -1, -1)] + [j for j in range(m - 1, -1, -1)]; g.add(strip([a[1][i] for i in ed], [a[0][i] for i in ed], 'patch'))
+        for u, w in [(s * .178, t * .148) for s in (-1, 1) for t in (-1, 0, 1)] + [(s * .062, t * .148) for s in (-1, 1) for t in (-1, 1)]: th = math.atan2(y, c[2]) + w / rad(x); r = rad(x + u) + .038; g.add(turn(dome(.012, 12, 4, .55, 'bolt'), frame_of((0, math.sin(th), math.cos(th))), (x + u - o[0], r * math.sin(th) - o[1], r * math.cos(th) - o[2])))
+        N(f'patch{z}', o, g, den=5)
 
 def build_engine(): chamber(); injector(); [pump(k) for k in (0, 1)]; [valve(k) for k in range(3)]; [flange(k, c) for k, c in L['flanges'].items()]; plumbing(); bottle(); patches()

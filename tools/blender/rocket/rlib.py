@@ -3,8 +3,12 @@
 import os, sys, re, json, math, random
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '../../..'))
 os.environ['SUB_LOD'] = os.environ.get('ROCKET_LOD', '1'); sys.path.insert(1, os.path.join(HERE, '../sub'))
+import lib; _sg = lib.sg
+if lib.LOD < 1: lib.sg = lambda n, lo=8, big=0: max(10 if n >= 14 and lo >= 8 else 1, _sg(n, lo, big))  # 手机档：少于十段的圆，边会被当成棱，圆管看着是八边形
 from lib import *
 from lib import sg
+def sweep(pts, r, seg=12, *a, **k): return lib.sweep(pts, r, max(seg, 40) if LOD < 1 and callable(r) and max(r(i / 8) for i in range(9)) > .05 else seg, *a, **k)  # 蜗壳、集合环这种粗管留十四段
+def torus(R, r, seg=48, sm=12, *a, **k): return lib.torus(R, r, seg, max(sm, 28) if LOD < 1 and r > .02 else sm, *a, **k)
 import numpy as np
 D2R = math.pi / 180; HP = math.pi / 2
 def _layout():

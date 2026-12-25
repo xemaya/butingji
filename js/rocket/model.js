@@ -37,10 +37,10 @@ void main(){
  else if(dt==7||dt==8){ // 一根根冷却管排成的壁：法线按管子的圆背来，管缝发暗，远看自己淡掉，不出摩尔纹。烧红的颜色跟着三段壁温走
   float th=atan(vP.y,vP.z),cn=(vP.x>${f(L.ring)}?320.:160.)/6.2831853,ph=th*cn,w=max(length(vec2(dFdx(vP.y),dFdx(vP.z))),length(vec2(dFdy(vP.y),dFdy(vP.z))))/max(length(vP.yz),.1)*cn,fa=ss(.38,.13,w),q=(fract(ph)*2.-1.)*.96,hp=sqrt(1.-q*q);vec3 tg=normalize(vec3(0.,cos(th),-sin(th)));gap=mix(.80,ss(.10,.62,hp),fa);float fn=ss(.27,.08,w);N=normalize(N*mix(1.,hp,fn)+tg*(dt==7?q:-q)*fn*.9);if(dot(N,Vv)<0.&&dt==8)N=normalize(N-Vv*dot(N,Vv)*1.2);
   float tw=twx(vP.x)*mix(1.,.93,ss(2.6,3.1,vP.x))+(fb(vec2(vP.x*2.6,th*2.2))-.5)*.16,dk=1.;for(int i=0;i<3;i++){vec2 z=(vP.xy-uSe[i].xy)*vec2(1.,1.9);dk*=1.-uSe[i].z*exp(-dot(z,z)*7.)*step(0.,vP.z);} // 有裂缝的地方周围压暗，虚线才看得清
-  float s1=fb(vec2(vP.x*5.,th*3.)),s2=fb(vec2(vP.x*7.+4.,th*3.4));al=mix(al,vec3(.40,.27,.16),ss(.40,.66,s1));al=mix(al,vec3(.22,.22,.36),ss(.52,.72,s2)*.8);if(dt==8)al=mix(vec3(.20,.13,.09),vec3(.05,.04,.04),ss(.35,.7,s1));al*=mix(1.,.24,ss(.30,.75,tw))*mix(.16,1.,gap)*mix(1.,dk,.6);em=heatc(tw)*mix(.10,1.,gap)*mix(.72,1.06,fa*hp+(1.-fa)*.6)*dk;T=vec3(1.,0.,0.);an=.5;ro=clamp(ro+.2*(D2.a-.5)+.30*ss(.05,.22,w),.15,1.);frk=0.;}
+  float s1=fb(vec2(vP.x*5.,th*3.)),s2=fb(vec2(vP.x*7.+4.,th*3.4));al=mix(al,vec3(.40,.27,.16),ss(.40,.66,s1));al=mix(al,vec3(.27,.25,.35),ss(.44,.86,s2)*.62);if(dt==8)al=mix(vec3(.20,.13,.09),vec3(.05,.04,.04),ss(.35,.7,s1));al*=mix(1.,.24,ss(.30,.75,tw))*mix(.16,1.,gap)*mix(1.,dk,.6);em=heatc(tw)*mix(.10,1.,gap)*mix(.72,1.06,fa*hp+(1.-fa)*.6)*dk;T=vec3(1.,0.,0.);an=.5;ro=clamp(ro+.2*(D2.a-.5)+.30*ss(.05,.22,w),.15,1.);frk=0.;}
  else if(dt==9){float w=twx(vP.x);em=mix(vec3(.02,.30,.55),vec3(.9,.18,.03),ss(.45,1.,w))*(.75+.45*n1(vec2(vP.x*22.-t*14.,vP.y*3.)));frk=0.;}
  else if(dt==10||dt==18){ // 起皱的箔
-  float c1=abs(D3.a-.5)*2.,c2=abs(texture(tDt,du*2.7+.2).a-.5)*2.;bump=-(min(c1*2.2,1.)*.0055+min(c2*2.4,1.)*.0030);bk=1.;al*=mix(vec3(1.),vec3(.62,.50,.42),ss(.42,.72,D2.a)*.6);ro=clamp(ro+.12*(D2.a-.5),.12,1.);if(dt==10)al*=1.-.62*ss(.0,.30,-wr);an=0.;}
+  float c1=abs(D3.a-.5)*2.,c2=abs(texture(tDt,du*2.7+.2).a-.5)*2.;c1=ss(.0,.62,c1);c2=ss(.0,.8,c2);bump=-(c1*.0040+c2*.0008);bk=.8;al*=mix(vec3(1.),vec3(.62,.50,.42),ss(.42,.72,D2.a)*.6);ro=clamp(ro+.10+.14*(D2.a-.5),.12,1.);if(dt==10)al*=1.-.62*ss(.0,.30,-wr);an=0.;}
  else if(dt==11){ // 箭壳内壁：蒙皮的搭接缝，环框和长桁下面两排铆钉，往下淌的水渍
   float arc=atan(vP.y,-vP.z)*${f(RI)},px=tri(vP.x,.62),ps=tri(arc,${f(12 * Math.PI / 180 * RI)}),rv=min(length(vec2(px-.070,tri(arc,.052))),length(vec2(ps-.075,tri(vP.x,.052)))),w=fwidth(rv)+.001,rb=1.-ss(.0085,.0085+w,rv),fd=ss(.022,.006,w),sm=1.-ss(.003,.003+w,tri(arc+.16,${f(36 * Math.PI / 180 * RI)}));
   al*=.88+.20*D2.a;al*=1.-.40*(1.-ss(.0085,.019,rv))*(1.-rb)*fd;al*=1.-.7*sm*fd;bump=(rb*.004-sm*.003)*fd+D.r*.0008;al=mix(al,al*vec3(.44,.38,.31),ss(.54,.80,run)*(.34+.6*cav));ro=clamp(ro+.18*(D2.a-.5),.1,1.);}
@@ -53,7 +53,7 @@ void main(){
  al*=1.-.50*cav*(.6+.6*D2.a);ro=mix(ro,.8,cav*.5);al=mix(al,al*vec3(.50,.42,.34),grime*(dt==1?.22:.32)*(1.-.5*edge));
  if(bump!=0.){vec3 a=dFdx(vP),b=dFdy(vP);float hx=dFdx(bump),hy=dFdy(bump);vec3 g=(cross(N,b)*hx+cross(a,N)*hy)*sign(dot(cross(a,b),N))/max(1e-9,abs(dot(cross(a,b),N)));N=normalize(N-g*bk);}
  // 霜：从阀往两边爬
- float fr=0.,co=0.;if(frk>0.){float g=(D.r+D3.a)*.5-.5,wd=dt==11||m1.w>0.?2.4:4.2;for(int i=0;i<3;i++){if(uI[i]<=0.)continue;vec2 q=vP.xy-VA[i].xy;float d=dot(q,q)+(vP.z<-.6?.05:0.);co+=uI[i]*uI[i]*exp(-d*1.05);fr=max(fr,uI[i]*1.25*exp(-d*wd));}fr=ss(.34,.56,fr+g*.9)*step(.01,fr);al=mix(al,vec3(.70,.80,.86)*(.82+.3*D.r),fr);ro=mix(ro,.72,fr);me*=1.-fr;an*=1.-fr;}
+ float fr=0.,co=0.;if(frk>0.){float g=(D.r+D3.a)*.5-.5,wd=dt==11||m1.w>0.?2.4:4.2;for(int i=0;i<3;i++){if(uI[i]<=0.)continue;vec2 q=vP.xy-VA[i].xy;float d=dot(q,q)+(vP.z<-.6?.05:0.);co+=uI[i]*uI[i]*exp(-d*1.05);fr=max(fr,uI[i]*1.25*exp(-d*wd));}float f0=ss(.10,.70,fr)*.42,fg=texture(tDt,du*3.1+.37).r-.5;fr=max(f0,ss(.26,.76,fr+g*.62+fg*.42))*step(.01,fr);al=mix(al,vec3(.70,.80,.86)*(.86+.22*D.r+.20*fg),fr);ro=mix(ro,.72,fr);me*=1.-fr;an*=1.-fr;}
  float burn=vO.y>1.?(vO.y-1.)*ss(.30,.02,abs(vL.x)+(D3.a-.5)*.16):vO.y;al=mix(al,vec3(.018,.015,.013)*(1.+D.r),burn);ro=mix(ro,.85,burn);me*=1.-burn;
  vec3 F0=mix(vec3(.04),al,me),df=al*(1.-me*.85);float a=max(ro*ro,.012);
  vec3 E=LC*A.r*uMa.x*uLw+KC*A.a*uMa.w*uKy+heatc(uT.x)*B.r*uMb.x+heatc(uT.y)*B.g*uMb.y+heatc(uT.z)*B.b*uMb.z+FC*B.a*uMb.w*uF*(1.+uSh*.5*sin(t*31.));
@@ -61,7 +61,8 @@ void main(){
  E+=vec3(.05,.20,.32)*co*ao+uFl*vec3(.7,.8,.85)*ao*.6;
  vec3 Nb=N;if(an>0.){vec3 q=cross(cross(T,Vv),T);Nb=normalize(mix(N,normalize(q+N*1e-4),an*.75));}vec3 R=reflect(-Vv,Nb);float nv=max(dot(N,Vv),0.),so=dt==12?0.:clamp(pow(nv+ao,exp2(-7.*a-1.))-1.+ao,0.,1.);
  vec4 k4=ro*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);float a4=min(k4.x*k4.x,exp2(-9.28*nv))*k4.x+k4.y;vec2 ab=vec2(-1.04,1.04)*a4+k4.zw;
- float li=dot(E,vec3(.3,.5,.2)),occ=min(1.,li*1.4+.10);vec3 col=df*E+env(vP,R,ro)*(F0*ab.x+ab.y)*so*mix(1.,occ,.75)*mix(.35,1.,gap)+em;
+ float li=dot(E,vec3(.3,.5,.2)),occ=min(1.,li*1.4+.10);vec3 RB=heatc(uT.x)*B.r*uMb.x+heatc(uT.y)*B.g*uMb.y+heatc(uT.z)*B.b*uMb.z; // 发红的壁照到金属上：烘出来的光一半当漫反射，一半当糊开的倒影
+ vec3 col=df*E+(env(vP,R,ro)*mix(1.,occ,.75)+RB*me*.55)*(F0*ab.x+ab.y)*so*mix(.35,1.,gap)+em;
  if(uAr.w>0.)col+=lit(vP,N,Vv,df,F0,a)*mix(.4,1.,ao);
  if(fr>0.)col+=fr*vec3(.05,.09,.12)*(li+.2)*(.5+D.r);
  if(dt==16)col=m0.rgb*m1.z*mix(.02,1.,uLw);else if(dt==17)col=m0.rgb*m1.z*step(.30,fract(h1(floor(vP.xy*31.))*7.+t*(.2+.6*h1(floor(vP.yx*29.)))));
@@ -106,7 +107,7 @@ export async function loadRocket(r, small, tick = () => { }) {
 }
 export class Model {
   constructor(d, g, tx, li, small) {
-    this.root = new THREE.Group(); this.n = {}; this.nodes = d.meshes.map(m => { const o = new THREE.Object3D(); o.position.set(...m.p); o.userData.p0 = o.position.clone(); o.userData.o = [0, 0, 0, /^(rotor|blade)/.test(m.n) ? 1 : 0]; if (m.n) this.n[m.n] = o; return o; }); d.meshes.forEach((m, i) => (m.parent ? this.n[m.parent] : this.root).add(this.nodes[i]));
+    this.root = new THREE.Group(); this.n = {}; this.nodes = d.meshes.map(m => { const o = new THREE.Object3D(); o.position.set(...m.p); o.userData.p0 = o.position.clone(); o.userData.o = [0, 0, 0, /^(rotor|blade|patch)/.test(m.n) ? 1 : 0]; if (m.n) this.n[m.n] = o; return o; }); d.meshes.forEach((m, i) => (m.parent ? this.n[m.parent] : this.root).add(this.nodes[i]));
     this.nt = new THREE.DataTexture(this.nd = new Float32Array(4 * NB * 4), 4, NB, THREE.RGBAFormat, THREE.FloatType); this.nt.needsUpdate = true; const G = this.geo = new THREE.BufferGeometry(), at = (k, a, n, q) => G.setAttribute(k, new THREE.BufferAttribute(a, n, q)); at('pq', g.pq, 4); at('nu', g.nu, 2, true); at('uv', g.uv, 2, true); at('k', g.k, 4); G.setIndex(new THREE.BufferAttribute(g.ix, 1));
     const md = new Float32Array(64 * 2 * 4), c = new THREE.Color(); d.mats.forEach((n, i) => { const q = MT[n] || MT.steel; c.set(q[0]); md.set([c.r, c.g, c.b, q[1]], i * 4); md.set([q[3], q[2], q[4] || 0, n === 'rib' || n === 'str' ? 1 : 0], (64 + i) * 4); }); const tM = new THREE.DataTexture(md, 64, 2, THREE.RGBAFormat, THREE.FloatType); tM.needsUpdate = true;
     const u = this.u = Object.assign({}, U, { tN: { value: this.nt }, uSt: { value: d.step }, tA: { value: tx[0] }, tB: { value: tx[1] }, tDt: { value: detail() }, tM: { value: tM }, uMa: { value: new THREE.Vector4(li.lamp, 1, 1, li.key) }, uMb: { value: new THREE.Vector4(li.red0, li.red1, li.red2, li.fire) }, uDe: { value: d.dens } });

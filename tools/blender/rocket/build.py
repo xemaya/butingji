@@ -111,7 +111,7 @@ def geo(uv, cl, rot, dens):
     from ice import ice; ic = []; iq = []
     for k in range(3): P, Nn, Fi, R, B = ice(k); q = np.concatenate([np.round(P / STEP), octn(Nn), np.round(R / STEP), np.round(B * 255)[:, None]], 1).astype(np.int64); u, d = index(Fi.ravel(), q); ic.append(dict(v=len(u), i=len(d))); iq.append((u, d))
     vb = np.concatenate(vb); ib = np.concatenate(ib); iv = np.concatenate([u for u, _ in iq]); ii = np.concatenate([d for _, d in iq]); df = lambda a: np.diff(a, axis=0, prepend=np.zeros((1, a.shape[1]), np.int64)); dl, di = df(vb), df(iv); raw = b''.join([planes(zig(dl[:, i]), 3 if i < 7 else 1) for i in range(11)]) + planes(ib, 3) + b''.join(planes(zig(di[:, i]), 2) for i in range(9)) + planes(ii, 2)
-    out.update(nv=len(vb), ni=len(ib), ice=ic, data=base64.b64encode(zlib.compress(raw, 9)).decode()); f = os.path.join(OUT, 'engine.json'); json.dump(out, open(f, 'w'), ensure_ascii=False, separators=(',', ':')); log('几何', len(vb), '顶点', len(ib) // 3, '三角形，冰', len(ii) // 3, round(os.path.getsize(f) / 1e6, 2), 'MB')
+    out.update(nv=len(vb), ni=len(ib), ice=ic, data=base64.b64encode(zlib.compress(raw, 9)).decode()); f = os.path.join(OUT, 'engine.json'); json.dump(out, open(f, 'w'), ensure_ascii=False, separators=(',', ':')); bpy.data.objects.remove(o); log('几何', len(vb), '顶点', len(ib) // 3, '三角形，冰', len(ii) // 3, round(os.path.getsize(f) / 1e6, 2), 'MB')
 
 os.makedirs(OUT, exist_ok=True); uv, cl, rot, dens = pack(); RES = int(os.environ.get('ROCKET_RES', N_))
 if ARG[:1] == ['share']: sys.exit()
