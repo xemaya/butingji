@@ -14,8 +14,9 @@
          flow   从主界面进来、打完、退出、再进来
   size   画面大小，比如 764x353，可以写几个；all 是手机和电脑五种。不写就是 764x353
   slow   手多慢，1 是平常，1.6 是慢手
+  want   指定看穿时坏哪个零件，值由机器定，机器读 G.want。不写就随机
   watch  写上就按真实速度放，看得到拇指；不写就尽快算完，不画三维画面
-机器页要有 window.JH：G.hud 是共用界面，frame(dt, draw) 走一帧，r 是渲染器。别的都不用给，测试只看界面交出来的数据和画出来的圈、箭头、虚线。
+机器页要有 window.JH：G.hud 是共用界面，frame(dt, draw) 走一帧，r 是渲染器。有看穿的机器再给一个 host.odd()，返回不对劲那个零件在屏幕上的 {x, y}，测试照着点。别的都不用给，测试只看界面交出来的数据和画出来的圈、箭头、虚线。
 遮挡只在按着操作时量；点中零件的那一下手本来就在零件上，不算。报出很高的数字时先用 watch 看一眼，再下结论。 -->
 <style>
 body{margin:0;padding:16px;background:#14201d;color:#ece8d6;font:15px/1.5 "PingFang SC","Microsoft YaHei",sans-serif}

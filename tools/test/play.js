@@ -55,6 +55,16 @@ export class Player {
     if (!same()) return; this.thumb.down(c.x, c.y); await this.step(4);
   }
 
+  // ---- 现场的人、来电、看穿 ----
+  // 该让就让：来电点一下下一句；第一次教学照着字按住、松手；头像红了、手上又没活，就按住等它退；“看穿”亮了就点，看一会儿，挑出不对劲的那个
+  async story() {
+    const h = this.hud; if (h.calling) { await this.sec(.9 * this.slow); if (h.calling) await this.tap(h.W * .5, h.H * .5); return true; } if (h.les && !h.held) { await this.sec(.6 * this.slow); await this.press(() => !h.les || h.les.st === 1); return true; }
+    if (this.look.d.seeing) { await this.sec(2 * this.slow); const o = h.host.odd && h.host.odd(); if (o && this.look.d.seeing) await this.tap(o.x + er(20), o.y + er(20)); await this.sec(.5); return true; } if (this.look.t) return false;
+    const a = this.look.d.act; if (a && a.line != null && a.v >= a.line && !a.stuck) { await this.sec(.3 * this.slow); await this.press(() => { const b = this.look.d.act; return !b || b.stuck || b.v < b.line - .20; }); return true; }
+    if (this.look.d.look) { await this.sec(.6 * this.slow); const b = this.look.rect(h.e.eye); await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); if (!this.look.d.seeing) await this.sec(.3); if (!this.look.d.seeing) this.look.worst('点了看穿没反应'); return true; } return false;
+  }
+  async press(end) { const b = this.look.rect(this.hud.e.pal.querySelector('.ring')); this.taps++; this.thumb.down((b.l + b.r) / 2, (b.t + b.b) / 2); await this.step(2); if (!this.hud.held) this.look.worst('按住头像没反应'); await this.until(end, 9); await this.sec(.15 * this.slow); this.thumb.up(); await this.step(2); }
+
   // ---- 一处故障、一整局 ----
   async fix(s) { // 点工具，点坏处，修到松开为止。返回修好没有
     const h = this.hud, L = this.look, t = s.t, sw = this.slow; if (!L.t) { const k = this.need(t); if (h.tool !== k) { await this.sec(.5 * sw); await this.tool(k); } await this.sec(.5 * sw); await this.until(() => h.host.ready(), 2); const q = (L.d.spots || []).find(q => q.t === t); if (!q || !this.clear(q)) return false; await this.tap(q.x + er(22), q.y + er(22)); await this.sec(.35); }
@@ -62,11 +72,11 @@ export class Player {
     const r = L.rec(b), t0 = this.time; while (h.on && L.t === b && !b.done && this.fits(b)) { await this.work(b); if (this.time - t0 > 40) { r.stuck++; await this.blank(); return false; } } r.n += b.done ? 1 : 0; await this.step(6); return true;
   }
   async game(stop = 400) { // 从现在打到出结算。返回结果
-    const h = this.hud, L = this.look, end = h.end, t0 = this.time, tap0 = this.taps; let none = 0, miss = 0; while (h.on && this.time - t0 < stop) {
+    const h = this.hud, L = this.look, end = h.end, t0 = this.time, tap0 = this.taps; let none = 0, miss = 0; while ((h.on || h.calling) && this.time - t0 < stop) { if (await this.story()) continue;
       if (L.t && !L.t.done) { await this.fix({ t: L.t }); continue; } const s = h.host.ready() ? this.spot() : null; if (s) { none = 0; const ok = await this.fix(s); miss = ok ? 0 : miss + 1; if (miss > 5) { L.worst('点了坏处没反应', 1, L.kind(s.t)); await this.blank(); miss = 0; } continue; }
       await this.step(6); if (!(L.d.cards || []).length || !h.host.ready() || L.t) { none = 0; continue; } // 有故障牌，却没有点得到的圈：先点牌，再不行就点空白退回去
       none++; if (none === 6 || none === 40) await this.card(); else if (none === 16 || none === 24 || none === 32) await this.blank(); else if (none > 56) { L.worst('有故障牌，却找不到地方点', 1, L.d.cards[0].text); none = 0; }
     }
-    const time = this.time - t0; await this.until(() => end.classList.contains('on'), 12); const win = end.classList.contains('win'); return { win, rank: end.querySelector('.h-rank').textContent, note: end.querySelector('p').textContent, time: Math.round(time), taps: this.taps - tap0, end: end.classList.contains('on') };
+    const time = this.time - t0; await this.until(() => end.classList.contains('on') || h.calling, 12); while (h.calling) await this.story(); await this.until(() => end.classList.contains('on'), 12); const win = end.classList.contains('win'); return { win, rank: end.querySelector('.h-rank').textContent, note: end.querySelector('p').textContent, time: Math.round(time), taps: this.taps - tap0, end: end.classList.contains('on') };
   }
 }

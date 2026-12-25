@@ -21,7 +21,7 @@ function sight(p) { // 整局里量到的界面问题
 }
 async function game(id, size, o) {
   const w = await page(id, size); if (!w) { say('打得开', false, errs[0] || '四十秒没准备好'); return []; } const K = [];
-  for (const side of [1, -1]) { group = `${id} ${size.join('×')} 整局 ${side > 0 ? '右手' : '左手'}`; now(group); const p = new Player(w, { ...o, side }); p.hud.host.again(); const r = await p.game(); say('打完并修好', r.win, `${r.win ? '评级 ' + r.rank : r.end ? r.note : '没打完'}，${r.time} 秒，点了 ${r.taps} 下`); sight(p); noErr(); K.push(p.look.kinds); p.free(true); } return K;
+  for (const side of [1, -1]) { group = `${id} ${size.join('×')} 整局 ${side > 0 ? '右手' : '左手'}`; now(group); const p = new Player(w, { ...o, side }); if (Q.get('want')) w.JH.G.want = Q.get('want'); p.hud.host.again(); const r = await p.game(); say('打完并修好', r.win, `${r.win ? '评级 ' + r.rank : r.end ? r.note : '没打完'}，${r.time} 秒，点了 ${r.taps} 下`); sight(p); noErr(); K.push(p.look.kinds); p.free(true); } return K;
 }
 async function faults(id, size, o, K = []) {
   if (!K.length) K = await game(id, size, o); const w = await page(id, size, 1); if (w) for (const side of [1, -1]) { now(`${id} ${size.join('×')} 严苛 ${side > 0 ? '右手' : '左手'}`); const p = new Player(w, { ...o, side }); p.hud.host.again(); await p.game(200); K.push(p.look.kinds); p.free(true); }
@@ -30,12 +30,12 @@ async function faults(id, size, o, K = []) {
 }
 
 async function slips(id, size, o) {
-  const w = await page(id, size); group = `${id} ${size.join('×')} 误操作`; now(group); if (!w) { say('打得开', false, errs[0] || ''); return; } const p = new Player(w, { ...o, side: 1 }), h = p.hud, L = p.look, T = p.thumb, n = h.tools.length, bit = () => !!L.t; h.host.again(); await p.sec(.5);
+  const w = await page(id, size); group = `${id} ${size.join('×')} 误操作`; now(group); if (!w) { say('打得开', false, errs[0] || ''); return; } const p = new Player(w, { ...o, side: 1 }), h = p.hud, L = p.look, T = p.thumb, n = h.tools.length, bit = () => !!L.t; h.host.again(); await p.sec(.5); while (h.calling) await p.story();
   // 工具栏
   const R = L.rect(h.e.rail), B = h.tools.map(b => L.rect(b)), W = h.W; say(`工具栏 ${n} 件，居中`, Math.abs((R.l + R.r) / 2 - W / 2) < 2, `偏 ${Math.abs((R.l + R.r) / 2 - W / 2).toFixed(1)} 像素`); const s = Math.min(...B.map(b => Math.min(b.r - b.l, Math.min(b.b, h.H) - b.t))); say('每件都够大，手指点得准', s >= 44, `最窄的一边 ${Math.round(s)} 像素`);
   await p.tool(n - 1); say('点工具：拿起来', h.tool === n - 1); const key = k => w.dispatchEvent(new w.KeyboardEvent('keydown', { key: String(k), code: 'Digit' + k })); key(1); const a = h.tool === 0; key(n + 1); say(`数字键 1 到 ${n} 换工具`, a && h.tool === 0 && (key(n), h.tool === n - 1));
   // 等第一处故障
-  h.host.again(); await p.step(2); const find = async () => { await p.until(() => h.host.ready() && p.spot(), 25); return p.spot(); }; let q = await find(); if (!q) { say('等到一处故障', false); return; } const tapIt = async (x = 0, y = 0) => { q = await find(); q && await p.tap(q.x + x, q.y + y); await p.sec(.5); }, need = () => p.need(q.t), other = () => { const N = [].concat(h.host.need(q.t)); return h.tools.findIndex((_, i) => !N.includes(i)); };
+  h.host.again(); await p.step(2); const find = async () => { for (let i = 0; i < 60 && !(h.host.ready() && p.spot()); i++) if (!await p.story()) await p.sec(.5); return p.spot(); }; let q = await find(); if (!q) { say('等到一处故障', false); return; } const tapIt = async (x = 0, y = 0) => { q = await find(); q && await p.tap(q.x + x, q.y + y); await p.sec(.5); }, need = () => p.need(q.t), other = () => { const N = [].concat(h.host.need(q.t)); return h.tools.findIndex((_, i) => !N.includes(i)); };
   const right = async (x, y) => { for (let i = 0; i < 3 && !bit(); i++) { q = await find(); if (!q) return; if (h.tool !== need()) await p.tool(need()); await tapIt(x, y); } }; // 拿对工具再点。坏处可能刚好变了样、要换工具，所以最多三次
   await tapIt(); say('空手点坏处：不咬', !bit()); await p.tool(other()); say('点工具：不会自己咬上去', !bit()); await tapIt(); say('工具不对：不咬', !bit()); await right(); say('工具对了：咬住', bit());
   { T.down(p.home().x, p.home().y); for (let i = 0; i < 8; i++) { T.move(T.x + 3, T.y + 3); await p.step(); } T.up(); await p.sec(.4); say('修到一半抬手：还咬着', bit()); }
@@ -44,11 +44,11 @@ async function slips(id, size, o) {
   for (const [x, y] of [[24, 12], [-20, 18]]) { await p.until(() => h.host.ready(), 2); if (bit()) await p.blank(); await right(x, y); say(`点偏 ${Math.round(Math.hypot(x, y))} 像素：也咬得住`, bit()); await p.blank(); }
   { const c = h.pz.classList, b = L.rect(h.e.pz); await p.tap((b.l + b.r) / 2, (b.t + b.b) / 2); const on = c.contains('on'), v = L.d.main; await p.sec(1); say('暂停：时间不走', on && L.d.main === v); const g = L.rect(h.pz.querySelector('button')); await p.tap((g.l + g.r) / 2, (g.t + g.b) / 2); say('继续', !c.contains('on')); }
   // 两处挨着：重开一局，每次先等一会儿再修，让坏处攒起来。量最近的两处隔多远；往另一处那边点偏 12 像素，也要认对（两处用同一件工具就无所谓）
-  { let m = 1e9, who = '', wrong = 0, bad = ''; h.host.again(); await p.sec(.5); while (h.on) {
+  { let m = 1e9, who = '', wrong = 0, bad = ''; h.host.again(); await p.sec(.5); while (h.on) { if (await p.story()) continue;
     if (bit()) { await p.fix({ t: L.t }); continue; } await p.until(() => h.host.ready() && !bit() && (L.d.spots || []).length, 12); h.host.home(); await p.sec(2); const S = (h.host.ready() && !bit() && L.d.spots) || []; for (const a of S) for (const b of S) { if (a === b) continue; const d = Math.hypot(a.x - b.x, a.y - b.y); if (d < m) { m = d; who = `${L.kind(a.t)}和${L.kind(b.t)}`; } if (d > 40 && p.need(a.t) !== p.need(b.t) && h.host.find(a.x + (b.x - a.x) / d * 12, a.y + (b.y - a.y) / d * 12) === b.t) { wrong++; bad = `，点${L.kind(a.t)}认成${L.kind(b.t)}（隔 ${Math.round(d)}）`; } }
     const s = p.spot(); if (s) await p.fix(s); else if (!bit()) await p.card(); }
     say('两处挨着：点哪处认哪处', !wrong, m < 1e9 ? `最近的两处隔 ${Math.round(m)} 像素（${who}）${m < 40 ? '，手指分不开，点中哪处都要能接着修' : ''}${wrong ? `，认错 ${wrong} 次${bad}` : ''}` : '没碰到同时坏两处'); }
-  p.free(true); const v = await page(id, size, 1); if (v) { const p2 = new Player(v, o); p2.hud.host.again(); await p2.until(() => p2.hud.host.ready() && p2.spot(), 25); const s = p2.spot(); if (s) { const want = !!v.document.querySelector('.h-tool.want'); await p2.tool(p2.need(s.t)); const c = p2.spot(); await p2.tap(c.x, c.y); await p2.sec(.6); say('严苛：没有提示，也能修', !want && !!p2.look.t && !p2.look.seen(p2.hud.e.tip)); } p2.free(true); } noErr();
+  p.free(true); const v = await page(id, size, 1); if (v) { const p2 = new Player(v, o); p2.hud.host.again(); for (let i = 0; i < 60 && !(p2.hud.host.ready() && p2.spot()); i++) if (!await p2.story()) await p2.sec(.5); const s = p2.spot(); if (s) { const want = !!v.document.querySelector('.h-tool.want'); await p2.tool(p2.need(s.t)); const c = p2.spot(); await p2.tap(c.x, c.y); await p2.sec(.6); say('严苛：没有提示，也能修', !want && !!p2.look.t && !p2.look.seen(p2.hud.e.tip)); } p2.free(true); } noErr();
 }
 
 // 窗口在后面时浏览器不走动画，换成自己推

@@ -1,5 +1,5 @@
 // 眼睛：记下界面这一帧交出来的数据和画出来的手势图，量遮挡、重叠、裁字、出屏。只认识 js/hud.js，不认识任何机器
-const NAME = { num: '数字', gas: '油压或氧气', mate: '助手', cards: '故障牌', tip: '提示', mini: '小图', pz: '暂停', rail: '工具栏', act: '临时按钮', eye: '看穿' };
+const NAME = { num: '数字', gas: '油压或氧气', mate: '助手', cards: '故障牌', tip: '提示', mini: '小图', pz: '暂停', rail: '工具栏', act: '临时按钮', eye: '看穿', pal: '头像', say: '头像的话', ask: '问话' };
 const hit = (a, b, g = 0) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > g && Math.min(a.b, b.b) - Math.max(a.t, b.t) > g, inside = (b, x, y, m = 0) => x > b.l - m && x < b.r + m && y > b.t - m && y < b.b + m;
 const disc = (p, r, f) => { let n = 0, k = 0; for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) { const x = i / 6 * r, y = j / 6 * r; if (x * x + y * y > r * r) continue; n++; f(p.x + x, p.y + y) && k++; } return k / n; }; // 圆里有百分之几满足 f
 const over = (b, f) => { let k = 0; for (let i = 0; i <= 10; i++) for (let j = 0; j <= 4; j++) f(b.l + (b.r - b.l) * i / 10, b.t + (b.b - b.t) * j / 4) && k++; return k / 55; };
@@ -25,9 +25,9 @@ export class Look {
   }
   // 每走几帧量一次。thumb 是那根拇指；镜头停稳、咬住或松开过了 0.7 秒才量
   check(thumb, dt) {
-    const h = this.hud, t = this.t, key = t || 'all'; if (key !== this.key || !h.host.ready()) this.still = 0; if (key !== this.key) { this.key = key; this.age = 0; if (t) this.wide = false; } this.still += dt; this.age += dt; if (!h.on || h.paused) return; this.n++; const W = h.W, H = h.H, B = this.boxes();
+    const h = this.hud, t = this.t, key = t || 'all'; if (key !== this.key || !h.host.ready()) this.still = 0; if (key !== this.key) { this.key = key; this.age = 0; if (t) this.wide = false; } this.still += dt; this.age += dt; if (!h.on || h.paused || h.calling || h.les || this.d.seeing) { this.still = 0; return; } this.n++; const W = h.W, H = h.H, B = this.boxes();
     for (const { n, b, e } of B) { if (b.l < -1 || b.t < -1 || b.r > W + 1 || b.b > H + 1 && n !== '工具栏') this.worst('出屏：' + n); if (e && e.scrollWidth > e.clientWidth + 2 && this.w.getComputedStyle(e).overflow !== 'visible') this.worst('裁字：' + n, 1, e.textContent); }
-    for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) if (!(B[i].n === '助手的话' && B[j].n === '助手') && hit(B[i].b, B[j].b, 1)) this.worst(`重叠：${B[i].n}和${B[j].n}`, 1, (B[i].e || B[j].e)?.textContent.slice(0, 16));
+    for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) if (!(B[i].n === '助手的话' && B[j].n === '助手') && !(B[i].n === '头像' && B[j].n === '头像的话') && hit(B[i].b, B[j].b, 1)) this.worst(`重叠：${B[i].n}和${B[j].n}`, 1, (B[i].e || B[j].e)?.textContent.slice(0, 16));
     if (this.still < .3 || this.age < .7) return;
     if (t && !t.done && this.part) {
       const p = this.part, k = this.rec(t), ui = disc(p, 34, (x, y) => B.some(q => inside(q.b, x, y))); if (ui > k.ui) { k.ui = ui; k.at = B.filter(q => disc(p, 34, (x, y) => inside(q.b, x, y))).map(q => q.n).join('、') + ` ${Math.round(p.x)},${Math.round(p.y)}`; } if (p.x < 34 || p.y < 20 || p.x > W - 34 || p.y > H - 20) this.worst('零件出屏', 1, `${this.kind(t)} ${Math.round(p.x)},${Math.round(p.y)}`);
