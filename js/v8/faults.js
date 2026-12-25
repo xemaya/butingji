@@ -52,7 +52,7 @@ export class Core extends Seam { // 水箱接缝裂了
 }
 export class Gasket extends Seam { // 缸垫冲开了，缸压往外漏
   constructor(j = 0) { super({ j, fix: 5, label: '缸垫漏气', cause: '缸垫冲开了' }); const [a, b] = L.gasket[j]; this.init([0, .2, .42, .62, .82, 1].map((k, i) => BK(0, lerp(a, b, k), L.deck + (i % 2 ? .045 : -.035), L.half + .05)), .0095); }
-  fx(e) { e.dead += 1; e.hot *= 1.10; } after() { return '少一个缸'; } cyl() { return this.j ? 4 : 2; } jet() { return { p: this.mid(), n: V(0, -.35, .94), q: (1 - this.p * .8) * .7, hot: 1 }; }
+  fx(e) { e.dead += 1; e.hot *= 1.10; } after() { return '少一个缸'; } cyl() { return this.j ? 2 : 1; } jet() { return { p: this.mid(), n: V(0, -.35, .94), q: (1 - this.p * .8) * .7, hot: 1 }; }
 }
 export class Mud extends Fault { // 泥沙糊住进风口：按住冲
   constructor() { super({ fix: 3, label: '水箱糊住', cause: '泥沙糊住进风口' }); this.hp = 1; } fx(e) { e.cool *= lerp(1, .68, this.hp); } born() { G.body.mud(1); } gone() { G.body.mud(0); } a() { return xy(L.mud); } need() { return WA; } hint() { return [WA, '按住，冲干净']; } part() { return G.body.n.mud; } down() { }
@@ -118,8 +118,8 @@ export class Nut extends Fault { // 缸盖两头的快拆
 }
 export class Shard extends Fault { // 断气门卡在缸口：活塞顶上来就把它压死，下去的空当才拖得动
   constructor(i) { super({ i, view: 'head', boss: 1, fix: 4, label: '夹出断气门', cause: '活塞下去才拔得动' }); this.k = L.shard[i]; this.home = BK(0, L.near[this.k] + (i ? .16 : -.16), L.deck + .10, i ? -.06 : .08); this.q = 0; } a() { return this.home.clone(); } hole() { return this.home.clone(); } need() { return PL; } hint() { return [PL, '活塞下去时往外拖']; } part() { return G.body.n['shard' + this.i]; }
-  born() { const n = this.part(); n.visible = true; n.position.copy(this.home); } gone() { this.part().visible = false; } get free() { return G.body.rise(this.k) < .60; } // 活塞在下半截，手里才松
-  down() { this.hd = true; this.q = 0; A.grab(); } up() { this.hd = false; this.back(); } back() { this.q = 0; const n = this.part(); if (n && !this.done) n.position.copy(this.home); }
+  born() { this.part().visible = true; this.sit(); } gone() { this.part().visible = false; } sit() { G.body.shard(this.i, this.k); } get free() { return G.body.rise(this.k) < .60; } // 活塞在下半截，手里才松
+  down() { this.hd = true; this.q = 0; A.grab(); } up() { this.hd = false; this.back(); } back() { this.q = 0; if (this.part() && !this.done) this.sit(); }
   move(x, y) { this.idle = 0; const h = G.scr(this.home), d = D2(h, x, y) / (88 * Math.min(1.2, G.fz)); if (!this.free) { if (d > .5 && !(this.pin > 0)) { this.pin = .5; this.bad += .2; A.slip(); G.note('顶住了', this.a(), 1); G.drop(); this.hd = false; this.back(); } return; } this.q = d; this.part().position.copy(G.wld(lerp(h.x, x, .6), lerp(h.y, y, .6), h.d - .15)); if (d >= 1) { A.pull(); A.clink(); G.fx.spark(this.home, 14, 3); this.finish(qt(this.tw, 4, 7, 13), 2); } }
-  upd(dt) { super.upd(dt); if (this.pin > 0) this.pin -= dt; } draw(o) { const s = o.at(this); if (this.hd) o.gauge(s, this.q, this); else o.mark(s, this); if (this.free) o.arrow(s, this); else o.shut(s, this); }
+  upd(dt) { super.upd(dt); if (this.pin > 0) this.pin -= dt; if (!this.hd && !this.done) this.sit(); } draw(o) { const s = o.at(this); if (this.hd) o.gauge(s, this.q, this); else o.mark(s, this); if (this.free) o.arrow(s, this); else o.shut(s, this); }
 }

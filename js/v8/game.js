@@ -116,11 +116,13 @@ export const G = {
   spawn(name) { if (this.faults.some(f => f.constructor.name === name && !f.done) || !this.hard && this.open_().length >= 3 || this.done) return false; return !!make(name); }, // 标准同时最多坏三处
 
   // 曲轴、皮带、路面，以及每个缸点火的那一响
-  machines(gd) {
-    const m = this.m, s = this.sim, play = this.state === 'play' || this.state === 'win', rp = play ? s.rpm : .72, rps = (.34 + 1.10 * rp) * (1 - m.open * .42); this.mr = .28 + .78 * rp; const c0 = m.cyc; m.ang = (m.ang + rps * TAU * gd) % (TAU * 2); m.cyc += rps / 2 * gd; m.mark += this.mr * gd; m.fan += rps * 9 * gd; m.belt += rps * gd * (1 - m.slack * .55); m.road += (5 + 15 * (play ? lerp(1, .55, s.bend) : .7)) * gd * (this.over ? .4 : 1);
-    m.lean = damp(m.lean, play ? s.bend * (Math.floor(s.lap * 3 + s.s / 13) % 2 ? 1 : -1) : 0, 3, gd); const e = this.e, dead = new Set(play ? this.faults.filter(f => !f.done && f.cyl).map(f => f.cyl()) : []); if (play && m.lever > .5) for (let k = 0; k < 4; k++) dead.add(k); this.deadset = dead;
-    for (let j = 0; j < 8; j++) if (Math.floor(c0 - j / 8) !== Math.floor(m.cyc - j / 8)) { const k = L.order[j], off = dead.has(k) || play && s.thr < .12; this.body.fire(k, off ? 0 : .35 + .65 * (play ? s.thr : .8)); if (!this.over && this.state !== 'done') off ? A.gap(k) : A.pot(k, play ? .35 + .65 * s.thr : .5, this.slow); if (play && e.pow < .9 && Math.random() < .5) A.ping(); }
+  // o 是演示用的：自己定转速、哪几个缸不响、车速；返回这一帧点了哪几个缸
+  machines(gd, o = {}) {
+    const m = this.m, s = this.sim, play = this.state === 'play' || this.state === 'win', rp = play ? s.rpm : .72, rps = o.rps ?? (.34 + 1.10 * rp) * (1 - m.open * .42), hit = []; this.mr = .28 + .78 * rp; const c0 = m.cyc; m.ang = (m.ang + rps * TAU * gd) % (TAU * 2); m.cyc += rps / 2 * gd; m.mark += this.mr * gd; m.fan += rps * 9 * gd; m.belt += rps * gd * (1 - m.slack * .55); m.road += (o.v ?? 5 + 15 * (play ? lerp(1, .55, s.bend) : .7)) * gd * (this.over ? .4 : 1);
+    m.lean = damp(m.lean, play ? s.bend * (Math.floor(s.lap * 3 + s.s / 13) % 2 ? 1 : -1) : 0, 3, gd); const e = this.e, dead = o.dead || new Set(play ? this.faults.filter(f => !f.done && f.cyl).map(f => f.cyl()) : []); if (play && m.lever > .5) for (let k = 0; k < 4; k++) dead.add(k); this.deadset = dead; A.mask = 0; dead.forEach(k => A.mask |= 1 << k);
+    for (let j = 0; j < 8; j++) if (Math.floor(c0 - (j + .5) / 8) !== Math.floor(m.cyc - (j + .5) / 8)) { const k = L.order[j], off = dead.has(k) || play && s.thr < .12; hit.push(k); this.body.fire(k, off ? 0 : .35 + .65 * (o.thr ?? (play ? s.thr : .8))); if (!this.over && this.state !== 'done') off ? A.gap(k) : A.pot(k, play ? .35 + .65 * s.thr : .5, this.slow); if (play && !this.over) { if (e.pow < .9 && Math.random() < .6) A.ping(); if (!off && L.shard.includes(k) && this.faults.some(f => f.off === true && !f.done)) A.thud(k === L.shard[0] ? .9 : .6); } }
     if (Math.floor(c0 * 4) !== Math.floor(m.cyc * 4) && play && !this.over) A.step(this.sn = (this.sn || 0) + 1, clamp((this.open_().length ? .9 : .4) + (1 - s.d / D0) * 1.2, 0, 2.2), false);
+    return hit;
   },
   ease() { return this.sim.ease(this.e); },
   // 松油：水温过六成才出现，点一下松一个弯，再点一下提前踩回去

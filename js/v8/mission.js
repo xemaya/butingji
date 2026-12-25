@@ -35,7 +35,7 @@ export function* mission() {
   // 六、气门断在缸里：停掉近的一排，拆开，趁活塞下去夹出来
   A.clang(1); G.shake = 12; const cut = G.add(new Cut(true)); yield 1; tip('气门断在缸里。进弯再停这一排，丢得少。', 'panic'); if (H) { yield 5; make('Lead'); } yield over(cut); A.dead(); G.shake = 10; yield .5; yield () => !G.open_().some(row) && [0, 1].every(i => G.apart(new Nut(i, true)) >= GAP);
   for (const i of [0, 1]) G.add(new Nut(i, true)); yield () => !G.faults.some(f => f instanceof Nut && !f.done); yield .25; G.tween(G.m, 'open', 1, .7); G.headOpen = true; A.creak(); yield .5; G.go('head', .8); yield .6; tip('活塞下去的时候，往外拖。');
-  for (const i of [0, 1]) G.add(new Shard(i)); if (H) { yield 3; make('Belt'); } yield () => !G.faults.some(f => f instanceof Shard && !f.done); yield .35; G.headOpen = false; G.tween(G.m, 'open', 0, .7); G.go('all', .8); A.creak(); yield .75; yield () => [0, 1].every(i => G.apart(new Nut(i, false)) >= GAP);
+  const s0 = G.add(new Shard(0)); if (H) { yield 3; make('Belt'); } yield over(s0); yield .2; yield over(G.add(new Shard(1))); yield .35; G.headOpen = false; G.tween(G.m, 'open', 0, .7); G.go('all', .8); A.creak(); yield .75; yield () => [0, 1].every(i => G.apart(new Nut(i, false)) >= GAP);
   for (const i of [0, 1]) G.add(new Nut(i, false)); yield () => !G.faults.some(f => f instanceof Nut && !f.done); yield .2; yield over(G.add(new Cut(false))); G.flash = .3; G.shake = 14; A.alive(); G.say('八个缸都回来了！', 'joy'); yield 4;
 
   // 七、最后一圈

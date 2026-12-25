@@ -1,37 +1,36 @@
 // 启动、主循环、灯光、手里的工具、输入
 import { THREE, V, TAU, clamp, lerp, damp, rnd, materials } from '../kit.js';
-import { Sky } from '../sky.js';
-import { Fx } from '../fx.js';
-import { rig, aim } from '../light.js';
+import { Fx, Post } from '../fx.js';
+import { Night } from './stage.js';
 import { loadTools, icons } from '../tools.js';
-import { makeTools } from './tools.js';
-import { Body } from './body.js';
+import { makeTools, TL } from './tools.js';
+import { Body, mob } from './body.js';
 import { G, D2 } from './game.js';
 import { UI, home } from './ui.js';
 import { grip, pose } from './bite.js';
 import { S as A } from './audio.js';
 import { Show } from './show.js';
 import { shell } from '../shell.js';
-const el = id => document.getElementById(id), cv = el('gl'); let r, scene, cam, K, tools, last = 0, q = 1, was = 0, q0 = 1, lock = false, acc = 0, cnt = 0, slowN = 0;
-const mob = matchMedia('(hover:none) and (pointer:coarse)').matches || /[?&]phone\b/.test(location.search); // 手机档；电脑上加 ?phone 也能看
+import L from './layout.js';
+const el = id => document.getElementById(id), cv = el('gl'); let r, scene, cam, post, night, tools, last = 0, q = 1, was = 0, q0 = 1, lock = false, acc = 0, cnt = 0, slowN = 0;
 let fk = ''; // 尺寸没变就不重设：重设会清掉画面，转屏时会闪
-function fit(force) { const a = el('app'); if (!a) return; const w = a.clientWidth, h = a.clientHeight, key = [w, h, devicePixelRatio, q].join(); if (!w || !h || key === fk && !force) return false; fk = key; G.w = w; G.h = h; const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt((mob ? 1.2e6 : 3.2e6) / (w * h * d * d))) * q; r.setPixelRatio(d * k); r.setSize(w, h, false); if (G.hud) G.hud.room(); return true; }
+function fit(force) { const a = el('app'); if (!a) return; const w = a.clientWidth, h = a.clientHeight, key = [w, h, devicePixelRatio, q].join(); if (!w || !h || key === fk && !force) return false; fk = key; G.w = w; G.h = h; const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt((mob ? 1.2e6 : 3.2e6) / (w * h * d * d))) * q; r.setPixelRatio(d * k); r.setSize(w, h, false); post.size(w, h, d * k); if (G.hud) G.hud.room(); return true; }
 async function boot() {
   if (!home.inside && !home.title && home.full == null) { location.replace('index.html' + location.search); return; } // 直接打开这一页：回主界面，从那里进来
   if (home.title) el('boot').remove(); // 主界面自己盖着静态图，这里什么都不出
   const bar = t => { const b = el('bootp'); if (b) b.textContent = t; };
-  try { r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch (e) { bar('这个浏览器打不开三维画面，换一个新版的再试。'); return; }
-  r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; scene = new THREE.Scene(); scene.background = new THREE.Color(0x06090b); cam = G.cam = new THREE.PerspectiveCamera(36, 1, .2, 90); const env = scene.environment = Sky.env(r), M = materials(); let got = 0; const all = .38e6;
-  let pc = -1; const on = n => { got += n; const p = Math.min(99, got / all * 100 | 0); if (p > pc) { pc = p; bar(p + '%'); home.send('load', { p: p / 100 }); } }; await loadTools(on).catch(e => console.warn('工具模型没载入，用简版', e));
-  G.body = new Body(M); scene.add(G.body.root); G.fx = G.body.fx = new Fx(scene); G.ui = UI; K = rig(scene); K.street = new THREE.DirectionalLight(0xffc98a, 0); K.back = new THREE.DirectionalLight(0xfff0d8, 0); K.back.position.set(8, 1.4, -5); K.cam = new THREE.PointLight(0xfff4e4, 0, 9, 1.6); scene.add(K.street, K.street.target, K.back, K.cam);
-  tools = makeTools(M); const ic = icons(r, tools, env); tools.forEach(t => { t.visible = false; scene.add(t); }); UI.init(ic); fit(); G.show = new Show({ ui: UI, spray }); G.menu(); UI.st('menu'); window.JH = { G, UI, A, r, D2, frame, V, tools, scene, K, grip };
+  try { r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' }); } catch (e) { bar('这个浏览器打不开三维画面，换一个新版的再试。'); return; }
+  r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.info.autoReset = false; scene = new THREE.Scene(); scene.background = new THREE.Color(0x020406); cam = G.cam = new THREE.PerspectiveCamera(36, 1, .2, 90); let got = 0; const all = SIZE;
+  let pc = -1; const on = n => { got += n; const p = Math.min(99, got / all * 100 | 0); if (p > pc) { pc = p; bar(p + '%'); home.send('load', { p: p / 100 }); } }; for (let i = 0; ; i++) try { await Promise.all([Body.load(on), loadTools(on).catch(e => console.warn('工具模型没载入，用简版', e))]); break; } catch (e) { if (i > 1) { bar('零件没下全，刷新再试。'); throw e; } got = 0; await new Promise(k => setTimeout(k, 800)); }
+  const env = scene.environment = Night.env(r), M = materials(); G.body = new Body(); scene.add(G.body.root); G.fx = G.body.fx = new Fx(scene); G.ui = UI; night = new Night(scene); post = new Post(r, scene, cam); if (mob) post.lite = true; tune();
+  tools = makeTools(M); const ic = icons(r, tools, env); tools.forEach(t => { t.visible = false; scene.add(t); }); UI.init(ic); fit(); G.show = new Show({ ui: UI, spray, post, night, tools }); G.menu(); UI.st('menu'); window.JH = { G, UI, A, r, D2, frame, V, tools, scene, night, post, grip, Body };
   await Promise.race([Promise.all([document.fonts.load('900 60px "Noto Sans SC"', '机械急诊室发动机水温松油'), document.fonts.load('700 40px B612', '0123')]), new Promise(k => setTimeout(k, 2500))]).catch(() => { }); requestAnimationFrame(tick); G.show.onend = () => { UI.hush(); home.send('showend'); };
-  setTimeout(() => { const b = el('boot'); if (home.full != null) UI.go(!!home.full); if (b) b.classList.add('ok'); G.tt = 0; requestAnimationFrame(() => home.send('ready')); setTimeout(() => loadTools.sharpen(), 3000); }, 160);
+  setTimeout(() => { const b = el('boot'); if (home.full != null) UI.go(!!home.full); if (b) b.classList.add('ok'); G.tt = 0; requestAnimationFrame(() => home.send('ready')); setTimeout(() => Body.sharpen().then(() => loadTools.sharpen()), 900); }, 160);
 }
 // 咬在零件上的工具：从工具栏飞过去，按零件大小画，手柄朝外；不对就弹开。画在零件前面一点，不会插进机器里
 const qa = new THREE.Quaternion(), eu = new THREE.Euler();
 function hand() {
-  const b = grip.t ? null : G.bk, f = grip.t || b && b.f, on = G.state === 'play' && !G.over && !G.paused && !(G.xT > 0) && f && !f.done && tools[G.tool] && (b || G.fl > 0); tools.forEach((t, i) => t.visible = !!on && i === G.tool); if (!on) return;
+  const b = grip.t ? null : G.bk, f = grip.t || b && b.f, on = G.state === 'play' && !G.over && !G.paused && !(G.xT > 0) && f && !f.done && tools[G.tool] && (b || G.fl > 0); tools.forEach((t, i) => t.visible = !!on && i === G.tool); tools[TL].userData.lens.set(.9, .85, .75).multiplyScalar(1 + 14 * G.flashT * G.flashT); if (!on) return;
   const t = tools[G.tool], q = pose(f, G.tool), k = b ? Math.min(1, b.t / .15) * .86 : G.fl, u = 1 - (1 - k) ** 3, D = Math.max(.5, q.p.d - q.up); let x = q.p.x, y = q.p.y, a = q.a, z = 1; if (k < 1) { const c = G.hud.spotOf(G.tool); x = lerp(c.x, x, u); y = lerp(c.y, y, u) - Math.sin(u * Math.PI) * 26; z = 1 + .35 * (1 - u); if (b && b.t > .15) { const v = (b.t - .15) / .27; x += v * 130; y += v * v * 210 - v * 120; a -= v * 4; z *= 1 - v * .5; } }
   t.position.copy(G.wld(x, y, D)); t.quaternion.copy(cam.quaternion).multiply(qa.setFromEuler(eu.set(0, 0, a))).multiply(qa.setFromEuler(eu.set(q.tx, -q.ty, 0))); t.scale.setScalar(q.s * z * D / q.p.d);
 }
@@ -45,14 +44,19 @@ function flows(gd) {
   const s = G.sim; if (s.T > .84 && Math.random() < gd * (s.T - .8) * 90) G.fx.steam(V(-3.85 + rnd(-.1, .1), 1.95, rnd(-1, 1)), 1, { vx: 1.6, vy: 1.4, vz: 0, w: 0, s0: .12, s1: .8, a: .22, life: .9 }); // 水温快到顶，水箱先冒汽
   if (G.spray && grip.t && G.fl >= 1) { const p = grip.t.a(), t = tools[G.tool].position, d = p.clone().sub(t).normalize(); for (let i = 0; i < 2; i++) G.fx.add({ ty: 2, x: t.x, y: t.y, z: t.z, vx: d.x * 7 + rnd(-.5, .5), vy: d.y * 7 + rnd(-.5, .5), vz: d.z * 7 + rnd(-.5, .5), g: 2, s0: .022, s1: .012, el: 5, life: .10, c: [1.2, 1.5, 1.7], a: .9 }); if (Math.random() < .5) G.fx.steam(p, 1, { a: .2, s1: .35, life: .35 }); }
 }
+// 画面处理的底子：偏青的暗部、暖的高光，泛光只给灯和火
+const SIZE = 3.2e6; function tune() { const u = post.u; u.sat.value = 1.12; u.vg.value = .50; u.gr.value = .016; u.lift.value.set(.0004, .0012, .0018); u.gain.value.set(1.03, 1, .97); Object.assign(post.b, { strength: .55, threshold: 1.25 }); }
+let dof = 0; const fw = V();
 function lights(dt) {
-  const s = G.sim, play = G.state === 'play', dim = G.xT > 0 ? .3 : 1, f = G.cur, p = f ? (f.look || f.a()) : V(-.8, .5, .3), near = G.body.near2 || 0; aim(K, p, f ? 2.4 : 5.2); K.key.intensity = (2.5 + G.flash * 5) * dim; K.rim.intensity = .9 * dim;
-  const a = ((G.m.road * .055) % 1 + 1) % 1, w = Math.exp(-(((a - .5) * 5.2) ** 2)); K.street.position.set((a - .5) * 26, 7, 5); K.street.intensity = 1.9 * w * dim * (f ? .5 : 1); // 路灯一盏盏从车头扫到车尾
-  K.back.intensity = play ? (.4 + 5.5 * near * near) * dim : .8; K.cam.position.copy(cam.position).lerp(p, .45); K.cam.intensity = f ? (f.view === 'head' ? 2 : 4) * dim : 0; if (G.flashT > 0) { K.cam.intensity += 26 * G.flashT; } scene.environmentIntensity = damp(scene.environmentIntensity, .62 * dim, 8, dt); r.toneMappingExposure = 1.12 * (1 + G.flash * .5) * (G.over ? lerp(1, .5, clamp(G.ot / 2.4)) : 1);
+  night.step(dt, cam); const f = G.cur, x = G.xT > 0, z = post.u, head = G.view === 'head'; fw.set(0, 0, -1).applyQuaternion(cam.quaternion); const p = f ? (f.look || f.a()) : head ? V(0, .9, 1.2) : V(-.6, .6, .8), d = p.clone().sub(cam.position).dot(fw); dof = damp(dof, x || mob ? 0 : f ? .50 : head ? .16 : .10, 5, dt); post.focus(d, dof < .02 ? 0 : dof);
+  z.t.value = G.now; z.ao.value = x ? 0 : 1; z.ex.value = 1.05; z.fc.value = damp(z.fc.value, x ? .7 : G.fastT > 0 ? .3 : 0, 8, dt); const s = G.sim, play = G.state === 'play'; z.dg.value = damp(z.dg.value, play ? clamp((s.T - .80) * 2.2) * .5 : 0, 3, dt); z.fl.value = G.flash * G.flash * .16; z.bl.value = G.over ? clamp(G.ot / 2.4) * .6 : 0; haze();
 }
+// 热浪：排气管和水箱上方的空气在抖，水越烫抖得越厉害
+function haze() { const z = post.u.hz.value, s = G.sim, on = !(G.xT > 0) && !post.lite, H = [[V(-1.2, .55, 1.25), .5], [V(1.2, .55, 1.25), .5], [V(L.rad.x, 2.3, 0), clamp((s.T - .6) * 2.5)]]; for (let i = 0; i < 4; i++) { const h = H[i]; if (!on || !h || h[1] < .03) { z[i].w = 0; continue; } const c = G.scr(h[0]); z[i].set(c.x / G.w, 1 - c.y / G.h, c.k * .7 / G.h, h[1] * .8 * Math.min(1.3, c.k / 110)); } }
+function paint() { G.fx.flush(); r.info.reset(); post.c.render(); }
 function frame(dt, draw = true) {
-  if (G.show.active) { tools.forEach(t => t.visible = false); G.show.step(dt); if (!G.show.active || !draw) return; lights(dt); G.fx.flush(); r.render(scene, cam); return; }
-  if (!G.paused) { G.step(dt); const gd = dt * G.slow; if (draw) flows(gd); G.fx.step(gd); } if (!draw) return; G.body.frame(G.paused ? 0 : dt); lights(dt); hand(); G.fx.flush(); r.render(scene, cam); UI.frame(G.paused ? 0 : dt);
+  if (G.show.active) { tools.forEach(t => t.visible = false); G.show.step(dt); if (!G.show.active || !draw) return; G.show.draw(dt); paint(); return; }
+  if (!G.paused) { G.step(dt); const gd = dt * G.slow; if (draw) flows(gd); G.fx.step(gd); } if (!draw) return; G.body.frame(G.paused ? 0 : dt); lights(dt); hand(); paint(); UI.frame(G.paused ? 0 : dt);
 }
 function tick(now) {
   requestAnimationFrame(tick); const raw = (now - last) / 1000; last = now; if (window.JH_HOLD || document.hidden || gone) return; frame(clamp(raw, .001, .05));
@@ -64,7 +68,7 @@ const skip = () => { if (!G.show || !G.show.active) return false; if (G.show.t >
 shell.away(off => { if (A.on) off ? A.x.suspend() : A.x.resume(); }); // 切到后台，声音停住；暂停由 hud.js 管
 // 显卡收回了画面：停下来，等系统还回来再接着修
 let gone = false; cv.addEventListener('webglcontextlost', e => { e.preventDefault(); gone = true; G.hud && G.hud.pause(true); el('app').classList.add('gone'); setTimeout(() => { if (gone) { el('g-p').textContent = '画面没有接回来，重新载入再试。'; el('g-re').hidden = false; } }, 6000); });
-cv.addEventListener('webglcontextrestored', async () => { try { scene.environment = Sky.env(r); await loadTools.again(); fit(true); gone = false; el('app').classList.remove('gone'); } catch (e) { console.error(e); el('g-re').hidden = false; } }); el('g-re').addEventListener('click', () => location.reload());
+cv.addEventListener('webglcontextrestored', async () => { try { scene.environment = Night.env(r); await Promise.all([Body.again(), loadTools.again()]); fit(true); gone = false; el('app').classList.remove('gone'); } catch (e) { console.error(e); el('g-re').hidden = false; } }); el('g-re').addEventListener('click', () => location.reload());
 // 离开页面（或选关把 iframe 拿掉）时马上还掉显存，不等浏览器回收；手机上反复进出才不会越积越多
 addEventListener('pagehide', () => { if (!r) return; window.JH_HOLD = 1; r.dispose(); r.forceContextLoss(); A.on && A.x.close && A.x.close().catch(() => { }); }); addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 boot();
