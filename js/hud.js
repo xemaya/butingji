@@ -59,7 +59,7 @@ const press = (e, f) => { let id = null; e.addEventListener('pointerdown', v => 
 
 export class Hud {
   constructor(o) {
-    this.o = o; this.host = o.host; this.grip = o.grip; this.app = o.app; this.cv = o.cv; this.REACH = 56; this.now = 0; this.tool = -1; this.hard = false; this.on = false; this.paused = false; this.seen = {}; this.ord = []; this.pops = []; this.last = {}; this.p = { x: 0, y: 0, mv: 0 }; this.id = null; this.rest = 0; this.idle = 0; this.touch = false; this.sayT = 0;
+    this.o = o; this.host = o.host; this.grip = o.grip; this.app = o.app; this.cv = o.cv; this.REACH = 56; this.now = 0; this.tool = -1; this.hard = false; this.on = false; this.paused = false; this.seen = {}; this.ord = []; this.pops = []; this.last = {}; this.p = { x: 0, y: 0, mv: 0 }; this.id = null; this.rest = 0; this.idle = 0; this.touch = false; this.sayT = 0; this.left = false;
     const T = o.tools, r = this.root = make('div', 'hud'); this.ov = make('canvas', 'h-ov'); this.g = this.ov.getContext('2d'); this.pen = new Pen(this);
     r.innerHTML = `<div class="h-left"><div class="h-num"><b></b><span>${o.unit || ''}</span><em></em><i></i></div><div class="h-gas off"><span></span><i></i></div><div class="h-mate off"><p aria-live="polite"></p><div class="h-face"></div></div></div><div class="h-cards" role="group" aria-label="故障"></div><div class="h-tip off"><img alt=""><b></b></div><canvas class="h-mini"></canvas><button class="h-pz" type="button" aria-label="暂停">${ICON.pause}</button>
 <div class="h-rail" role="group" aria-label="工具">${T.map((t, i) => `<button type="button" class="h-tool" data-k="${i}" aria-label="${t.name}" aria-pressed="false"><span class="bay"><img class="dent" src="${t.icon}" alt=""></span><img class="it" src="${t.icon}" alt=""><i class="tag" aria-hidden="true"></i><kbd>${i + 1}</kbd><b>${t.name}</b></button>`).join('')}</div><button class="h-act off" type="button"></button><button class="h-eye off" type="button">看穿</button>`;
@@ -87,6 +87,7 @@ export class Hud {
     const n = [].concat(this.host.need(t)); if (n.includes(this.tool)) { this.host.bite(t); this.idle = 0; return; } if (!this.grip.t) this.host.wrong(t, this.tool); this.flash(this.tool, 'bad'); if (!this.hard) this.flash(n[0], 'ask'); this.buzz([14, 40, 14]);
   }
   down(x, y) {
+    if (this.grip.t && Math.abs(x / this.W - .5) > .1) { const l = x < this.W / 2; if (l !== this.left) this.root.classList.toggle('left', this.left = l); } // 手按在左边：矮屏的提示让到右边，示范手势换到左边
     const p = this.p, on = this.grip.t; Object.assign(p, { x, y, mv: 0, done: false, free: false, seen: true }); this.rest = 0; if (!this.live()) { p.done = true; return; } this.grip.down(x, y, !on); if (on) return; // 3 已经咬住：手在哪动都算
     if (!this.host.ready()) { p.done = true; return; } const t = this.host.find(x, y); if (t) { p.done = true; this.hit(t); if (this.grip.t) this.grip.wait = true; } else p.free = true;
   }
@@ -156,7 +157,7 @@ export class Hud {
     const t = !this.hard && G.t && d.tip ? d.tip : null, id = t ? t.key : null; if (G.t !== this.ht || id !== this.hk) { this.ht = G.t; this.hk = id; if (id) this.seen[id] = (this.seen[id] || 0) + 1; this.idle = 0; } const show = t && (this.seen[id] < 3 || this.idle > 3); this.set('tip', show ? this.tool + t.text : '', v => { cls(E.tip, 'off', !v); cls(this.root, 'tip', !!v); if (v) { E.tip.firstChild.src = this.o.tools[this.tool].icon; E.tip.lastChild.textContent = t.text; } });
     if (this.sayT > 0) this.sayT -= dt; this.set('say', this.sayT > 0, v => { cls(E.mate, 'off', !v); if (!v) this.mood('calm'); });
     if (d.mini) { const m = this.mg, k = E.mini.width / this.o.mini[0]; m.setTransform(k, 0, 0, k, 0, 0); m.clearRect(0, 0, ...this.o.mini); d.mini(m); }
-    g.lineCap = g.lineJoin = 'round'; if (note) this.spread(d.notes); else { if (!this.hard && !G.t) for (const s of d.spots || []) this.pen.ring(s.x, s.y, s.r, !!s.top); d.draw && d.draw(this.pen); if (show && !G.touch) this.pen.ghost(this.box.thumb, G.mode, t.way); } this.floats(dt);
+    g.lineCap = g.lineJoin = 'round'; if (note) this.spread(d.notes); else { if (!this.hard && !G.t) for (const s of d.spots || []) this.pen.ring(s.x, s.y, s.r, !!s.top); d.draw && d.draw(this.pen); if (show && !G.touch && !(this.left && this.sayT > 0)) { const m = this.box.thumb; this.pen.ghost(this.left ? { ...m, x: this.W - m.x } : m, G.mode, t.way); } } this.floats(dt);
   }
   // 故障牌：最重的在最前面，差得不多就不换位置，免得手指点下去时牌跑了
   cards(L) {

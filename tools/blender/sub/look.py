@@ -1,5 +1,5 @@
 """标杆图和选关大图共用的 Cycles 材质：颜色、粗糙度、金属度和游戏里 js/sub/boat.js 的 MT 一致，磨损、掉漆、水渍、字都带上。
-用法：from look import *，再 objects() 把整条船放进场景。card.py 和 bench.py 都是例子"""
+用法：from look import *，再 objects() 把整条船放进场景。bench.py 是例子"""
 from hull import *
 from mathutils import Matrix, Vector
 rgb = lambda h: tuple((c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4) for c in ((h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255))
