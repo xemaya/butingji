@@ -129,6 +129,7 @@ export class Hud {
   fail(why) { this.over(); this.end.className = 'h-page on'; this.end.querySelector('.h-rank').textContent = ''; this.end.querySelector('p').textContent = why; this.lead(false); }
   over() { this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); }
   lead(next) { const e = this.end; e.querySelector('.h-next').classList.toggle('gone', !next); e.querySelector('.h-re').className = next ? 'h-o h-re' : 'h-b h-re'; }
+  setMute(v) { if (this.mute !== !!v) this.sound(); }
   sound() { this.mute = !this.mute; store.set('mute', this.mute); this.icons(); this.host.sound && this.host.sound(this.mute); }
   shake() { this.buz = !this.buz; store.set('buzz', this.buz); this.icons(); this.touch = true; this.buzz(24); }
   icons() { const s = this.pz.querySelector('.snd'), b = this.pz.querySelector('.buz'); s.innerHTML = ICON.snd[+this.mute]; s.setAttribute('aria-pressed', !this.mute); b.innerHTML = ICON.buz[+!this.buz]; b.setAttribute('aria-pressed', this.buz); b.classList.toggle('gone', !('vibrate' in navigator) || !matchMedia('(pointer:coarse)').matches); this.host.sound && this.host.sound(this.mute); } // 震不了的设备不放这个图标
@@ -209,12 +210,12 @@ export class Pen {
 
 // ================= 和主界面对接 =================
 // 主界面把机器页放在 iframe 里。机器页这样接：
-//   const home = link('sub', { start: hard => …, show: () => 放演示, stop: () => 停演示 });
+//   const home = link('sub', { start: (hard, 以前最高分) => …, show: () => 放演示, stop: () => 停演示, mute: v => hud.setMute(v) });
 //   home.title 为真：地址是 #title，只出标题画面    home.full 是 0 或 1：地址是 #full-0、#full-1，直接开修    都不是就是 null
 //   home.send('load', { p: .5 })  home.send('ready')  home.send('showend')  home.send('done', { hard, rank, score })  home.send('exit')  home.send('next')
 // 没有放在 iframe 里时 home.inside 是假，send 什么都不做
 export function link(id, on) {
-  let inside = false; try { inside = window.parent !== window; } catch (e) { inside = true; } const m = /^#full-([01])$/.exec(location.hash);
-  if (inside) addEventListener('message', e => { const d = e.data; if (e.source !== parent || !d || d.from && d.from !== id) return; if (d.type === 'start') on.start(!!d.hard); else if (d.type === 'show') on.show && on.show(); else if (d.type === 'stop') on.stop && on.stop(); });
-  return { inside, title: location.hash === '#title', full: m ? +m[1] : null, send(type, o) { if (inside) parent.postMessage({ from: id, type, ...o }, '*'); } };
+  let inside = false; try { inside = window.parent !== window; } catch (e) { inside = true; } const m = /^#full-([01])$/.exec(location.hash), O = location.origin === 'null' ? '*' : location.origin;
+  if (inside) addEventListener('message', e => { const d = e.data; if (e.source !== parent || !d || d.from && d.from !== id) return; const f = on[d.type]; if (f) d.type === 'start' ? f(!!d.hard, d.best) : f(d.on); });
+  return { inside, title: location.hash === '#title', full: m ? +m[1] : null, send(type, o) { if (inside) parent.postMessage({ from: id, type, ...o }, O); } };
 }

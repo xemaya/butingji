@@ -19,13 +19,17 @@ const mob = matchMedia('(hover:none) and (pointer:coarse)').matches || /[?&]phon
 let fk = ''; // 尺寸没变就不重设：重设会清掉画面，转屏时会闪
 function fit(force) { const a = el('app'); if (!a) return; const w = a.clientWidth, h = a.clientHeight, key = [w, h, devicePixelRatio, q].join(); if (!w || !h || key === fk && !force) return false; fk = key; G.w = w; G.h = h; const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt((mob ? 1.2e6 : 3.2e6) / (w * h * d * d))) * q; r.setPixelRatio(d * k); r.setSize(w, h, false); view.size(w, h, d * k); if (G.hud) G.hud.room(); return true; }
 async function boot() {
-  try { r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' }); } catch (e) { el('bootp').textContent = '这个浏览器打不开 WebGL2，换用新版 Chrome、Edge 或 Safari 再试。'; return; }
+  if (!home.inside && !home.title && home.full == null) { location.replace('index.html' + location.search); return; } // 直接打开这一页：回主界面，从那里进来
+  if (home.title) el('boot').remove(); // 主界面自己盖着静态图，这里什么都不出
+  const bar = t => { const b = el('bootp'); if (b) b.textContent = t; };
+  try { r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' }); } catch (e) { bar('这个浏览器打不开三维画面，换一个新版的再试。'); return; }
   r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.shadowMap.enabled = false; r.info.autoReset = false; scene = new THREE.Scene(); cam = G.cam = new THREE.PerspectiveCamera(36, 1, .4, 60); const env = scene.environment = Sky.env(r), M = materials(); let got = 0; const all = mob ? 4.48e6 : 10.08e6;
-  const on = n => { got += n; el('bootp').textContent = `正在注水 ${Math.min(99, got / all * 100 | 0)}%`; };
-  try { [G.boat] = await Promise.all([loadBoat(r, mob, on), loadTools(on).catch(e => console.warn('工具模型没载入，用简版', e))]); } catch (e) { console.error(e); el('bootp').textContent = '模型没有下载完，刷新再试。'; return; }
+  let pc = -1; const on = n => { got += n; const p = Math.min(99, got / all * 100 | 0); if (p > pc) { pc = p; bar(p + '%'); home.send('load', { p: p / 100 }); } };
+  try { [G.boat] = await Promise.all([loadBoat(r, mob, on), loadTools(on).catch(e => console.warn('工具模型没载入，用简版', e))]); } catch (e) { console.error(e); bar('没有下载完，刷新再试。'); return; }
   scene.add(G.boat.root); view = new View(r, scene, cam, G.boat, mob); G.fx = new SubFx(view); G.ui = UI; const key = new THREE.DirectionalLight(0xd8eef4, 2), head = new THREE.DirectionalLight(0xffecd0, 0); key.position.set(-5, 7, 9); scene.add(key, head, head.target); K = { key, head };
   tools = buildTools(M); const ic = icons(r, tools, env); tools.forEach(t => { t.visible = false; scene.add(t); }); stub(tools[WR]); UI.init(ic); fit(); G.show = new Show({ G, view, cam, beam, pour, ui: UI }); G.menu(); UI.st('menu'); window.JH = { G, UI, A, r, P, frame, V, tools, scene, view, U };
-  await Promise.race([Promise.all([document.fonts.load('900 60px "Noto Sans SC"', '机械急诊室深潜器离压溃深度'), document.fonts.load('700 40px B612', '0123')]), new Promise(k => setTimeout(k, 2500))]).catch(() => { }); requestAnimationFrame(tick); setTimeout(() => { const b = el('boot'); if (!b) return; if (home.full != null) UI.go(!!home.full); b.classList.add('ok'); setTimeout(() => loadTools.sharpen(), 3000); }, 160);
+  await Promise.race([Promise.all([document.fonts.load('900 60px "Noto Sans SC"', '机械急诊室深潜器离压溃深度'), document.fonts.load('700 40px B612', '0123')]), new Promise(k => setTimeout(k, 2500))]).catch(() => { }); requestAnimationFrame(tick); G.show.onend = () => { UI.hush(); home.send('showend'); };
+  setTimeout(() => { const b = el('boot'); if (home.full != null) UI.go(!!home.full); if (b) b.classList.add('ok'); G.tt = 0; requestAnimationFrame(() => home.send('ready')); setTimeout(() => loadTools.sharpen(), 3000); }, 160);
 }
 // 咬在零件上的工具：从工具栏飞过去，按零件大小画，手柄朝外；不对就弹开。画在零件前面一点，不会插进机器里
 const qa = new THREE.Quaternion(), eu = new THREE.Euler();
@@ -54,7 +58,7 @@ function flows(gd) {
   if (G.m.cw > .01 && G.m.cw < .98 && G.core) { const c = L.core.c, p = V(c[0] + .02, c[1] - .44, .30); if (Math.random() < gd * 60) G.fx.bubbles(p, 2, 2, 5); }
 }
 function frame(dt, draw = true) {
-  if (G.show.active) { tools.forEach(t => t.visible = false); G.show.step(dt); if (!G.show.active || !draw) return; G.fx.flush(); r.info.reset(); view.render(G, dt); G.show.draw(); return; }
+  if (G.show.active) { tools.forEach(t => t.visible = false); G.show.step(dt); if (!G.show.active || !draw) return; G.fx.flush(); r.info.reset(); view.render(G, dt); return; }
   if (!G.paused) { G.step(dt); const gd = dt * G.slow; flows(gd); G.fx.step(gd); view.water(G, gd, draw); } if (!draw) return; G.boat.frame(G, G.paused ? 0 : dt); lights(dt); hand(); G.fx.flush(); r.info.reset(); view.render(G, G.paused ? 0 : dt); UI.frame(G.paused ? 0 : dt);
 }
 function tick(now) {
@@ -63,12 +67,11 @@ function tick(now) {
   if (raw < .2 && !lock) { acc += raw; if (++cnt >= 60) { const a = acc / cnt; acc = cnt = 0; if (was) { if (a > was * .88) { q = q0; lock = true; fit(); } was = 0; } else if (a > .0225 && q > .5) { if (++slowN > 1) { was = a; q0 = q; q *= .78; slowN = 0; fit(); } } else slowN = 0; } }
 }
 addEventListener('resize', () => r && view && fit()); new ResizeObserver(() => { if (view && G.hud && fit() && window.JH && !window.JH_HOLD && !gone) frame(1e-4); }).observe(el('app')); // 这时候这一帧已经画过了，清掉了要补一张
-const skip = () => { if (!G.show || !G.show.active) return false; if (G.show.t > .6) G.show.stop(); return true; }; el('film').addEventListener('click', () => G.show.start()); cv.addEventListener('pointerdown', skip); addEventListener('keydown', e => { if (e.code !== 'KeyM') skip(); });
+const skip = () => { if (!G.show || !G.show.active) return false; if (G.show.t > .6) G.show.stop(); return true; }; cv.addEventListener('pointerdown', skip); addEventListener('keydown', e => { if (e.code !== 'KeyM') skip(); });
 shell.away(off => { if (A.on) off ? A.x.suspend() : A.x.resume(); }); // 切到后台，声音停住；暂停由 hud.js 管
 // 显卡收回了画面：停下来，等系统还回来再把算出来的那几张图重做一遍，这一场接着修
 let gone = false; cv.addEventListener('webglcontextlost', e => { e.preventDefault(); gone = true; G.hud.pause(true); el('app').classList.add('gone'); setTimeout(() => { if (gone) { el('g-p').textContent = '画面没有接回来，重新载入再试。'; el('g-re').hidden = false; } }, 6000); });
 cv.addEventListener('webglcontextrestored', async () => { try { scene.environment = Sky.env(r); await G.boat.relight(r); await loadTools.again(); view.redo(); fit(true); gone = false; el('app').classList.remove('gone'); } catch (e) { console.error(e); el('g-re').hidden = false; } }); el('g-re').addEventListener('click', () => location.reload());
 // 离开页面（或选关把 iframe 拿掉）时马上还掉显存，不等浏览器回收；手机上反复进出才不会越积越多
 addEventListener('pagehide', () => { if (!r) return; window.JH_HOLD = 1; r.dispose(); r.forceContextLoss(); A.on && A.x.close && A.x.close().catch(() => { }); }); addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
-for (const [i, h] of [['go', false], ['hard', true]]) el(i).addEventListener('click', () => { shell.land(); UI.go(h); });
 boot();

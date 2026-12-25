@@ -9,7 +9,7 @@ import { G, COMPS, CORE } from './game.js';
 import { grip, size, way, spin } from './bite.js';
 
 const el = id => document.getElementById(id), MW = 118, MH = 78, MX = x => 7 + (x + 4.22) * 12, MY = y => MH / 2 - y * 12.4; // 小图：世界坐标 → 画布
-export const home = link('sub', { start: h => UI.go(h), show: () => G.show && G.show.start(), stop: () => G.show && G.show.stop() });
+export const home = link('sub', { start(hard, best) { const h = hard ? 'h' : 'n', o = UI.best[h]; if (best > (o ? o.score : 0)) UI.best[h] = { score: best }; UI.go(hard); }, show: () => G.show.start(), stop: () => G.show.stop(), mute: v => G.hud.setMute(v) }); // 主界面发来的消息
 
 // 每处坏的在画面里怎么画。圈和箭头的画法都在 hud.pen
 const O = {
@@ -24,17 +24,18 @@ const O = {
 export const UI = {
   best: store.get('sub.best', {}), pt: {},
   init(ic) {
-    this.app = el('app'); const hud = this.hud = G.hud = new Hud({ app: this.app, cv: el('gl'), grip, tools: TOOLS.map((t, i) => ({ name: t.name, icon: ic[i] })), unit: '米', mini: [MW, MH], host: G.host });
-    A.mute = hud.mute; for (const t of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, () => { if (G.state === 'menu' && !A.on) return; if (!A.on || A.x.state !== 'running') A.start(); }, { capture: true, passive: true }); // 直接进来时还没碰过屏幕，声音等第一次触碰再响
+    this.app = el('app'); if (home.inside) G.host.next = () => { G.menu(true); this.st('menu'); this.hush(); home.send('next', { hard: G.hard0 }); }; const hud = this.hud = G.hud = new Hud({ app: this.app, cv: el('gl'), grip, tools: TOOLS.map((t, i) => ({ name: t.name, icon: ic[i] })), unit: '米', mini: [MW, MH], host: G.host });
+    A.mute = hud.mute; for (const t of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, () => { if (G.state === 'menu' && !G.show.active) return; if (!A.on || A.x.state !== 'running') A.start(); }, { capture: true, passive: true }); // 直接进来时还没碰过屏幕，声音等第一次触碰再响
   },
   st(s) { this.app.dataset.s = s; }, lost(on) { this.app.classList.toggle('lost', on); },
-  go(hard) { A.start(); this.lost(false); this.st('play'); G.start(hard); },
+  go(hard) { if (G.show && G.show.active) G.show.stop(); clearTimeout(this.ht); A.start(); this.lost(false); this.st('play'); G.hard0 = !!hard; G.start(hard); },
+  hush() { clearTimeout(this.ht); this.ht = setTimeout(() => { if (A.on && G.state === 'menu' && !G.show.active) A.x.suspend(); }, 700); }, // 标题画面不出声，也省电
   win() { this.st('win'); },
   result(r) {
-    const h = G.hard ? 'h' : 'n', o = this.best[h], K = 'CBAS', nb = !!o && r.score > o.score; this.best[h] = { score: Math.max(r.score, o ? o.score : 0), rank: o && K.indexOf(o.rank) > K.indexOf(r.rank) ? o.rank : r.rank }; store.set('sub.best', this.best); this.st('done'); A.stamp(); this.hud.win({ rank: r.rank, score: r.score, best: nb }); home.send('done', { hard: !!G.hard, rank: r.rank, score: r.score });
+    const h = G.hard ? 'h' : 'n', o = this.best[h], K = 'CBAS', nb = !!o && r.score > o.score; this.best[h] = { score: Math.max(r.score, o ? o.score : 0), rank: o && K.indexOf(o.rank) > K.indexOf(r.rank) ? o.rank : r.rank }; if (!home.inside) store.set('sub.best', this.best); this.st('done'); A.stamp(); this.hud.win({ rank: r.rank, score: r.score, best: nb }); home.send('done', { hard: !!G.hard, rank: r.rank, score: r.score });
   },
   fail() { const f = G.open_().sort((a, b) => G.gain(b) - G.gain(a))[0]; this.hud.fail((f ? f.label + '没修完，' : '') + (G.why === 'air' ? '氧气用完了' : '沉到了压溃深度')); },
-  quit() { this.lost(false); G.menu(); this.st('menu'); home.send('exit'); },
+  quit() { if (!home.inside && !window.JH_BOT) { location.href = 'index.html' + location.search; return; } this.lost(false); G.menu(true); this.st('menu'); this.hush(); home.send('exit'); },
 
   frame(dt) {
     if (G.state !== 'play') { this.hud.frame(dt, {}); return; } const s = G.sim, xt = G.xT > 0, f = G.cur, see = xt || G.over ? [] : G.shown_(), top = xt ? null : G.lead();
@@ -64,6 +65,13 @@ export const UI = {
       const bad = !s.sealed[k] && (!run[k] || lv >= LINE || s.net[k] > .008); g.beginPath(); g.arc(x, y, r, 0, TAU); g.lineWidth = bad || G.view === k ? 3 : 1.8; g.strokeStyle = bad ? '#ff5a3a' : G.view === k ? '#fff4d2' : 'rgba(236,232,214,.6)'; g.stroke(); if (s.sealed[k]) { g.beginPath(); g.moveTo(x - r * .5, y - r * .5); g.lineTo(x + r * .5, y + r * .5); g.moveTo(x + r * .5, y - r * .5); g.lineTo(x - r * .5, y + r * .5); g.strokeStyle = '#b9c4c5'; g.stroke(); }
     });
   },
+};
+// 标题画面的机位：整条船（连同慢慢摆动的幅度）刚好放进屏幕右边 46%–100%，主界面的色板在左边
+UI.title = function () {
+  const w = G.w, h = G.h, id = w + ',' + h; if (this.ti && this.ti.id === id) return this.ti; const P = this.hull ||= G.boat.hull(), F = h / 2 / Math.tan(18 * Math.PI / 180), az = .13, el = .05, look = [-.9, .1, 0], p = Math.max(6, h * .04), R = { l: w * .46 + p, r: w - p, t: p, b: h - p };
+  const V3 = []; for (const a of [-az, 0, az]) for (const e of [-el, 0, el]) { const z = G.face(a, e), m = Math.hypot(z.x, z.z), X = [z.z / m, 0, -z.x / m], Y = [-z.y * z.x / m, m, -z.y * z.z / m]; for (const q of P) { const o = q.map((v, i) => v - look[i]), dot = b => o[0] * b[0] + o[1] * b[1] + o[2] * b[2]; V3.push([dot(X), dot(Y), o[0] * z.x + o[1] * z.y + o[2] * z.z]); } }
+  const box = d => { let l = 1e9, r = -1e9, t = -1e9, b = 1e9; for (const [x, y, z] of V3) { const k = F / Math.max(.5, d - z); l = Math.min(l, x * k); r = Math.max(r, x * k); t = Math.max(t, y * k); b = Math.min(b, y * k); } return { l, r, t, b }; }; let a = 5, c = 90; for (let i = 0; i < 26; i++) { const d = (a + c) / 2, q = box(d); q.r - q.l > R.r - R.l || q.t - q.b > R.b - R.t ? a = d : c = d; }
+  const q = box(c); return this.ti = { id, d: c, look, az, el, x: (R.l + R.r) / 2 - (q.l + q.r) / 2, y: (R.t + R.b) / 2 + (q.t + q.b) / 2 };
 };
 // 船和舱放多大、放哪：几个圆（会坏的那一片和手轮）一起放大，直到碰上界面或屏幕边。at 是世界坐标，放到屏幕的 x, y，每单位 s 像素。
 // 圆写成 [x, y, 半径, z, 另留几像素]：离镜头近的东西看着更靠外，要按 z 折算；镜头稍微俯看，近的还会往下移
