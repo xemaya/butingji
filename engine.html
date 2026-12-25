@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>机械急诊室 星形发动机</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=Noto+Sans+SC:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="css/engine.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<!-- 地址后面跟 #title 只出标题画面，跟 #full-0、#full-1 直接开修（1 是严苛）。和主界面怎么说话见 js/host.js -->
+<div id="app" data-s="title">
+  <canvas id="gl"></canvas><canvas id="ov"></canvas>
+  <div id="hud">
+    <div id="alt"><b id="am">1500</b><span>米</span><em id="vs"></em><i id="ab"></i></div>
+    <ul id="log" aria-label="故障"></ul>
+    <canvas id="dc" width="264" height="264" aria-label="点火环"></canvas>
+    <div id="oil" hidden><span>油压</span><i></i></div>
+    <button id="pz" type="button" aria-label="暂停"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+    <div id="rail"></div>
+    <div id="say"><div id="face"></div><p id="line"></p></div>
+    <button id="focus" type="button" hidden>看穿</button>
+  </div>
+  <section id="end"></section>
+  <section id="pause"><div class="row"><button id="p-go" class="main" type="button">继续</button><button id="p-re" class="ghost" type="button">重来</button><button id="p-me" class="ghost" type="button">退出</button></div><div class="row"><button id="p-sn" class="ico" type="button" aria-label="声音"></button><button id="p-vb" class="ico" type="button" aria-label="震动" hidden></button></div></section>
+  <div id="boot"><span id="bootp"></span></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
