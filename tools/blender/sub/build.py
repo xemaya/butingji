@@ -12,11 +12,11 @@ MATS = sorted({m for _, p in STAT for m in p.mat} | {m for d in NODES.values() f
 # ---------- 合并成大网格 ----------
 def origin(n): d = NODES[n]; o = np.array(d['pos']); return o + origin(d['parent']) if d['parent'] else o
 def gather():
-    items = [(k, p, None, 'main') for k, p in STAT] + [(d['comp'], d['piece'], n, d['group']) for n, d in NODES.items()]; V, F, U, I, K, M, O, G_ = [], [], [], [], [], [], [], []; vo = io = 0; names = [None] + list(NODES); gi = ['main', 'cover', 'disc', 'leaf']
+    items = [(k, p, None, 'main') for k, p in STAT] + [(d['comp'], d['piece'], n, d['group']) for n, d in NODES.items()]; V, F, U, I, K, M, O, G_, R_ = [], [], [], [], [], [], [], [], []; vo = io = 0; names = [None] + list(NODES); gi = ['main', 'cover', 'disc', 'leaf']
     for k, p, n, g in items:
-        a = np.array(p.v, float) + (origin(n) if n else 0); V.append(a); F += [[i + vo for i in f] for f in p.f]; U += p.uv; I += [i + io for i in p.isl]; K += [k] * len(p.f); M += [MI[m] for m in p.mat]; O += [names.index(n)] * len(p.f); G_ += [gi.index(g)] * len(p.f); vo += len(a); io += max(p.isl) + 1
-    return np.concatenate(V), F, U, np.array(I), np.array(K), np.array(M), np.array(O), np.array(G_), names
-V, F, U, I, K, M, O, G_, names = gather(); FL = np.array([len(f) for f in F]); FS = np.concatenate([[0], np.cumsum(FL)[:-1]]); FI = np.concatenate([np.array(f) for f in F]); UV = np.concatenate([np.array(u, float) for u in U])
+        a = np.array(p.v, float) + (origin(n) if n else 0); V.append(a); F += [[i + vo for i in f] for f in p.f]; U += p.uv; I += [i + io for i in p.isl]; R_ += [i in p.rad for i in p.isl]; K += [k] * len(p.f); M += [MI[m] for m in p.mat]; O += [names.index(n)] * len(p.f); G_ += [gi.index(g)] * len(p.f); vo += len(a); io += max(p.isl) + 1
+    return np.concatenate(V), F, U, np.array(I), np.array(K), np.array(M), np.array(O), np.array(G_), names, np.array(R_)
+V, F, U, I, K, M, O, G_, names, RD = gather(); FL = np.array([len(f) for f in F]); FS = np.concatenate([[0], np.cumsum(FL)[:-1]]); FI = np.concatenate([np.array(f) for f in F]); UV = np.concatenate([np.array(u, float) for u in U])
 
 # ---------- 装箱：每个岛按用途给密度，横放，从高到低一排排码 ----------
 DEN = [.22, .36, .5, .7, 1.0, 1.35, 1.8]
@@ -31,7 +31,7 @@ def pack():
     for i in range(ni):
         f = first[i]; k = K[f]; m = MATS[M[f]]
         if O[f] in hot: cl[i] = 6 if names[O[f]] == 'spool' else 5
-        if k == 6: cl[i] = 2 if m not in ('yellow', 'inner', 'foam') else 1
+        if k == 6: cl[i] = 2 if m not in ('yellow', 'inner') else 1
         if m in ('inner',): cl[i] = 0
         if m == 'ti' and k < 5: cl[i] = 2
         if m == 'liner': cl[i] = 2
@@ -129,7 +129,9 @@ def zig(a): a = a.astype(np.int64); return np.where(a >= 0, a * 2, -a * 2 - 1)
 def planes(a, n): return b''.join(((a >> (8 * i)) & 255).astype(np.uint8).tobytes() for i in range(n))
 def geo(uv, cl, rot, dens):
     STEP = 1 / 3000; o, idx = mesh_of(np.ones(len(F), bool), 'geo', uv); m = o.data; m.calc_loop_triangles(); nt = len(m.loop_triangles); T = np.empty(nt * 3, np.int32); m.loop_triangles.foreach_get('loops', T); TP_ = np.empty(nt, np.int32); m.loop_triangles.foreach_get('polygon_index', TP_); nl = len(m.loops); vi = np.empty(nl, np.int32); m.loops.foreach_get('vertex_index', vi); co = np.empty(len(m.vertices) * 3, np.float32); m.vertices.foreach_get('co', co); co = co.reshape(-1, 3)[vi]; nr = np.empty(nl * 3, np.float32); m.corner_normals.foreach_get('vector', nr); nr = nr.reshape(-1, 3); pl = np.repeat(np.arange(len(F)), FL)
-    ob = O[pl]; org = np.array([origin(n) if n else np.zeros(3) for n in names]); P_ = np.round((co - org[ob]) / STEP).astype(np.int64); d = nr / np.abs(nr).sum(1, keepdims=True); x, y = d[:, 0], d[:, 1]; sg = lambda v: np.where(v >= 0, 1, -1); x, y = np.where(d[:, 2] < 0, (1 - np.abs(y)) * sg(x), x), np.where(d[:, 2] < 0, (1 - np.abs(x)) * sg(y), y); N8 = np.round(np.stack([x, y], 1) * 1023).astype(np.int64); UQ = np.round(uv * 65535).astype(np.int64); isl = I[pl]; KQ = np.stack([K[pl], M[pl], cl[isl], rot[isl].astype(int)], 1); Q = np.concatenate([P_, N8, UQ, KQ], 1); out = dict(step=STEP, dens=[round(dens * x / N_, 5) for x in DEN], mats=MATS, comps=len(C), decals=DECALS, lamps=LAMPS, reds=REDS, floods=FLOODS, meshes=[]); vb, ib = [], []; v0 = i0 = 0
+    ob = O[pl]; org = np.array([origin(n) if n else np.zeros(3) for n in names]); P_ = np.round((co - org[ob]) / STEP).astype(np.int64); d = nr / np.abs(nr).sum(1, keepdims=True); x, y = d[:, 0], d[:, 1]; sg = lambda v: np.where(v >= 0, 1, -1); x, y = np.where(d[:, 2] < 0, (1 - np.abs(y)) * sg(x), x), np.where(d[:, 2] < 0, (1 - np.abs(x)) * sg(y), y); N8 = np.round(np.stack([x, y], 1) * 1023).astype(np.int64); UQ = np.round(uv * 65535).astype(np.int64); isl = I[pl]; GR = grain(V, FS, FL, FI, UV, RD); _, gi = np.unique(np.stack([FI, isl], 1), axis=0, return_inverse=True); gi = gi.ravel(); GR = np.stack([np.bincount(gi, GR[:, i]) for i in range(3)], 1)[gi]
+    qx, qy = N8[:, 0] / 1023, N8[:, 1] / 1023; qz = 1 - np.abs(qx) - np.abs(qy); nx, ny = np.where(qz < 0, (1 - np.abs(qy)) * sg(qx), qx), np.where(qz < 0, (1 - np.abs(qx)) * sg(qy), qy); nn = np.stack([nx, ny, qz], 1); nn /= np.linalg.norm(nn, axis=1, keepdims=True); ax = np.where((np.abs(nn[:, 2]) < .9137)[:, None], [[0., 0, 1]], [[1., 0, 0]]); t1 = np.cross(ax, nn); t1 /= np.linalg.norm(t1, axis=1, keepdims=True); t2 = np.cross(nn, t1); GA = (np.round(np.arctan2((GR * t2).sum(1), (GR * t1).sum(1)) / TAU * 128).astype(np.int64) % 128) | (RD[pl].astype(np.int64) << 7)
+    KQ = np.stack([K[pl], M[pl], cl[isl] | rot[isl].astype(int) << 3, GA], 1); Q = np.concatenate([P_, N8, UQ, KQ], 1); out = dict(step=STEP, dens=[round(dens * x / N_, 5) for x in DEN], mats=MATS, comps=len(C), decals=DECALS, lamps=LAMPS, reds=REDS, floods=FLOODS, meshes=[]); vb, ib = [], []; v0 = i0 = 0
     for k, n in enumerate(names):
         tr = T.reshape(-1, 3)[O[TP_] == k].ravel(); u, inv = np.unique(Q[tr], axis=0, return_inverse=True); inv = inv.ravel(); _, fst = np.unique(inv, return_index=True); order = np.argsort(fst); rk = np.empty(len(u), np.int64); rk[order] = np.arange(len(u)); u = u[order]; ix = rk[inv]; hw = np.maximum.accumulate(np.concatenate([[-1], ix]))[:-1] + 1; ib.append(hw - ix); vb.append(u); e = NODES.get(n); out['meshes'].append(dict(n=n or '', p=e['pos'] if e else [0, 0, 0], parent=e['parent'] if e else None, k=e['comp'] if e else -1, v=len(u), i=len(ix)))
     vb = np.concatenate(vb); ib = np.concatenate(ib); dl = np.diff(vb, axis=0, prepend=np.zeros((1, vb.shape[1]), np.int64)); raw = b''.join([planes(zig(dl[:, i]), 3 if i < 7 else 1) for i in range(11)]) + planes(ib, 3); z = zlib.compress(raw, 9); out['nv'], out['ni'] = len(vb), len(ib); out['data'] = base64.b64encode(z).decode(); f = os.path.join(OUT, 'boat.json'); json.dump(out, open(f, 'w'), ensure_ascii=False, separators=(',', ':')); log('几何', len(vb), '顶点', len(ib) // 3, '三角形', round(os.path.getsize(f) / 1e6, 2), 'MB')

@@ -23,6 +23,9 @@ def shell(r, seg, n, zc):  # 从背面极点到剖切面的球壳
     n = n if LOD >= 1 else 28; t1 = math.acos(-zc / r); return lathe([(r * math.sin(i / n * t1), -r * math.cos(i / n * t1)) for i in range(n + 1)], seg, 'ti', split=9)
 def skin(p, R):  # 球壳是开口曲面，布尔会把刀具的侧面也留下，只保留落在球面上的面
     d = np.linalg.norm(np.array(p.v), axis=1); ok = [i for i, f in enumerate(p.f) if min(d[j] for j in f) > R - .012]; p.f, p.uv, p.isl, p.mat = [[a[i] for i in ok] for a in (p.f, p.uv, p.isl, p.mat)]; return p
+def front(p, z):  # 埋在浮力块里的那半边不留；SUB_FULL=1 时留着，给斜着看的大图用
+    if os.environ.get('SUB_FULL'): return p
+    ok = [i for i, f in enumerate(p.f) if max(p.v[j][2] for j in f) > z]; p.f, p.uv, p.isl, p.mat = [[a[i] for i in ok] for a in (p.f, p.uv, p.isl, p.mat)]; u = sorted({j for f in p.f for j in f}); m = {j: i for i, j in enumerate(u)}; p.v = [p.v[j] for j in u]; p.f = [tuple(m[j] for j in f) for f in p.f]; return p
 def spheres():
     ports = {k: [] for k in range(5)}
     for a, b, ty in L['links']:
@@ -33,19 +36,22 @@ def spheres():
         S(a, aim(join(tb, fl), (A[0], A[1], z0), (d[0], d[1], 0)))
     for k, c in enumerate(C):
         r, ri = c['r'], c['ri']; o = (*c['c'], 0); cutters = [aim(cyl(.33, 2.2, 56, .001), (0, 0, -.22), (d[0], d[1], 0)) for d in ports[k]]
-        out = skin(cut(shell(r, 112, 56, CUT - .10), cutters, 'ti', sphere_uv((0, 0, 0))), r); inn = skin(cut(shell(ri, 112, 56, CUT - .02).flip(), cutters, 'liner', sphere_uv((0, 0, 0))), ri); S(k, out.at(*o)); S(k, inn.at(*o))
+        out = skin(cut(shell(r, 112, 56, CUT - .10), cutters, 'ti', sphere_uv((0, 0, 0))), r); inn = skin(cut(shell(ri, 112, 56, CUT - .02).flip(), cutters, 'liner', sphere_uv((0, 0, 0))), ri); S(k, front(out, -.40).at(*o)); S(k, inn.at(*o))
         # 剖口法兰：观察窗的压圈，一圈螺栓
         ro, rn = math.sqrt(r * r - CUT ** 2), math.sqrt(ri * ri - CUT ** 2); n = 28 if k < 4 else 36
         S(k, ring(rn - .035, ro + .055, .11, 112, .012, 'frame').at(z=CUT - .10).at(*o), ring(rn - .040, rn + .035, .03, 112, .006, 'cut').at(z=CUT + .01).at(*o), bolts((ro + rn) / 2 + .035, n, .024, .026, CUT + .01, off=TAU / n / 2).at(*o))
-        S(k, torus(r + .004, .014, 112, 8, 'ti').at(z=-.02).at(*o))  # 赤道焊缝
+        if LOD >= 1: S(k, torus(r + .004, .014, 112, 8, 'ti').at(z=-.02).at(*o))  # 赤道焊缝
+        S(k, torus(rn + .012, .010, 112, 6, 'rubber').at(z=CUT + .034).at(*o))  # 压圈和玻璃之间的密封条
         for d in ports[k]:  # 门框和门扇
             s = math.sqrt(ri * ri - .33 ** 2); S(k, aim(join(ring(.325, .375, .05, 48, .01, 'frame').at(z=s - .055), bolts(.352, 12, .013, .012, 0, washer=False).at(ry=math.pi).at(z=s - .055)), (o[0], o[1], -.22), (d[0], d[1], 0)))
         if k < 4:
             for zz, w_ in ((-.66, .055), (-.93, .04)): rr = math.sqrt(ri * ri - zz * zz); S(k, lathe([(rr - w_, -.014), (rr + .01, -.014), (rr + .01, .014), (rr - w_, .014), (rr - w_, -.014)], 80, 'liner').at(z=zz).at(*o))
             S(k, torus(math.sqrt(ri * ri - .80 ** 2) - .035, .016, 72, 8, 'steel').at(z=-.80).at(*o))
+            rr = math.sqrt(ri * ri - .66 ** 2) - .028; S(k, *[rivet(.012).at(math.cos(t) * rr, math.sin(t) * rr, -.646).at(*o) for t in [(i + .5) / 30 * TAU for i in range(30)]])
+            rr = math.sqrt(ri * ri - .80 ** 2) - .035; S(k, *[join(box(.085, .020, .010, .003, 1, 'steel'), sweep([(math.cos(a) * .020, 0, math.sin(a) * .020 + .012) for a in np.linspace(0, math.pi, 7)], .006, 6, 'steel'), bolt(.007, .006, washer=False).at(.033, 0, .005), bolt(.007, .006, washer=False).at(-.033, 0, .005)).at(rz=t).at(math.cos(t) * rr, math.sin(t) * rr, -.802).at(*o) for t in [(i + .3) / 9 * TAU for i in range(9)]])
             for t in ((2.7, 3.6, 5.6), (2.4, 3.7, 5.3), (2.2, 3.5, 5.7), (3.6, 5.0, 5.8))[k]: rr = math.sqrt(ri * ri - .80 ** 2) - .045; S(k, join(box(.15, .10, .07, .012, 2, 'enamel'), *[bolt(.009, .008, washer=False).at(a * .058, b * .034, .035) for a in (-1, 1) for b in (-1, 1)]).at(rz=t).at(math.cos(t) * rr, math.sin(t) * rr, -.77).at(*o))
         if k == 4:  # 载人球里的环肋
-            for zz in (-.30, -.72, -1.12): rr = math.sqrt(ri * ri - zz * zz); S(k, lathe([(rr - .05, -.016), (rr + .01, -.016), (rr + .01, .016), (rr - .05, .016), (rr - .05, -.016)], 96, 'liner').at(z=zz).at(*o))
+            for zz in (-.30, -.72, -1.12): rr = math.sqrt(ri * ri - zz * zz); S(k, lathe([(rr - .05, -.016), (rr + .01, -.016), (rr + .01, .016), (rr - .05, .016), (rr - .05, -.016)], 96, 'liner').at(z=zz).at(*o)); S(k, *[rivet(.012).at(math.cos(t) * (rr - .024), math.sin(t) * (rr - .024), zz + .015).at(*o) for t in [(i + .5) / 36 * TAU for i in range(36)] if zz > -1])
     # 门槛：横着相邻的两舱，门洞下半截是挡水板，上沿就是漫水线
     for a, b in ((0, 1), (2, 3)):
         for k, s_ in ((a, 1), (b, -1)):
@@ -154,7 +160,7 @@ def gas():
     put(k, box(.34, .22, .12, .015, 2, 'enamel'), .36, -.60, -.50); [put(k, box(.05, .02, .012, .003, 1, m), .26 + i * .07, -.57, -.435) for i, m in enumerate(('ledg', 'ledg', 'leda'))]
 def can_body():
     h = [circle(0, 0, .035, 16)] + [circle(math.cos(t) * r_, math.sin(t) * r_, .0135, 8) for r_, n in ((.075, 10), (.115, 15), (.155, 20)) for t in [i / n * TAU for i in range(n)]]
-    return join(cyl(.200, .42, 48, .012, 'canister').at(z=-.44), plate(circle(0, 0, .196, 48), h, .016, .002, 'bright', 1).at(z=.0), cyl(.18, .01, 32, .001, 'black').at(z=-.02), ring(.184, .212, .035, 48, .008, 'canister').at(z=-.018), sweep(spline([(-.10, 0, .01), (-.085, 0, .085), (0, 0, .105), (.085, 0, .085), (.10, 0, .01)], 6), .015, 10, 'red'), *[box(.035, .05, .04, .008, 2, 'steel').at(x=.215).at(rz=t) for t in (.5, 2.6, 4.7)])
+    return join(cyl(.200, .42, 48, .012, 'canister').at(z=-.44), plate(circle(0, 0, .196, 48), h, .016, .002, 'bright', 1).at(z=.0), cyl(.18, .01, 32, .001, 'black').at(z=-.02), ring(.184, .212, .035, 48, .008, 'canister').at(z=-.018), sweep([(math.cos(t) * .098, math.sin(t) * .098 - .02, .040) for t in np.linspace(math.pi, 0, 15)] , .015, 10, 'red'), *[join(box(.034, .050, .034, .007, 2, 'steel'), axis(cyl(.010, .046, 10, .002, 'bolt').at(z=-.023), 'x').at(z=.010)).at(a * .098, -.028, .026) for a in (-1, 1)], *[box(.035, .05, .04, .008, 2, 'steel').at(x=.215).at(rz=t) for t in (.5, 2.6, 4.7)])
 
 # ---------- 推进舱 ----------
 def motor():
@@ -186,6 +192,7 @@ def motor():
 def pump():
     k = 3; xs = [-.26, .12, .50]; hy = .66
     put(k, box(1.08, .22, .30, .025, 3, 'cast'), .12, hy + .02, -.22); put(k, box(1.12, .05, .34, .012, 2, 'steel'), .12, hy + .15, -.22); [put(k, bolt(.022, .02), .12 + dx, hy + .175, -.22 + dz, rx=-math.pi / 2) for dx in (-.48, -.29, -.10, .10, .29, .48) for dz in (-.12, .12)]
+    put(k, join(box(.33, .115, .012, .004, 1, 'dark'), *[cyl(.010, .05, 8, .001, 'steel').at(a * .13, 0, -.05) for a in (-1, 1)]), .405, .672, -.030)  # 铭牌支在缸体前面
     for i, xx in enumerate(xs):
         put(k, join(ring(.095, .150, .26, 40, .012, 'cast').at(z=0), ring(.09, .165, .035, 40, .008, 'brass').at(z=-.03), *[bolt(.012, .012, washer=False).at(math.cos(t) * .148, math.sin(t) * .148, .0).at(rx=math.pi).at(z=-.03) for t in [j / 6 * TAU for j in range(6)]]), xx, hy - .10, -.20, rx=-math.pi / 2)
         N(f'plg{i}', W(k, xx, .50, -.20), k, join(cyl(.088, .42, 32, .006, 'bright').at(z=-.16), cyl(.105, .06, 32, .01, 'steel').at(z=-.20), box(.05, .12, .09, .01, 2, 'steel').at(z=-.24)).at(rx=-math.pi / 2))
@@ -250,8 +257,8 @@ def crew():
     lamp(k, .30, 1.30, -.05, .2); lamp(k, -.62, 1.18, -.10, .2); beacon(k, -1.12, .10, -.70)
 
 def labels():
-    for k, (t, x, y) in enumerate((('01  配电舱  ELEC', .56, .60), ('02  气舱  GAS', .10, .74), ('03  推进舱  MOTOR', -.02, -.695), ('04  泵舱  PUMP', .02, -.90))): label(k, t, x, y, wallz(k, x, y) + (.10, .035, .07, .035)[k], .42, .075)
-    label(0, 'DANGER 540V', .06, .02 - .015, -.43, .20, .05, 'warn'); label(0, '主电池', 0, -.45, -.018, .22, .07, 'plate'); label(1, 'O2', -.70, .02, -.283, .10, .075, 'plain'); label(1, 'O2', -.42, .02, -.423, .10, .075, 'plain'); label(1, 'He', -.14, .02, -.483, .10, .075, 'plain'); label(1, 'CO2 吸收', L['can'][0], L['can'][1] - .285, L['can'][2] - .155, .24, .06, 'warn'); label(2, '推进电机 90 kW', -.12, .44, -.227, .20, .05, 'plate'); label(3, '主排水泵', .41, .70, -.066, .24, .06, 'plate'); label(4, '载人球  CREW', -.05, 1.12, -.245, .46, .06, 'plate')
+    for k, (t, x, y) in enumerate((('01  配电舱  ELEC', .56, .60), ('02  气舱  GAS', .10, .74), ('03  推进舱  MOTOR', -.02, -.695), ('04  泵舱  PUMP', .02, -.90))): label(k, t, x, y, wallz(k, x, y) + (.10, .035, .07, .035)[k], .50, .090)
+    label(0, '高压 540 V', .06, .022, -.43, .34, .085, 'warn'); label(0, '主电池', .02, -.57, -.0225, .26, .11, 'plate'); label(1, 'O2', -.70, .02, -.283, .10, .075, 'plain'); label(1, 'O2', -.42, .02, -.423, .10, .075, 'plain'); label(1, 'He', -.14, .02, -.483, .10, .075, 'plain'); label(1, 'CO2 吸收', L['can'][0], L['can'][1] - .285, L['can'][2] - .157, .34, .085, 'warn'); label(2, '90 kW', -.12, .44, -.227, .19, .085, 'plate'); label(3, '主排水泵', .405, .672, -.0215, .30, .092, 'plate'); label(4, '载人球  CREW', -.05, 1.12, -.246, .60, .085, 'plate')
 # ---------- 主阀 ----------
 def core():
     k = 5; cx, cy = L['core']['c']; R = L['core']['r']; Z = L['core']['z']

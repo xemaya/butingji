@@ -10,14 +10,14 @@ def sg(n, lo=8, big=0):  # big：半径。大圆看得出折线，多留几段
 class Piece:
     def __init__(s, v=None, f=None, uv=None, isl=None, mat='steel'):
         s.v = [] if v is None else v; s.f = [] if f is None else f; s.uv = [] if uv is None else uv; s.isl = [] if isl is None else isl
-        s.mat = [mat] * len(s.f) if isinstance(mat, str) else mat
-    def copy(s): return Piece(list(s.v), list(s.f), list(s.uv), list(s.isl), list(s.mat))
+        s.mat = [mat] * len(s.f) if isinstance(mat, str) else mat; s.rad = set()  # rad：车出来的端面，纹路是同心圆；其余的面纹路顺着 u
+    def copy(s): q = Piece(list(s.v), list(s.f), list(s.uv), list(s.isl), list(s.mat)); q.rad = set(s.rad); return q
     def add(s, *ps):
         for p in ps:
             if p is None: continue
             if isinstance(p, (list, tuple)): s.add(*p); continue
             o = len(s.v); k = (max(s.isl) + 1) if s.isl else 0
-            s.v += p.v; s.f += [tuple(i + o for i in q) for q in p.f]; s.uv += p.uv; s.isl += [i + k for i in p.isl]; s.mat += p.mat
+            s.v += p.v; s.f += [tuple(i + o for i in q) for q in p.f]; s.uv += p.uv; s.isl += [i + k for i in p.isl]; s.mat += p.mat; s.rad |= {i + k for i in p.rad}
         return s
     def at(s, x=0, y=0, z=0, rx=0, ry=0, rz=0, sc=1):
         a = np.array(s.v, float).reshape(-1, 3) * sc
@@ -50,6 +50,7 @@ def lathe(prof, seg=48, mat='steel', a0=0, a1=TAU, split=.6):
     groups.append(cur); k = 0
     for g in groups:
         dr = sum(abs(d[i][0]) for i in g); dz = sum(abs(d[i][1]) for i in g); flat = dr > dz * 1.4; rr = max(max(prof[i][0], prof[i + 1][0]) for i in g); w = 0
+        if flat: P.rad.add(k)
         for i in g:
             L = math.hypot(*d[i]); A, B = rings[i], rings[i + 1]; r0, r1 = prof[i][0], prof[i + 1][0]
             for j in range(seg):
@@ -81,7 +82,7 @@ def dome(r, seg=32, n=8, k=1.0, mat='steel'):
 
 def umbrella(p):  # 小零件：从正上方往下摊开成一个岛
     a = np.array(p.v); zt, rm = a[:, 2].max(), max(1e-6, np.hypot(a[:, 0], a[:, 1]).max())
-    p.uv = [[(p.v[i][0] * (1 + (zt - p.v[i][2]) / rm * .7), p.v[i][1] * (1 + (zt - p.v[i][2]) / rm * .7)) for i in q] for q in p.f]; p.isl = [0] * len(p.f); return p
+    p.uv = [[(p.v[i][0] * (1 + (zt - p.v[i][2]) / rm * .7), p.v[i][1] * (1 + (zt - p.v[i][2]) / rm * .7)) for i in q] for q in p.f]; p.isl = [0] * len(p.f); p.rad = set(); return p
 def bolt(r=.03, h=.022, mat='bolt', washer=True):
     p = lathe([(r, 0), (r, h * .8), (r * .84, h), (0, h)], 6, mat, split=9)
     if washer and (LOD >= 1 or r > .034): p = join(lathe([(r * 1.42, 0), (r * 1.42, h * .22), (r * .9, h * .24)], 14 if LOD >= 1 else 8, mat, split=9), p.at(z=h * .2))
@@ -124,7 +125,7 @@ def plate(outer, holes=(), depth=.05, b=.008, mat='steel', res=2):  # 带孔的�
         for q, (x, y) in zip(s.points, L): q.co = (x, y, 0, 1)
     o = bpy.data.objects.new('c', c); bpy.context.collection.objects.link(o); bpy.context.view_layer.update(); return from_obj(o, mat)
 def circle(x, y, r, n=32, a0=0):
-    n = sg(n, 8, r); return [(x + r * math.cos(a0 + i / n * TAU), y + r * math.sin(a0 + i / n * TAU)) for i in range(n)]
+    n = sg(n, 16 if r > .07 else 10 if r > .03 else 7, r); return [(x + r * math.cos(a0 + i / n * TAU), y + r * math.sin(a0 + i / n * TAU)) for i in range(n)]
 def rrect(w, h, r=.03, n=5, x=0, y=0):
     n = sg(n, 2); out = []
     for cx, cy, a in ((w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 1), (-w / 2 + r, -h / 2 + r, 2), (w / 2 - r, -h / 2 + r, 3)): out += [(x + cx + r * math.cos((a + i / n) * TAU / 4), y + cy + r * math.sin((a + i / n) * TAU / 4)) for i in range(n + 1)]
@@ -141,7 +142,7 @@ def cut(p, cutters, mat=None, uv=side_uv, op='DIFFERENCE'):
 
 # ---------- 管子和线缆 ----------
 def fillet(pts, rad=.08, n=6):  # 直管加圆弯头
-    n = sg(n, 3); P = [np.array(p, float) for p in pts]; out = [P[0]]
+    n = sg(n, 7 if rad > .3 else 5 if rad > .1 else 3); P = [np.array(p, float) for p in pts]; out = [P[0]]
     for i in range(1, len(P) - 1):
         a, b, c = P[i - 1], P[i], P[i + 1]; u, w = a - b, c - b; lu, lw = np.linalg.norm(u), np.linalg.norm(w)
         if lu < 1e-6 or lw < 1e-6: continue
@@ -156,8 +157,8 @@ def spline(pts, n=8):
         a, b, c, d = P[i - 1:i + 3]
         for k in range(n): t = k / n; out.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
     out.append(P[-2]); return out
-def sweep(pts, r, seg=12, mat='pipe', caps=True):  # r 可以是数，也可以是沿长度 0..1 的函数
-    seg = sg(seg, 5 if not callable(r) and r < .02 else 8); pts = [np.array(p, float) for p in pts]; n = len(pts); T = [pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)] for i in range(n)]; T = [t / (np.linalg.norm(t) or 1) for t in T]; ref = np.array([0, 0, 1.]) if abs(T[0][2]) < .9 else np.array([1., 0, 0]); N = np.cross(T[0], ref); N /= np.linalg.norm(N); L = [0]
+def sweep(pts, r, seg=12, mat='pipe', caps=True):  # r 可以是数，也可以是沿长度 0..1 的函数。少于十段时边会被当成棱，管子看着是多边形
+    seg = sg(seg, 8 if callable(r) else 5 if r < .02 else 10 if r < .06 else 14); pts = [np.array(p, float) for p in pts]; n = len(pts); T = [pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)] for i in range(n)]; T = [t / (np.linalg.norm(t) or 1) for t in T]; ref = np.array([0, 0, 1.]) if abs(T[0][2]) < .9 else np.array([1., 0, 0]); N = np.cross(T[0], ref); N /= np.linalg.norm(N); L = [0]
     for i in range(1, n): L.append(L[-1] + float(np.linalg.norm(pts[i] - pts[i - 1])))
     P = Piece(); rf = r if callable(r) else (lambda s: r); rm = max(rf(l / (L[-1] or 1)) for l in L)
     for i in range(n):
@@ -189,3 +190,9 @@ def handwheel(R=.17, r=.02, spokes=5, mat='red', dish=.03):
     out = [torus(R, r, 40, 10, mat), cyl(R * .24, .06, 20, .01, mat).at(z=-dish - .02), bolt(R * .13, .022).at(z=-dish + .04)]
     for i in range(spokes): t = i / spokes * TAU; out.append(sweep(spline([(math.cos(t) * R * .2, math.sin(t) * R * .2, -dish), (math.cos(t) * R * .6, math.sin(t) * R * .6, -dish * .7), (math.cos(t) * R * .98, math.sin(t) * R * .98, 0)], 5), r * .72, 8, mat))
     return join(*out)
+
+# ---------- 纹路方向：拉丝和车削纹的走向，高光顺着它拉长 ----------
+def grain(V, FS, FL, FI, UV, rad):  # rad：每个面是不是圆盘面。返回每个面角的方向
+    a, b, c = FS, FS + 1, FS + 2; P = V[FI]; e1, e2 = P[b] - P[a], P[c] - P[a]; d1, d2 = UV[b] - UV[a], UV[c] - UV[a]; det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]; k = np.where(np.abs(det) < 1e-12, 0, 1 / np.where(np.abs(det) < 1e-12, 1, det))[:, None]
+    tu = (e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) * k; tv = (e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) * k; bad = np.linalg.norm(tu, axis=1) < 1e-9; tu[bad] = (1, 0, 0); pl = np.repeat(np.arange(len(FL)), FL); T = tu[pl].copy(); r = rad[pl]
+    q = UV.copy(); z = np.hypot(q[:, 0], q[:, 1]) < 1e-6; n = np.bincount(pl); m = np.stack([np.bincount(pl, UV[:, i]) / n for i in (0, 1)], 1); q[z] = m[pl][z]; l = np.maximum(np.hypot(q[:, 0], q[:, 1]), 1e-9)[:, None]; q = q / l; R_ = tv[pl] * q[:, 0:1] - tu[pl] * q[:, 1:2]; T[r] = R_[r]; return T / np.maximum(np.linalg.norm(T, axis=1), 1e-9)[:, None]
