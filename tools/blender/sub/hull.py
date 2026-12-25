@@ -35,11 +35,12 @@ def foam():  # 浮力块：按轻外壳做实心，再把球、过道、主阀�
     n = len(ST); sec = [station(i, .115, .02) for i in range(2, n - 1)]; m = len(sec[0]); P = Piece([tuple(p) for r in sec for p in r])
     P.f = [(i * m + j, (i + 1) * m + j, (i + 1) * m + (j + 1) % m, i * m + (j + 1) % m) for i in range(len(sec) - 1) for j in range(m)] + [tuple(range(m)), tuple(reversed(range((len(sec) - 1) * m, len(sec) * m)))]; P.uv = [[(0, 0)] * len(q) for q in P.f]; P.isl = [0] * len(P.f); P.mat = ['foam'] * len(P.f)
     cut_ = [cyl(L['core']['r'] + .14, 4, 48, .001).at(*L['core']['c'], -1.4)]
-    for c in C: cut_.append(lathe([((c['r'] + .07) * math.sin(i / 24 * math.pi), -(c['r'] + .07) * math.cos(i / 24 * math.pi)) for i in range(25)], 64, 'foam', split=9).at(*c['c'], 0)); cut_.append(cyl(c['r'] + .068, 2, 64, .001).at(*c['c'], 0))
+    import lib; lib.LOD = max(LOD, .5); nb = sg(24, 14); SK, DX = (0, 0) if LOD >= 1 else (.037, .0013)  # 刀面错开一点、段数别太少，不然布尔运算会漏切
+    for c in C: cut_.append(lathe([((c['r'] + .07) * math.sin(i / nb * math.pi), -(c['r'] + .07) * math.cos(i / nb * math.pi)) for i in range(nb + 1)], 64, 'foam', split=9).at(rz=SK).at(*c['c'], 0)); cut_.append(cyl(c['r'] + .068, 2, 64, .001).at(rz=SK).at(*c['c'], 0))
     for a, b, ty in L['links']: A, B = C[a]['c'], C[b]['c']; d = math.hypot(B[0] - A[0], B[1] - A[1]); cut_.append(aim(cyl(.56, d, 32, .001), (A[0], A[1], -.22), (B[0] - A[0], B[1] - A[1], 0)))
-    for x, w in ((-4.55, .02), (-3.0, .02), (-1.65, .34), (-.3, .02), (1.02, .16), (2.1, .02)): cut_.append(box(w, 7, 5, 0).at(x, 0, -.3))
+    for x, w in ((-4.55, .02), (-3.0, .02), (-1.65, .34), (-.3, .02), (1.02, .16), (2.1, .02)): cut_.append(box(w, 7, 5, 0).at(x + DX, 0, -.3))
     for y in (1.95, -1.95, .62, -.62): cut_.append(box(9.2, .018, 5, 0).at(-1.2, y, -.3))
-    q = cut(P, cut_, 'foam'); a = np.array(q.v); keep = [i for i, f in enumerate(q.f) if a[list(f), 2].max() > -1.0 or True]; q.f = [q.f[i] for i in keep]; q.uv = [q.uv[i] for i in keep]; q.isl = [q.isl[i] for i in keep]; q.mat = ['foam'] * len(keep); S(H, q)
+    q = cut(P, cut_, 'foam'); lib.LOD = LOD; a = np.array(q.v); b_ = np.array(P.v); assert len(q.f) > 3000 and (a.min(0) > b_.min(0) - .01).all() and (a.max(0) < b_.max(0) + .01).all(), '浮力块没有切干净'; keep = [i for i, f in enumerate(q.f) if a[list(f), 2].max() > -1.0 or True]; q.f = [q.f[i] for i in keep]; q.uv = [q.uv[i] for i in keep]; q.isl = [q.isl[i] for i in keep]; q.mat = ['foam'] * len(keep); S(H, q)
 def thruster(r, mat='yellow'):  # 导管桨的导管，沿 +z；桨叶另做节点
     return join(lathe([(r, -.16), (r * 1.10, -.18), (r * 1.17, -.08), (r * 1.13, .12), (r * 1.03, .17), (r, .15), (r * .97, 0), (r, -.16)][::-1], 56, mat, split=1.4), cyl(r * .24, .40, 24, .03, 'dark').at(z=-.34), dome(r * .24, 24, 6, 1.2, 'dark').at(ry=math.pi).at(z=-.33), *[box(r * .85, .035, .10, .008, 2, 'dark').at(x=r * .62, z=-.14).at(rz=t * TAU / 4) for t in range(4)], *[torus(r * k, .007, 48, 6, 'steel').at(z=.17) for k in (.4, .7, 1.0)], *[cyl(.007, r, 8, .001, 'steel').at(ry=math.pi / 2).at(z=.17).at(rz=t * TAU / 8) for t in range(8)])
 def prop(r, n=4, mat='brass'):

@@ -82,15 +82,20 @@ function detail() {
   const S = g.getImageData(0, 0, n, n).data, F = lay(64, 3), B = lay(128, 2, .03), A = lay(4, 6), o = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) { o[i * 4] = clamp((F[i] - .5) * 1.7 + .5) * 255; o[i * 4 + 1] = clamp((B[i] - .5) * 1.8 + .5) * 255; o[i * 4 + 2] = S[i * 4]; o[i * 4 + 3] = clamp((A[i] - .5) * 2.1 + .5) * 255; }
   const t = new THREE.DataTexture(o, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
+// 手机档有自己的一套：段数减掉六成的模型和 2048 的贴图
 export async function loadBoat(r, small, tick = () => { }) {
-  const dir = 'assets/sub/', names = ['lamp', 'red', 'ext', 'ao', 'wear']; const [d, li, ...bl] = await Promise.all([get(dir + 'boat.json', tick, 'json'), fetch(dir + 'light.json').then(q => q.json()), ...names.map(n => get(dir + (small ? 'm/' : '') + n + '.webp', tick, 'blob'))]); const geo = await decode(d);
+  const dir = 'assets/sub/' + (small ? 'm/' : ''), [d, li, tx] = await Promise.all([get(dir + 'boat.json', tick, 'json'), fetch(dir + 'light.json').then(q => q.json()), maps(r, dir, tick)]); const geo = await decode(d), b = new Boat(d, geo, tx[0], tx[1], li, small);
+  b.relight = async r => { const [l, w] = await maps(r, dir, () => { }); b.u.tLm.value = l; b.u.tWr.value = w; }; return b; // 画面断开再接回来时，合成的贴图要重做
+}
+async function maps(r, dir, tick) {
+  const bl = await Promise.all(['lamp', 'red', 'ext', 'ao', 'wear'].map(n => get(dir + n + '.webp', tick, 'blob')));
   const im = await Promise.all(bl.map(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))), tx = im.map(i => { const t = new THREE.Texture(i); t.format = THREE.RedFormat; t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; });
   // 四张灰度图合成一张四通道，显存省四分之三
   const n = im[0].width, rt = new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); rt.texture.anisotropy = 4; const sc = new THREE.Scene(), cm = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { a: { value: tx[0] }, b: { value: tx[1] }, c: { value: tx[2] }, d: { value: tx[3] } }, vertexShader: 'out vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'in vec2 u;out vec4 o;uniform sampler2D a,b,c,d;void main(){o=vec4(texture(a,u).r,texture(b,u).r,texture(c,u).r,texture(d,u).r);}' })); sc.add(q); r.setRenderTarget(rt); r.render(sc, cm); r.setRenderTarget(null); q.material.dispose(); for (let i = 0; i < 4; i++) { tx[i].dispose(); im[i].close(); }
-  const w = tx[4]; w.generateMipmaps = true; w.minFilter = THREE.LinearMipmapLinearFilter; w.anisotropy = 4; w.needsUpdate = true; r.initTexture(w); return new Boat(d, geo, rt.texture, w, li);
+  const w = tx[4]; w.generateMipmaps = true; w.minFilter = THREE.LinearMipmapLinearFilter; w.anisotropy = 4; w.needsUpdate = true; r.initTexture(w); im[4].close(); return [rt.texture, w]; // 解码出来的图用完就关，不然内存里一直留一份
 }
 export class Boat {
-  constructor(d, g, lm, wr, li) {
+  constructor(d, g, lm, wr, li, small) {
     this.d = d; this.root = new THREE.Group(); this.n = {}; this.nodes = d.meshes.map(m => { const o = new THREE.Object3D(); o.position.set(...m.p); o.userData.p0 = o.position.clone(); o.userData.o = [0, 0, 0, SPIN.includes(m.n) ? 1 : 0]; if (m.n) this.n[m.n] = o; return o; }); d.meshes.forEach((m, i) => (m.parent ? this.n[m.parent] : this.root).add(this.nodes[i]));
     const cx = L.core.c[0], cy = L.core.c[1], R = L.core.r; this.hinge = new THREE.Object3D(); this.hinge.position.set(cx - R - .03, cy, L.core.z + .05); this.root.add(this.hinge); this.lid = ['cover', 'bolt0', 'bolt1', 'bolt2', 'bolt3', 'floodw']; const cv = this.n.cover; this.hinge.attach(cv); cv.userData.p0 = cv.position.clone();
     this.bt = new THREE.DataTexture(this.bd = new Float32Array(4 * NB * 4), 4, NB, THREE.RGBAFormat, THREE.FloatType); this.bt.needsUpdate = true; const G = this.geo = new THREE.BufferGeometry(); G.setAttribute('pq', new THREE.BufferAttribute(g.pq, 4)); G.setAttribute('nu', new THREE.BufferAttribute(g.nu, 2, true)); G.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2, true)); G.setAttribute('k', new THREE.BufferAttribute(g.k, 4)); G.setIndex(new THREE.BufferAttribute(g.ix, 1));
@@ -100,15 +105,15 @@ export class Boat {
     this.dep = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { tB: u.tB, uSt: u.uSt, uDn: u.uDn }, colorWrite: false, vertexShader: VS + 'uniform mat4 projectionMatrix,viewMatrix;void main(){vec3 P,N;vec4 O;place(P,N,O);gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}', fragmentShader: 'precision mediump float;out vec4 o;void main(){o=vec4(1.);}' });
     this.mesh = new THREE.Mesh(G, this.mat); this.mesh.frustumCulled = false; this.root.add(this.mesh); const xm = this.mat.clone(); xm.uniforms = u; // 看穿时坏件盖在最上面
     this.lamps = d.lamps; d.lamps.forEach(([k, p]) => { if (!this['l' + k]) { this['l' + k] = 1; U.uLq.value[k].set(p[0], p[1] - .1, p[2]); } }); U.uLq.value[5].set(cx + .2, cy + .4, .36);
-    this.leaf = Object.keys(this.n).filter(k => k.startsWith('leaf')).map(k => { const [i, e] = [+k[4], +k[5]]; return { o: this.n[k], k: L.links[i][e], t: i > 1 ? 1 : 0, fix: i > 1 }; }); this.dents = []; this.pw = new Float32Array(7).fill(1); this.fk = new Float32Array(6); this.decals(d.decals); this.beadInit(); this.extra = [];
+    this.leaf = Object.keys(this.n).filter(k => k.startsWith('leaf')).map(k => { const [i, e] = [+k[4], +k[5]]; return { o: this.n[k], k: L.links[i][e], t: i > 1 ? 1 : 0, fix: i > 1 }; }); this.dents = []; this.pw = new Float32Array(7).fill(1); this.fk = new Float32Array(6); this.decals(d.decals, small ? .5 : 1); this.beadInit(); this.extra = [];
   }
   spoolZ(x) { return Math.sqrt(Math.max(0, .26 ** 2 - x * x)); }
 
   // ---- 贴画：表盘、铭牌、船号，画在一张画布上 ----
-  decals(D) {
-    const S = 2048, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; const P = [], N = [], T = [], K = [], I = []; let x = 0, y = 0, h = 0;
+  decals(D, Q = 1) {
+    const S = 2048 * Q, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; const P = [], N = [], T = [], K = [], I = []; let x = 0, y = 0, h = 0;
     for (const e of D) {
-      const [w, hh] = e.t === 'dial' ? [e.s * 2, e.s * 2] : e.s, q = e.t === 'dial' ? 210 / w : e.style === 'hull' ? 300 : 560; let W = Math.round(w * q), H = Math.round(hh * q); if (x + W + 6 > S) { x = 0; y += h + 6; h = 0; } g.save(); g.translate(x + 2, y + 2); this.paint(g, e, W, H); g.restore();
+      const [w, hh] = e.t === 'dial' ? [e.s * 2, e.s * 2] : e.s, q = (e.t === 'dial' ? 210 / w : e.style === 'hull' ? 300 : 560) * Q; let W = Math.round(w * q), H = Math.round(hh * q); if (x + W + 6 > S) { x = 0; y += h + 6; h = 0; } g.save(); g.translate(x + 2, y + 2); this.paint(g, e, W, H); g.restore();
       const b = P.length / 3, z = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; for (const [i, j] of z) { P.push(e.p[0] + i * w / 2, e.p[1] + j * hh / 2, e.p[2]); N.push(0, 0, 1); T.push((x + 2 + (i + 1) / 2 * W) / S, (y + 2 + (1 - j) / 2 * H) / S); K.push(e.k, e.t === 'dial' ? 1 : 0); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); x += W + 6; h = Math.max(h, H);
     }
     const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); G.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); G.setIndex(I); const t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;

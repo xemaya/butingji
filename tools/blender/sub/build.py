@@ -1,9 +1,10 @@
 # 深潜器模型：Blender -b --factory-startup -P tools/blender/sub/build.py -- [bake|geo|look 名字...]
 #   不带参数：建模、烘焙、导出全做；geo 只重导几何；look 渲染几张素模看造型
+#   不带参数时会接着做手机档，段数减半，单独装箱和烘焙，结果放在 assets/sub/m。只做手机档：前面加 SUB_LOD=.36 SUB_RES=2048
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import time, json, zlib, base64, tempfile
 from hull import *
-ARG = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []; OUT = os.path.join(ROOT, 'assets/sub'); TMP = os.environ.get('SUB_TMP') or tempfile.gettempdir(); N_ = 4096; T0 = time.time()
+ARG = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []; OUT = os.path.join(ROOT, 'assets/sub/m' if LOD < 1 else 'assets/sub'); OUT = os.environ.get('SUB_OUT') or OUT; TMP = os.environ.get('SUB_TMP') or tempfile.gettempdir(); N_ = 4096; T0 = time.time()
 def log(*a): print('##', round(time.time() - T0, 1), *a, flush=True)
 bpy.ops.wm.read_factory_settings(use_empty=True); build(); log('零件', len(STAT), '节点', len(NODES), '面', sum(len(p.f) for _, p in STAT) + sum(len(d['piece'].f) for d in NODES.values()))
 MATS = sorted({m for _, p in STAT for m in p.mat} | {m for d in NODES.values() for m in d['piece'].mat}); MI = {m: i for i, m in enumerate(MATS)}
@@ -109,7 +110,7 @@ def bake(uv, res, only=None):
     bk = sc.render.bake; bk.margin = 6 if res > 2048 else 3; bk.margin_type = 'EXTEND'; info = {}
     for ch, typ, smp in (('lamp', 'DIFFUSE', 320), ('red', 'DIFFUSE', 256), ('ext', 'DIFFUSE', 256), ('ao', 'AO', 160), ('wear', 'EMIT', 48)):
         if only and ch not in only: continue
-        img = bpy.data.images.new(ch, res, res, alpha=False, float_buffer=True, is_data=True); im.image = im2.image = img; sc.cycles.samples = smp if res > 2048 else smp // 8
+        img = bpy.data.images.new(ch, res, res, alpha=False, float_buffer=True, is_data=True); im.image = im2.image = img; sc.cycles.samples = smp if res > 2048 or LOD < 1 else smp // 8
         for c, L_ in g.items():
             for o in L_: o.hide_render = c != ch
         for o in obs: o.data.materials.clear(); o.data.materials.append(we if typ == 'EMIT' else mt); o.data.polygons.foreach_set('material_index', np.zeros(len(o.data.polygons), np.int32))
@@ -121,9 +122,7 @@ def bake(uv, res, only=None):
         info[ch] = round(mx, 4); save(p, res, f'{ch}.webp', dict(wear=62).get(ch, 80)); bpy.data.images.remove(img); log('烘', ch, '最亮', round(mx, 3))
     f = os.path.join(OUT, 'light.json'); old = json.load(open(f)) if os.path.exists(f) else {}; old.update(info); json.dump(old, open(f, 'w'))
 def save(p, res, name, q):
-    for r, d in ((res, ''), (res // 2, 'm/')):
-        if r != res: p = p.reshape(res, res).reshape(r, 2, r, 2).mean((1, 3)).ravel()
-        i = bpy.data.images.new('s', r, r, alpha=False, is_data=True); x = np.ones((r * r, 4), np.float32); x[:, :3] = p[:, None]; i.pixels.foreach_set(x.ravel()); os.makedirs(os.path.join(OUT, d), exist_ok=True); s = sc.render.image_settings; s.file_format = 'WEBP'; s.color_mode = 'RGB'; s.quality = q; sc.view_settings.view_transform = 'Raw'; i.save_render(os.path.join(OUT, d, name), scene=sc); bpy.data.images.remove(i)
+    r, d = res, ''; i = bpy.data.images.new('s', r, r, alpha=False, is_data=True); x = np.ones((r * r, 4), np.float32); x[:, :3] = p[:, None]; i.pixels.foreach_set(x.ravel()); os.makedirs(os.path.join(OUT, d), exist_ok=True); s = sc.render.image_settings; s.file_format = 'WEBP'; s.color_mode = 'RGB'; s.quality = q; sc.view_settings.view_transform = 'Raw'; i.save_render(os.path.join(OUT, d, name), scene=sc); bpy.data.images.remove(i)
 
 # ---------- 导出几何：量化、按首次使用排序、差分、拆字节，再压缩 ----------
 def zig(a): a = a.astype(np.int64); return np.where(a >= 0, a * 2, -a * 2 - 1)
@@ -138,3 +137,5 @@ def geo(uv, cl, rot, dens):
 os.makedirs(OUT, exist_ok=True); uv, cl, rot, dens = pack(); RES = int(os.environ.get('SUB_RES', N_))
 if ARG[:1] != ['bake']: geo(uv, cl, rot, dens)
 if ARG[:1] != ['geo']: bake(uv, RES, ARG[1:])
+if LOD >= 1 and not ARG and not os.environ.get('SUB_OUT'):  # 接着做手机档
+    import subprocess; subprocess.run([bpy.app.binary_path, '-b', '--factory-startup', '-P', os.path.abspath(__file__)], env={**os.environ, 'SUB_LOD': '.36', 'SUB_RES': '2048'}, check=True)

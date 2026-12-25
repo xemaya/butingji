@@ -27,11 +27,11 @@ export const G = {
   wld(x, y, D) { const q = V(x / this.w * 2 - 1, 1 - y / this.h * 2, .5).unproject(this.cam).sub(this.cam.position).normalize(), f = V(0, 0, -1).applyQuaternion(this.cam.quaternion); return q.multiplyScalar(D / Math.max(.2, q.dot(f))).add(this.cam.position); },
 
   // ---- 镜头 ----
-  fit(rw, rh) { const uh = this.port ? 1 - 330 / this.h : 1 - (this.h < 480 ? 96 : 210) / this.h; return Math.max(rh / TN / uh, rw / TN / (this.w / this.h) / .94); },
+  fit(rw, rh) { const p = this.pad, uh = p ? 1 - (p.t + p.b) / this.h : 1 - 210 / this.h; return Math.max(rh / TN / uh, rw / TN / (this.w / this.h) / .94); },
   target(v) {
     let look, n, d, m = 1; const now = this.now;
     if (v === 'menu') { d = this.fit(5.0, 3.5); const s = d * TN, a = this.w / this.h; look = this.port ? V(.2, -s * .30, 0) : V(-s * a * .30, .1, 0); n = V(Math.sin(now * .11) * .42 + .22, .10 + Math.sin(now * .17) * .09, 1); if (!this.port) d *= .94; }
-    else if (v === 'all') { d = this.fit(4.95, 3.05); look = V(.12, this.port ? 0 : .1, .1); n = V(.05, .08, 1); }
+    else if (v === 'all') { if (this.port) { d = Math.max(this.fit(4.36, 2.75), this.wb > 1 ? 2.9 / TN / (1 - this.wb / this.h) : 0); look = V(.09, 0, .1); n = V(0, .05, 1); } else { d = this.fit(4.95, 3.05); look = V(.12, .1, .1); n = V(.05, .08, 1); } } // 竖屏把船头船尾让到画外，五个舱占满屏宽
     else if (v === 'core') { d = this.fit(1.0, .92); look = V(CORE.x, CORE.y, .5); n = V(.06, .10, 1); m = .5; }
     else if (v === 'spool') { d = this.fit(.60, .54); look = V(CORE.x, CORE.y, .1); n = V(0, .02, 1); m = .25; }
     else { const c = COMPS[v]; d = this.fit(c.r * 1.12, c.r * 1.10); look = V(c.c[0], c.c[1], .1); n = V(0, .07, 1); m = .45; }
@@ -42,7 +42,7 @@ export const G = {
   camera(dt) {
     const t = this.target(this.view), c = this.cam; if (this.ct < 1) { this.ct = Math.min(1, this.ct + dt / this.cd); const k = sm(0, 1, this.ct); c.position.lerpVectors(this.from.pos, t.pos, k); c.quaternion.slerpQuaternions(this.from.q, t.q, k); } else { c.position.copy(t.pos); c.quaternion.copy(t.q); }
     const s = this.shake * .0015 / (this.view === 'spool' ? 2 : 1); c.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(-s, s) + Math.sin(this.now * .6) * .003, rnd(-s, s), 0))); this.shake = Math.max(0, this.shake - dt * 14);
-    c.aspect = this.w / this.h; c.fov = FOV; const off = this.state === 'play' ? this.port ? 52 : this.h < 480 ? 14 : 22 : 0; this.vo = damp(this.vo || 0, off, 5, dt); c.setViewOffset(this.w, this.h, 0, this.vo, this.w, this.h); c.updateMatrixWorld(); this.dist = t.d;
+    this.wb = damp(this.wb || 0, this.state === 'win' && this.port ? this.ui.billH : 0, 2.2, dt); c.aspect = this.w / this.h; c.fov = FOV; const off = this.state === 'play' ? this.pad ? (this.pad.b - this.pad.t - (this.port && this.view === 'all' ? 40 : 0)) / 2 : 22 : this.wb / 2; /* 竖屏结算时船让到成绩单上面 */ this.vo = damp(this.vo || 0, off, this.state === 'win' ? 2.2 : 5, dt); this.wx = damp(this.wx || 0, this.state === 'win' && !this.port && this.ui.billH ? this.ui.billW / 2 : 0, 2.2, dt); c.setViewOffset(this.w, this.h, this.wx, this.vo, this.w, this.h); c.updateMatrixWorld(); this.dist = t.d;
   },
 
   // ---- 过程 ----
@@ -62,7 +62,7 @@ export const G = {
   jolt(v = 1) { this.shake = Math.max(this.shake, 14 * v); this.m.slosh = 1; this.rv = (this.rv || 0) + rnd(.5, .9) * (Math.random() < .5 ? -1 : 1) * v; A.buckle(); this.boat.dent && this.boat.dent(v); },
 
   start(hard) {
-    this.boat.xray(false); this.faults.forEach(f => f.gone && f.gone());
+    this.boat.xray(false); this.faults.forEach(f => f.gone && f.gone()); this.wb = this.ui.billH = 0;
     Object.assign(this, { state: 'play', hard: !!hard, sim: new Sim(hard), e: blank(), faults: [], floats: [], tweens: [], dark: 0, flash: 0, shake: 0, gauge: .7, xT: 0, fastT: 0, seen: {}, known: {}, nth: 0, loss: {}, full: 0, combo: 0, maxC: 0, score: 0, qs: [], tally: [0, 0, 0, 0, 0], time: 0, over: false, paused: false, wait: null, sayT: 9, grip: null, held: null, weld: null, lastBolt: null, boltN: 0, used: 0, low: D0, warned: 0, shown: 0, stage: 0, main: false, core: false, rise: false, coreOpen: false, plan: null, planT: 0, wet: [0, 0, 0, 0, 0], sealN: 0, lostT: 0, seep: 0, rv: 0, im: null, brT: 0, grT: 6, lit: [1, 1, 1, 1, 1] });
     Object.assign(this.m, { open: 0, out: 0, cw: 0, lever: 0, spool: 0, iron: 0, slosh: 0, roll: 0 }); this.wheels = [0, 1, 2, 3].map(k => new Wheel(k)); this.boat.reset(); this.run = mission(); this.view = 'menu'; this.ct = 1; this.go('all', 1.6); this.pick(WR); this.ui.play();
   },

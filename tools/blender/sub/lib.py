@@ -1,8 +1,11 @@
 # 造型小工具：每块零件自带按真实尺寸展开的 UV 岛，最后统一装箱成一张图集
 # 坐标和游戏一致：x 向右（船头），y 向上，z 朝玩家
-import bpy, bmesh, math, random
+import bpy, bmesh, math, os, random
 import numpy as np
 TAU = math.tau
+LOD = float(os.environ.get('SUB_LOD') or 1)  # 手机档把圆和倒角的段数按这个比例减
+def sg(n, lo=8, big=0):  # big：半径。大圆看得出折线，多留几段
+    return n if LOD >= 1 or n <= lo else max(lo, round(n * LOD * (1 + .75 * min(1, max(0, (big - .12) / .4)))))
 
 class Piece:
     def __init__(s, v=None, f=None, uv=None, isl=None, mat='steel'):
@@ -33,7 +36,7 @@ def axis(p, a):  # 原本绕 z 的零件，改成绕 x 或 y
 
 # ---------- 旋转体 ----------
 def lathe(prof, seg=48, mat='steel', a0=0, a1=TAU, split=.6):
-    full = abs(a1 - a0 - TAU) < 1e-6; P = Piece(); rings = []; n = seg if full else seg + 1
+    seg = sg(seg, 8, max(q[0] for q in prof)); full = abs(a1 - a0 - TAU) < 1e-6; P = Piece(); rings = []; n = seg if full else seg + 1
     for r, z in prof:
         if r < 1e-6: rings.append([len(P.v)]); P.v.append((0, 0, z)); continue
         rings.append(list(range(len(P.v), len(P.v) + n)))
@@ -65,21 +68,25 @@ def lathe(prof, seg=48, mat='steel', a0=0, a1=TAU, split=.6):
 
 def cyl(r, h, seg=32, b=.008, mat='steel', r2=None):  # 底在 z=0，顶在 z=h，两头倒角
     r2 = r if r2 is None else r2; b = min(b, h * .4, r * .4); k = b * .3
+    if LOD < 1: return lathe([(0, 0), (r - b, 0), (r, b), (r2, h - b), (r2 - b, h), (0, h)] if b > .004 else [(0, 0), (r, 0), (r2, h), (0, h)], seg, mat, split=.5)
     return lathe([(0, 0), (r - b, 0), (r - k, k), (r, b), (r2, h - b), (r2 - k, h - k), (r2 - b, h), (0, h)], seg, mat, split=1.0)
 def ring(r0, r1, h, seg=48, b=.006, mat='steel'):
     b = min(b, h * .4, (r1 - r0) * .4); k = b * .3
+    if LOD < 1: return lathe([(r0 + b, 0), (r1 - b, 0), (r1, b), (r1, h - b), (r1 - b, h), (r0 + b, h), (r0, h - b), (r0, b), (r0 + b, 0)], seg, mat, split=.5)
     return lathe([(r0 + b, 0), (r1 - b, 0), (r1 - k, k), (r1, b), (r1, h - b), (r1 - k, h - k), (r1 - b, h), (r0 + b, h), (r0 + k, h - k), (r0, h - b), (r0, b), (r0 + k, k), (r0 + b, 0)], seg, mat, split=1.0)
-def torus(R, r, seg=48, sm=12, mat='steel', a0=0, a1=TAU): return lathe([(R + r * math.cos(i / sm * TAU), r * math.sin(i / sm * TAU)) for i in range(sm + 1)], seg, mat, a0, a1, split=9)
-def dome(r, seg=32, n=8, k=1.0, mat='steel'): return lathe([(r * math.cos(i / n * TAU / 4), k * r * math.sin(i / n * TAU / 4)) for i in range(n + 1)], seg, mat, split=9)
+def torus(R, r, seg=48, sm=12, mat='steel', a0=0, a1=TAU):
+    sm = sg(sm, 6); return lathe([(R + r * math.cos(i / sm * TAU), r * math.sin(i / sm * TAU)) for i in range(sm + 1)], seg, mat, a0, a1, split=9)
+def dome(r, seg=32, n=8, k=1.0, mat='steel'):
+    n = sg(n, 5); return lathe([(r * math.cos(i / n * TAU / 4), k * r * math.sin(i / n * TAU / 4)) for i in range(n + 1)], seg, mat, split=9)
 
 def umbrella(p):  # 小零件：从正上方往下摊开成一个岛
     a = np.array(p.v); zt, rm = a[:, 2].max(), max(1e-6, np.hypot(a[:, 0], a[:, 1]).max())
     p.uv = [[(p.v[i][0] * (1 + (zt - p.v[i][2]) / rm * .7), p.v[i][1] * (1 + (zt - p.v[i][2]) / rm * .7)) for i in q] for q in p.f]; p.isl = [0] * len(p.f); return p
 def bolt(r=.03, h=.022, mat='bolt', washer=True):
     p = lathe([(r, 0), (r, h * .8), (r * .84, h), (0, h)], 6, mat, split=9)
-    if washer: p = join(lathe([(r * 1.42, 0), (r * 1.42, h * .22), (r * .9, h * .24)], 14, mat, split=9), p.at(z=h * .2))
+    if washer and (LOD >= 1 or r > .034): p = join(lathe([(r * 1.42, 0), (r * 1.42, h * .22), (r * .9, h * .24)], 14 if LOD >= 1 else 8, mat, split=9), p.at(z=h * .2))
     return umbrella(p)
-def rivet(r=.012, mat='bolt'): return umbrella(lathe([(r, 0), (r * .8, r * .45), (r * .35, r * .66), (0, r * .7)], 8, mat, split=9))
+def rivet(r=.012, mat='bolt'): return umbrella(lathe([(r, 0), (r * .8, r * .45), (r * .35, r * .66), (0, r * .7)] if LOD >= 1 else [(r, 0), (r * .7, r * .55), (0, r * .7)], 8 if LOD >= 1 else 6, mat, split=9))
 def bolts(R, n, r=.03, h=.022, z=0, mat='bolt', off=0, washer=True): return join(*[bolt(r, h, mat, washer).at(rz=random.random() * 6).at(R * math.cos(off + i / n * TAU), R * math.sin(off + i / n * TAU), z) for i in range(n)])
 
 # ---------- bmesh ----------
@@ -106,19 +113,20 @@ def box(w, h, d, b=.012, seg=2, mat='steel'):  # 中心在原点
     bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1)
     for v in bm.verts: v.co.x *= w; v.co.y *= h; v.co.z *= d
     b = min(b, w * .45, h * .45, d * .45)
-    if b > 0: bmesh.ops.bevel(bm, geom=list(bm.edges), offset=b, segments=seg, profile=.5, affect='EDGES', clamp_overlap=True)
+    if b > 0: bmesh.ops.bevel(bm, geom=list(bm.edges), offset=b, segments=seg if LOD >= 1 else 1, profile=.5, affect='EDGES', clamp_overlap=True)
     return from_bm(bm, mat)
 def from_obj(o, mat, uv=side_uv):
     dg = bpy.context.evaluated_depsgraph_get(); e = o.evaluated_get(dg); m = e.to_mesh(); p = Piece([tuple(v.co) for v in m.vertices], [tuple(f.vertices) for f in m.polygons], None, None, mat); e.to_mesh_clear(); bpy.data.objects.remove(o); return uv(p)
 def plate(outer, holes=(), depth=.05, b=.008, mat='steel', res=2):  # 带孔的板：外轮廓逆时针，厚度沿 z 居中
-    c = bpy.data.curves.new('c', 'CURVE'); c.dimensions = '2D'; c.fill_mode = 'BOTH'; c.extrude = max(.0005, depth / 2 - b); c.bevel_depth = b; c.bevel_resolution = res; c.offset = -b
+    c = bpy.data.curves.new('c', 'CURVE'); c.dimensions = '2D'; c.fill_mode = 'BOTH'; c.extrude = max(.0005, depth / 2 - b); c.bevel_depth = b; c.bevel_resolution = res if LOD >= 1 else 0; c.offset = -b
     for L in (outer, *holes):
         s = c.splines.new('POLY'); s.points.add(len(L) - 1); s.use_cyclic_u = True
         for q, (x, y) in zip(s.points, L): q.co = (x, y, 0, 1)
     o = bpy.data.objects.new('c', c); bpy.context.collection.objects.link(o); bpy.context.view_layer.update(); return from_obj(o, mat)
-def circle(x, y, r, n=32, a0=0): return [(x + r * math.cos(a0 + i / n * TAU), y + r * math.sin(a0 + i / n * TAU)) for i in range(n)]
+def circle(x, y, r, n=32, a0=0):
+    n = sg(n, 8, r); return [(x + r * math.cos(a0 + i / n * TAU), y + r * math.sin(a0 + i / n * TAU)) for i in range(n)]
 def rrect(w, h, r=.03, n=5, x=0, y=0):
-    out = []
+    n = sg(n, 2); out = []
     for cx, cy, a in ((w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 1), (-w / 2 + r, -h / 2 + r, 2), (w / 2 - r, -h / 2 + r, 3)): out += [(x + cx + r * math.cos((a + i / n) * TAU / 4), y + cy + r * math.sin((a + i / n) * TAU / 4)) for i in range(n + 1)]
     return out
 def to_obj(p, name='t'):
@@ -133,7 +141,7 @@ def cut(p, cutters, mat=None, uv=side_uv, op='DIFFERENCE'):
 
 # ---------- 管子和线缆 ----------
 def fillet(pts, rad=.08, n=6):  # 直管加圆弯头
-    P = [np.array(p, float) for p in pts]; out = [P[0]]
+    n = sg(n, 3); P = [np.array(p, float) for p in pts]; out = [P[0]]
     for i in range(1, len(P) - 1):
         a, b, c = P[i - 1], P[i], P[i + 1]; u, w = a - b, c - b; lu, lw = np.linalg.norm(u), np.linalg.norm(w)
         if lu < 1e-6 or lw < 1e-6: continue
@@ -143,13 +151,13 @@ def fillet(pts, rad=.08, n=6):  # 直管加圆弯头
         for k in range(n + 1): s = k / n; out.append(ce + (math.sin((1 - s) * om) * v0 + math.sin(s * om) * v1) / math.sin(om))
     out.append(P[-1]); return out
 def spline(pts, n=8):
-    P = [np.array(p, float) for p in pts]; P = [2 * P[0] - P[1]] + P + [2 * P[-1] - P[-2]]; out = []
+    n = sg(n, 4); P = [np.array(p, float) for p in pts]; P = [2 * P[0] - P[1]] + P + [2 * P[-1] - P[-2]]; out = []
     for i in range(1, len(P) - 2):
         a, b, c, d = P[i - 1:i + 3]
         for k in range(n): t = k / n; out.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
     out.append(P[-2]); return out
 def sweep(pts, r, seg=12, mat='pipe', caps=True):  # r 可以是数，也可以是沿长度 0..1 的函数
-    pts = [np.array(p, float) for p in pts]; n = len(pts); T = [pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)] for i in range(n)]; T = [t / (np.linalg.norm(t) or 1) for t in T]; ref = np.array([0, 0, 1.]) if abs(T[0][2]) < .9 else np.array([1., 0, 0]); N = np.cross(T[0], ref); N /= np.linalg.norm(N); L = [0]
+    seg = sg(seg, 5 if not callable(r) and r < .02 else 8); pts = [np.array(p, float) for p in pts]; n = len(pts); T = [pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)] for i in range(n)]; T = [t / (np.linalg.norm(t) or 1) for t in T]; ref = np.array([0, 0, 1.]) if abs(T[0][2]) < .9 else np.array([1., 0, 0]); N = np.cross(T[0], ref); N /= np.linalg.norm(N); L = [0]
     for i in range(1, n): L.append(L[-1] + float(np.linalg.norm(pts[i] - pts[i - 1])))
     P = Piece(); rf = r if callable(r) else (lambda s: r); rm = max(rf(l / (L[-1] or 1)) for l in L)
     for i in range(n):

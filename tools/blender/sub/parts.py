@@ -20,7 +20,7 @@ def sphere_uv(center):  # 从背面极点等距展开
         p.uv = [[(float(th[i] * math.cos(ph[i]) * R), float(th[i] * math.sin(ph[i]) * R)) for i in q] for q in p.f]; p.isl = [0] * len(p.f); return p
     return f
 def shell(r, seg, n, zc):  # 从背面极点到剖切面的球壳
-    t1 = math.acos(-zc / r); return lathe([(r * math.sin(i / n * t1), -r * math.cos(i / n * t1)) for i in range(n + 1)], seg, 'ti', split=9)
+    n = n if LOD >= 1 else 28; t1 = math.acos(-zc / r); return lathe([(r * math.sin(i / n * t1), -r * math.cos(i / n * t1)) for i in range(n + 1)], seg, 'ti', split=9)
 def skin(p, R):  # 球壳是开口曲面，布尔会把刀具的侧面也留下，只保留落在球面上的面
     d = np.linalg.norm(np.array(p.v), axis=1); ok = [i for i, f in enumerate(p.f) if min(d[j] for j in f) > R - .012]; p.f, p.uv, p.isl, p.mat = [[a[i] for i in ok] for a in (p.f, p.uv, p.isl, p.mat)]; return p
 def spheres():
