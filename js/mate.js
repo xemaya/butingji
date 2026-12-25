@@ -1,4 +1,4 @@
-// 助手：跟着玩家到处修机器的小机器人。一体的蛋形身子，玻璃脸，两只夹子，底下一个轮子。
+// 助手：跟着玩家到处修机器的小机器人。一体的蛋形身子，玻璃脸，两只夹子，身下四个小轮。
 // 只依赖 three，不引用任何一台机器的代码，哪台机器的页面都能直接用：
 //   const m = mountMate(el); m.mood('calm' | 'alert' | 'panic' | 'joy'); m.talk(秒);
 // el 有多大就画多大；el 看不见时不渲染。多处挂载共用一个 WebGL 画布。
@@ -34,8 +34,8 @@ function finger(P, r, n = 12) {
 }
 
 // ================= 身子的曲面 =================
-// |x/.98|^2.45 + |y/1.10|^2.45 + |z/.86|^2.45 = 1，中心高 1.62
-const EA = .98, EB = .86, EC = 1.10, EP = 2.45, EY = 1.62, pw = (x, e) => Math.sign(x) * Math.abs(x) ** e;
+// |x/.98|^2.45 + |y/1.10|^2.45 + |z/.86|^2.45 = 1，中心高 1.215
+const EA = .98, EB = .86, EC = 1.10, EP = 2.45, EY = 1.215, pw = (x, e) => Math.sign(x) * Math.abs(x) ** e;
 const onEgg = (x, y, off = 0) => { const z = EB * Math.max(1e-6, 1 - Math.abs(x / EA) ** EP - Math.abs(y / EC) ** EP) ** (1 / EP); return V(x, y + EY, z).addScaledVector(V(pw(x / EA, EP - 1) / EA, pw(y / EC, EP - 1) / EC, pw(z / EB, EP - 1) / EB).normalize(), off); };
 const ringEgg = (rows, n) => net(n, rows.length, (u, j) => { const [y, e] = rows[j], a = u * TAU, s = Math.sin(a), c = Math.cos(a), r = (Math.max(0, 1 - Math.abs(y / EC) ** EP) / (Math.abs(s / EA) ** EP + Math.abs(c / EB) ** EP)) ** (1 / EP) + e; return V(s * r, y + EY, c * r); });
 const rowsEgg = (y0, y1, m, e = 0) => { const f = y => Math.asin(pw(y / EC, EP / 2)), a = f(y0), b = f(y1); return Array.from({ length: m + 1 }, (_, i) => [EC * pw(Math.sin(lerp(a, b, i / m)), 2 / EP), e]); };
@@ -68,7 +68,7 @@ const mats = u => {
   paint.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uB: u.uB, uG: u.uG }); s.vertexShader = 'varying vec3 vP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=position;');
     s.fragmentShader = SDF + 'varying vec3 vP; uniform vec3 uB,uG;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      vec2 w=vec2(vP.x,vP.y-.99); float ww=length(fwidth(w))*.7; if(vP.z>.3&&abs(w.y)<.34&&abs(w.x)<.36){ float A=uB.x,d=min(min(min(seg(w,vec2(-.30,0.),vec2(-.13,0.)),seg(w,vec2(-.13,0.),vec2(-.06,.12*A))),min(seg(w,vec2(-.06,.12*A),vec2(.035,-.14*A)),seg(w,vec2(.035,-.14*A),vec2(.10,0.)))),seg(w,vec2(.10,0.),vec2(.30,0.)))-.021,b=(w.x-uB.y)*8.;
+      vec2 w=vec2(vP.x,vP.y-.585); float ww=length(fwidth(w))*.7; if(vP.z>.3&&abs(w.y)<.34&&abs(w.x)<.36){ float A=uB.x,d=min(min(min(seg(w,vec2(-.30,0.),vec2(-.13,0.)),seg(w,vec2(-.13,0.),vec2(-.06,.12*A))),min(seg(w,vec2(-.06,.12*A),vec2(.035,-.14*A)),seg(w,vec2(.035,-.14*A),vec2(.10,0.)))),seg(w,vec2(.10,0.),vec2(.30,0.)))-.021,b=(w.x-uB.y)*8.;
         float a=smoothstep(.5,-.5,d/ww); diffuseColor.rgb*=1.-a; totalEmissiveRadiance+=uG*(a*(2.8+uB.z*2.4*exp(-b*b))+.02*exp(-max(d,0.)*20.)); }`);
   }; paint.customProgramCacheKey = () => 'mate-paint';
   // 玻璃：脸画在上面，再加一个主光的圆形倒影
@@ -85,10 +85,10 @@ const mats = u => {
 // ================= 神情 =================
 // L / R 两只手的位置（身子的坐标）；px 往前倾，rz 左右晃，op 夹子张开多少
 const MOOD = {
-  calm: { px: 0, rz: 0, op: 0, L: [-1.30, 1.08, .14], R: [1.30, 1.08, .14] },
-  alert: { px: .035, rz: 0, op: .06, L: [-1.30, 1.08, .14], R: [1.30, 1.86, .14] },
-  panic: { px: -.03, rz: 0, op: .16, L: [-1.30, 1.86, .14], R: [1.30, 1.86, .14] },
-  joy: { px: -.05, rz: .055, op: .05, L: [-1.30, 1.86, .14], R: [1.30, 1.86, .14] },
+  calm: { px: 0, rz: 0, op: 0, L: [-1.30, .675, .14], R: [1.30, .675, .14] },
+  alert: { px: .035, rz: 0, op: .06, L: [-1.30, .675, .14], R: [1.30, 1.455, .14] },
+  panic: { px: -.03, rz: 0, op: .16, L: [-1.30, 1.455, .14], R: [1.30, 1.455, .14] },
+  joy: { px: -.05, rz: .055, op: .05, L: [-1.30, 1.455, .14], R: [1.30, 1.455, .14] },
 };
 const NUM = ['px', 'rz', 'op'];
 
@@ -99,40 +99,42 @@ const NUM = ['px', 'rz', 'op'];
 //     t 时间  dt 这一步多久  cm 动作幅度（系统设了减弱动态时变小）  s 数值，见 MOOD  f 四种神情各占多少，按 FACE 的顺序
 //     tk 在不在说话 0–1  syl 这个音节张多大 0–1  pan 慌  joy 高兴  gx gy 往哪看 -1–1  bk 眨眼 0–1
 //     hop 跳多高  sq 落地压扁  kick 刚变神情时的一颤  hands 左右两只手的位置  amp 平时晃动的幅度，手机上睡着前会降到 0
-//     run 进场时横着走多快  base 平时面朝哪边  tw 原地转圈还剩多少  is(名字) 小动作做到几成：look 张望 tilt 歪头 hand 抬手看 roll 前后溜 snap 夹两下  side 往哪边
-const AX = .45, SH = V(.98, 1.46, 0), _x = V(), _y = V(), _z = V(), _p = V(), _o = V(), _c1 = V(), _c2 = V(), _d = V(), _n = V(), _b = V(), _a = V(), _t = V(), _m = new THREE.Matrix4();
+//     run 进场时横着走多快  base 平时面朝哪边  tw 原地转圈还剩多少  is(名字) 小动作做到几成：look 张望 tilt 歪头 hand 抬手看 roll 滑开一小段再回来 snap 夹两下  side 往哪边
+const PV = .16, WR = .105, SH = V(.98, 1.055, 0), _x = V(), _y = V(), _z = V(), _p = V(), _o = V(), _c1 = V(), _c2 = V(), _d = V(), _n = V(), _b = V(), _a = V(), _t = V(), _m = new THREE.Matrix4();
 class Look {
   constructor() {
-    this.size = { w: 1.66, h: 1.50, foot: .15 }; const s = this.scene = new THREE.Scene(), root = this.root = new THREE.Group(); s.add(root); const N = lite ? .7 : 1, k = n => Math.round(n * N);
+    this.size = { w: 1.66, h: 1.30, foot: .15 }; const s = this.scene = new THREE.Scene(), root = this.root = new THREE.Group(); s.add(root); const N = lite ? .7 : 1, k = n => Math.round(n * N);
     this.u = { uF: { value: new THREE.Vector4(1, 0, 0, 0) }, uE: { value: new THREE.Vector4() }, uG: { value: new THREE.Color(GLOW.calm) }, uB: { value: V(1, 0, 0) } }; const M = mats(this.u);
     // ---- 身子：白壳、绿底、中间一道细缝；绿框、两侧圆座、背后的插口 ----
     const side = q => at(q, 0, 0, 0, 0, 0, -TAU / 4), belly = [...rowsEgg(-1.09, -.408, k(16), .012), [-.399, .010], [-.394, .004], [-.392, -.006]];
-    const shoulder = [-1, 1].map(k => at(puck(.20, -.06, .075, .045), k * .955, SH.y, 0, 0, 0, -k * TAU / 4)), hull = mesh(mergeGeometries([tint(ringEgg(rowsEgg(-.41, EC, k(34)), k(80)), WHITE), tint(ringEgg(belly, k(80)), GREEN), ...[plate(.80, .55, .20, .010, .015, .78, 5, k(110)), ...shoulder, at(puck(.24, -.05, .05, .03), 0, 1.80, -.84, -TAU / 4)].map(g => { g.deleteAttribute('q'); return tint(g, GREEN); })]), M.paint);
-    const seam = mesh(mergeGeometries([ringEgg([[-.394, -.004], [-.392, .002], [-.383, .002], [-.381, -.004]], k(80)), puck(.47, .57, .71, .05, k(48)), at(puck(.15, .02, .07, .02, 28), 0, 1.80, -.84, -TAU / 4)].map(g => tint(g, DARK))), M.rub), glass = mesh(plate(.70, .45, .20, .030, .03, 0, k(16), k(110)), M.glass, { cast: false });
-    const turn = this.turn = grp(hull, seam, glass); turn.position.y = -AX; this.yawer = grp(turn); this.lean = grp(this.yawer); this.lean.position.y = AX; root.add(this.lean);
+    const shoulder = [-1, 1].map(k => at(puck(.20, -.06, .075, .045), k * .955, SH.y, 0, 0, 0, -k * TAU / 4)), hull = mesh(mergeGeometries([tint(ringEgg(rowsEgg(-.41, EC, k(34)), k(80)), WHITE), tint(ringEgg(belly, k(80)), GREEN), ...[plate(.80, .55, .20, .010, .015, .78, 5, k(110)), ...shoulder, at(puck(.24, -.05, .05, .03), 0, 1.395, -.84, -TAU / 4)].map(g => { g.deleteAttribute('q'); return tint(g, GREEN); })]), M.paint);
+    const seam = mesh(mergeGeometries([ringEgg([[-.394, -.004], [-.392, .002], [-.383, .002], [-.381, -.004]], k(80)), at(puck(.15, .02, .07, .02, 28), 0, 1.395, -.84, -TAU / 4)].map(g => tint(g, DARK))), M.rub), glass = mesh(plate(.70, .45, .20, .030, .03, 0, k(16), k(110)), M.glass, { cast: false });
+    const turn = this.turn = grp(hull, seam, glass); turn.position.y = -PV; this.yawer = grp(turn); this.lean = grp(this.yawer); this.lean.position.y = PV; root.add(this.lean);
     // ---- 胳膊：一根软管；手：绿袖口、两瓣圆头夹子 ----
     const fp = Array.from({ length: k(16) }, (_, i, L) => { const t = i / (k(16) - 1); return V(.125 * (Math.sin(Math.PI * (.06 + .80 * t)) - Math.sin(Math.PI * .06)), .27 * t, 0); }), fin = [-1, 1].map(q => { const g = finger(fp.map(p => V(p.x * q, p.y, 0)), t => .0535 - .006 * t, k(14)); return tint(g, WHITE); });
     const cuff = mergeGeometries([tint(puck(.128, -.075, .075, .045, k(32)), GREEN), tint(puck(.075, .06, .125, .02, 20), DARK)]), base = .030 + .125 * Math.sin(Math.PI * .06), an = this.an = k(12), am = this.am = 14;
     this.arms = [-1, 1].map(q => { const f = fin.map((g, i) => { const m = mesh(g, M.paint); m.position.set((i ? 1 : -1) * base, .115, 0); return m; }), hose = mesh(tint(net(an, am, (u, j) => V(Math.sin(u * TAU), j, Math.cos(u * TAU))), DARK), M.rub), hand = grp(mesh(cuff, M.paint), ...f); hose.frustumCulled = false; hose.geometry.attributes.position.setUsage(THREE.DynamicDrawUsage); turn.add(hose, hand); return { k: q, hose, hand, f, op: 0 }; });
-    // ---- 轮子：黑胎三道绿线，白轮毂绿轴心。胎肩有一圈浅齿，转起来看得出 ----
-    const W = .46, lug = 18, tp = []; for (let i = 0; i <= k(26); i++) { const a = lerp(.02, Math.PI - .02, i / k(26)); tp.push([AX * (.56 + .44 * (1 - Math.abs(Math.cos(a)) ** 3.2) ** (1 / 3.2)), -W / 2 * Math.cos(a)]); }
-    const tyre = side(spin(tp, lite ? 72 : 144, (u, r, y) => r - (u * lug % 1 < .42 ? .015 * clamp((Math.abs(y) / W - .30) * 12) * clamp((r / AX - .72) * 6) : 0))), hub = mergeGeometries([...[-.22, 0, .22].map(q => tint(side(spin([[AX * .995, q * W - .015], [AX * 1.010, q * W - .009], [AX * 1.010, q * W + .009], [AX * .995, q * W + .015]], k(96))), GREEN)), ...[-1, 1].flatMap(q => [tint(at(puck(AX * .60, W * .30, W * .47, .03, k(48)), 0, 0, 0, 0, 0, -q * TAU / 4), WHITE), tint(at(puck(AX * .24, W * .45, W * .56, .02, 28), 0, 0, 0, 0, 0, -q * TAU / 4), GREEN)])]);
-    this.wheel = grp(mesh(tint(tyre, TYRE), M.rub), mesh(hub, M.paint)); this.axle = grp(this.wheel); this.axle.position.y = AX; root.add(this.axle);
+    // ---- 底盘和四个小轮：收在身下，只露一点边。底盘不跟着身子前后倾 ----
+    const deck = net(k(40), 9, (u, j) => { const f = lerp(-1, 1, j / 8) * TAU / 4, r = Math.max(1e-3, Math.cos(f)) ** (2 / 2.8), a = u * TAU, x = Math.sin(a), z = Math.cos(a), q = r / ((Math.abs(x) / .47) ** 2.8 + (Math.abs(z) / .42) ** 2.8) ** (1 / 2.8); return V(x * q, .175 + .085 * pw(Math.sin(f), 2 / 2.8), z * q); });
+    const tyre = mergeGeometries([tint(at(puck(WR, -.055, .055, .035, 24), 0, 0, 0, 0, 0, -TAU / 4), TYRE), tint(at(puck(.050, -.062, .062, .012, 14), 0, 0, 0, 0, 0, -TAU / 4), GREEN)]), W = this.wheels = new THREE.InstancedMesh(tyre, M.rub, 4); W.castShadow = W.receiveShadow = true; W.frustumCulled = false;
+    this.feet = [[-.31, .27], [.31, .27], [-.31, -.27], [.31, -.27]].map(([x, z]) => ({ x, z, a: 0 })); this.cart = grp(mesh(tint(deck, DARK), M.rub), W); root.add(this.cart);
     // ---- 脚下的影子 ----
     const c = document.createElement('canvas'); c.width = c.height = 64; { const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, 'rgba(0,0,0,1)'); q.addColorStop(.4, 'rgba(0,0,0,.5)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); }
-    const sh = this.shade = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.0), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: .55, depthWrite: false })); sh.rotation.x = -TAU / 4; sh.position.y = .004; s.add(sh);
+    const sh = this.shade = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.3), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: .85, depthWrite: false })); sh.rotation.x = -TAU / 4; sh.position.y = .004; s.add(sh);
     // ---- 灯光：主光一半在这里（带影子），补光只管漫反射；主光的另一半和其余三盏在反射环境里 ----
-    const key = new THREE.DirectionalLight(0xfff4e4, 1.45), fill = new THREE.HemisphereLight(0xcfe9ea, 0, .85); fill.position.set(4.8, 1.1, 2.1); key.position.set(-1.62, 5.4, 5.49); key.target.position.set(0, 1.5, 0); key.castShadow = true; key.shadow.mapSize.set(lite ? 512 : 1024, lite ? 512 : 1024); Object.assign(key.shadow.camera, { left: -2, right: 2, top: 1.9, bottom: -1.9, near: 2, far: 11 }); key.shadow.bias = -.0008; key.shadow.normalBias = .03; key.shadow.radius = 5; s.add(key, key.target, fill);
-    this.x = this.z = 0; this.yw = null; this.vy = 0; this.wy = 0; this.rx = this.rz = this.vrx = this.vrz = 0; this.pw = 0; this.way = 1; this.roll = 0; this.hb = 0; this.Y = 0;
+    const key = new THREE.DirectionalLight(0xfff4e4, 1.45), fill = new THREE.HemisphereLight(0xcfe9ea, 0, .85); fill.position.set(4.8, 1.1, 2.1); key.position.set(-1.62, 5.4, 5.49); key.target.position.set(0, 1.2, 0); key.castShadow = true; key.shadow.mapSize.set(lite ? 512 : 1024, lite ? 512 : 1024); Object.assign(key.shadow.camera, { left: -2, right: 2, top: 1.9, bottom: -1.9, near: 2, far: 11 }); key.shadow.bias = -.0008; key.shadow.normalBias = .03; key.shadow.radius = 5; s.add(key, key.target, fill);
+    this.x = this.z = this.ax = this.az = 0; this.yw = null; this.vy = 0; this.rx = this.rz = this.vrx = this.vrz = 0; this.pw = 0; this.hb = 0; this.Y = null;
   }
   pose({ t, dt, cm, s, f, tk, syl, pan, joy, gx, gy, bk, hop, sq, kick, hands, amp, run, base, tw, is, side }) {
-    // 走位：平时前后轻轻找平衡，慌的时候来回小跑，进场时横着滑
-    const P = this.pw = lerp(this.pw, pan * cm, near(6, dt)), w = 5.6, x = P * .21 * Math.sin(t * w), z = amp * cm * (.050 * Math.sin(t * 1.7 + .9) + .022 * Math.sin(t * 2.9)) + is('roll') * .17 * Math.sin(t * 5), vx = (x - this.x) / dt + run, vz = (z - this.z) / dt; this.x = x; this.z = z; if (Math.abs(run) > .2) this.way = Math.sign(run);
-    // 身子转向带一点惯性；轮子自己会转向，横着走的时候侧过去，原地转身时也跟着滚
-    const go = clamp(run * .5, -1, 1), ty = base * (1 - Math.abs(go)) + gx * .24 + P * .30 * Math.cos(t * w) + go * .95; if (this.yw == null) this.yw = ty; this.vy += ((ty - this.yw) * 70 - this.vy * 13) * dt; this.yw += this.vy * dt; const Y = this.yw + tw, dY = Y - this.Y; this.Y = Y; const across = clamp(Math.abs(run) * 1.5) || clamp(P * 1.6), ta = lerp(Y, this.way * 1.32, across); this.wy = tw ? Y : lerp(this.wy, ta, near(11, dt)); this.roll += (vx * Math.sin(this.wy) + vz * Math.cos(this.wy)) / AX * dt + (Math.abs(dY) < 1 ? dY * .55 : 0);
-    this.axle.rotation.y = this.wy; this.wheel.rotation.x = this.roll; this.root.position.set(x, hop * .55, z); this.root.scale.set(1 + sq * .5, 1 - sq, 1 + sq * .5); this.yawer.rotation.y = Y; this.shade.position.set(x, .004, z); this.shade.scale.setScalar(1 - hop * .5);
-    // 往前倾、往旁边歪，松手会晃两下
-    const tx = s.px - gy * .07 + amp * cm * (.030 * Math.sin(t * 1.7) + .012 * Math.sin(t * 2.9 + 1)) + clamp(vz * .22, -.14, .14) + syl * .035 * cm, tz = -clamp(vx * .055, -.20, .20) + s.rz * Math.sin(t * 5.2) * cm - is('tilt') * .17 * side + amp * cm * .012 * Math.sin(t * 1.1) + tk * Math.sin(t * 3.1) * .025 * cm; this.vrx += ((tx - this.rx) * 95 - this.vrx * 10) * dt; this.rx += this.vrx * dt; this.vrz += ((tz - this.rz) * 95 - this.vrz * 10) * dt; this.rz += this.vrz * dt; this.lean.rotation.set(this.rx, 0, this.rz + kick * Math.sin(t * 34) * .03 * cm);
+    // 走位：平时稳稳停着，偶尔滑开一小段再回来；慌的时候来回小跑，进场时横着滑
+    const P = this.pw = lerp(this.pw, pan * cm, near(6, dt)), w = 5.6, go = is('roll') ** 3.3, x = P * .21 * Math.sin(t * w) + go * .20 * side, z = go * .16, vx = (x - this.x) / dt + run, vz = (z - this.z) / dt; this.x = x; this.z = z;
+    // 身子转向带一点惯性，横着走时往那边侧过去
+    const to = clamp(run * .5, -1, 1), ty = base * (1 - Math.abs(to)) + gx * .24 + P * .30 * Math.cos(t * w) + to * .95; if (this.yw == null) this.yw = ty; this.vy += ((ty - this.yw) * 70 - this.vy * 13) * dt; this.yw += this.vy * dt; const Y = this.yw + tw, dY = this.Y == null || Math.abs(Y - this.Y) > 1 ? 0 : (Y - this.Y) / dt; this.Y = Y;
+    // 小轮像椅子的脚轮：各自朝自己那一点实际走的方向摆过去，原地转身时四个轮子绕成一圈
+    const sy = Math.sin(Y), cy = Math.cos(Y), lx = vx * cy - vz * sy, lz = vx * sy + vz * cy; this.feet.forEach((q, i) => { const a = lx + dY * q.z, b = lz - dY * q.x, sp = Math.hypot(a, b); if (sp > .10) { let d = Math.atan2(a, b) - q.a; d -= Math.PI * Math.round(d / Math.PI); q.a += d * near(Math.min(16, sp * 24), dt); } this.wheels.setMatrixAt(i, _m.makeRotationY(q.a).setPosition(q.x, WR, q.z)); }); this.wheels.instanceMatrix.needsUpdate = true;
+    this.root.position.set(x, hop * .55, z); this.root.scale.set(1 + sq * .5, 1 - sq, 1 + sq * .5); this.yawer.rotation.y = this.cart.rotation.y = Y; this.shade.position.set(x, .004, z); this.shade.scale.setScalar(1 - hop * .5);
+    // 起步时身子往后仰一点，刹车时往前冲一点，稳下来就站直
+    const k = near(5, dt); this.ax = lerp(this.ax, vx, k); this.az = lerp(this.az, vz, k); const tx = s.px - gy * .07 - clamp((vz - this.az) * .16, -.12, .12) + syl * .035 * cm + amp * cm * .007 * Math.sin(t * 1.7), tz = clamp((vx - this.ax) * .10, -.13, .13) + s.rz * Math.sin(t * 5.2) * cm - is('tilt') * .13 * side + tk * Math.sin(t * 3.1) * .02 * cm; this.vrx += ((tx - this.rx) * 95 - this.vrx * 13) * dt; this.rx += this.vrx * dt; this.vrz += ((tz - this.rz) * 95 - this.vrz * 13) * dt; this.rz += this.vrz * dt; this.lean.rotation.set(this.rx, 0, this.rz + kick * Math.sin(t * 34) * .03 * cm);
     // 脸和心电图
     const U = this.u, G = U.uG.value.setRGB(0, 0, 0); f.forEach((q, i) => { G.r += LIGHT[i].r * q; G.g += LIGHT[i].g * q; G.b += LIGHT[i].b * q; }); U.uF.value.fromArray(f); U.uE.value.set(bk, syl, gx, gy); this.hb = (this.hb + dt * (pan ? 2.4 : joy ? 1.1 : .62)) % 1; U.uB.value.set(1 + syl * .75 + pan * .12 * Math.sin(t * 19) * cm, -.55 + this.hb * 1.7, Math.max(amp, tk, pan, joy));
     // 手
@@ -140,7 +142,7 @@ class Look {
   }
   // 从圆座到袖口的软管。手低的时候夹子朝下，抬起来朝上，经过中间时朝外
   arm(a, p) {
-    const v = clamp((p.y - 1.47) / .39, -1, 1), d = _d.set(a.k * (.22 + .85 * (1 - Math.abs(v))), v, .22).normalize(); _z.set(0, 0, 1).addScaledVector(d, -d.z).normalize(); _x.crossVectors(d, _z); a.hand.position.copy(p); a.hand.quaternion.setFromRotationMatrix(_m.makeBasis(_x, d, _z));
+    const v = clamp((p.y - 1.065) / .39, -1, 1), d = _d.set(a.k * (.22 + .85 * (1 - Math.abs(v))), v, .22).normalize(); _z.set(0, 0, 1).addScaledVector(d, -d.z).normalize(); _x.crossVectors(d, _z); a.hand.position.copy(p); a.hand.quaternion.setFromRotationMatrix(_m.makeBasis(_x, d, _z));
     _p.set(a.k * SH.x, SH.y, 0); _c1.set(a.k * (SH.x + .22), SH.y, 0); _c2.copy(p).addScaledVector(d, -.26); const g = a.hose.geometry, A = g.attributes.position, B = g.attributes.normal, n = this.an, m = this.am;
     for (let j = 0; j < m; j++) { const u = j / (m - 1), w = 1 - u; _o.set(0, 0, 0).addScaledVector(_p, w * w * w).addScaledVector(_c1, 3 * w * w * u).addScaledVector(_c2, 3 * w * u * u).addScaledVector(p, u * u * u); _t.set(0, 0, 0).addScaledVector(_p, -w * w).addScaledVector(_c1, w * w - 2 * w * u).addScaledVector(_c2, 2 * w * u - u * u).addScaledVector(p, u * u).normalize(); _n.set(0, 0, 1).addScaledVector(_t, -_t.z).normalize(); _b.crossVectors(_t, _n); for (let i = 0; i < n; i++) { const q = i / n * TAU; _a.set(0, 0, 0).addScaledVector(_n, Math.cos(q)).addScaledVector(_b, Math.sin(q)); B.setXYZ(j * n + i, _a.x, _a.y, _a.z); A.setXYZ(j * n + i, _o.x + _a.x * .058, _o.y + _a.y * .058, _o.z + _a.z * .058); } } A.needsUpdate = B.needsUpdate = true;
   }
@@ -152,7 +154,7 @@ const stage = {
     if (this.r) return this.r; const c = document.createElement('canvas'), r = this.r = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: true, powerPreference: 'low-power' }); r.setPixelRatio(1); r.toneMapping = THREE.NeutralToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.setClearColor(0, 0); this.c = c; this.w = this.h = 0;
     // 反射环境：暗绿的手术室，四盏圆灯。位置、大小、亮度按建模脚本里的灯换算，再跟着定稿图的机位转 20 度
     const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.SphereGeometry(20, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 p;void main(){gl_FragColor=vec4(mix(vec3(.030,.052,.048),vec3(.012,.022,.020),smoothstep(-.5,.4,p.y)),1.);}' })));
-    const L = (x, y, z, r, col, k) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y - 1.5, z).applyAxisAngle(V(0, 1, 0), 20 * DEG); m.lookAt(0, 0, 0); s.add(m); }; L(-3.4, 5.4, 4.6, 1.3, 0xfff4e4, 13); L(3.4, 3.8, -3.2, .8, 0x8fe4ea, 52); L(-3.6, 3.0, -3.0, .7, 0xbfe9e4, 54); L(0, 7.5, -.2, 1.1, 0xeef8f6, 22);
+    const L = (x, y, z, r, col, k) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y - 1.2, z).applyAxisAngle(V(0, 1, 0), 20 * DEG); m.lookAt(0, 0, 0); s.add(m); }; L(-3.4, 5.4, 4.6, 1.3, 0xfff4e4, 13); L(3.4, 3.8, -3.2, .8, 0x8fe4ea, 52); L(-3.6, 3.0, -3.0, .7, 0xbfe9e4, 54); L(0, 7.5, -.2, 1.1, 0xeef8f6, 22);
     const g = new THREE.PMREMGenerator(r); this.env = g.fromScene(s, .005).texture; g.dispose(); return r;
   },
   // 画到左下角一块，再拷给各自的 2D 画布
@@ -174,7 +176,7 @@ class Actor {
     for (const k of NUM) { v[k] += ((T[k] - s[k]) * 120 - v[k] * 17) * dt; s[k] += v[k] * dt; } let sum = 0; this.f = this.f.map((q, i) => { q = lerp(q, +(FACE[i] === this.m), near(16, dt)); sum += q; return q; }).map(q => q / sum); this.kick *= Math.exp(-dt * 5);
     // 说话的节奏：每秒七八个音节，中间有停顿
     const syl = tk * clamp(.5 + .55 * Math.sin(t * 23) * Math.sin(t * 7.1 + 1) + .35 * Math.sin(t * 41)), pan = this.m === 'panic' ? 1 : 0, joy = this.m === 'joy' ? 1 : 0;
-    // 小动作：张望、歪头、抬手看看、前后溜一下、夹两下
+    // 小动作：张望、歪头、抬手看看、滑开一小段、夹两下
     if (this.act) { this.act.t += dt; if (this.act.t > this.act.d) this.act = null; } else if (this.m === 'calm' && !calmMotion && !this.en && (this.na -= dt) < 0) { this.na = rnd(4, 9); const k = ['look', 'tilt', 'hand', 'roll', 'snap'][Math.floor(rnd(0, 5))]; this.act = { k, t: 0, d: k === 'hand' ? 2.6 : 1.8, s: rnd() < .5 ? -1 : 1 }; } const A = this.act, ak = A ? Math.sin(clamp(A.t / A.d) * Math.PI) ** .6 : 0, is = k => A && A.k === k ? ak : 0;
     // 跳一下，落地有弹性；原地转圈
     this.hv -= 13 * dt; this.hop += this.hv * dt; if (this.hop <= 0) { if (this.hv < -1) this.sq = Math.min(.12, -this.hv * .04); this.hop = 0; this.hv = joy && this.t % 1.6 < dt && !calmMotion ? 2.1 : 0; } this.sq *= Math.exp(-dt * 9); if (this.tw) { this.tw -= this.tw * near(4.2, dt); if (Math.abs(this.tw) < .02) this.tw = 0; }
@@ -183,7 +185,7 @@ class Actor {
     // 眨眼
     if (this.bl > 0) this.bl -= dt; else if ((this.nb -= dt) < 0) { this.bl = .16; this.nb = rnd() < .18 ? .22 : pan ? rnd(.6, 1.6) : rnd(2, 5.2); } const bk = this.bl > 0 ? Math.sin(clamp(1 - this.bl / .16) * Math.PI) : 0;
     // 两只手要去的地方，带一点弹性
-    for (const a of this.hands) { const q = a.k < 0 ? T.L : T.R; _t.set(...q); if (is('hand') && a.k > 0) _t.lerp(_a.set(1.22, 1.72, .52), ak); if (joy) { _t.y += Math.sin(t * 9.5 + a.k) * .09 * cm; _t.x += Math.cos(t * 9.5 + a.k) * .04 * cm; } if (pan) { _t.x += Math.sin(t * 21 + a.k) * .03 * cm; _t.y += Math.cos(t * 25) * .03 * cm; } if (this.m === 'calm') _t.y += Math.sin(t * 2.1 + a.k * .6) * .02 * this.amp * cm; if (tk > .01 && this.m === 'calm') { _t.y += tk * (.10 * (a.k > 0 ? 1.5 : .6) + Math.sin(t * 6.3 + a.k) * .04); _t.z += tk * .14; } a.v.addScaledVector(_a.copy(_t).sub(a.p), 95 * dt).multiplyScalar(Math.exp(-dt * 13)); a.p.addScaledVector(a.v, dt); }
+    for (const a of this.hands) { const q = a.k < 0 ? T.L : T.R; _t.set(...q); if (is('hand') && a.k > 0) _t.lerp(_a.set(1.22, 1.315, .52), ak); if (joy) { _t.y += Math.sin(t * 9.5 + a.k) * .09 * cm; _t.x += Math.cos(t * 9.5 + a.k) * .04 * cm; } if (pan) { _t.x += Math.sin(t * 21 + a.k) * .03 * cm; _t.y += Math.cos(t * 25) * .03 * cm; } if (this.m === 'calm') _t.y += Math.sin(t * 2.1 + a.k * .6) * .02 * this.amp * cm; if (tk > .01 && this.m === 'calm') { _t.y += tk * (.10 * (a.k > 0 ? 1.5 : .6) + Math.sin(t * 6.3 + a.k) * .04); _t.z += tk * .14; } a.v.addScaledVector(_a.copy(_t).sub(a.p), 95 * dt).multiplyScalar(Math.exp(-dt * 13)); a.p.addScaledVector(a.v, dt); }
     // 进场
     let run = 0; if (this.en) { const e = this.en; e.t += dt; const u = clamp(e.t / e.d); this.ox = e.x * (1 - u) ** 3; run = e.t > 0 ? -3 * e.x * (1 - u) ** 2 / e.d : 0; if (u >= 1) { this.en = null; this.ox = 0; } }
     this.look.pose({ t, dt, cm, s, f: this.f, tk, syl, pan, joy, gx: g.x, gy: g.y, bk, hop: this.hop, sq: this.sq, kick: this.kick, hands: this.hands, amp: this.amp, run, base: this.base, tw: this.tw, is, side: A ? A.s : 1 });
@@ -194,7 +196,7 @@ class Actor {
 
 // ================= 对外接口 =================
 const actors = []; let last = 0;
-// 手机上省电：开口说话、神情刚变时每秒画 20 帧；平时停着不画，隔几秒醒来眨眨眼、晃一晃，停之前先站稳；慌的时候一直在跑，每秒 10 帧
+// 手机上省电：开口说话、神情刚变时每秒画 20 帧；平时停着不画，隔几秒醒来眨眨眼、动一动，停之前先站稳；慌的时候一直在跑，每秒 10 帧
 const wake = (a, ms) => { a.up = Math.max(a.up || 0, performance.now() + ms); };
 function asleep(a, now) { if (now < a.up || a.hop > .002 || a.en || a.tw) return false; if (a.m === 'panic') return a.sk = !a.sk; if (!a.nap) a.nap = now + rnd(1400, 2900); if (now < a.nap) return true; a.nap = 0; a.nb = .12; a.up = now + 1300; return false; }
 // 刚露面或者换了地方：贴着屏幕边的从屏幕外滑进来，不然从旁边一小段路外滑过来
