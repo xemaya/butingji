@@ -52,7 +52,7 @@ export class Seam extends Trace { // 观察窗密封裂开，往外喷火；缸�
 }
 export class Crack extends Trace { // 曲柄臂裂纹，镜头跟着曲轴一起转
   constructor(pts) { super({ view: 'crank', fix: 5, label: '曲柄臂开裂', cause: '曲柄臂开裂', bz: .262 }); this.init(pts); this.m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => V(p[0], p[1], .262)), false, 'catmullrom', .1), 50, .011, 5), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, .8, .08) })); this.m.userData.keep = 1; G.e.crank.add(this.m); } par() { return G.e.crank; } at(i) { const p = this.L[i]; return cr(p[0], p[1], .27); }
-  end() { G.e.crank.remove(this.m); } upd(dt) { super.upd(dt); if (!this.done && Math.random() < dt * 8) G.fx.spark(this.at(Math.floor(rnd(this.i, this.L.length - 1))), 2, 1.5, [5, 1.6, .3]); }
+  end() { G.bin(this.m); } upd(dt) { super.upd(dt); if (!this.done && Math.random() < dt * 8) G.fx.spark(this.at(Math.floor(rnd(this.i, this.L.length - 1))), 2, 1.5, [5, 1.6, .3]); }
 }
 export class Valve extends Fault { // 气门卡死：等摇臂到点，踩着节奏敲三下
   constructor(k, s) { super({ k, s, view: k, drain: 4.2, fix: 3, beat: 1, label: '气缸回火', on_: '缸回火', cause: '气门卡死' }); this.n = this.er = 0; } born() { G.e.cyls[this.k].stuck = this.s; } a() { return P(this.k, this.s ? .34 : -.34, 3.96, .66); } need() { return HM; } hint() { return '红圈缩到底时敲'; } part() { return G.e.cyls[this.k].rock[this.s]; }
@@ -79,7 +79,7 @@ export class Door extends Fault { // 前盖像舱门一样开合
 export class Shard extends Fault { // 齿间的碎片跟着行星架转，夹住往外拉
   constructor(i) { super({ i, row: 1, view: 'front', drain: 2, fix: 2, label: '齿间有碎片', cause: '碎片卡在齿间' }); this.f = i * TAU / 3; this.m = new THREE.Mesh(new THREE.TetrahedronGeometry(.13), new THREE.MeshStandardMaterial({ color: 0xffb070, metalness: 1, roughness: .3, emissive: 0xff3a08, emissiveIntensity: .8 })); this.m.scale.set(1.5, .6, .9); this.m.position.set(Math.cos(this.f) * .97, Math.sin(this.f) * .97, .15); this.m.castShadow = true; this.m.userData.keep = 1; G.e.carrier.add(this.m); }
   a() { return G.e.carrier.localToWorld(V(Math.cos(this.f) * .97, Math.sin(this.f) * .97, .2)); } need() { return PL; } hint() { return '往外拖'; } down() { this.hd = true; this.ht = this.q = 0; A.grab(); }
-  hold(dt, x, y) { if (!this.hd) return; this.ht += dt; this.q = D2(G.scr(this.a()), x, y) / (92 * Math.min(1.2, G.fz)); if (this.q >= 1) { A.pull(); A.clink(); G.fx.spark(this.a(), 26, 5); G.shake = 6; this.finish(qt(this.t, 14, 24, 40), 1.5); G.e.carrier.remove(this.m); } else if (this.ht > 2.4) { G.drop(); this.hd = false; this.q = 0; this.bad += .5; A.slip(); G.note('滑脱', this.a(), 1); } } up() { this.hd = false; this.q = 0; }
+  hold(dt, x, y) { if (!this.hd) return; this.ht += dt; this.q = D2(G.scr(this.a()), x, y) / (92 * Math.min(1.2, G.fz)); if (this.q >= 1) { A.pull(); A.clink(); G.fx.spark(this.a(), 26, 5); G.shake = 6; this.finish(qt(this.t, 14, 24, 40), 1.5); G.bin(this.m); } else if (this.ht > 2.4) { G.drop(); this.hd = false; this.q = 0; this.bad += .5; A.slip(); G.note('滑脱', this.a(), 1); } } up() { this.hd = false; this.q = 0; }
   upd(dt) { super.upd(dt); if (this.done) return; if (Math.random() < dt * 16) G.fx.spark(this.a(), 2, 2.6); if ((this.ck = (this.ck || 0) + dt) > .42) { this.ck = 0; A.nz(.03, 2100, 4, .22); } } draw(o) { o.pull(o.at(this), this, this.q || 0); }
 }
 export class Dry extends Fault { // 轴承干磨：油嘴对着轴心，一口气加满最好

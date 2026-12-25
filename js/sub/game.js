@@ -120,7 +120,7 @@ export const G = {
     // 按住类手势
     this.spray = 0; this.grips(dt); if (this.spr && grip.t) this.cool(gd, dt); if (this.held && this.held.hold && grip.touch) this.held.hold(gd, this.vp.x, this.vp.y, dt);
     this.think(gd); if (s.d <= 0 || s.o2 <= 0) this.lose(s.d <= 0 ? 'crush' : 'air');
-    if (s.d < 300 && !this.warned && !this.rise) { this.warned = 1; this.say('离压溃不到三百米！', 'panic'); A.alarm(); } if (s.d > 420) this.warned = 0;
+    if (s.d < 300 && !this.warned && !this.rise) { this.warned = 1; A.low(); A.alarm(); } if (s.d > 420) this.warned = 0;
     this.loops(dt);
   },
   // 泵、电机、分配盘的转动，以及柱塞到顶的那一响
@@ -139,7 +139,7 @@ export const G = {
     for (let k = 0; k < 5; k++) { const u = s.lv[k] >= LINE; if (u && !this.wet[k]) { this.wet[k] = 1; if (k !== ELEC && !s.sealed[k]) this.say(['', '气舱淹了，氧气掉得更快。', '推进舱淹了，电机停了。', '泵舱淹了，抽水变慢。', '载人球淹了，先救这里。'][k], 'panic'); } if (!u && this.wet[k] && s.lv[k] < LINE - .06) { this.wet[k] = 0; if (k === ELEC && !s.sealed[k] && this.spawn('Fuse', 'wet') === false) this.wet[k] = 1; } }
     if (!this.hard && this.sayT > 6) for (const [a, b, ty] of L.links) for (const [x, y] of ty === 'v' ? [[a, b]] : [[a, b], [b, a]]) if (s.lv[y] > .16 && s.net[y] > .008 && e.leak[y] < .012 && s.lv[x] > SILL && !this.known['from' + y]) { this.known['from' + y] = 1; this.say(`${NAME[y]}没漏，水是${NAME[x]}漫来的。`, 'alert'); return; }
   },
-  spawn(name, why) { if (this.faults.some(f => f.constructor.name === name && !f.done)) return; if (!this.hard && this.open_().length >= 3) return false; this.add(make(name, why)); }, // 标准工况同时最多坏三处，满了就等修好一处再来
+  spawn(name, why) { if (this.faults.some(f => f.constructor.name === name && !f.done)) return; if (!this.hard && this.open_().length >= 3) return false; this.add(make(name, why)); }, // 标准同时最多坏三处，满了就等修好一处再来
   // 往后推演：每帧算一处，算完一轮再从头来
   think(gd) {
     if ((this.planT -= gd) <= 0 || !this.plan) { this.planT = .6; const L = this.open_().filter(f => f.fx); this.plan = { base: ahead(this.sim, this.gather()), q: L.slice() }; }
@@ -208,7 +208,7 @@ export const G = {
   shown_() { return this.faults.filter(f => !f.done && !this.locked(f) && f.t > .5 && (this.view === 'all' ? f.view !== 'spool' : f.view === this.view)); }, // 画面里看得到的坏处
   // 该不该给封舱按钮、给哪个舱的：快保不住的那个；正看着别的舱、那里又有东西要修时不打岔。给了就至少留两秒，免得手指点下去时它跑了。已经封掉的，拿扳手点手轮打开
   gate() {
-    if (this.cur || this.over || this.xT > 0 || this.view === 'spool' || this.view === 'core') return this.gt = null; const free = this.view === 'all' || !this.faults.some(f => !f.done && f.view === this.view && !this.locked(f)), W = this.wheels.filter(w => free || this.view === w.k), o = this.gt, w = W.filter(w => !w.shut && this.lost(w.k) && this.holes(w.k) > 1).sort((a, b) => this.sim.lv[b.k] - this.sim.lv[a.k])[0];
+    if (this.hard || this.cur || this.over || this.xT > 0 || this.view === 'spool' || this.view === 'core') return this.gt = null; const free = this.view === 'all' || !this.faults.some(f => !f.done && f.view === this.view && !this.locked(f)), W = this.wheels.filter(w => free || this.view === w.k), o = this.gt, w = W.filter(w => !w.shut && this.lost(w.k) && this.holes(w.k) > 1).sort((a, b) => this.sim.lv[b.k] - this.sim.lv[a.k])[0];
     if (o && W.includes(o.w) && !o.w.shut && this.now - o.t < 2 && this.holes(o.w.k) > 1) { if (o.w === w) o.t = this.now; return o; } return this.gt = w ? { w, t: this.now } : null;
   },
   holes(k) { return this.faults.filter(f => f.flow && !f.done && f.view === k).length; }, // 这个舱还有几处在漏。只剩一处就先修，不提封舱

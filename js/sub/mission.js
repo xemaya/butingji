@@ -1,4 +1,4 @@
-// 一场抢修的流程。生成器：产出数字就等几秒，产出函数就等到它为真
+// 一场的流程。生成器：产出数字就等几秒，产出函数就等到它为真
 import { rnd } from '../kit.js';
 import { S as A } from './audio.js';
 import { G, NAME } from './game.js';
@@ -11,10 +11,10 @@ const over = f => () => f.done, clear = () => () => !G.open_().length, pick = (.
 const within = (sec, f) => { let t = 0; return d => (t += d) > sec || f(); }; // 等到条件成立，最多等 sec 秒
 
 export function* mission() {
-  const H = G.hard, s = G.sim, ok = k => !s.sealed[k], N = !H && !G.ui.best.n, tip = (t, m = 'alert') => { if (!H) G.say(t, m); }; yield 2; G.say('压载铁甩不掉，船在往下沉。'); yield 3.6; // tip：教怎么做的话，严苛不说
+  const H = G.hard, s = G.sim, ok = k => !s.sealed[k], N = !H && !G.ui.best.n, tip = (t, m = 'alert') => { if (!H) G.say(t, m); }; yield N ? 2 : 5.6; // tip：教怎么做的话，严苛不说
   if (N) { tip('左上角到零，船壳就压溃。'); yield 3.6; } // 第一次玩：先认表，再只坏一处
 
-  const room = () => H || G.open_().length < 3; // 标准工况同时最多坏三处，手指点不过来
+  const room = () => H || G.open_().length < 3; // 标准里同时最多坏三处，手指点不过来
 
   // 一、一处漏水
   const k1 = pick(MOTOR, GAS); G.jolt(.5); yield .3; G.add(new Flange(k1)); yield 1; if (N) tip('先点亮着的工具，再点亮圈。');
@@ -41,7 +41,7 @@ export function* mission() {
   G.main = true; G.core = true; A.blackout(); G.shake = 12; yield .8; G.go('core', 1.1); yield .5; const fl = G.add(new Flood()); tip('放水，里外压平才拔得开。', 'panic'); yield over(fl); yield .3; yield over(G.add(new Cap())); yield .55; G.go('spool', 1.2); yield .8;
   yield over(G.add(new Crack([[-.20, .16], [-.12, .11], [-.15, .03], [-.02, .05], [.05, -.02], [.17, .02]]))); yield over(G.add(new Crack([[.19, -.10], [.09, -.13], [.11, -.21], [-.03, -.18], [-.09, -.27], [-.19, -.24]]))); G.seep = 0; yield .3; G.m.spool = 1; yield over(G.add(new Seat())); yield .3;
   G.go('core', .8); G.tween(G.m, 'out', 0, .8); yield .8; if (ok(ELEC)) { G.go(ELEC, .9); yield .7; yield over(G.add(new Main(false))); } else { G.go('all', .9); G.tween(G.m, 'lever', 0, .3); }
-  G.main = false; G.core = false; G.tween(G.m, 'cw', 0, 1.6); A.lamp(true); G.flash = .35; G.boat.wake && G.boat.wake(); G.jolt(.3); yield .7; G.go('all', 1.1); yield .5; G.rise = true; G.tween(G.m, 'iron', 1, 3.4); A.release(); G.shake = 14; G.say('压载铁甩掉了，在上浮！', 'joy'); yield 4;
+  G.main = false; G.core = false; G.tween(G.m, 'cw', 0, 1.6); A.lamp(true); G.flash = .35; G.boat.wake && G.boat.wake(); G.jolt(.3); yield .7; G.go('all', 1.1); yield .5; G.rise = true; G.tween(G.m, 'iron', 1, 3.4); A.release(); G.shake = 14; yield 4;
 
   // 六、上浮
   yield over(G.add(new Cover(false))); yield .3; G.lastBolt = null; G.boltN = 0; for (let i = 0; i < 4; i++) G.add(new Bolt(i, false)); yield 4;
