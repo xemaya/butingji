@@ -4,7 +4,7 @@ import { TAU, box, cyl, lathe, tube, at, mg, mesh, grp } from '../kit.js';
 import { buildTools, TOOLS as BASE } from '../tools.js';
 export { WR, PL, WD, HM } from '../tools.js';
 export const HA = 3, GB = 4;
-export const TOOLS = BASE.map((t, i) => i === HA ? { name: '热风' } : i === GB ? { name: '气瓶' } : { name: t.name });
+export const TOOLS = BASE.map((t, i) => ({ name: i === HA ? '热风' : i === GB ? '气瓶' : t.name, by: i }));
 const X = (g, x = 0, y = 0, z = 0) => at(g, x, y, z, 0, 0, TAU / 4);
 export function rocketTools(M) {
   const T = buildTools(M), or = M.red.clone(), bl = M.enamel.clone(); or.color.set(0xe0672a); bl.color.set(0x3f86a8);

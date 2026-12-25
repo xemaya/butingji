@@ -145,7 +145,7 @@ export const G = {
   },
   // 加冷：一开一关是同一个按钮。壁红了才给，开着就一直在
   chill(on = !this.sim.cool) { const s = this.sim; if (this.state !== 'play' || this.over || !!s.cool === !!on) return; this.open(); s.cool = +on; if (on) this.coolN++; A.valve(on); this.shake = Math.max(this.shake, 3); this.plan = null; },
-  gate() { if (this.xT > 0 || this.over) return null; const s = this.sim, on = s.cool || s.hot > (this.gt ? .46 : .54) && this.time > 12; this.gt = on; return on ? { text: s.cool ? '停冷' : '加冷' } : null; },
+  gate() { if (this.xT > 0 || this.over) return null; const s = this.sim, on = s.cool || s.hot > (this.gt ? .46 : .54) && this.time > 12; this.gt = on; return on ? { text: s.cool ? '停冷' : '加冷', keep: true } : null; },
 
   // ---- 看穿 ----
   focus() { if (this.xT > 0 || this.gauge < 1) return; this.cancel(); this.go('all', .35); this.gauge = 0; this.fastT = 0; this.xT = EYE; this.used++; this.flash = .4; this.forecast(); A.focus(); },

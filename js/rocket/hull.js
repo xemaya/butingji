@@ -5,6 +5,8 @@ import { THREE, V, TAU, clamp, lerp, at, mg, mesh, tube, cyl } from '../kit.js';
 import L from './layout.js';
 const D = Math.PI / 180, H = L.hull, T = L.tank, Ri = H.r - H.t;
 export const NOISE = `float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float n1(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}`;
+// 左上角数字和壁温条的背后压暗一块，箭壳的黄边才不会和它们打架。uHd 是屏幕上的左右上下（像素），uPx 是一个画布像素等于几个屏幕像素
+export const DIM = `uniform vec4 uHd;uniform vec2 uPx;float dimk(){vec2 q=vec2(gl_FragCoord.x*uPx.x,uPx.y-gl_FragCoord.y*uPx.x);vec2 d=max(vec2(uHd.x-q.x,uHd.z-q.y),max(q-uHd.yw,0.));return 1.-.80*(1.-smoothstep(0.,26.,length(max(d,0.))));}`;
 export const axis = (pts, a0 = 0, al = TAU, n = 72) => { const g = new THREE.LatheGeometry(pts.map(([x, r]) => new THREE.Vector2(r, x)), n, a0, al); g.rotateZ(-TAU / 4); return g; }; // 绕 x 轴转出来的面。x 往右走法线朝外，往左走朝里
 const BACK = [TAU / 4, TAU / 2], back = (p, n = 56) => axis(p, ...BACK, n), hard = (p, n = 56) => mg(p.slice(1).map((q, i) => back([p[i], q], n))); // 背着镜头的半圈；hard 的折角是利的
 const on = (x, a, r = Ri) => V(x, r * Math.sin(a * D), -r * Math.cos(a * D)); // 内壁上的一点，a 从正后方往上数，单位度
@@ -21,8 +23,8 @@ function hullMat(u) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 1 }); m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u, { uLa: { value: LAMP } }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP,vO;varying vec2 vMR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=position;vO=normal;vMR=uv;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vP,vO;varying vec2 vMR;uniform vec3 uT,uI,uLa[5],uVa[3];uniform float uF,uSh,t;${NOISE}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
+varying vec3 vP,vO;varying vec2 vMR;uniform vec3 uT,uI,uLa[5],uVa[3];uniform float uF,uSh,t;${NOISE}${DIM}`)
+      .replace('#include <opaque_fragment>', 'outgoingLight*=dimk();\n#include <opaque_fragment>').replace('#include <color_fragment>', `#include <color_fragment>
 float rr=length(vP.yz),an=atan(vP.y,-vP.z),ins=step(rr,${(Ri + .02).toFixed(3)}),dirt=n1(vec2(vP.x*2.3,an*3.))*.6+n1(vec2(vP.x*7.,an*9.))*.4;diffuseColor.rgb*=.72+.5*dirt;
 float px=abs(fract(vP.x/.62+.5)-.5)*.62,wall=ins*step(${(Ri - .012).toFixed(3)},rr)*step(${(T.x - .1).toFixed(2)},vP.x);
 diffuseColor.rgb*=1.-.55*wall*smoothstep(.020,.0,abs(px-.115))*step(length(vec2((px-.115),(fract(an*20.)-.5)/20.*1.5)),.013);
@@ -39,11 +41,11 @@ for(int i=0;i<5;i++){vec3 q=uLa[i]*vec3(1.,.90,.90)-vP;gl+=vec3(1.,.86,.62)*.060
 gl+=vec3(.08,.36,.62)*co*1.25;totalEmissiveRadiance+=alb*gl*ins*1.55;`); }; return m;
 }
 // 切面：剖面图的办法，一种醒目的颜色加斜线，所有切开的地方都用它
-function cutMat() { const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(H.cut), metalness: 0, roughness: .62, emissive: new THREE.Color(H.cut), emissiveIntensity: .30, side: THREE.DoubleSide }); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat ha=smoothstep(.30,.42,abs(fract((vP.x+vP.y-vP.z)*9.)-.5));diffuseColor.rgb*=1.-.62*ha;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance*=1.-.75*ha;'); }; return m; }
+function cutMat(u) { const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(H.cut), metalness: 0, roughness: .62, emissive: new THREE.Color(H.cut), emissiveIntensity: .30, side: THREE.DoubleSide }); m.onBeforeCompile = s => { Object.assign(s.uniforms, { uHd: u.uHd, uPx: u.uPx }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP;${DIM}`).replace('#include <opaque_fragment>', 'outgoingLight*=dimk()*dimk();\n#include <opaque_fragment>').replace('#include <color_fragment>', '#include <color_fragment>\nfloat ha=smoothstep(.30,.42,abs(fract((vP.x+vP.y-vP.z)*9.)-.5));diffuseColor.rgb*=1.-.62*ha;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance*=1.-.75*ha;'); }; return m; }
 // 液面：front 是被切开的那一面，不是 front 就是水平的液面。两张共用一套写法
 const liquid = (u, front) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: u, vertexShader: `varying vec3 vP;uniform float uLv;void main(){vP=position;${front ? '' : 'vP.y=uLv;'}gl_Position=projectionMatrix*modelViewMatrix*vec4(vP,1.);}`,
-  fragmentShader: `varying vec3 vP;uniform float uLv,uSh,uF,t;${NOISE}float R(float x){float q=max(0.,max((x-(${(T.x - DOME).toFixed(3)}))/${DOME},(${(T.x0 + DOME).toFixed(3)}-x)/${DOME}));return ${TI.toFixed(3)}*sqrt(max(0.,1.-q*q));}
-void main(){float w=(sin((vP.x+vP.z)*5.+t*3.1)+.6*sin((vP.x+vP.z)*11.-t*5.3))*(.010+.030*uSh);${front ? `float d=uLv+w-vP.y;if(d<0.||length(vP.yz)>R(vP.x))discard;float n=n1(vec2((vP.x+vP.z)*1.6-t*.25,vP.y*3.2+t*.12))*.6+n1(vec2((vP.x+vP.z)*5.+t*.3,vP.y*8.))*.4,e=R(vP.x)-abs(vP.y);vec3 c=mix(vec3(.20,.62,.78),vec3(.030,.17,.27),smoothstep(0.,1.5,d));c*=.74+.5*n;c*=mix(.62,1.,smoothstep(0.,.22,e));c+=vec3(.75,1.05,1.1)*smoothstep(.040,.006,d);gl_FragColor=vec4(c,.93);` : `if(vP.y*vP.y+vP.z*vP.z>R(vP.x)*R(vP.x))discard;float n=n1(vec2(vP.x*4.+t*.8,vP.z*9.-t*.5));gl_FragColor=vec4(mix(vec3(.14,.44,.56),vec3(.62,.92,1.),smoothstep(.45,.95,n)*.75),.95);`}}` });
+  fragmentShader: `varying vec3 vP;uniform float uLv,uSh,uF,t;${NOISE}${DIM}float R(float x){float q=max(0.,max((x-(${(T.x - DOME).toFixed(3)}))/${DOME},(${(T.x0 + DOME).toFixed(3)}-x)/${DOME}));return ${TI.toFixed(3)}*sqrt(max(0.,1.-q*q));}
+void main(){float w=(sin((vP.x+vP.z)*5.+t*3.1)+.6*sin((vP.x+vP.z)*11.-t*5.3))*(.010+.030*uSh);${front ? `float d=uLv+w-vP.y;if(d<0.||length(vP.yz)>R(vP.x))discard;float n=n1(vec2((vP.x+vP.z)*1.6-t*.25,vP.y*3.2+t*.12))*.6+n1(vec2((vP.x+vP.z)*5.+t*.3,vP.y*8.))*.4,e=R(vP.x)-abs(vP.y);vec3 c=mix(vec3(.20,.62,.78),vec3(.030,.17,.27),smoothstep(0.,1.5,d));c*=.74+.5*n;c*=mix(.62,1.,smoothstep(0.,.22,e));c+=vec3(.75,1.05,1.1)*smoothstep(.040,.006,d);gl_FragColor=vec4(c*dimk(),.93);` : `if(vP.y*vP.y+vP.z*vP.z>R(vP.x)*R(vP.x))discard;float n=n1(vec2(vP.x*4.+t*.8,vP.z*9.-t*.5));gl_FragColor=vec4(mix(vec3(.14,.44,.56),vec3(.62,.92,1.),smoothstep(.45,.95,n)*.75),.95);`}}` });
 // 冷气：每个阀后面一团往下沉的白汽，三团一次画完
 function fog(u) {
   const g = mg(L.valves.map(([x, y], k) => { const q = new THREE.PlaneGeometry(2.3, 1.9); q.translate(x, y - .22, -.52); return q; })), id = new Float32Array(g.attributes.position.count); for (let i = 0; i < id.length; i++) id[i] = Math.floor(i / 6); g.setAttribute('id', new THREE.BufferAttribute(id, 1));
@@ -52,7 +54,7 @@ function fog(u) {
 
 export class Hull {
   constructor(u, x1 = H.x1) {
-    const R = this.root = new THREE.Group(), S = [], C = [], X0 = H.x0, wallC = 0x33454d, ribC = 0x74868a, add = (g, ...o) => S.push([g, ...o]); this.u = Object.assign(u, { uI: { value: V() }, uLv: { value: 1 }, uVa: { value: L.valves.map(p => V(...p)) } });
+    const R = this.root = new THREE.Group(), S = [], C = [], X0 = H.x0, wallC = 0x33454d, ribC = 0x74868a, add = (g, ...o) => S.push([g, ...o]); this.u = Object.assign(u, { uI: { value: V() }, uLv: { value: 1 }, uVa: { value: L.valves.map(p => V(...p)) }, uHd: { value: new THREE.Vector4(-99, -99, -99, -99) }, uPx: { value: new THREE.Vector2(1, 1) } });
     // ---- 箭壳后半圈：内壁、外皮，环形的肋、纵向的长桁 ----
     add(back([[x1, Ri], [T.x - .9, Ri]], 72), wallC, .35, .55); add(back([[T.x - .9, Ri], [X0, Ri]], 48), 0x2a3438, .3, .7); add(back([[X0, H.r], [x1, H.r]], 72), 0xd9dcd6, .1, .42);
     const ribs = []; for (let x = Math.ceil((T.x + .35) / .62) * .62; x < x1 - .22; x += .62) ribs.push(x); const tee = (x, k = 1) => [[x + .018 * k, Ri], [x + .018 * k, Ri - .10 * k], [x + .055 * k, Ri - .10 * k], [x + .055 * k, Ri - .125 * k], [x - .055 * k, Ri - .125 * k], [x - .055 * k, Ri - .10 * k], [x - .018 * k, Ri - .10 * k], [x - .018 * k, Ri]];
@@ -83,11 +85,11 @@ export class Hull {
     const half = (a, b, x) => { const g = new THREE.RingGeometry(a, b, 48, 1, -TAU / 4, TAU / 2); g.rotateY(TAU / 4); g.translate(x, 0, 0); const q = g.attributes.position; for (let i = 0; i < q.count; i++) q.setZ(i, Math.abs(q.getZ(i))); return g; }; C.push(half(Ri, H.r, X0 + .02), half(TI, T.r, X0 + .02)); add(half(T.r, Ri, X0), 0x10171a, .3, .7); add(half(.001, TI, X0), 0x35474f, .3, .6);
     // ---- 切面：上下各一道，尾部收成半圈 ----
     for (const s of [1, -1]) C.push(rect(X0, x1, s * Ri, s * H.r)); C.push(hard([[x1, H.r], [x1, Ri - .05], [x1 - .10, Ri - .06], [x1 - .10, Ri]], 72));
-    const hull = mesh(batch(S), hullMat(u), false), cut = mesh(mg(C), cutMat(), false); cut.position.z = .003; this.cut = cut; R.add(hull, cut);
+    const hull = mesh(batch(S), hullMat(u), false), cut = mesh(mg(C), cutMat(u), false); cut.position.z = .003; this.cut = cut; R.add(hull, cut);
     // ---- 遮光板：箭壳上下两侧不露星空和地球，只在尾巴后面渐渐放开。标题画面没有它，开局跟着镜头渐渐盖上 ----
     const sh = this.shade = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { x1: { value: x1 }, k: { value: 1 } }, vertexShader: 'varying float x;void main(){vec4 p=modelMatrix*vec4(position,1.);x=p.x;gl_Position=projectionMatrix*viewMatrix*p;}', fragmentShader: 'varying float x;uniform float x1,k;void main(){gl_FragColor=vec4(.0035,.0062,.0085,k*(1.-smoothstep(x1-.1,x1+1.3,x)));}' })); sh.position.set(-10, 0, -H.r - .1); sh.renderOrder = -1; R.add(sh);
     // ---- 液体和冷气 ----
     const W = T.x - X0, mid = (T.x + X0) / 2, top = at(new THREE.PlaneGeometry(W, TI), mid, 0, -TI / 2, -TAU / 4), end = at(new THREE.PlaneGeometry(TI, TI * 2), X0 + .012, 0, TI / 2 - .03, 0, TAU / 4), face = new THREE.Mesh(mg([at(new THREE.PlaneGeometry(W, TI * 2), mid, 0, -.02), end]), liquid(u, true)), lid = new THREE.Mesh(top, liquid(u, false)); lid.renderOrder = 1; face.renderOrder = 1.5; lid.frustumCulled = face.frustumCulled = false; R.add(lid, face, fog(u));
   }
-  frame(G, F0) { const s = G.sim, u = this.u, k = this.shade.material.uniforms.k.value = clamp(G.state === 'menu' ? 1 - G.ct : G.time / 1.2); this.shade.visible = k > .01; u.uI.value.set(...s.ice); u.uLv.value = lerp(-TI * .93, TI * .84, clamp(s.fuel / F0)); }
+  frame(G, F0) { const s = G.sim, u = this.u, k = this.shade.material.uniforms.k.value = clamp(G.state === 'menu' ? 1 - G.ct : G.time / 1.2); this.shade.visible = k > .01; const q = G.state === 'play' && G.hud && G.hud.box && G.hud.box.solid, a = q && q[0], b = q && q[6] || a; if (a) { const px = G.w / G.pw; u.uHd.value.set(Math.min(a.l, b.l), Math.max(a.r, b.r), Math.min(a.t, b.t) + 6, G.cur || !(s.hot > .5) ? a.b : b.b - 34); u.uPx.value.set(px, G.h); } else u.uHd.value.set(-999, -900, -999, -900); u.uI.value.set(...s.ice); u.uLv.value = lerp(-TI * .93, TI * .84, clamp(s.fuel / F0)); }
 }

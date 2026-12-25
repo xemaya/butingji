@@ -14,9 +14,10 @@ function wallMat(u) {
   const m = new THREE.MeshStandardMaterial({ color: 0x9a8f88, metalness: .85, roughness: .42, side: THREE.DoubleSide }); m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vP;uniform vec3 uT;uniform float uS;${NOISE}`).replace('#include <map_fragment>', `float an=atan(vP.y,vP.z),rb=abs(sin(an*44.));diffuseColor.rgb*=mix(.42,1.,smoothstep(0.,.55,rb));`).replace('#include <emissivemap_fragment>', `
+varying vec3 vP;uniform vec3 uT,uSe[3];uniform float uS;${NOISE}`).replace('#include <map_fragment>', `float an=atan(vP.y,vP.z),rb=abs(sin(an*44.));diffuseColor.rgb*=mix(.42,1.,smoothstep(0.,.55,rb));`).replace('#include <emissivemap_fragment>', `
 float tw=vP.x<1.42?mix(uT.x,uT.y,smoothstep(.45,1.30,vP.x)):mix(uT.y,uT.z,smoothstep(1.55,2.15,vP.x));tw+=(n1(vec2(vP.x*5.,an*3.))-.5)*.07;tw*=mix(1.,.90,smoothstep(2.6,3.1,vP.x));
-vec3 hot=vec3(1.5,.045,.012)*smoothstep(.34,.66,tw)+vec3(2.2,.62,.05)*smoothstep(.62,.88,tw)+vec3(1.6,1.5,.62)*smoothstep(.86,1.02,tw);totalEmissiveRadiance+=hot*mix(.62,1.,smoothstep(0.,.5,rb))*uS;`); }; return m;
+float dk=1.;for(int i=0;i<3;i++){vec2 q=(vP.xy-uSe[i].xy)*vec2(1.,1.9);dk*=1.-uSe[i].z*exp(-dot(q,q)*7.)*step(0.,vP.z);}
+vec3 hot=vec3(1.15,.040,.010)*smoothstep(.34,.66,tw)+vec3(.95,.34,.030)*smoothstep(.62,.92,tw)+vec3(.55,.30,.045)*smoothstep(.88,1.12,tw);totalEmissiveRadiance+=hot*mix(.34,1.,smoothstep(0.,.5,rb))*uS*dk;diffuseColor.rgb*=mix(1.,dk,.6);`); }; return m;
 }
 // 火焰：两三层旋转面，边缘自己淡掉。不用粒子，第二轮也照这个办法做，一层一次绘制
 function fire(u, o) {
@@ -27,7 +28,7 @@ const starry = () => { const n = 420, p = new Float32Array(n * 3), c = new Float
 
 export class Body {
   constructor(M) {
-    const R = this.root = new THREE.Group(), n = this.n = {}, u = this.u = { uT: { value: V(.2, .28, .18) }, uS: { value: 1 }, uF: { value: 1 }, uL: { value: 0 }, uSh: { value: 0 }, t: { value: 0 } }; this.M = M;
+    const R = this.root = new THREE.Group(), n = this.n = {}, u = this.u = { uT: { value: V(.2, .28, .18) }, uS: { value: 1 }, uSe: { value: L.seams.map(([x, y]) => V(x, y, 0)) }, uF: { value: 1 }, uL: { value: 0 }, uSh: { value: 0 }, t: { value: 0 } }; this.M = M;
     const cream = M.alu.clone(); cream.color.set(0xd9dcd2); cream.metalness = .25; const cold = this.cold = M.steel.clone(); cold.color.set(0xb9c6cc); const gold = M.brass.clone(); gold.color.set(0xc98f3a); gold.roughness = .5; const cop = M.copper.clone(); cop.color.set(0xc4764a);
     // ---- 外壁：外皮、内皮和两条切口 ----
     const xs = []; for (let i = 0; i <= 64; i++) xs.push(lerp(W[0][0], L.lip, i / 64)); const out = xs.map(x => [x, rad(x)]), inn = xs.map(x => [x, rad(x) - .05]).reverse(), loop = [...out, ...inn, out[0]], [c0, c1] = L.cut.map(a => a * D);
@@ -76,6 +77,7 @@ export class Body {
   bead(p, now) { if (this.beads.length > 319) this.beads.shift(); this.beads.push({ p, t: now }); }
   frame(G, dt) {
     const s = G.sim, u = this.u, n = this.n, m = G.m; u.t.value += dt * G.slow; u.uT.value.set(...s.T); u.uF.value = m.flame; u.uSh.value = damp(u.uSh.value, G.e.shake ? 1 : 0, 6, dt); u.uL.value = damp(u.uL.value, G.e.lean ? 1 : 0, 3, dt); this.fl.forEach(f => f.visible = m.flame > .01); this.hull.frame(G, F0);
+    for (let z = 0; z < 3; z++) { const f = G.faults.find(f => !f.dead && f.z === z && f.L), q = u.uSe.value[z]; q.z = damp(q.z, f && G.state === 'play' ? G.cur === f ? .80 : .55 : 0, 8, dt); } // 有裂缝的地方，周围的火光压暗，虚线才看得清
     for (let k = 0; k < 2; k++) { const r = n['rotor' + k], f = r.userData, w = f.bad ? .02 : 0; this.ang[k] += s.spd[k] * dt * G.slow * 17; f.sp.rotation.z = -this.ang[k]; f.sp.position.set(Math.cos(this.ang[k]) * w, Math.sin(this.ang[k]) * w, 0); }
     this.ice.forEach((o, k) => { const v = s.ice[k], d = o.userData; if (Math.abs(v - d.v) < .004) return; d.v = v; const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(); d.B.forEach((b, i) => { const g = clamp((v - b.at) / .22), r = b.r * d.s * (.35 + .65 * g) * (g > 0 ? 1 + v * .35 : 0); M.compose(V(d.p[0] + b.x * d.s, d.p[1] + b.y * d.s - (b.drip ? r * 1.4 : 0), d.p[2] - .06 + b.z * d.s), Q.setFromEuler(b.drip ? E.set(0, b.a, 0) : E.set(b.a, b.a * 2, 0)), V(r, b.drip ? r * 2.6 : r, r)); o.setMatrixAt(i, M); }); o.instanceMatrix.needsUpdate = true; o.count = v > .004 ? d.B.length : 0; });
     for (let k = 0; k < 2; k++) n['valve' + k].children[1].rotation.z = 0; n.needle.rotation.z = -1.9 + 3.6 * (G.e.press < 1 ? .18 + .1 * Math.sin(G.now * 9) : .8);
