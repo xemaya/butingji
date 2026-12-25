@@ -10,4 +10,5 @@
 export const MACHINES = [
   { id: 'engine', name: '星形发动机', line: '雷雨里气缸接连熄火，再停就要坠机。', color: '#b4bd49', still: 'assets/cards/engine-wide.webp', page: 'engine.html', best: ['best'] },
   { id: 'sub', name: '深潜器', line: '五个舱接连进水，还在往下沉。', color: '#eab243', still: 'assets/cards/sub-wide.webp', page: 'sub.html', act: ['封舱'], best: ['best.sub', 'sub.best'] }, // 后一个是它单独试玩时存的
+  { id: 'cipher', name: '密码破译机', line: '天亮密码就换了，它不能停。', color: '#a9a4dc', still: 'assets/cards/cipher-wide.webp', page: 'cipher.html', act: ['停'] },
 ];
