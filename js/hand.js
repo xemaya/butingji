@@ -9,7 +9,7 @@ const wrap = a => a - TAU * Math.round(a / TAU), ss = k => (k = clamp(k), k * k 
 export function read(G, o = {}) {
   const p = G.ptr, b = G.grip, f = G.held, ok = G.state === 'play' && p.seen && !G.over && !G.paused && !(G.xT > 0) && G.ct > .5; let beat = 0;
   if (ok && G.tool === HM) for (const q of G.faults) if (q.beat && !q.done && q.view === G.view) { const h = q.phase ? q.phase() : q.f ? q.f() : 0; beat = Math.max(beat, h); }
-  return { ok, on: ok && (!p.touch || p.down), tool: G.tool, x: p.x, y: p.y, touch: p.touch, down: p.down, D: Math.min(G.dist * (o.k || .8), 9), port: G.port, swap: G.swap || 0, swing: G.swing || 0, spray: !!G.spray, held: !!f, pull: b && b.pull ? 1 : 0, turn: b && b.turn ? G.scr(b.turn.a()) : null, p: b && b.turn ? b.turn.p : 0, weld: G.weld ? G.scr(G.weld.a()) : null, beat, ...o };
+  return { ok, on: ok && (!p.touch || p.down), tool: G.tool, x: p.x, y: p.y, touch: p.touch, down: p.down, D: Math.min(G.dist * (o.k || .8), 9), port: G.port, w: G.w, swap: G.swap || 0, swing: G.swing || 0, spray: !!G.spray, held: !!f, pull: b && b.pull ? 1 : 0, turn: b && b.turn ? G.scr(b.turn.a()) : null, p: b && b.turn ? b.turn.p : 0, weld: G.weld ? G.scr(G.weld.a()) : null, beat, ...o };
 }
 
 export class Hand {
@@ -26,7 +26,8 @@ export class Hand {
     if (s.on) { x = s.x; y = s.y; if (z && s.tool !== HM) { x += up * .22; y -= up; } }
     if (s.turn && s.on) { x = s.turn.x; y = s.turn.y; a = Math.atan2(-(s.y - y), s.x - x); tilt = .1; snap = 1; } else if (s.weld) { const k = z ? 1 : .6; x = lerp(s.x, s.weld.x, k); y = lerp(s.y, s.weld.y, k); } else if (s.tip && s.on) { x = s.tip.x; y = s.tip.y; }
     this.vx = damp(this.vx, dt > 0 && !first ? clamp((x - this.x) / dt, -1500, 1500) : 0, 9, dt); if (s.on || !z) { this.x = x; this.y = y; }
-    if (s.tool === OI) { a = z ? .92 : s.held ? -.6 : a; } if (snap) { this.ratchet(a, s); this.a = a; } else { const back = this.tn > 0 ? .5 * this.dir : 0; this.tn -= dt; this.a = damp(this.a, wrap(a - back - this.a) + this.a, 15, dt); this.lp = -1; }
+    if (s.tool === OI) { a = z ? .92 + .62 * ss(x / (s.w || 1e9) * 2.6 - 1.15) : s.held ? -.6 : a; } // 靠近屏幕右边就竖起来，壶身留在画面里
+    if (snap) { this.ratchet(a, s); this.a = a; } else { const back = this.tn > 0 ? .5 * this.dir : 0; this.tn -= dt; this.a = damp(this.a, wrap(a - back - this.a) + this.a, 15, dt); this.lp = -1; }
     let ang = this.a - (snap ? 0 : clamp(this.vx * .00022, -.22, .22)), r = 0; if (s.pull && s.on) { x += rnd(-.7, .7); y += rnd(-.7, .7); } if (s.spray) { x += rnd(-1, 1); y += rnd(-1, 1); }
     if (s.tool === HM) { r = this.r; tilt = .15; ang += Math.sin(this.ring * 120) * .035 * Math.exp(-this.ring * 14); }
     const k = s.D * .155 * (s.port ? .72 : 1) * (.86 + .14 * this.inn); t.position.copy(this.wld(x, y, s.D)); this.tip.copy(t.position); t.quaternion.copy(this.cam.quaternion).multiply(this.q.setFromEuler(this.e.set(0, 0, ang)));
