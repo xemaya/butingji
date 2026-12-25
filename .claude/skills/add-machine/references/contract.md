@@ -15,7 +15,7 @@
 | `assets/<id>/` | 模型和贴图，手机档放 `assets/<id>/m/` |
 | `assets/cards/<id>-wide.webp` | 主界面右半边的静态图，1600×740，200 KB 以内，和标题画面同机位，不带任何界面 |
 | `tools/blender/<id>/` | 建模脚本，一条命令全部重来 |
-| `docs/<id>.md` | 设计卡、数值、怎么重新生成。深潜器的叫 `docs/submersible.md`，早于这个约定 |
+| `docs/<id>.md` | 设计卡、数值、怎么重新生成。深潜器的是 `docs/sub.md` |
 | `tools/bot-<id>.js` | 自动试玩，量难度用，参考 `tools/bot-sub.js` |
 | `js/machines.js` 加一项 | 编号、名字、主诉、色板颜色、大图、页面 |
 
