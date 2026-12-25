@@ -12,8 +12,8 @@ import { UI } from './ui.js';
 import { A } from './audio.js';
 const el = id => document.getElementById(id), cv = el('gl'), ov = el('ov'); let r, scene, cam, post, L, tools, hands, drops, beads, last = 0, q = 1, was = 0, q0 = 1, lock = false, acc = 0, cnt = 0, slowN = 0;
 const mob = matchMedia('(hover:none) and (pointer:coarse)').matches;
-function fit() { const a = el('app'), w = G.w = a.clientWidth, h = G.h = a.clientHeight; G.port = h > w; const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt((mob ? 1.2e6 : 3.2e6) / (w * h * d * d))) * q; r.setPixelRatio(d * k); r.setSize(w, h, false); post.size(w, h, d * k); G.sky.size(w * d * k, h * d * k); UI.d = d; ov.width = w * d; ov.height = h * d; }
-const SIZE = 3.6e6; // 第一批要下载的字节数（模型加小贴图），只用来算百分比
+function fit() { const a = el('app'), w = G.w = a.clientWidth, h = G.h = a.clientHeight; G.port = h > w; const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt((mob ? 1.2e6 : 3e6) / (w * h * d * d))) * q; r.setPixelRatio(d * k); r.setSize(w, h, false); post.size(w, h, d * k); G.sky.size(w * d * k, h * d * k); UI.d = d; ov.width = w * d; ov.height = h * d; }
+const SIZE = 2.32e6; // 第一批要下载的字节数（模型加小贴图），只用来算百分比
 async function boot() {
   const say = t => el('bootp').textContent = t; try { r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' }); } catch (e) { say('这个浏览器打不开 WebGL2，换用新版 Chrome、Edge 或 Safari 再试。'); return; }
   r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -57,7 +57,7 @@ const hot = []; function haze() { const z = post.u.hz.value, on = G.xT > 0 || po
 // 排气尾巴和呼吸口的油雾，很淡，跟着点火一口一口往外冒
 let le = -1, mist = 0; function breathe(dt) { const e = G.e; if (G.xT > 0) return; if (G.lit !== le && G.litT > .8) { le = G.lit; if (G.works(le) && Math.random() < .8) { const q = P(le, rnd(-.25, -.1), 3.1, -1.5); G.fx.smoke(q, 1, .20, { a: .10, s0: .18, s1: rnd(1., 1.8), life: rnd(.8, 1.5), vz: -2.2, w: -5, vy: rnd(0, .5) }); } } if (e.open > .5 && (mist -= dt * G.slow) < 0) { mist = rnd(.10, .28); const a = rnd(TAU); G.fx.smoke(V(Math.cos(a) * .9, Math.sin(a) * .9, .5), 1, .30, { a: .05, s0: .2, s1: rnd(.7, 1.2), life: rnd(1.2, 2.2), w: 1.2, vz: .3 }); } }
 function frame(dt, draw = true) {
-  if (G.show.active) { G.show.step(dt); if (draw) { paint(); G.show.draw(); } return; }
+  if (G.show.active) { if (tools.some(t => t.visible)) { tools.forEach(t => t.visible = false); drops.clear(); for (const c of G.e.cyls) c.frost = 0; } G.show.step(dt); if (draw) { paint(); G.show.draw(); } return; }
   if (!G.paused) { G.step(dt); breathe(dt); G.fx.step(dt * G.slow); } G.e.glow(dt, k => G.works(k)); if (!draw) return; lights(dt); hand(dt); paint();
 }
 function paint() { G.fx.flush(); G.sky.pre(r, cam); G.e.herd(cam, r.domElement.height); post.c.render(); UI.frame(); }
