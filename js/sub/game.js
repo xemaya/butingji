@@ -208,7 +208,7 @@ export const G = {
   shown_() { return this.faults.filter(f => !f.done && !this.locked(f) && f.t > .5 && (this.view === 'all' ? f.view !== 'spool' : f.view === this.view)); }, // 画面里看得到的坏处
   // 该不该给封舱按钮、给哪个舱的：快保不住的那个；正看着别的舱、那里又有东西要修时不打岔。给了就至少留两秒，免得手指点下去时它跑了。已经封掉的，拿扳手点手轮打开
   gate() {
-    if (this.cur || this.over || this.xT > 0 || this.view === 'spool' || this.view === 'core') return this.gt = null; const free = this.view === 'all' || !this.faults.some(f => !f.done && f.view === this.view && !this.locked(f)), W = this.wheels.filter(w => free || this.view === w.k), o = this.gt, w = W.filter(w => !w.shut && this.lost(w.k) && this.holes(w.k) > 1).sort((a, b) => this.sim.lv[b.k] - this.sim.lv[a.k])[0];
+    if (this.hard || this.cur || this.over || this.xT > 0 || this.view === 'spool' || this.view === 'core') return this.gt = null; const free = this.view === 'all' || !this.faults.some(f => !f.done && f.view === this.view && !this.locked(f)), W = this.wheels.filter(w => free || this.view === w.k), o = this.gt, w = W.filter(w => !w.shut && this.lost(w.k) && this.holes(w.k) > 1).sort((a, b) => this.sim.lv[b.k] - this.sim.lv[a.k])[0];
     if (o && W.includes(o.w) && !o.w.shut && this.now - o.t < 2 && this.holes(o.w.k) > 1) { if (o.w === w) o.t = this.now; return o; } return this.gt = w ? { w, t: this.now } : null;
   },
   holes(k) { return this.faults.filter(f => f.flow && !f.done && f.view === k).length; }, // 这个舱还有几处在漏。只剩一处就先修，不提封舱
