@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+// 触屏设备算手机
+const lite = typeof matchMedia === 'function' && matchMedia('(hover:none) and (pointer:coarse)').matches;
 const NAME = '垫片', TAU = Math.PI * 2, DEG = Math.PI / 180;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k;
 // 自己的随机数，不碰 Math.random，免得影响游戏那边可复现的测试
@@ -122,7 +124,7 @@ class Mate {
     this.puffs = Array.from({ length: 10 }, () => { const p = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow.material.map, color: 0xdfe9ea, transparent: true, opacity: 0, depthWrite: false })); p.t = 9; root.add(p); return p; });
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(2.1, .9), new THREE.MeshBasicMaterial({ map: this.glow.material.map, color: 0x000000, transparent: true, opacity: .5, depthWrite: false })); sh.rotation.x = -TAU / 4; sh.position.set(0, .004, .05); root.add(sh);
     // ---- 灯光：左上冷色主光，右后方一束炉火似的暖光 ----
-    const key = new THREE.DirectionalLight(0xeaf4f4, 2.5); key.position.set(-3.2, 6, 5.2); key.target.position.set(0, 1.6, 0); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -2.4, right: 2.4, top: 2.4, bottom: -2.4, near: 1, far: 14 }); key.shadow.bias = -.0006; key.shadow.normalBias = .02; key.shadow.radius = 4; const rim = new THREE.DirectionalLight(0xff9a4a, 2.6); rim.position.set(4.2, 2.4, -3.2); rim.target.position.set(0, 1.8, 0); this.warm = new THREE.PointLight(0xff7a2a, 0, 2.6, 1.6); this.warm.position.set(0, 1.75, 1.5); s.add(key, key.target, rim, rim.target, this.warm);
+    const key = new THREE.DirectionalLight(0xeaf4f4, 2.5); key.position.set(-3.2, 6, 5.2); key.target.position.set(0, 1.6, 0); key.castShadow = true; key.shadow.mapSize.set(lite ? 512 : 1024, lite ? 512 : 1024); Object.assign(key.shadow.camera, { left: -2.4, right: 2.4, top: 2.4, bottom: -2.4, near: 1, far: 14 }); key.shadow.bias = -.0006; key.shadow.normalBias = .02; key.shadow.radius = 4; const rim = new THREE.DirectionalLight(0xff9a4a, 2.6); rim.position.set(4.2, 2.4, -3.2); rim.target.position.set(0, 1.8, 0); this.warm = new THREE.PointLight(0xff7a2a, 0, 2.6, 1.6); this.warm.position.set(0, 1.75, 1.5); s.add(key, key.target, rim, rim.target, this.warm);
   }
 }
 
@@ -179,16 +181,19 @@ class Actor extends Mate {
 
 // ================= 对外接口 =================
 const actors = []; let last = 0;
+// 手机上省电：开口说话、神情刚变时每秒画 20 帧；平时停着不画，隔几秒醒来眨眨眼、看一看；慌的时候一直在冒汽，每秒 10 帧
+const wake = (a, ms) => { a.up = Math.max(a.up || 0, performance.now() + ms); };
+function asleep(a, now) { if (now < a.up || a.hop > .002) return false; if (a.m === 'panic') return a.sk = !a.sk; if (!a.nap) a.nap = now + rnd(2400, 5000); if (now < a.nap) return true; a.nap = 0; a.nb = .12; a.up = now + 1300; return false; }
 function tick(now) {
-  requestAnimationFrame(tick); if (now - last < 30) return; const dt = Math.min(.05, (now - last) / 1000); last = now;
+  requestAnimationFrame(tick); if (now - last < (lite ? 48 : 30)) return; last = now;
   for (const a of actors) {
-    if (now - (a.ck || -999) > 160) { a.ck = now; const e = a.el; a.vis = e.isConnected && e.clientWidth > 0 && (!e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true })); if (a.vis) { a.rect = e.getBoundingClientRect(); const d = Math.min(2, globalThis.devicePixelRatio || 1); a.w = Math.max(2, Math.round(e.clientWidth * d)); a.h = Math.max(2, Math.round(e.clientHeight * d)); } }
-    if (!a.vis) continue; a.step(dt * .5); a.step(dt * .5); a.frame(a.w, a.h); stage.draw(a, a.w, a.h, a.cv);
+    if (now - (a.ck || -999) > 160) { a.ck = now; const e = a.el; a.vis = e.isConnected && e.clientWidth > 0 && (!e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true })); if (a.vis) { a.rect = e.getBoundingClientRect(); const d = Math.min(lite ? 1.5 : 2, globalThis.devicePixelRatio || 1), w = Math.max(2, Math.round(e.clientWidth * d)), h = Math.max(2, Math.round(e.clientHeight * d)); if (w !== a.w || h !== a.h) { a.w = w; a.h = h; wake(a, 400); } } }
+    if (!a.vis || (lite && asleep(a, now))) continue; const dt = Math.min(lite ? .1 : .05, (now - (a.at || now)) / 1000), n = Math.max(2, Math.ceil(dt / .025)); a.at = now; for (let i = 0; i < n; i++) a.step(dt / n); a.frame(a.w, a.h); stage.draw(a, a.w, a.h, a.cv);
   }
 }
 export function mountMate(el) {
   let a = null; try {
     stage.init(); a = new Actor(); a.el = el; a.cv = document.createElement('canvas'); a.cv.style.cssText = 'display:block;width:100%;height:100%'; a.cv.setAttribute('role', 'img'); a.cv.setAttribute('aria-label', `助手${NAME}`); el.replaceChildren(a.cv); if (!actors.length) { requestAnimationFrame(tick); addEventListener('pointermove', e => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.t = performance.now() / 1000; }, { passive: true, capture: true }); } actors.push(a);
   } catch (e) { console.warn('助手没画出来', e); } // 画不出来也不影响游戏
-  return { name: NAME, mood(m) { a && a.setMood(m); }, talk(s) { if (a) a.talk = Math.max(0, s || 0); } };
+  return { name: NAME, mood(m) { if (!a) return; if (m !== a.m) wake(a, 2600); a.setMood(m); }, talk(s) { if (!a) return; a.talk = Math.max(0, s || 0); wake(a, a.talk * 1000 + 700); }, actor: a };
 }

@@ -16,7 +16,7 @@ export const G = {
   fit(rw, rh) { const uh = this.port ? 1 - 330 / this.h : 1 - (this.h < 480 ? 96 : 210) / this.h; return Math.max(rh / TN / uh, rw / TN / (this.w / this.h) / .94); },
   target(v) {
     let look, n, up = V(0, 1, 0), d, m = 1;
-    if (v === 'menu') { d = (this.port ? 4.1 : 3.45) / TN / (this.port ? .5 : 1); const s = d * TN, a = this.w / this.h, p = this.ptr, on = p.seen && !p.touch; this.mx = lerp(this.mx || 0, on ? p.x / this.w - .5 : 0, .05); this.my = lerp(this.my || 0, on ? p.y / this.h - .5 : 0, .05); look = this.port ? V(0, -s * .02, 0) : V(-s * a * .40, -s * .14, 0); n = V(Math.sin(this.now * .13) * .16 - .34 + this.mx * .16, .10 + Math.sin(this.now * .19) * .07 - this.my * .10, 1); }
+    if (v === 'menu') { const q = this.ui.poster(), a = this.w / this.h, p = this.ptr, on = p.seen && !p.touch; d = q.hh / TN; this.mx = lerp(this.mx || 0, on ? p.x / this.w - .5 : 0, .05); this.my = lerp(this.my || 0, on ? p.y / this.h - .5 : 0, .05); look = V(-(q.cx - .5) * 2 * q.hh * a, (q.cy - .5) * 2 * q.hh, 0); n = V(Math.sin(this.now * .13) * .10 - .14 + this.mx * .14, -.10 + Math.sin(this.now * .19) * .03 - this.my * .06, 1); }
     else if (v === 'all') { d = this.fit(4.25, 4.2); look = V(0, 0, 0); n = V(.08, .07, 1); }
     else if (v === 'front') { d = this.fit(1.95, 1.85); look = V(0, 0, .3); n = V(.12, .12, 1); m = .5; }
     else if (v === 'crank') { const f = -this.e.ang, r = (x, y, z) => V(x * Math.cos(f) - y * Math.sin(f), x * Math.sin(f) + y * Math.cos(f), z); d = this.port ? this.fit(1.02, .95) : this.fit(1.25, .95); look = r(0, -.5, .2); n = V(0, 0, 1); up = r(0, 1, 0); m = 0; }
