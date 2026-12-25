@@ -41,10 +41,10 @@ python3 tools/serve.py 8797
 - `js/stage.js`：标题画面的手术室，开修时退场
 - `js/engine.js`：装配和运动，先 `await Engine.load()` 再 `new Engine()`；`js/sky.js`：天空和反射环境；`js/light.js`：主灯和影子；`js/fx.js`：粒子和后期
 - `js/show.js`：约一分钟的演示，每个镜头横屏、竖屏各有机位（`f` 和 `v`），`G.show.start()` 开始，`G.show.stop()` 停，`G.show.active` 表示正在演，`G.show.onend` 是演完的回调
-- `js/ui.js`：把发动机的状态接到 `hud.js`，画点火环和零件旁边的圈；`js/audio.js`：声音；`js/feel.js`：六件工具的声音和手机震动
+- `js/ui.js`：把发动机的状态接到 `hud.js`，画点火环和零件旁边的圈；`js/audio.js`：声音；`js/feel.js`：每种手势的声音和手机震动
 - `home.html` `css/home.css` `js/home.js`：主界面，也是选关：左边色板，右边机器，机器页在后台载入，消息约定写在 `js/home.js` 开头；`js/machines.js`：机器清单，加一台机器在这里加一项
 - `js/mate.js`：助手；`js/words.js`：游戏名和评分用词，改名只改这里
-- `js/tools.js`：六件工具的模型，所有机器共用；`js/hand.js`：拿工具的姿势、会动的零件和作业痕迹，不认识发动机，别的机器直接引用
+- `js/tools.js`：前两台用的六件工具的模型；`js/hand.js`：拿工具的姿势、会动的零件和作业痕迹，按工具表里的手势（`by`）认，换一套工具也能直接引用
 - `assets/cards/<id>-wide.webp`：主界面右边的静态图，1600×740，和机器页的标题画面同一个取景
 - `js/main.js`：启动、灯光和每帧的循环；`JH.sleep(true)` 停掉渲染循环，`JH.sleep(false)` 接着转，切到后台会自己停，显卡断线会自己接回来；`js/kit.js`：公用小工具
 - `view.html`：单独看模型；`tools/bot.js`：自动试玩，走 `hud.js` 的点按，用来测难度。两个都只在本地用
@@ -85,4 +85,14 @@ tools/blender/build.sh
 
 ## 加一台机器
 
-整套流程、标准和派活模板在 `.claude/skills/add-machine/`，在这个仓库里用 Claude Code 时说“加一台某某机器”就会照着走。`python3 tools/check.py <id>` 查文件、大图、用词和接口；`tools/probe.js` 量性能；`tools/android/build.sh` 打安卓包。
+整套流程、标准和派活模板在 `.claude/skills/add-machine/`，在这个仓库里用 Claude Code 时说“加一台某某机器”就会照着走。
+
+```bash
+python3 tools/new.py crane 起重机
+```
+
+这一条从样板 `tools/starter/` 生成一台新机器的空架子：一根越转越慢的主轴，六处故障，六种手势各一处。不改一行就能从主界面进去玩，再从 `js/<id>/` 里的 `layout.js`、`tools.js`、`faults.js`、`mission.js` 改起。工具四到六件，名字、模型和顺序随意，每件写明用哪种手势。
+
+`tools/test/` 用一根拇指把机器从头玩一遍，看手有没有挡住零件和提示、误操作会不会出错，任何一台都能跑。开着 `tools/serve.py 8808`，打开 <http://localhost:8808/tools/test/?id=sub> 点“开始测”，用法写在 `tools/test/index.html` 开头。
+
+`python3 tools/check.py <id>` 查文件、大图、用词和接口；`tools/probe.js` 量性能；`tools/android/build.sh` 打安卓包。
