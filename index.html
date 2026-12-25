@@ -32,7 +32,7 @@
       <button id="mate" type="button" aria-label="和助手说话"></button><p id="note" aria-live="polite"></p>
     </div>
     <div id="acts"><button id="go" class="main" type="button">开始抢修<small></small></button><button id="pick" class="key" type="button">接诊<small>选一台机器</small></button></div>
-    <div id="top"><button id="see" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v4.5h-4.5"/></svg>看机器</button><button id="snd" type="button" aria-label="声音开关"></button></div>
+    <div id="top"><button id="see" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v4.5h-4.5"/></svg>看机器</button><button id="vib" type="button" aria-label="震动开关" hidden></button><button id="snd" type="button" aria-label="声音开关"></button></div>
   </section>
 
   <!-- 接诊：左右滑大图换机器，下面一排名字能直接跳，机器多了再打开总览 -->
@@ -58,7 +58,7 @@
     <p class="kb">点火环和左上角带号码的故障都能直接点。拖空白处，可以绕着机器看。</p>
     <p class="tp">点工具就能换。点部件或点火环上的号码靠近，拖空白处绕着机器看。</p>
     <p>右下角的“看穿”攒满后能用：时间停住 6 秒，标出每处故障和该先修哪个。一动手时间就继续，之后 8 秒修得更快。</p>
-    <div class="row"><button id="p-go" class="main" type="button">继续</button><button id="p-re" class="ghost" type="button">重新开始</button><button id="p-me" class="ghost" type="button">回接诊</button><button id="p-sn" class="ghost" type="button"></button></div></div></section>
+    <div class="row"><button id="p-go" class="main" type="button">继续</button><button id="p-re" class="ghost" type="button">重新开始</button><button id="p-me" class="ghost" type="button">回接诊</button><button id="p-sn" class="ghost" type="button"></button><button id="p-vb" class="ghost" type="button" hidden></button></div></div></section>
 
   <div id="toast" role="status"></div>
   <button id="show-x" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>退出</button>

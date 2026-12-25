@@ -39,4 +39,75 @@ export const A = {
   rate(q, c) { if (q >= 2) { const s = [0, 3, 5, 7, 10, 12, 15, 17, 19], b = 392 * Math.pow(2, s[Math.min(8, c)] / 12); this.tn(b, .3, .15, 'triangle', 0, 0, 0, 1); if (q > 2) this.tn(b * 1.5, .32, .09, 'sine', 0, this.T(.05), 0, 1); if (q > 3) this.tn(b * 2, .45, .09, 'sine', 0, this.T(.10), 0, 1); } else { this.tn(q ? 180 : 140, .22, .3, 'sawtooth', q ? 130 : 66); this.nz(.08, 500, 1, .4); } },
   focus() { [523, 784, 1046, 1568].forEach((f, i) => this.tn(f, 1.4, .11, 'sine', 0, this.T(i * .06), 0, 1)); this.nz(1.1, 300, .8, .5, 6000); }, unfocus() { this.nz(.7, 4000, .8, .3, 200); },
   win() { [0, 4, 7, 12, 16, 19].forEach((n, i) => this.tn(146.8 * Math.pow(2, n / 12), 3.2, .11, 'triangle', 0, this.T(i * .13), 0, 1)); }, fail() { this.nz(1.8, 900, .5, .9, 50, 'lowpass'); this.tn(90, 1.8, .6, 'sine', 25); }, stamp() { this.tn(110, .2, .9, 'sine', 46); this.nz(.07, 700, .8, .8); },
+  // ================= 手里的工具 =================
+  // k 是工具编号，和工具栏顺序一样：0 扳手 1 钳子 2 焊枪 3 冷却 4 油壶 5 铁锤
+  //   toolPick(k)          从盘里拿起来
+  //   toolTouch(k, v, n)   碰到零件。铁锤的 v 是敲得准不准（1 正中，.7 稍偏），n 是第几下
+  //   toolTick(k, v)       扳手转过一格、钳子又拉动一截。v 从 0 到 1：扳手是拧得多紧，钳子是拉开多远
+  //   toolHold(k, v, o)    焊枪、冷却、油壶按住时每帧调一次，v 为 0 就是松开。o.off 焊偏多少 0–1，o.hot 喷到的零件多烫 0–1，o.ok 油有没有滴准，o.p 滴满了多少 0–1
+  //   toolDone(k, q, w)    做完。q 是评分 0–4，越高越干净；w 是 'out' 拧下来、'in' 放进孔里
+  //   toolMiss(k)          失手
+  //   toolRest()           手拿开，持续的声音立刻停
+  // 只用到 x、sfx、eng、mus、nb、nz、tn 这几样，继承 A 的对象也能直接用；节点用到时才建
+  kit() {
+    const x = this.x; if (this.tl && this.tl.x === x) return this.tl; const L = { x, k: -1, v: 0, t: 0, u: 0, d: 0, duck: 1, e: this.eng.gain.value, m: this.mus.gain.value }, bus = L.bus = x.createGain(); bus.connect(this.sfx);
+    const noise = r => { const s = x.createBufferSource(); s.buffer = this.nb; s.loop = true; s.playbackRate.value = r; s.start(); return s; }, fl = (ty, f, q) => { const n = x.createBiquadFilter(); n.type = ty; n.frequency.value = f; n.Q.value = q; return n; }, ga = v => { const n = x.createGain(); n.gain.value = v; return n; }, chain = (...n) => { for (let i = 1; i < n.length; i++) n[i - 1].connect(n[i]); return n[n.length - 1]; }, saw = f => { const o = x.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.start(); return o; };
+    // 焊枪：交流电弧，噪声被 100 赫兹一明一暗地切着，底下垫一层嗡嗡声
+    const am = ga(.5); chain(noise(1), L.wf = fl('bandpass', 3300, .7), am, L.wg = ga(0), bus); chain(saw(100), ga(.5)).connect(am.gain); chain(saw(100), fl('bandpass', 900, .8), L.wb = ga(0), bus);
+    // 冷却：高处是气，中间是水汽烫开的嘶声
+    chain(noise(1.1), L.cf = fl('highpass', 3600, .5), L.cg = ga(0), bus); chain(noise(.83), L.hf = fl('bandpass', 2300, .55), L.hg = ga(0), bus); return this.tl = L;
+  },
+  to(p, v, s = .03) { p.setTargetAtTime(v, this.x.currentTime, s); },
+  ring(L, v = 1, at = 0, wet = 1) { for (const [f, d, g] of L) this.tn(f, d, g * v, 'sine', f * .996, at, 0, wet); }, // 金属余音：[频率, 多长, 多响]
+  duck(on) { const L = this.kit(), v = on ? .58 : 1; if (L.duck === v) return; L.duck = v; this.to(this.eng.gain, L.e * v, .07); this.to(this.mus.gain, L.m * v, .07); }, // 手上有活时发动机让一让，敲锤子要听节拍，不让
+  toolPick(k) {
+    if (!this.on) return; const T = s => this.T(s); this.nz(.05, 900, 1.2, .16, 2200); // 器械离开盘底
+    [() => { this.ring([[1860, .22, .12], [4020, .16, .06]]); this.nz(.012, 3000, 5, .3); },
+    () => { this.nz(.014, 2300, 6, .38); this.nz(.014, 1900, 6, .34, 0, 0, T(.075)); this.tn(610, .05, .10, 'triangle', 520, T(.075)); },
+    () => { this.nz(.16, 5200, .8, .16, 2600, 'highpass', T(.02)); this.tn(2100, .03, .10, 'square', 0, T(.02)); this.ring([[1180, .16, .07]]); },
+    () => { this.ring([[930, .20, .15], [2510, .12, .05]]); this.nz(.09, 4200, .6, .055, 0, 'highpass', T(.05)); },
+    () => { this.tn(330, .06, .26, 'triangle', 250); this.tn(410, .07, .24, 'triangle', 290, T(.085)); this.nz(.02, 1500, 4, .2); },
+    () => { this.tn(196, .08, .42, 'triangle', 130); this.nz(.03, 620, 2, .42); this.ring([[1420, .12, .05]], 1, T(.02)); }][k]();
+  },
+  toolTouch(k, v = 1, n = 1) {
+    if (!this.on) return; const T = s => this.T(s); if (k < 2) this.duck(true);
+    [() => { this.nz(.014, 2300, 4, .55); this.tn(300, .05, .32, 'triangle', 220); this.nz(.012, 3700, 6, .45, 0, 0, T(.05)); this.ring([[1510, .09, .12]], 1, T(.05), 0); }, // 套上六角
+    () => { this.nz(.018, 1700, 4, .62); this.tn(430, .06, .30, 'square', 250); this.nz(.014, 2600, 7, .42, 0, 0, T(.035)); this.tn(150, .05, .28, 'triangle', 110, T(.035)); }, // 牙口咬住
+    () => { for (const [t, g] of [[0, .75], [.035, .45], [.06, .6], [.10, .35]]) this.nz(.022, 3000 + g * 2600, 1.4, g, 1300, 0, T(t)); this.tn(100, .16, .34, 'sawtooth', 118); this.tn(2600, .04, .16, 'square', 500); }, // 起弧，断续几下才稳住
+    () => { this.nz(.012, 2700, 6, .4); this.nz(.09, 5200, .5, .42, 3000, 'highpass', T(.01)); }, // 阀门一开
+    () => { this.tn(290, .05, .42, 'triangle', 190); this.tn(180, .06, .3, 'triangle', 240, T(.06)); this.nz(.016, 1300, 4, .34); }, // 壶底按下去，弹一下
+    () => { const c = v >= .95, b = 640 * [1, 1, 1.06, 1.122][Math.min(3, Math.max(1, n))]; this.nz(.012, c ? 4600 : 2100, .9, c ? .9 : .6); this.tn(c ? 190 : 150, .07, .5, 'triangle', 80); this.ring(c ? [[b, .75, .30], [b * 2.76, .55, .20], [b * 5.4, .30, .11], [b * 8.93, .16, .05]] : [[b * .94, .13, .26], [b * 2.6, .07, .10]], 1, 0, c); }][k](); // 正中：清脆、余音长；稍偏：短、暗
+  },
+  toolTick(k, v = 0) {
+    if (!this.on) return; const T = s => this.T(s); v = Math.max(0, Math.min(1, v));
+    if (k === 0) { this.nz(.009, 2300 + v * 1500, 5, .42 + v * .16); this.nz(.012, 1300 + v * 900, 3, .34 + v * .22, 0, 0, T(.013)); this.tn(1050 + v * 950, .028, .10 + v * .07, 'triangle', 0, T(.013)); this.tn(125 + v * 45, .045, .10 + v * .40, 'triangle', 80, T(.013)); if (v > .6) this.nz(.06, 520 + v * 420, 11, (v - .6) * 1.7, 700 + v * 700, 0, T(.02)); } // 咔嗒，越紧越沉、越高，最后带出吃力的吱声
+    else if (k === 1) { this.tn(170 + v * 250, .055, .13 + v * .10, 'sawtooth', 210 + v * 330); this.nz(.045, 700 + v * 1100, 8, .30 + v * .3, 900 + v * 1500); }
+  },
+  toolHold(k, v, o = {}) {
+    if (!this.on || k < 2 || k > 4) return; const L = this.kit(), t = this.x.currentTime, was = L.v > 0 && L.k === k, T = s => this.T(s);
+    if (!(v > 0)) { if (!was) return; this.toolRest(); [() => { this.nz(.05, 4200, 1, .6, 900); this.tn(150, .07, .4, 'triangle', 52); }, () => { this.nz(.20, 4800, .6, .22, 2200, 'highpass'); this.nz(.012, 1900, 6, .4, 0, 0, T(.03)); }, () => { this.drop(.2, .5); }][k - 2](); return; } // 松手：断弧、关阀、最后一滴
+    if (!was) { this.toolRest(); this.duck(true); L.k = k; L.t = t; L.u = 0; L.d = t + .05; } const dt = Math.min(.06, t - L.t); L.t = t; L.v = v; if (t < L.u) return; L.u = t + .03; const R = Math.random, step = Math.max(.03, dt);
+    if (k === 2) { const e = Math.max(0, Math.min(1, o.off || 0)), gap = R() < e * .5 ? .25 : 1; this.to(L.wg.gain, (.62 - e * .2) * v * gap, .012); this.to(L.wb.gain, (.16 + e * .16) * v * gap, .02); this.to(L.wf.frequency, 3500 - e * 2000, .05); if (R() < step * (9 + e * 30)) this.nz(.012, 2200 + R() * 3600, 3, .22 + e * .5); } // 走得准：匀净的滋滋声；走偏：发粗、断续、炸
+    else if (k === 3) { const h = Math.max(0, Math.min(1, o.hot || 0)); this.to(L.cg.gain, .24 * v, .03); this.to(L.hg.gain, h * (.45 + R() * .55) * v * .75, .025); this.to(L.hf.frequency, 1500 + h * 1500, .08); if (R() < step * 26 * h) this.nz(.03, 900 + R() * 2200, 4, .20 + .35 * h); } // 越烫嘶得越凶，凉下来就只剩气声
+    else if (t >= L.d) { const p = o.p || 0; L.d = t + (o.ok === false ? .24 : .19 - p * .06); if (o.ok === false) { this.nz(.022, 1100, 2, .28); this.tn(140, .03, .16, 'triangle', 110); } else this.drop(p, 1); } // 滴准：圆润，越滴越满、越高；滴偏：啪地打在铁上
+  },
+  drop(p = 0, v = 1) { const f = 360 + p * 420; this.tn(f, .075, .50 * v, 'sine', f * 1.9, 0, 0, 1); this.tn(f * .5, .05, .22 * v, 'triangle', f * .4); this.nz(.007, 2600, 3, .16 * v); },
+  toolDone(k, q = 3, w) {
+    if (!this.on) return; const T = s => this.T(s), c = q >= 3, g = q >= 4 ? 1 : c ? .7 : .25; this.toolRest();
+    [() => { if (w === 'out') { for (let i = 0; i < 4; i++) this.nz(.009, 3000 - i * 330, 6, .4 - i * .07, 0, 0, T(i * .045)); this.ring([[2210, .30, .12 * g], [3870, .22, .08 * g]], 1, T(.17)); return; } this.nz(.012, 3300, 5, .6); this.tn(150, .13, .85, 'triangle', 58, T(.03)); this.nz(.03, 1500, 2, .7, 700, 0, T(.03)); if (c) this.ring([[1244, .5, .20], [2978, .34, .10], [5120, .2, .04]], g, T(.035)); else for (const t of [.10, .16]) this.nz(.014, 1200, 5, .34, 0, 0, T(t)); }, // 到劲那一下“咔—咚”；拧得勉强，后面跟两声松响
+    () => { if (w === 'in') { this.tn(560, .07, .26, 'triangle', 240); this.nz(.02, 1500, 3, .5); this.tn(170, .08, .5, 'sine', 90, T(.04)); return; } this.tn(210, .085, .55, 'triangle', 980); this.nz(.10, 520, 1.8, .7, 3300); this.nz(.012, 3000, 5, .5, 0, 0, T(.085)); this.ring([[2740, .32, .10], [4310, .24, .06]], g, T(.12)); }, // 拔脱
+    () => { this.nz(.06, 4600, 1, .7, 700); this.tn(130, .10, .6, 'triangle', 50); for (const [t, f] of [[.14, 3650], [.25, 3180], [.42, 2820]]) this.ring([[f, .16, .10]], c ? 1 : .35, T(t)); if (!c) this.nz(.12, 900, 3, .3, 400, 0, T(.1)); }, // 断弧，焊缝收缩叮叮几声
+    () => { this.nz(.014, 1900, 6, .45); this.nz(.55, 2600, .6, .34, 700); for (const [t, f] of [[.10, 2320], [.27, 1760], [.36, 1980]]) this.ring([[f, .12, .12]], c ? 1 : .4, T(t)); }, // 关阀，热铁降温“叮、叮”
+    () => { this.drop(.7, .8); this.tn(190, .16, .5, 'sine', 92, T(.09)); if (c) { this.nz(.5, 340, 3, .16, 900, 0, T(.13)); this.ring([[880, .4, .10], [1320, .4, .07]], g, T(.16)); } }, // 灌满，轴承重新转顺
+    () => { this.tn(88, .30, .5, 'sine', 44); this.nz(.05, 520, 1, .32, 200); this.ring([[539, 1.0, .14], [1488, .7, .11], [2910, .4, .05]], c ? g : .3, T(.01)); }][k](); // 敲到底，整个机体跟着响
+  },
+  toolMiss(k) {
+    if (!this.on) return; const T = s => this.T(s); this.toolRest();
+    [() => { for (let i = 0; i < 6; i++) this.nz(.010, 2700 - i * 260, 4, .9 - i * .08, 0, 0, T(i * .022)); this.nz(.13, 1900, 3, .8, 600, 0, T(.03)); this.tn(240, .13, .34, 'sawtooth', 110, T(.03)); }, // 棘爪打滑
+    () => { this.nz(.05, 2600, 2, .7, 800); this.tn(520, .09, .3, 'square', 130); this.nz(.02, 900, 3, .5, 0, 0, T(.10)); }, // 牙口崩开
+    () => { this.nz(.09, 2000, .8, 1, 300); this.tn(95, .20, .55, 'sawtooth', 38); this.nz(.05, 5200, 2, .4, 0, 0, T(.05)); }, // 炸弧
+    () => { this.nz(.14, 3200, 1, .4, 900); this.tn(180, .10, .25, 'triangle', 90); }, () => { this.nz(.05, 900, 2, .45, 400); this.tn(130, .08, .3, 'triangle', 80); },
+    () => { this.tn(104, .13, .95, 'triangle', 50); this.nz(.06, 330, .9, .9, 120, 'lowpass'); this.nz(.03, 760, 3, .4); }][k](); // 敲空，发闷，没有余音
+  },
+  toolRest() { const L = this.on && this.tl; if (!L || L.x !== this.x) return; this.duck(false); if (L.v > 0) { L.v = 0; for (const g of [L.wg, L.wb, L.cg, L.hg]) { g.gain.cancelScheduledValues(this.x.currentTime); this.to(g.gain, 0, .012); } } },
 };
