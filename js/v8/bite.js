@@ -10,9 +10,10 @@ const TN = Math.tan(18 * Math.PI / 180), kind = f => f.constructor.name;
 export const buzz = v => G.hud.buzz(v);
 // r 推近后画面半宽是多少，p 零件半径，s 工具大小（都是世界单位），d 镜头在哪一边
 const FRONT = V(-.86, .20, .48), T = {
-  Clamp: { r: .60, p: .13, s: .46, d: V(-.30, .28, .91) }, Belt: { r: .66, p: .13, s: .50, d: V(-.64, .16, .75) }, Mud: { r: 1.0, p: .40, s: .60, d: FRONT }, Cap: { r: .64, p: .16, s: .50, d: V(-.60, .42, .68) }, Rag: { r: 1.0, p: .30, s: .62, d: FRONT }, Core: { p: .04, s: .46, d: FRONT },
-  Lead: { r: .82, p: .10, s: .42, d: V(-.32, .46, .83) }, Spring: { r: .74, p: .13, s: .42, d: V(-.40, .50, .77) }, Header: { r: .60, p: .13, s: .50, d: V(-.30, .12, .95) }, Gasket: { p: .03, s: .38, d: V(-.18, .10, .98) }, Oil: { r: .60, p: .16, s: .52, d: V(-.20, .42, .88) }, Chain: { r: .60, p: .14, s: .48, d: V(-.72, .36, .60) }, Timing: { r: .74, p: .13, s: .50, d: V(-.44, .22, .87) },
-  Cut: { r: .72, p: .14, s: .50, d: V(-.12, .20, .97) }, Nut: { r: .62, p: .14, s: .52, d: V(-.18, .68, .71) }, Shard: { r: .70, p: .12, s: .42, d: DOWN },
+  Clamp: { r: .60, p: .13, s: .46, d: V(-.30, .28, .91) }, Belt: { r: .70, p: .18, s: .50, d: V(-.64, .16, .75) }, Mud: { r: 1.0, p: .40, s: .60, d: FRONT }, Cap: { r: .64, p: .16, s: .50, d: V(-.60, .42, .68) }, Rag: { r: 1.0, p: .30, s: .62, d: FRONT }, Core: { p: .04, s: .46, d: FRONT },
+  Lead: { r: .82, p: .10, s: .42, d: V(-.32, .46, .83) }, Spring: { r: .74, p: .13, s: .42, d: V(-.40, .50, .77) }, Header: { r: .60, p: .13, s: .50, d: V(-.30, .12, .95) }, Gasket: { p: .03, s: .38, d: V(-.18, .10, .98) }, Oil: { r: .60, p: .16, s: .52, d: V(-.20, .42, .88) }, Timing: { r: .74, p: .13, s: .50, d: V(-.44, .22, .87) },
+  Cut: { r: .72, p: .14, s: .50, d: V(-.12, .20, .97) }, Nut: { r: .62, p: .14, s: .52, d: V(-.18, .68, .71) }, Shard: { r: .70, p: .12, s: .42, d: DOWN }, Copper: { r: .66, p: .13, s: .42, d: DOWN },
+  Vane: { r: .74, p: .20, s: .50, d: V(-.88, .24, .42) }, Therm: { r: .66, p: .18, s: .50, d: V(-.74, .26, .62) }, Fan: { r: .84, p: .16, s: .50, d: V(-.86, .24, .46) }, Pump: { r: .70, p: .20, s: .50, d: V(-.90, .06, .42) }, // 看穿找到的几处
 };
 for (const k in T) T[k].d = T[k].d.clone().normalize();
 export const size = f => T[kind(f)].p;
@@ -25,7 +26,7 @@ export function close(f) { // 描线的最长占画面宽两成七，拇指在�
 // 用哪种手势
 export function spec(f, tool) {
   const k = kind(f); if (tool === WA || tool === OI) return { mode: 'hold', co: tool === WA }; if (tool === SK) return { mode: 'turn' }; if (tool === GL) return { mode: 'trace', gain: 1, base: () => G.scr(f.L[0]) }; if (tool === TL) return { mode: 'tap' };
-  if (k === 'Cut') return { mode: 'drag', gain: () => G.scr(V(...L.lever)).k * .50 / 105, flat: 1 }; if (k === 'Shard' || k === 'Rag') return { mode: 'drag', gain: 1.25 };
+  if (k === 'Cut') return { mode: 'drag', gain: () => G.scr(V(...L.lever)).k * .50 / 105, flat: 1 }; if (k === 'Shard' || k === 'Rag' || k === 'Fan' || k === 'Copper') return { mode: 'drag', gain: 1.25 };
   return { mode: 'drag', gain: 1.25, max: 140, from: () => { const o = f.a().sub(f.hole()), n = T[k].d, R = V(0, 1, 0).cross(n).normalize(), q = G.h / 2 / TN / close(f).d, x = o.dot(R) * q, y = -o.dot(n.clone().cross(R)) * q, l = Math.hypot(x, y) || 1, m = clamp(l, 72, 128) / l; return { x: x * m, y: y * m }; } }; // 按推近以后的画面算，这时候镜头还在路上
 }
 // 拖的方向（屏幕角度，往下为正），给箭头和示范用

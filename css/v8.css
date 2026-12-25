@@ -5,3 +5,7 @@ body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif
 #app.lost .hud{opacity:0;transition:opacity .5s}#app.gone .h-page{visibility:hidden}
 #gone,#boot{position:absolute;inset:0;z-index:9;display:grid;place-content:center;justify-items:center;text-align:center;padding:20px;transition:opacity .4s,visibility 0s .4s}#gone{background:rgba(8,13,12,.86);opacity:0;visibility:hidden}#app.gone #gone{opacity:1;visibility:visible}#gone button{font:inherit;color:#101816;background:var(--bone);border:0;border-radius:4px;padding:13px 24px;cursor:pointer}
 #boot{background:var(--deep)}#boot.ok{opacity:0;visibility:hidden}
+/* 左手玩时头像挪到右下角，“看穿”就让到左下角。公用界面也有这个问题，那边改好以后这一行可以删 */
+.hud.left .h-eye{right:auto;left:calc(16px + var(--sl))}
+/* 看穿时工具栏和故障牌只是变透明，还会接住手指，底下的机油泵就点不中。公用界面那边改好以后这一行也可以删 */
+.see .h-rail,.see .h-rail *,.see .h-cards,.see .h-cards *,.see .h-mate{pointer-events:none!important}
