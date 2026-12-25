@@ -63,7 +63,7 @@ const weldy = {
 const ZIG = [[-.29, .045], [-.17, -.035], [-.05, .05], [.08, -.03], [.18, .04], [.29, -.02]];
 export class Seam extends Fault { // 壁上裂了一道
   constructor(z, why) { super({ z, why, fix: 3, label: `${L.zname[z]}裂了` }); const [x, y] = L.seams[z]; this.init(ZIG.map(([a, b]) => skin(x + a, y + b, .012))); } get cause() { return G.sim.ice[2] > CARD ? '冷却阀结冰，壁太热' : this.why === 'hot' ? '壁太热，自己裂开' : '震裂了一道'; } set cause(v) { }
-  born() { this.mesh = G.body.crack(this.L.filter((_, i) => i % 6 === 0 || i === this.L.length - 1)); A.burst(); G.shake = Math.max(G.shake, 9); } gone() { this.mesh && this.mesh.removeFromParent(); G.sim.red[this.z] = 0; }
+  born() { this.mesh = G.body.crack(this.L.filter((_, i) => i % 6 === 0 || i === this.L.length - 1)); A.burst(); G.shake = Math.max(G.shake, 9); } gone() { this.mesh && G.body.uncrack(this.mesh); G.sim.red[this.z] = 0; }
   fx(e) { e.seam[this.z] += 1 - this.p * .7; } after() { const n = secs('burn', this.z); return n ? `${n} 秒后烧穿` : '漏一点燃料'; } a() { return G.cur === this ? this.at(this.i) : V().addVectors(this.L[0], this.L[this.L.length - 1]).multiplyScalar(.5); } need() { return WD; } hint() { return [WD, '顺着虚线拖，别快']; } part() { return this.mesh; }
   down() { A.zap(); G.weld = this; } hold(gd, x, y, rd) { this.weld(rd, x, y, 28); } up() { G.weld = null; } draw(o) { o.path(this); }
 }

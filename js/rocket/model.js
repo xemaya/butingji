@@ -4,10 +4,10 @@ import L from './layout.js';
 import { U, COMMON, RI, f } from './glsl.js';
 // 材质：颜色、粗糙、金属、细节、发光。颜色和 tools/blender/rocket/rlook.py 里一样。细节：0 漆 1 拉过车过的金属 2 铸件 3 橡胶电缆 4 小五金 5 焊缝 6 烧蓝的钢 7 管束外壁 8 内壁 9 冷却液 10 隔热毯 11 箭壳内壁 12 剖面 13 箭体外皮 14 箱内壁 15 泡沫 16 舱灯 17 指示灯 18 包扎的银箔
 const MT = {
-  steel: [0x9ba1a3, .30, 1, 1], bright: [0xd4d8d8, .16, 1, 1], band: [0x8f918f, .30, 1, 1], bolt: [0x8c8e8a, .32, 1, 4], copper: [0xc8683a, .25, 1, 1], brass: [0xc99a45, .26, 1, 1], cham: [0xb9a878, .22, 1, 1], alu: [0xb4bab8, .36, 1, 1], cold: [0xa9b4b8, .28, 1, 1], blade: [0xc3c7c6, .22, 1, 1], strut: [0x59666a, .38, .8, 1], cutw: [0xd8b28c, .28, 1, 1], weld: [0x9a948a, .34, 1, 5], exh: [0x8a7f78, .32, 1, 6], patch: [0x8d959a, .34, 1, 1], baffle: [0x93a4aa, .36, .9, 1], tanko: [0xb6bebb, .34, .9, 1],
-  dome: [0xcfd2c6, .34, 0, 0], green: [0x2f6a58, .34, 0, 0], red: [0xc02414, .30, 0, 3], orange: [0xe0620f, .32, 0, 3], blue: [0x3f87a8, .30, 0, 3], boxp: [0x4a5a5e, .42, 0, 0], rib: [0x7f9296, .42, .3, 0], str: [0x6f8287, .44, .3, 0], cast: [0x5b6a6e, .46, .1, 2], dark: [0x23292c, .42, .2, 4],
+  steel: [0x9ba1a3, .30, 1, 1], bright: [0xd4d8d8, .16, 1, 1], band: [0x8f918f, .30, 1, 1], bolt: [0x8c8e8a, .32, 1, 4], copper: [0x8c5540, .25, 1, 1], brass: [0xc99a45, .26, 1, 1], cham: [0xb9a878, .22, 1, 1], alu: [0xb4bab8, .36, 1, 1], cold: [0xa9b4b8, .28, 1, 1], blade: [0xc3c7c6, .22, 1, 1], strut: [0x87959a, .38, .8, 1], cutw: [0xc8c0b6, .28, 1, 1], weld: [0x9a948a, .34, 1, 5], exh: [0x8a7f78, .32, 1, 6], patch: [0x8d959a, .34, 1, 1], baffle: [0x93a4aa, .36, .9, 1], tanko: [0xb6bebb, .34, .9, 1],
+  dome: [0xcfd2c6, .34, 0, 0], green: [0x2f6a58, .34, 0, 0], red: [0xc02414, .30, 0, 3], orange: [0xe0620f, .32, 0, 3], blue: [0x3f87a8, .30, 0, 3], boxp: [0x76898e, .42, 0, 0], rib: [0x7f9296, .42, .3, 0], str: [0x6f8287, .44, .3, 0], cast: [0x5b6a6e, .46, .1, 2], dark: [0x23292c, .42, .2, 4],
   black: [0x101214, .46, 0, 3], rubber: [0x0c0d0e, .6, 0, 3], dial: [0xe9e4d2, .3, 0, 3], felt: [0xb9b5a6, .9, 0, 3], cabk: [0x15181a, .45, 0, 3], cabo: [0xc4581a, .45, 0, 3], cabw: [0xb7b9b0, .45, 0, 3], cabr: [0x9a1f14, .45, 0, 3], cabb: [0x2c5f7a, .45, 0, 3], tapeb: [0xb9bdbd, .30, .9, 4], lag: [0xc2c8c9, .26, .9, 18],
-  tube: [0x98908a, .34, 1, 7], tubein: [0x8a7468, .46, .8, 8], chan: [0x0b2f46, .2, 0, 9], blanket: [0xe0a03c, .28, .85, 10], skin: [0x6d8288, .48, .15, 11], cutf: [0xf2a20a, .55, 0, 12], hullo: [0xdcdfd9, .36, 0, 13], hullb: [0x5e9fbc, .36, 0, 13], hullk: [0x2c3234, .40, 0, 13], tanki: [0x7d949c, .40, .8, 14], foam: [0xc79a52, .85, 0, 15],
+  tube: [0xa8b2ba, .34, 1, 7], tubein: [0x8b8a8c, .46, .8, 8], chan: [0x0b2f46, .2, 0, 9], blanket: [0xc4ab78, .28, .85, 10], skin: [0x6d8288, .48, .15, 11], cutf: [0xf2a20a, .55, 0, 12], hullo: [0xdcdfd9, .36, 0, 13], hullb: [0x5e9fbc, .36, 0, 13], hullk: [0x2c3234, .40, 0, 13], tanki: [0x7d949c, .40, .8, 14], foam: [0xc79a52, .85, 0, 15],
   lampw: [0xffe2b0, .3, 0, 16, 30], leda: [0xffa020, .3, 0, 17, 6], ledg: [0x30ff80, .3, 0, 17, 5],
 };
 const NB = 32, OCT = 'vec3 oct(vec2 e){vec3 v=vec3(e,1.-abs(e.x)-abs(e.y));if(v.z<0.)v.xy=(1.-abs(v.yx))*vec2(v.x>=0.?1.:-1.,v.y>=0.?1.:-1.);return normalize(v);}';
@@ -37,7 +37,7 @@ void main(){
  else if(dt==7||dt==8){ // 一根根冷却管排成的壁：法线按管子的圆背来，管缝发暗，远看自己淡掉，不出摩尔纹。烧红的颜色跟着三段壁温走
   float th=atan(vP.y,vP.z),cn=(vP.x>${f(L.ring)}?320.:160.)/6.2831853,ph=th*cn,w=max(length(vec2(dFdx(vP.y),dFdx(vP.z))),length(vec2(dFdy(vP.y),dFdy(vP.z))))/max(length(vP.yz),.1)*cn,fa=ss(.38,.13,w),q=(fract(ph)*2.-1.)*.96,hp=sqrt(1.-q*q);vec3 tg=normalize(vec3(0.,cos(th),-sin(th)));gap=mix(.80,ss(.10,.62,hp),fa);float fn=ss(.27,.08,w);N=normalize(N*mix(1.,hp,fn)+tg*(dt==7?q:-q)*fn*.9);if(dot(N,Vv)<0.&&dt==8)N=normalize(N-Vv*dot(N,Vv)*1.2);
   float tw=twx(vP.x)*mix(1.,.93,ss(2.6,3.1,vP.x))+(fb(vec2(vP.x*2.6,th*2.2))-.5)*.16,dk=1.;for(int i=0;i<3;i++){vec2 z=(vP.xy-uSe[i].xy)*vec2(1.,1.9);dk*=1.-uSe[i].z*exp(-dot(z,z)*7.)*step(0.,vP.z);} // 有裂缝的地方周围压暗，虚线才看得清
-  float s1=fb(vec2(vP.x*5.,th*3.)),s2=fb(vec2(vP.x*7.+4.,th*3.4));al=mix(al,vec3(.40,.27,.16),ss(.40,.66,s1));al=mix(al,vec3(.27,.25,.35),ss(.44,.86,s2)*.62);if(dt==8)al=mix(vec3(.20,.13,.09),vec3(.05,.04,.04),ss(.35,.7,s1));al*=mix(1.,.24,ss(.30,.75,tw))*mix(.16,1.,gap)*mix(1.,dk,.6);em=heatc(tw)*mix(.10,1.,gap)*mix(.72,1.06,fa*hp+(1.-fa)*.6)*dk;T=vec3(1.,0.,0.);an=.5;ro=clamp(ro+.2*(D2.a-.5)+.30*ss(.05,.22,w),.15,1.);frk=0.;}
+  float s1=fb(vec2(vP.x*5.,th*3.)),s2=fb(vec2(vP.x*7.+4.,th*3.4));al=mix(al,vec3(.40,.34,.27),ss(.50,.80,s1)*.45);al=mix(al,vec3(.30,.33,.46),ss(.44,.86,s2)*.50);if(dt==8)al=mix(vec3(.17,.165,.165),vec3(.095,.093,.10),ss(.30,.85,s1));al*=mix(1.,.24,ss(.30,.75,tw))*mix(.16,1.,gap)*mix(1.,dk,.6);em=heatc(tw)*mix(.10,1.,gap)*mix(.72,1.06,fa*hp+(1.-fa)*.6)*dk;T=vec3(1.,0.,0.);an=.5;ro=clamp(ro+.2*(D2.a-.5)+.30*ss(.05,.22,w),.15,1.);frk=0.;}
  else if(dt==9){float w=twx(vP.x);em=mix(vec3(.02,.30,.55),vec3(.9,.18,.03),ss(.45,1.,w))*(.75+.45*n1(vec2(vP.x*22.-t*14.,vP.y*3.)));frk=0.;}
  else if(dt==10||dt==18){ // 起皱的箔
   float c1=abs(D3.a-.5)*2.,c2=abs(texture(tDt,du*2.7+.2).a-.5)*2.;c1=ss(.0,.62,c1);c2=ss(.0,.8,c2);bump=-(c1*.0040+c2*.0008);bk=.8;al*=mix(vec3(1.),vec3(.62,.50,.42),ss(.42,.72,D2.a)*.6);ro=clamp(ro+.10+.14*(D2.a-.5),.12,1.);if(dt==10)al*=1.-.62*ss(.0,.30,-wr);an=0.;}
@@ -58,11 +58,11 @@ void main(){
  vec3 F0=mix(vec3(.04),al,me),df=al*(1.-me*.85);float a=max(ro*ro,.012);
  vec3 E=LC*A.r*uMa.x*uLw+KC*A.a*uMa.w*uKy+heatc(uT.x)*B.r*uMb.x+heatc(uT.y)*B.g*uMb.y+heatc(uT.z)*B.b*uMb.z+FC*B.a*uMb.w*uF*(1.+uSh*.5*sin(t*31.));
  if(vO.w>0.){ao=mix(ao,1.,.3);E=(LC*.32*uLw+KC*uKy*(.30+1.05*max(dot(N,vec3(-.42,.62,.66)),0.))+heatc(uT.x)*.10)*ao;} // 转着的零件：烘焙光会跟着转到背面，改用算出来的
- E+=vec3(.05,.20,.32)*co*ao+uFl*vec3(.7,.8,.85)*ao*.6;
+ E+=vec3(.05,.20,.32)*co*ao+uFl*vec3(.7,.8,.85)*ao*.6;if(dt<11)E+=(KC*uKy*(.16+.20*max(N.z,0.))+LC*uLw*.10)*(.35+.65*ao)*ss(1.3,-.5,vP.x)*step(vP.z,1.6); // 中间那排支架和控制盒，补一层柔光
  vec3 Nb=N;if(an>0.){vec3 q=cross(cross(T,Vv),T);Nb=normalize(mix(N,normalize(q+N*1e-4),an*.75));}vec3 R=reflect(-Vv,Nb);float nv=max(dot(N,Vv),0.),so=dt==12?0.:clamp(pow(nv+ao,exp2(-7.*a-1.))-1.+ao,0.,1.);
  vec4 k4=ro*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);float a4=min(k4.x*k4.x,exp2(-9.28*nv))*k4.x+k4.y;vec2 ab=vec2(-1.04,1.04)*a4+k4.zw;
  float li=dot(E,vec3(.3,.5,.2)),occ=min(1.,li*1.4+.10);vec3 RB=heatc(uT.x)*B.r*uMb.x+heatc(uT.y)*B.g*uMb.y+heatc(uT.z)*B.b*uMb.z; // 发红的壁照到金属上：烘出来的光一半当漫反射，一半当糊开的倒影
- vec3 col=df*E+(env(vP,R,ro)*mix(1.,occ,.75)+RB*me*.55)*(F0*ab.x+ab.y)*so*mix(.35,1.,gap)+em;
+ vec3 col=df*E+(env(vP,R,dt==10?ro+.28:ro)*mix(1.,occ,.75)+RB*me*.55)*(F0*ab.x+ab.y)*so*mix(.35,1.,gap)+em;
  if(uAr.w>0.)col+=lit(vP,N,Vv,df,F0,a)*mix(.4,1.,ao);
  if(fr>0.)col+=fr*vec3(.05,.09,.12)*(li+.2)*(.5+D.r);
  if(dt==16)col=m0.rgb*m1.z*mix(.02,1.,uLw);else if(dt==17)col=m0.rgb*m1.z*step(.30,fract(h1(floor(vP.xy*31.))*7.+t*(.2+.6*h1(floor(vP.yx*29.)))));

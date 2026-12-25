@@ -15,10 +15,10 @@ export const NOISE = `float h1(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+
 export const COMMON = `
 uniform vec3 uT,uI,uSe[3],uCam,uAc,uSl;uniform vec4 uAr;uniform float uF,uL,uSh,uLw,uX,uFl,uLv,uKy,t;
 #define ss smoothstep
-const vec3 LC=vec3(1.,.82,.60),KC=vec3(.95,.97,1.),FC=vec3(1.,.62,.30),VA[3]=vec3[3](${L.valves.map(v3).join(',')});
+const vec3 LC=vec3(1.,.82,.60),KC=vec3(.95,.97,1.),FC=vec3(1.,.74,.48),VA[3]=vec3[3](${L.valves.map(v3).join(',')});
 ${NOISE}${DIM}
 float twx(float x){return x<1.42?mix(uT.x,uT.y,ss(.45,1.30,x)):mix(uT.y,uT.z,ss(1.55,2.15,x));}
-vec3 heatc(float w){return (vec3(.52,.018,.002)*ss(.34,.66,w)+vec3(1.15,.33,.010)*ss(.60,.92,w)+vec3(.95,.62,.05)*ss(.88,1.12,w))*1.25;}
+vec3 heatc(float w){return (vec3(.40,.012,.002)*ss(.44,.64,w)+vec3(1.45,.33,.012)*ss(.62,.86,w)+vec3(1.55,1.45,.42)*ss(.86,1.06,w))*1.25;} // 正常温度一点不亮；.45 暗红，.7 红橙，.86 往上黄白
 // 反射：往外是暗的舱外加几块柔光箱，往里打到箭壳内壁，按离舱灯多远给亮度；路上碰到发红的推力室就映出红来
 float sb(float d,float h,float b){return ss(h+b,h-b,d)*min(1.,h*1.3/b);}
 vec3 env(vec3 p,vec3 r,float ro){
@@ -27,7 +27,7 @@ vec3 env(vec3 p,vec3 r,float ro){
  float a=dot(r.yz,r.yz)+1e-5,b=dot(p.yz,r.yz),c=dot(p.yz,p.yz);
  if(c<${f((RI + .02) ** 2)}){float q=(-b+sqrt(max(b*b-a*(c-${f(RI * RI)}),0.)))/a;vec3 h=p+r*q;float in_=ss(.25,-.10-ro*.4,h.z)*ss(-4.4,-3.9,h.x)*ss(2.75,2.55,h.x);
   if(in_>0.){float an=atan(h.y,-h.z),x=abs(fract((h.x+(h.y>0.?2.79:2.17))/1.24+.5)-.5)*1.24,y=(abs(an)-1.17)*${f(RI)},on=ss(-3.5,-3.2,h.x)*ss(1.4,1.2,h.x)*uLw,bl=.02+ro*q*.5;vec3 w=vec3(.10,.115,.12)*uKy+LC*on*(.42/(max(x-.18,0.)*max(x-.18,0.)+y*y+.12)+26.*sb(abs(x),.18,bl)*sb(abs(y),.03,bl));
-   if(h.x>1.18)w=mix(.1,1.,uKy)*vec3(.34,.19,.05)*(.7+.6*ss(.5,1.,abs(fract(h.x/.264)-.5)*2.));w+=heatc(uT.y)*.10+vec3(.03,.10,.16)*(uI.x*exp(-2.*dot(h.xy-VA[0].xy,h.xy-VA[0].xy))+uI.y*exp(-2.*dot(h.xy-VA[1].xy,h.xy-VA[1].xy))+uI.z*exp(-2.*dot(h.xy-VA[2].xy,h.xy-VA[2].xy)));e=mix(e,w,in_);}}
+   if(h.x>1.18)w=mix(.1,1.,uKy)*vec3(.27,.21,.12)*(.7+.6*ss(.5,1.,abs(fract(h.x/.264)-.5)*2.));w+=heatc(uT.y)*.10+vec3(.03,.10,.16)*(uI.x*exp(-2.*dot(h.xy-VA[0].xy,h.xy-VA[0].xy))+uI.y*exp(-2.*dot(h.xy-VA[1].xy,h.xy-VA[1].xy))+uI.z*exp(-2.*dot(h.xy-VA[2].xy,h.xy-VA[2].xy)));e=mix(e,w,in_);}}
  if(c>.27&&b<0.){float D=b*b-a*(c-.25);if(D>-ro*.1){float x=p.x+r.x*(-b-sqrt(max(D,0.)))/a,k=ss(-.40-ro,-.30+ro,x)*ss(3.15+ro,3.05-ro,x)*ss(-ro*.10,.05+ro*.55,D);e=mix(e,heatc(twx(x))+vec3(.05,.045,.04),k);}}
  return e;}
 float ggx(float nh,float a){float a2=a*a,d=nh*nh*(a2-1.)+1.;return a2/(3.1416*d*d);}
