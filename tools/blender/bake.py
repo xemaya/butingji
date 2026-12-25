@@ -1,12 +1,12 @@
 """装箱、烘焙、导出。结果先落到 build/，再由 pack.mjs 压缩进 assets/。"""
 import json, time
 from scene import *
-import assemble
-ATLAS = {'a': 'cyl plug0 plug1 plug2 wire nut rock0 rock1 spring0 spring1 push0 push1 piston', 'b': 'sector frame fixed prop door knob', 'c': 'sun planet ring tdc carrier cap crank mark hub rod mrod bolt6', 'd': 'tool0 tool1 tool2 tool3 tool4 tool5'}
+import assemble, tools
+ATLAS = {'a': 'cyl plug0 plug1 plug2 wire nut rock0 rock1 spring0 spring1 push0 push1 piston', 'b': 'sector frame fixed prop door knob', 'c': 'sun planet ring tdc carrier cap crank mark hub rod mrod bolt6', 'd': ' '.join(tools.NODES)}
 ATLAS = {k: v.split() for k, v in ATLAS.items()}; WHERE = {n: k for k, v in ATLAS.items() for n in v}
 ST = ['cyl', 'plug0', 'plug1', 'plug2', 'wire', 'nut', 'rock0', 'rock1', 'spring0', 'spring1', 'push0', 'push1', 'sector', 'frame', 'fixed']
 # (要烘的节点, 算遮蔽时能看见的节点, 遮蔽距离)
-GROUPS = [(ST[:12], ST, .50), (['piston'], ['piston'], .30), (['sector', 'fixed'], ST, .80), (['frame'], ['frame', 'sector'], .60), (['prop'], ['prop', 'fixed'], .80)] + [([n], [n], d) for n, d in (('sun', .16), ('planet', .16), ('carrier', .20), ('cap', .12), ('mark', .1), ('rod', .25), ('bolt6', .2), ('hub', .25))] + [(['ring', 'tdc'], ['ring', 'tdc'], .22), (['crank'], ['crank', 'mark'], .35), (['mrod'], ['mrod', 'hub'], .25), (['door', 'knob'], ['door', 'knob'], .45)] + [([f'tool{i}'], [f'tool{i}'], .25) for i in range(6)]
+GROUPS = [(ST[:12], ST, .50), (['piston'], ['piston'], .30), (['sector', 'fixed'], ST, .80), (['frame'], ['frame', 'sector'], .60), (['prop'], ['prop', 'fixed'], .80)] + [([n], [n], d) for n, d in (('sun', .16), ('planet', .16), ('carrier', .20), ('cap', .12), ('mark', .1), ('rod', .25), ('bolt6', .2), ('hub', .25))] + [(['ring', 'tdc'], ['ring', 'tdc'], .22), (['crank'], ['crank', 'mark'], .35), (['mrod'], ['mrod', 'hub'], .25), (['door', 'knob'], ['door', 'knob'], .45)] + [([n], [k for k in tools.NODES if k[:5] == n[:5]], .25) for n in tools.NODES]
 
 def pick(objs):
     for o in bpy.context.selected_objects: o.select_set(False)
@@ -20,7 +20,7 @@ def setuv(me, a): me.uv_layers['at'].data.foreach_set('uv', a.astype(np.float32)
 class Bake:
     def __init__(s, sc, R, M, atlas):
         s.sc, s.R, s.M, s.at = sc, R, M, atlas; s.col = bpy.data.collections.new('bake'); sc.collection.children.link(s.col); W = assemble.poses(1.9, 0, 0)
-        for i in range(6): W[f'tool{i}'] = [T(0, 0, 60 + 5 * i)]
+        for n in tools.NODES: W[n] = [T(0, 0, 60 + 5 * int(n[4])) @ T(*tools.PIV.get(n, (0, 0, 0)))]
         by = {}
         for p in R.parts: by.setdefault(p['stack'], []).append(p)
         for L in by.values(): L[len(L) // 2]['rep'] = True

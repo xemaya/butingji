@@ -63,44 +63,60 @@ export function nodeGeo(j, name, keep, g = new THREE.BufferGeometry()) {
     for (const [S, o, n, w] of [[j.I, r.i, r.c, io], [j.L, r.l, r.d, lo]]) for (let e = 0; e < n; e += 3) { x[w + e] = S[o + e] - r.v + vo; x[w + e + 1] = S[o + e + (dt < 0 ? 2 : 1)] - r.v + vo; x[w + e + 2] = S[o + e + (dt < 0 ? 1 : 2)] - r.v + vo; } vo += r.n; io += r.c; lo += r.d; } });
   g.dispose(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m, 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(u.map(q => q * 4), 2, true)); if (h.some(q => q)) g.setAttribute('aH', new THREE.BufferAttribute(h, 1, true)); g.setIndex(new THREE.BufferAttribute(v < 65536 ? new Uint16Array(x) : x, 1)); g.userData.hi = i ? [0, i] : [0, l]; g.userData.lo = [i, l]; g.computeBoundingSphere(); g.setDrawRange(...g.userData.hi); return g;
 }
-export const part = (g, m, cast = true) => { const o = mesh(g, m, cast), d = g.userData; if (d.lo) { o.onBeforeShadow = () => g.setDrawRange(...d.lo); o.onAfterShadow = () => g.setDrawRange(...d.hi); } return o; };
+// 画影子一律用粗模；userData.far 为真时主画面也用粗模
+export const lod = o => { const g = o.geometry; o.onBeforeShadow = () => g.setDrawRange(...g.userData.lo); o.onBeforeRender = () => g.setDrawRange(...(o.userData.far ? g.userData.lo : g.userData.hi)); return o; };
+export const part = (g, m, cast = true) => { const o = mesh(g, m, cast); return g.userData.lo ? lod(o) : o; };
 const bmp = async (url, on) => createImageBitmap(new Blob([await bytes(url, on)], { type: 'image/webp' }), { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 export class Atlas { // 一套三张：底色、(遮蔽,粗糙,金属)、法线
   constructor(dir, id) { this.dir = dir; this.id = id; this.t = {}; for (const k of ['base', 'orm', 'nrm']) { const t = this.t[k] = new THREE.Texture(); t.flipY = false; t.anisotropy = phone ? 2 : 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; if (k === 'base') t.colorSpace = THREE.SRGBColorSpace; } }
-  async put(tag, on, ks = ['base', 'orm', 'nrm']) { await Promise.all(ks.map(async k => { const b = await bmp(`${this.dir}/${this.id}_${k}${tag}.webp`, on), t = this.t[k]; t.dispose(); t.image = b; t.onUpdate = () => { t.onUpdate = null; b.close && b.close(); }; t.needsUpdate = true; })); }
+  async put(tag, on, ks = ['base', 'orm', 'nrm']) { await Promise.all(ks.map(async k => { const b = await bmp(`${this.dir}/${this.id}_${k}${tag}.webp`, on), t = this.t[k]; t.dispose(); t.image = b; (this.at = this.at || {})[k] = tag; t.onUpdate = () => { t.onUpdate = null; b.close && b.close(); }; t.needsUpdate = true; })); }
+  again() { return Promise.all(Object.entries(this.at || {}).map(([k, tag]) => this.put(tag, null, [k]))); }
 }
 // 细部纹理：颗粒法线加划痕，铺在图集上面，凑近看也不糊
 let det; export const detail = () => { if (det) return det; const n = 256, a = noise(n, 32, 4, 5), b = noise(n, 8, 5, 17), s = new Float32Array(n * n); let q = 7; const R = () => (q = q * 16807 % 2147483647) / 2147483647; for (let i = 0; i < 150; i++) { let x = R() * n, y = R() * n; const w = R() * TAU, l = 12 + R() * 90, k = .25 + R() * .75; for (let e = 0; e < l; e++) { s[(mod(y | 0, n)) * n + mod(x | 0, n)] = Math.max(s[(mod(y | 0, n)) * n + mod(x | 0, n)], k); x += Math.cos(w + e * .003); y += Math.sin(w + e * .003); } } const h = (x, y) => a[mod(y, n) * n + mod(x, n)]; det = tex(n, (x, y) => [clamp(.5 + (h(x - 1, y) - h(x + 1, y)) * 2.2), clamp(.5 + (h(x, y - 1) - h(x, y + 1)) * 2.2), clamp(b[y * n + x] * .8 + s[y * n + x] * .5)], 1); det.anisotropy = 4; return det; };
 // 图集材质。heat 发红、flash 缸内火光、vary 打散九份重复的脏污；o 里的 uniforms 每个实例可以单独改
 export function pbr(at, o = {}) {
-  const u = { dt: { value: detail() }, uHeat: { value: new THREE.Color(0) }, uFlash: { value: 0 }, uY: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) }, uSeed: { value: 0 }, uGlow: { value: new THREE.Color(0) }, uWet: { value: 0 } }; const m = new THREE.MeshStandardMaterial({ map: at.t.base, normalMap: at.t.nrm, roughnessMap: at.t.orm, metalnessMap: at.t.orm, aoMap: at.t.orm, roughness: 1, metalness: 1, envMapIntensity: 1, ...(o.mat || {}) }); m.u = u; m.defines = { ...m.defines, ...(o.heat ? { HEAT: 1 } : {}), ...(o.vary ? { VARY: 1 } : {}), ...(o.flash ? { FLASH: 1 } : {}) };
+  const u = { dt: { value: detail() }, uHeat: { value: new THREE.Color(0) }, uFlash: { value: 0 }, uY: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) }, uSeed: { value: 0 }, uGlow: { value: new THREE.Color(0) }, uFrost: { value: 0 } }; const m = new THREE.MeshStandardMaterial({ map: at.t.base, normalMap: at.t.nrm, roughnessMap: at.t.orm, metalnessMap: at.t.orm, aoMap: at.t.orm, roughness: 1, metalness: 1, envMapIntensity: 1, ...(o.mat || {}) }); m.u = u; m.defines = { ...m.defines, ...(o.heat ? { HEAT: 1 } : {}), ...(o.vary ? { VARY: 1 } : {}), ...(o.flash ? { FLASH: 1 } : {}) };
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-varying vec3 vO,vQ,vX,vY;
+varying vec3 vO,vQ,vX,vY;varying vec4 vI;uniform float uFlash,uY,uSeed;
 #ifdef HEAT
 attribute float aH;varying float vH;
 #endif`).replace('#include <begin_vertex>', `#include <begin_vertex>
-vO=position;vQ=normal;vX=normalMatrix[0];vY=normalMatrix[1];
+vO=position;vQ=normal;
+#ifdef USE_INSTANCING
+mat3 iN=normalMatrix*mat3(instanceMatrix);vX=iN[0];vY=iN[1];
+#ifdef USE_INSTANCING_COLOR
+vI=vec4(instanceColor,0.);
+#else
+vI=vec4(0.);
+#endif
+#else
+vX=normalMatrix[0];vY=normalMatrix[1];vI=vec4(uSeed,uFlash,uY,0.);
+#endif
 #ifdef HEAT
 vH=aH;
 #endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-uniform sampler2D dt;uniform vec3 uHeat,uTint,uGlow;uniform float uFlash,uY,uSeed;varying vec3 vO,vQ,vX,vY;
+uniform sampler2D dt;uniform vec3 uHeat,uTint,uGlow;varying vec3 vO,vQ,vX,vY;varying vec4 vI;
 vec3 bnc(float a,vec3 k){return max(vec3(a),((a*(2.0404*k-.3324)-4.7951*k+.6417)*a+2.7552*k+.6903)*a);} // 缝里的光在亮金属之间来回弹，不会全黑
 #ifdef HEAT
-varying float vH;
-#endif`).replace('#include <map_fragment>', `#include <map_fragment>
+varying float vH;uniform float uFrost;
+#endif`).replace('#include <color_fragment>', '').replace('#include <map_fragment>', `#include <map_fragment>
 diffuseColor.rgb*=uTint;vec3 aQ=abs(vQ),dE;vec2 dq;if(aQ.z>.6){dq=vO.xy;dE=vY;}else if(aQ.y>aQ.x){dq=vO.xz;dE=cross(vX,vY);}else{dq=vO.yz;dE=cross(vX,vY);}vec3 dD=texture2D(dt,dq*3.4).rgb;float vV=0.;
 #ifdef VARY
-vV=texture2D(dt,vO.xy*.17+vec2(uSeed*.37,uSeed*.61+vO.z*.11)).b+texture2D(dt,vO.zy*.43+uSeed*.23).b-1.05;diffuseColor.rgb*=1.-clamp(vV*1.1,-.12,.42);
+vV=texture2D(dt,vO.xy*.17+vec2(vI.x*.37,vI.x*.61+vO.z*.11)).b+texture2D(dt,vO.zy*.43+vI.x*.23).b-1.05;diffuseColor.rgb*=1.-clamp(vV*1.1,-.12,.42);
 #endif`).replace('#include <normal_fragment_maps>', `vec3 mapN=texture2D(normalMap,vNormalMapUv).xyz*2.-1.,dS=texture2D(dt,dq*vec2(.55,9.5)+vec2(.31,.17)).rgb;float sM=metalnessFactor*(1.-smoothstep(.30,.50,roughnessFactor));
-roughnessFactor=clamp(roughnessFactor+mix((dD.b-.5)*.20,(dS.b-.5)*.17+(dD.b-.5)*.05,sM)+vV*.16,.07,1.);mapN.xy+=(dD.xy-.5)*mix(.36*smoothstep(.2,.6,roughnessFactor),.03,sM);normal=normalize(tbn*mapN+dE*(dS.y-.5)*.11*sM);`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+roughnessFactor=clamp(roughnessFactor+mix((dD.b-.5)*.20,(dS.b-.5)*.17+(dD.b-.5)*.05,sM)+vV*.16,.07,1.);mapN.xy+=(dD.xy-.5)*mix(.36*smoothstep(.2,.6,roughnessFactor),.03,sM);normal=normalize(tbn*mapN+dE*(dS.y-.5)*.11*sM);
+#ifdef HEAT
+if(uFrost>.01){float fN=texture2D(dt,dq*.55).b*.55+dD.b*.45,fR=smoothstep(.98-uFrost*.92,1.22-uFrost*.92,fN+.30)*step(.05,vH);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.72,.78)+dD.b*.18,fR*.86);roughnessFactor=mix(roughnessFactor,.72,fR);metalnessFactor*=1.-fR*.92;}
+#endif`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance+=uGlow;
 #ifdef HEAT
 float hO=texture2D(aoMap,vAoMapUv).r;totalEmissiveRadiance+=uHeat*vH*mix(1.35,.7,hO)*mix(1.25,.34,smoothstep(.43,.68,length(vO.xz)))*(.5+.8*smoothstep(1.8,3.2,vO.y))*(1.-vV*.9);
 #endif
 #ifdef FLASH
-float fY=vO.y+uY,fI=smoothstep(.47,.425,length(vO.xz))*step(vO.z,.36)*smoothstep(1.9,3.25,fY)*smoothstep(3.32,3.24,vO.y+uY);totalEmissiveRadiance+=mix(vec3(.55,.085,.012),vec3(1.05,.40,.10),uFlash)*uFlash*fI*fI*(.2+2.2*diffuseColor.rgb);
+float fY=vO.y+vI.z,fI=smoothstep(.47,.425,length(vO.xz))*step(vO.z,.36)*smoothstep(1.9,3.25,fY)*smoothstep(3.32,3.24,vO.y+vI.z);totalEmissiveRadiance+=mix(vec3(.55,.085,.012),vec3(1.05,.40,.10),vI.y)*vI.y*fI*fI*(.2+2.2*diffuseColor.rgb);
 #endif`).replace('#include <aomap_fragment>', `float ambientOcclusion=texture2D(aoMap,vAoMapUv).r;reflectedLight.indirectDiffuse*=bnc(ambientOcclusion,diffuseColor.rgb);reflectedLight.indirectSpecular*=bnc(computeSpecularOcclusion(saturate(dot(geometryNormal,geometryViewDir)),ambientOcclusion,material.roughness),material.specularColor);
 float mS=mix(1.,ambientOcclusion,.6);reflectedLight.directDiffuse*=mS;reflectedLight.directSpecular*=mS*mix(.55,1.,ambientOcclusion);`); }; m.customProgramCacheKey = () => 'pbr' + (o.heat ? 'h' : '') + (o.vary ? 'v' : '') + (o.flash ? 'f' : ''); return m;
 }
