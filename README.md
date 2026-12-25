@@ -62,3 +62,7 @@ tools/blender/build.sh
 - `main.js` 里的自动降分辨率
 
 模型存成 `.json` 而不是 `.glb`，因为网页版放在 claude.ai 上时，公开链接的访客取不到 `.glb`。
+
+## 加一台机器
+
+整套流程、标准和派活模板在 `.claude/skills/add-machine/`，在这个仓库里用 Claude Code 时说“加一台某某机器”就会照着走。`python3 tools/check.py <id>` 查文件、大图、用词和接口；`tools/probe.js` 量性能；`tools/android/build.sh` 打安卓包。
