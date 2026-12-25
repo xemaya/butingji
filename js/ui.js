@@ -2,7 +2,7 @@
 import { V, TAU, clamp, lerp, rnd } from './kit.js';
 import { G, P, ALT, EYE, FAST } from './game.js';
 import { WORD, RANK } from './words.js';
-import { mountMate, NAME } from './mate.js';
+import { mountMate } from './mate.js';
 import { logo } from './title.js';
 import { Theatre } from './theatre.js';
 import { W, store } from './ward.js';
@@ -13,7 +13,7 @@ import { Buzz, feel } from './feel.js';
 const el = id => document.getElementById(id), COARSE = matchMedia('(hover:none) and (pointer:coarse)').matches;
 // 助手在各处说的话
 const LINE = { S: ['我从头到尾查了一遍，没有一处要返工。', 'joy'], A: ['运转很稳。有几处我记下了，落地再紧一遍。', 'joy'], B: ['撑过来了，还有点抖。落地后要再拆检一次。', 'calm'], C: ['飞过来了，但好几处是硬撑的，落地就得返修。', 'alert'] };
-const HELLO = ['送来的都是还在转的机器，得边转边修。', '戴上耳机吧，少响一个缸，你能听出来。', `我叫${NAME}，是你的助手。你主刀，我报情况。`, '拧过哪颗螺栓，我都记着。'];
+const HELLO = ['送来的都是还在转的机器，得边转边修。', '戴上耳机吧，少响一个缸，你能听出来。', '我是你的助手。你主刀，我报情况。', '拧过哪颗螺栓，我都记着。'];
 const secs = s => clamp(.5 + s.length * .085, .9, 3.6), mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 export const UI = {
   hi: 0, vit: [],
