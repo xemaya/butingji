@@ -36,7 +36,15 @@
 //   tip: { key, text, way } 咬住以后的手势提示。key 是活的种类，前两次给，之后停手三秒才给。way 给示范的手指：画圈 1 或 -1，拖是角度
 //   sight                  看穿攒到几成，满 1 才出现按钮           act: { text, open, keep }  临时按钮，例如 { text: '封舱' }。咬住时默认收起；写 keep 就留着，手机上挪到另一只手那边
 //   draw: pen => { }       机器自己的手势图，用 hud.pen 里现成的画法，两关看起来才一样
-//   notes                  看穿时的说明牌 [{ x, y, tool, text, sub, top }]，自动排开，不压界面
+//   look                   真：有一处看不出坏在哪，“看穿”按钮才亮。点了走 host.sight()
+//   seeing ask             正在看穿，和这时候问的一句话。host.looking() 为真时，点画面走 host.probe(x, y)
+//   notes                  （旧）看穿时的说明牌 [{ x, y, tool, text, sub, top }]，自动排开，不压界面
+//
+// 现场的人（新机器都用这个，不用上面那种临时按钮）：new Hud({ partner: { face: 图 或 { calm, alert, panic, joy }, name: '小野', text: '松油' } })
+//   frame 里 act: { v: 他管的那个数 0–1, line: 红线, on: 正在做, stuck: 按不动时他说的话 }，host.act(on) 按下真、松手假
+//   hud.lesson({ text: '按住小野，水温就降', done: () => 退到了, after: '松手' })   第一次教。hud.frozen 为真时，机器把时间停住
+//   hud.call([{ who: 'partner' 或 'mate', text, mood }], 说完以后)                 来电和收尾，点一下下一句，能跳过。hud.calling 为真时先别开始坏东西
+//   hud.say(字, 情绪, 'partner')  从头像上面冒出来    hud.win({ …, find: 图 })  结算页放上找到的东西
 //
 // 摆镜头用 hud.box（尺寸变了 hud.box.id 会变）：
 //   solid  界面占住的矩形 [{ l, r, t, b }]，机器和坏处别放到这些下面
@@ -62,11 +70,12 @@ export class Hud {
     this.o = o; this.host = o.host; this.grip = o.grip; this.app = o.app; this.cv = o.cv; this.REACH = 56; this.now = 0; this.tool = -1; this.hard = false; this.on = false; this.paused = false; this.seen = {}; this.ord = []; this.pops = []; this.last = {}; this.p = { x: 0, y: 0, mv: 0 }; this.id = null; this.rest = 0; this.idle = 0; this.touch = false; this.sayT = 0; this.left = false;
     const T = o.tools, r = this.root = make('div', 'hud'); this.ov = make('canvas', 'h-ov'); this.g = this.ov.getContext('2d'); this.pen = new Pen(this);
     r.innerHTML = `<div class="h-left"><div class="h-num"><b></b><span>${o.unit || ''}</span><em></em><i></i></div><div class="h-gas off"><span></span><i></i></div><div class="h-mate off"><p aria-live="polite"></p><div class="h-face"></div></div></div><div class="h-cards" role="group" aria-label="故障"></div><div class="h-tip off"><img alt=""><b></b></div><canvas class="h-mini"></canvas><button class="h-pz" type="button" aria-label="暂停">${ICON.pause}</button>
-<div class="h-rail" role="group" aria-label="工具">${T.map((t, i) => `<button type="button" class="h-tool" data-k="${i}" aria-label="${t.name}" aria-pressed="false"><span class="bay"><img class="dent" src="${t.icon}" alt=""></span><img class="it" src="${t.icon}" alt=""><i class="tag" aria-hidden="true"></i><kbd>${i + 1}</kbd><b>${t.name}</b></button>`).join('')}</div><button class="h-act off" type="button"></button><button class="h-eye off" type="button">看穿</button>`;
-    const q = s => r.querySelector(s); this.e = { left: q('.h-left'), num: q('.h-num'), v: q('.h-num b'), d: q('.h-num em'), bar: q('.h-num i'), gas: q('.h-gas'), mate: q('.h-mate'), line: q('.h-mate p'), cards: q('.h-cards'), tip: q('.h-tip'), mini: q('.h-mini'), pz: q('.h-pz'), rail: q('.h-rail'), act: q('.h-act'), eye: q('.h-eye') };
+<div class="h-rail" role="group" aria-label="工具">${T.map((t, i) => `<button type="button" class="h-tool" data-k="${i}" aria-label="${t.name}" aria-pressed="false"><span class="bay"><img class="dent" src="${t.icon}" alt=""></span><img class="it" src="${t.icon}" alt=""><i class="tag" aria-hidden="true"></i><kbd>${i + 1}</kbd><b>${t.name}</b></button>`).join('')}</div><button class="h-act off" type="button"></button><button class="h-eye off" type="button">看穿</button><div class="h-ask off"></div><div class="h-veil off"></div><button class="h-pal" type="button"><span class="ring"><img alt=""><i></i></span><b></b></button><p class="h-say off" aria-live="polite"></p>`;
+    const q = s => r.querySelector(s); this.e = { left: q('.h-left'), num: q('.h-num'), v: q('.h-num b'), d: q('.h-num em'), bar: q('.h-num i'), gas: q('.h-gas'), mate: q('.h-mate'), line: q('.h-mate p'), cards: q('.h-cards'), tip: q('.h-tip'), mini: q('.h-mini'), pz: q('.h-pz'), rail: q('.h-rail'), act: q('.h-act'), eye: q('.h-eye'), ask: q('.h-ask'), veil: q('.h-veil'), pal: q('.h-pal'), say: q('.h-say') };
     this.pz = make('section', 'h-page', `<div class="h-row"><button type="button" class="h-b">继续</button><button type="button" class="h-o">重来</button><button type="button" class="h-o">退出</button></div><div class="h-row"><button type="button" class="h-i snd" aria-label="声音"></button><button type="button" class="h-i buz" aria-label="震动"></button></div>`, { 'aria-label': '暂停' });
-    this.end = make('section', 'h-page', `<div class="h-rank"></div><p></p><div class="h-row"><button type="button" class="h-b h-next">下一台</button><button type="button" class="h-o h-re">再来</button><button type="button" class="h-o">退出</button></div>`);
-    this.app.append(this.ov, r, this.pz, this.end); this.tools = [...r.querySelectorAll('.h-tool')]; this.img = T.map(t => { const m = new Image(); m.src = t.icon; return m; }); this.mg = this.e.mini.getContext('2d'); this.mate = mountMate(q('.h-face'));
+    this.end = make('section', 'h-page', `<div class="h-top"><div class="h-rank"></div><img class="h-find gone" alt=""></div><p></p><div class="h-row"><button type="button" class="h-b h-next">下一台</button><button type="button" class="h-o h-re">再来</button><button type="button" class="h-o">退出</button></div>`);
+    this.box2 = make('section', 'h-call', `<div class="who"><img alt=""><div class="h-face"></div></div><div class="words"><b></b><p aria-live="polite"></p></div><button type="button" class="h-skip">跳过</button>`, { 'aria-label': '来电' });
+    this.app.append(this.ov, r, this.pz, this.end, this.box2); this.tools = [...r.querySelectorAll('.h-tool')]; this.img = T.map(t => { const m = new Image(); m.src = t.icon; return m; }); this.mg = this.e.mini.getContext('2d'); this.mate = mountMate(q('.h-face')); this.P = o.partner || null; this.root.classList.toggle('pal', !!this.P); this.e.pal.classList.toggle('off', !this.P); if (this.P) this.setPal(); this.setCall();
 
     this.tools.forEach((b, i) => { b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.pick(i); }); b.addEventListener('click', e => { if (!e.detail) this.pick(i); }); });
     const H = this.host, go = (s, f, n = this.pz) => press(n.querySelectorAll('button')[s], f), out = f => () => { this.shut(); f && f(); };
@@ -80,7 +89,7 @@ export class Hud {
   // ================= 点按规则 =================
   // 1 点工具只是拿起来。咬着东西时换工具：松开，镜头不动，等下一次点
   pick(k) {
-    const H = this.host; if (!this.live()) return; if (k === this.tool) return; if (this.grip.t) H.loose(true); this.tool = k; this.buzz(8); H.picked && H.picked(k);
+    const H = this.host; if (!this.live() || H.looking && H.looking()) return; if (k === this.tool) return; if (this.grip.t) H.loose(true); this.tool = k; this.buzz(8); H.picked && H.picked(k);
   }
   // 2 点坏处：工具对就咬住；不对，手里这件弹一下，该用的那件闪一下
   hit(t) {
@@ -88,7 +97,7 @@ export class Hud {
   }
   down(x, y) {
     if (this.grip.t && Math.abs(x / this.W - .5) > .1) { const l = x < this.W / 2; if (l !== this.left) this.root.classList.toggle('left', this.left = l); } // 手按在左边：矮屏的提示让到右边，示范手势换到左边
-    const p = this.p, on = this.grip.t; Object.assign(p, { x, y, mv: 0, done: false, free: false, seen: true }); this.rest = 0; if (!this.live()) { p.done = true; return; } this.grip.down(x, y, !on); if (on) return; // 3 已经咬住：手在哪动都算
+    const p = this.p, on = this.grip.t; Object.assign(p, { x, y, mv: 0, done: false, free: false, seen: true }); this.rest = 0; if (!this.live()) { p.done = true; return; } if (this.host.looking && this.host.looking()) { p.done = true; this.host.probe(x, y); return; } this.grip.down(x, y, !on); if (on) return; // 3 已经咬住：手在哪动都算
     if (!this.host.ready()) { p.done = true; return; } const t = this.host.find(x, y); if (t) { p.done = true; this.hit(t); if (this.grip.t) this.grip.wait = true; } else p.free = true;
   }
   move(x, y) {
@@ -116,19 +125,20 @@ export class Hud {
     let wh = 0; c.addEventListener('wheel', e => { const t = performance.now(); if (!this.live() || t - wh < 260) return; wh = t; if (e.deltaY > 0) this.back(); else if (!this.grip.t && this.host.at) this.host.at(...at(e)); }, { passive: true });
     addEventListener('keydown', e => {
       if (!this.on || e.repeat || e.metaKey || e.ctrlKey) return; const c = e.code, k = +e.key; if (c === 'KeyM') this.sound(); else if (c === 'Escape' || c === 'KeyP') this.pause(!this.paused); else if (!this.live()) return;
-      else if (k >= 1 && k <= this.tools.length) this.pick(k - 1); else if (c === 'Space') { e.preventDefault(); this.sight(); } else if (c === 'KeyQ' || c === 'ArrowDown' || c === 'KeyS') this.back(); else this.host.key && this.host.key(c);
+      else if (k >= 1 && k <= this.tools.length) this.pick(k - 1); else if (c === 'Space') { e.preventDefault(); this.sight(); } else if (c === 'KeyF' && this.P) this.hold(true); else if (c === 'KeyQ' || c === 'ArrowDown' || c === 'KeyS') this.back(); else this.host.key && this.host.key(c);
     });
+    addEventListener('keyup', e => { if (e.code === 'KeyF' && this.P) this.hold(false); });
     shell.away(off => { if (off && !window.JH_BOT) this.pause(true); });
   }
 
   // ================= 场次 =================
-  start(hard) { this.shut(); this.hard = !!hard; this.on = true; this.tool = -1; this.ord = []; this.pops = []; this.last = {}; this.sayT = 0; this.rest = this.idle = 0; this.key = null; this.e.cards.replaceChildren(); this.root.classList.add('on'); this.mood('calm'); for (const k of ['mate', 'tip', 'gas', 'act', 'eye']) this.e[k].classList.add('off'); this.room(); }
-  stop() { this.shut(); this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); } // 收起全部界面，标题画面用
+  start(hard) { this.shut(); this.hold(false); this.les = null; this.endCall(); this.hard = !!hard; this.on = true; this.tool = -1; this.ord = []; this.pops = []; this.last = {}; this.sayT = 0; this.rest = this.idle = 0; this.key = null; this.e.cards.replaceChildren(); this.root.classList.add('on'); this.mood('calm'); for (const k of ['mate', 'tip', 'gas', 'act', 'eye']) this.e[k].classList.add('off'); this.room(); }
+  stop() { this.shut(); this.hold(false); this.les = null; this.endCall(); this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); } // 收起全部界面，标题画面用
   shut() { this.paused = false; this.pz.classList.remove('on'); this.end.classList.remove('on'); }
-  pause(on) { if (on === this.paused || on && !(this.on && this.host.live())) return; this.paused = on; if (on) this.cancel(); this.pz.classList.toggle('on', on); this.host.hold && this.host.hold(on); }
-  win({ rank, score, best }) { this.over(); this.end.className = 'h-page on win'; this.end.querySelector('.h-rank').textContent = rank; this.end.querySelector('p').textContent = best ? `${score}，新纪录` : score; this.lead(!!this.host.next); }
-  fail(why) { this.over(); this.end.className = 'h-page on'; this.end.querySelector('.h-rank').textContent = ''; this.end.querySelector('p').textContent = why; this.lead(false); }
-  over() { this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); }
+  pause(on) { if (on === this.paused || on && !(this.on && this.host.live())) return; this.paused = on; if (on) { this.cancel(); this.hold(false); } this.pz.classList.toggle('on', on); this.host.hold && this.host.hold(on); }
+  win({ rank, score, best, find }) { const i = this.end.querySelector('.h-find'); i.classList.toggle('gone', !find); if (find) i.src = find; this.over(); this.end.className = 'h-page on win'; this.end.querySelector('.h-rank').textContent = rank; this.end.querySelector('p').textContent = best ? `${score}，新纪录` : score; this.lead(!!this.host.next); }
+  fail(why) { this.end.querySelector('.h-find').classList.add('gone'); this.over(); this.end.className = 'h-page on'; this.end.querySelector('.h-rank').textContent = ''; this.end.querySelector('p').textContent = why; this.lead(false); }
+  over() { this.hold(false); this.les = null; this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); }
   lead(next) { const e = this.end; e.querySelector('.h-next').classList.toggle('gone', !next); e.querySelector('.h-re').className = next ? 'h-o h-re' : 'h-b h-re'; }
   setMute(v) { if (this.mute !== !!v) this.sound(); }
   sound() { this.mute = !this.mute; store.set('mute', this.mute); this.icons(); this.host.sound && this.host.sound(this.mute); }
@@ -138,7 +148,29 @@ export class Hud {
 
   // ================= 助手、字 =================
   mood(m) { this.mate.mood(m); this.e.mate.classList.toggle('panic', m === 'panic'); }
-  say(s, m = 'calm') { const t = clamp(1.5 + s.length * .11, 2.2, 3.6); this.e.line.textContent = s; this.sayT = t; this.mood(m); this.mate.talk(t - .7); this.host.voice && this.host.voice(t - .9, m); }
+  say(s, m = 'calm', who) { const t = clamp(1.5 + s.length * .11, 2.2, 3.6); this.pals = who === 'partner' && !!this.P; if (this.pals) { this.e.say.textContent = s; this.e.say.classList.toggle('panic', m === 'panic'); this.face(m); this.sayT = t; this.host.voice && this.host.voice(t - .9, m, 'partner'); return; } this.e.line.textContent = s; this.sayT = t; this.mood(m); this.mate.talk(t - .7); this.host.voice && this.host.voice(t - .9, m); }
+  // ================= 现场的人 =================
+  setPal() {
+    const b = this.e.pal, P = this.P; b.setAttribute('aria-label', P.name + '：按住' + P.text); this.face('calm'); this.set('palt', P.text, v => { b.lastChild.textContent = v; });
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!this.live()) return; this.pid = e.pointerId; try { b.setPointerCapture(e.pointerId); } catch (x) { } this.touch = e.pointerType === 'touch'; this.hold(true); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, e => { if (e.pointerId === this.pid) { this.pid = null; this.hold(false); } }); this.e.veil.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
+  }
+  face(m) { const f = this.P.face, u = typeof f === 'string' ? f : f[m] || f.calm; if (this.faced !== u) { this.faced = u; this.e.pal.querySelector('img').src = u; } }
+  hold(on) { // 按住就做，松手就停。按不动的时候他会说为什么
+    if (!this.P || on === !!this.held) return; if (on && !this.live()) return; if (on && this.stuck) { const b = this.e.pal; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); this.buzz([14, 40, 14]); if (typeof this.stuck === 'string' && !(this.pals && this.sayT > 0)) this.say(this.stuck, 'panic', 'partner'); return; }
+    this.held = on; this.e.pal.classList.toggle('on', on); this.root.classList.toggle('held', on); this.buzz(on ? 16 : 8); this.host.act && this.host.act(on);
+  }
+  lesson(o) { if (this.P) this.les = { ...o, st: 0 }; }
+  get frozen() { return !!this.les && !this.held; } // 教学时没按着，时间就停着
+  // ================= 来电 =================
+  setCall() { const b = this.box2; this.cm = null; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (e.target.closest('.h-skip')) this.endCall(true); else if (this.lineT > .25) this.nextLine(); }); b.querySelector('.h-skip').addEventListener('click', e => { if (!e.detail) this.endCall(true); }); }
+  get calling() { return !!this.lines; }
+  call(L, done) { this.lines = L.slice(); this.callEnd = done; this.root.classList.add('calling'); this.box2.classList.add('on'); this.nextLine(); }
+  nextLine() {
+    const l = this.lines && this.lines.shift(), b = this.box2; if (!l) { this.endCall(true); return; } const pal = l.who !== 'mate' && this.P, img = b.querySelector('img'), f = b.querySelector('.h-face'), m = l.mood || 'calm'; this.lineT = 0; this.lineD = 1.5 + l.text.length * .15;
+    if (pal) { const u = this.P.face; img.src = typeof u === 'string' ? u : u[m] || u.calm; } else { this.cm ||= mountMate(f); this.cm.mood(m); this.cm.talk(this.lineD - .8); } img.classList.toggle('gone', !pal); f.classList.toggle('gone', !!pal); b.querySelector('b').textContent = pal ? this.P.name : ''; const p = b.querySelector('p'); p.textContent = l.text; p.classList.remove('in'); void p.offsetWidth; p.classList.add('in'); this.host.voice && this.host.voice(this.lineD - .9, m, pal ? 'partner' : undefined);
+  }
+  endCall(run) { if (!this.lines) return; this.lines = null; this.box2.classList.remove('on'); this.root.classList.remove('calling'); const f = this.callEnd; this.callEnd = null; if (run && f) f(); }
   pop(at, q, n = 0) { this.note(at, WORD[q] + (n > 1 ? ` ×${n}` : ''), q); }
   note(at, s, q = 1) { this.pops = [{ at: typeof at === 'function' ? at : () => at, s: String(s), q, t: 0 }]; } // 同时只留一个，连着来也不会叠
   flash(k, c) { const b = this.tools[k]; if (!b) return; b.classList.remove(c); void b.offsetWidth; b.classList.add(c); clearTimeout(b['t' + c]); b['t' + c] = setTimeout(() => b.classList.remove(c), c === 'bad' ? 480 : 1400); }
@@ -146,18 +178,23 @@ export class Hud {
   // ================= 每帧 =================
   set(k, v, f) { if (this.last[k] !== v) { this.last[k] = v; f(v); } }
   frame(dt, d) {
-    const E = this.e, g = this.g, G = this.grip, H = this.host; this.now += dt; g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.W, this.H); if (!this.on) return; const cls = (e, c, on) => e.classList.toggle(c, on);
+    const E = this.e, g = this.g, G = this.grip, H = this.host; this.now += dt; if (this.lines && (this.lineT += dt) > this.lineD) this.nextLine(); g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.W, this.H); if (!this.on) return; const cls = (e, c, on) => e.classList.toggle(c, on);
     this.set('v', Math.round(d.main), v => { E.v.textContent = v; }); this.set('low', !!d.low, v => cls(E.num, 'low', v)); this.set('bar', Math.round(clamp(d.bar ?? 1) * 200), v => E.bar.style.setProperty('--p', v / 2 + '%'));
     if (Math.floor(this.now * 4) !== this.q4) { this.q4 = Math.floor(this.now * 4); const r = d.rate || 0; this.set('d', Math.abs(r) < .05 ? '' : (r < 0 ? '↓' : '↑') + (Math.abs(r) < 10 ? Math.abs(r).toFixed(1) : Math.round(Math.abs(r))), v => { E.d.textContent = v; cls(E.d, 'up', r > 0); }); }
     this.set('gas', d.gas ? d.gas.name + Math.round(d.gas.v * 100) : '', v => { cls(E.gas, 'off', !v); if (v) { E.gas.firstChild.textContent = d.gas.name; E.gas.lastChild.style.setProperty('--p', d.gas.v * 100 + '%'); } });
-    const note = d.notes && d.notes.length; this.set('see', !!note, v => cls(this.root, 'see', v)); this.set('bite', !!G.t, v => cls(this.root, 'bite', v)); this.cards(d.cards || []);
-    this.set('eye', !note && (d.sight || 0) >= 1, v => cls(E.eye, 'off', !v)); this.set('act', d.act && (!G.t || d.act.keep) && !note ? d.act.text : '', v => { cls(E.act, 'off', !v); if (v) E.act.textContent = v; });
+    const note = d.notes && d.notes.length; this.set('see', !!note || !!d.seeing, v => cls(this.root, 'see', v)); this.set('ask', d.seeing ? d.ask || '' : '', v => { cls(E.ask, 'off', !v); if (v) E.ask.textContent = v; }); this.set('bite', !!G.t, v => cls(this.root, 'bite', v)); this.cards(d.cards || []);
+    this.set('eye', !note && !d.seeing && !this.les && (!!d.look || (d.sight || 0) >= 1), v => cls(E.eye, 'off', !v)); this.set('look', !!d.look, v => cls(E.eye, 'look', v)); if (this.P) this.pal(d.act, d.seeing); this.set('act', !this.P && d.act && (!G.t || d.act.keep) && !note ? d.act.text : '', v => { cls(E.act, 'off', !v); if (v) E.act.textContent = v; });
     const top = this.hard ? null : (d.spots || []).find(s => s.top), n = top && !G.t ? [].concat(H.need(top.t)) : null, want = n && n[0] !== this.tool ? n[0] : -1; this.set('on', this.tool, k => this.tools.forEach((b, i) => { cls(b, 'on', i === k); b.setAttribute('aria-pressed', i === k); })); this.set('want', want, k => this.tools.forEach((b, i) => cls(b, 'want', i === k)));
     // 提示：同一种活前两次给，之后停手三秒才给
     const t = !this.hard && G.t && d.tip ? d.tip : null, id = t ? t.key : null; if (G.t !== this.ht || id !== this.hk) { this.ht = G.t; this.hk = id; if (id) this.seen[id] = (this.seen[id] || 0) + 1; this.idle = 0; } const show = t && (this.seen[id] < 3 || this.idle > 3); this.set('tip', show ? this.tool + t.text : '', v => { cls(E.tip, 'off', !v); cls(this.root, 'tip', !!v); if (v) { E.tip.firstChild.src = this.o.tools[this.tool].icon; E.tip.lastChild.textContent = t.text; } });
-    if (this.sayT > 0) this.sayT -= dt; this.set('say', this.sayT > 0, v => { cls(E.mate, 'off', !v); if (!v) this.mood('calm'); });
+    if (this.sayT > 0) this.sayT -= dt; this.set('say', this.sayT > 0 ? this.pals ? 2 : 1 : 0, v => { cls(E.mate, 'off', v !== 1); cls(E.say, 'off', v !== 2); if (v !== 1) this.mood('calm'); if (v !== 2 && this.P) this.face('calm'); });
     if (d.mini) { const m = this.mg, k = E.mini.width / this.o.mini[0]; m.setTransform(k, 0, 0, k, 0, 0); m.clearRect(0, 0, ...this.o.mini); d.mini(m); }
     g.lineCap = g.lineJoin = 'round'; if (note) this.spread(d.notes); else { if (!this.hard && !G.t) for (const s of d.spots || []) this.pen.ring(s.x, s.y, s.r, !!s.top); d.draw && d.draw(this.pen); if (show && !G.touch && !(this.left && this.sayT > 0)) { const m = this.box.thumb; this.pen.ghost(this.left ? { ...m, x: this.W - m.x } : m, G.mode, t.way); } } this.floats(dt);
+  }
+  pal(a, seeing) {
+    const E = this.e, b = E.pal, L = this.les, c = (k, on) => this.set('pal' + k, !!on, v => b.classList.toggle(k, v)), v = a ? clamp(a.v || 0) : 0, hot = a && a.line != null && v >= a.line; this.stuck = a && a.stuck || !a; if (this.stuck && this.held) this.hold(false);
+    this.set('palv', Math.round(v * 100), x => b.style.setProperty('--v', x / 100)); this.set('pall', a && a.line != null ? a.line : 1, x => b.style.setProperty('--l', x)); c('hot', hot && !this.held); c('stuck', a && a.stuck); c('idle', !a); c('gone', seeing);
+    if (L && L.st === 0 && this.held && L.done()) { L.st = 1; this.buzz(24); } if (L && L.st === 1 && !this.held) this.les = null; const M = this.les; this.set('les', M ? 1 : 0, x => { this.root.classList.toggle('les', !!x); E.veil.classList.toggle('off', !x); }); this.set('lest', M ? M.st ? M.after || '松手' : M.text : '', x => { if (x) E.veil.textContent = x; });
   }
   // 故障牌：最重的在最前面，差得不多就不换位置，免得手指点下去时牌跑了
   cards(L) {
@@ -175,9 +212,9 @@ export class Hud {
   room() { // 量一遍界面占了哪些地方。刘海和底部横条已经算在里面
     const W = this.W = this.app.clientWidth, H = this.H = this.app.clientHeight, E = this.e; if (!W || !H) return; const d = this.dpr = Math.min(devicePixelRatio || 1, 2), w = Math.round(W * d), h = Math.round(H * d); if (this.ov.width !== w || this.ov.height !== h) { this.ov.width = w; this.ov.height = h; }
     const big = H >= 480 ? 1.6 : 1, [mw, mh] = this.o.mini, m = E.mini; m.style.width = mw * big + 'px'; m.style.height = mh * big + 'px'; const pw = Math.round(mw * big * d); if (m.width !== pw) { m.width = pw; m.height = Math.round(mh * big * d); }
-    const R = e => { let l = 0, t = 0, n = e; while (n && n !== this.root) { l += n.offsetLeft; t += n.offsetTop; n = n.offsetParent; } return { l, t, r: l + e.offsetWidth, b: t + e.offsetHeight }; }, num = R(E.num), cards = R(E.cards), mini = R(m), pz = R(E.pz), rail = R(E.rail), eye = R(E.eye), act = R(E.act), tip = R(E.tip), short = H < 330, sink = parseFloat(getComputedStyle(E.rail).getPropertyValue('--sink')) || 0;
+    const R = e => { let l = 0, t = 0, n = e; while (n && n !== this.root) { l += n.offsetLeft; t += n.offsetTop; n = n.offsetParent; } return { l, t, r: l + e.offsetWidth, b: t + e.offsetHeight }; }, num = R(E.num), cards = R(E.cards), mini = R(m), pz = R(E.pz), rail = R(E.rail), eye = R(E.eye), act = R(this.P ? E.pal : E.act), tip = R(E.tip), short = H < 330, sink = parseFloat(getComputedStyle(E.rail).getPropertyValue('--sink')) || 0;
     const mate = { l: num.l, t: num.b + 8, r: num.l + (big > 1 ? 250 : 158), b: num.b + (big > 1 ? 170 : 122) }, solid = [num, cards, { ...mini, r: pz.r }, rail, eye, act, mate], top = Math.max(num.b, cards.b), l = Math.max(W * .2, short ? 200 : 0), b = { l, r: W - l, t: short ? cards.b + 8 : tip.t + 40, b: rail.t + sink - 6 }; b.x = (b.l + b.r) / 2; b.y = (b.t + b.b) / 2;
-    const box = { W, H, solid, bite: b, open: { l: mate.r + 8, r: Math.min(eye.l, W) - 8, t: top + 6, b: rail.t - 6 }, thumb: { x: W * .84, y: (mini.b + eye.t) / 2, r: clamp((eye.t - mini.b) / 2 - 16, 26, 44) } }, key = JSON.stringify(box, (k, v) => typeof v === 'number' ? Math.round(v) : v); if (key !== this.bk) { this.bk = key; this.box = { ...box, id: this.bn = (this.bn || 0) + 1 }; }
+    const box = { W, H, solid, bite: b, open: { l: (this.P ? num.r - 20 : mate.r) + 8, r: Math.min(eye.l, W) - 8, t: top + 6, b: rail.t - 6 }, thumb: { x: W * .84, y: (mini.b + eye.t) / 2, r: clamp((eye.t - mini.b) / 2 - 16, 26, 44) } }, key = JSON.stringify(box, (k, v) => typeof v === 'number' ? Math.round(v) : v); if (key !== this.bk) { this.bk = key; this.box = { ...box, id: this.bn = (this.bn || 0) + 1 }; }
   }
   // 看穿的说明牌：每块找离自己那处最近的空地，不压界面、别的牌和别的坏处
   spread(Q) {
