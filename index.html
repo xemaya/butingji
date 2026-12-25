@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>不停机</title>
+<meta name="claude:search" content="不停机：3D 机械急救动作游戏。玩家是随机机械师，在风暴里抢修一台还在运转的九缸星形发动机，用扳手、钳子、焊枪、冷却瓶、油壶和铁锤，靠听节奏、看点火环找出故障，拆开前盖和齿轮组修到曲轴。写实金属光照，锌黄机舱漆与雷雨天空。类似外科手术触控游戏的修机器版，engine repair action game。">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=Noto+Sans+SC:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="app" data-s="menu">
+  <canvas id="gl"></canvas><canvas id="ov"></canvas>
+  <div id="hud">
+    <div id="alt"><small>离山脊</small><b id="am">1500</b><span>米</span><em id="vs"></em><i id="ab"></i></div>
+    <ul id="log" aria-label="故障"></ul>
+    <div id="dial"><canvas id="dc" width="360" height="360" aria-label="点火环"></canvas><div id="oil"><span>油压</span><i></i></div></div>
+    <button id="pz" type="button" aria-label="暂停"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+    <div id="rail"></div>
+    <div id="say"><div id="face"></div><p id="line"></p></div>
+    <button id="back" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>看全机</button>
+    <button id="focus" type="button"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/><circle id="fg" cx="50" cy="50" r="44" pathLength="100"/></svg><b>看穿</b><small>空格</small></button>
+    <div id="cb"></div><div id="toast"></div>
+  </div>
+  <section id="menu">
+    <div id="skin"></div>
+    <div id="card">
+      <h1>不停机</h1>
+      <p id="tag">发动机一停，飞机就掉。<br>你得在它转着的时候把它修好。</p>
+      <div class="row"><button id="go" class="main" type="button">登机</button><button id="hard" class="ghost" type="button" aria-pressed="false">老手单</button></div>
+      <p id="note"></p>
+    </div>
+    <button id="snd" type="button" aria-label="声音开关"></button>
+  </section>
+  <section id="result"><div id="bill"></div></section>
+  <section id="fail"><div class="box"><h2>没翻过去</h2><p id="f-p"></p><div class="row"><button id="f-re" class="main" type="button">再飞一趟</button><button id="f-me" class="ghost" type="button">回机库</button></div></div></section>
+  <section id="pause"><div class="box"><h2>停一下</h2><p class="kb">1–6 换工具，左右键换相邻的缸，Q 或右键看全机。右上角点火环、左上角带号码的故障都能直接点。拖空白处绕着看。</p><p class="tp">点工具就能换，点部件或点火环上的号码靠近，拖空白处绕着看。</p><p>右下角“看穿”攒满后能用：时间停住 6 秒，坏在哪、先救哪个一眼看清。一动手时间就接着走，之后 8 秒手上快得多。</p><div class="row"><button id="p-go" class="main" type="button">继续</button><button id="p-re" class="ghost" type="button">重飞</button><button id="p-me" class="ghost" type="button">回机库</button><button id="p-sn" class="ghost" type="button"></button></div></div></section>
+  <div id="boot"><b>不停机</b><span id="bootp">正在热车</span></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

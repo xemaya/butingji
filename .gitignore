@@ -1,0 +1,5 @@
+.DS_Store
+# local preview settings, holds machine paths
+.claude/
+node_modules/
+__pycache__/
