@@ -115,7 +115,7 @@ export class Seam extends Weld {
 export class Pin extends Part {
   constructor(restart=false){
     super('Pin',restart?'动轮缺拍':'连杆销松了',1.73,[{...tap,h:'销到底时敲三下'}],
-      {err:0,last:-Infinity,hit:0,restart,fix:5.6});
+      {beat:true,err:0,last:-Infinity,hit:0,restart,fix:5.6});
   }
   // 顺时针一圈的四分之一处，摇柄在最低点。镜头对着销，咬住以后目标不漂。
   hole(){const [x,y]=crankXY(G.turn);return V(L.Pin[0]+x,L.Pin[1]+y,L.Pin[2]);}

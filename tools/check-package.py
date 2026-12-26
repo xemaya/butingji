@@ -22,6 +22,7 @@ args.add_argument('--start',type=int, default=1)
 args.add_argument('--stop',type=int,default=8)
 args.add_argument('--side',type=int,choices=(-1,1),default=1)
 args.add_argument('--hard',action='store_true')
+args.add_argument('--detour',action='store_true',help='Exit after the first win, try a later stage, verify resume after restart')
 args.add_argument('--smoke',action='store_true')
 a = args.parse_args()
 a.out.mkdir(parents=True,exist_ok=True)
@@ -80,6 +81,14 @@ try:
         def shot(name,ms=350):
             p.wait_for_timeout(ms)
             p.screenshot(path=str(a.out/(name+'.png')))
+            shifts=p.evaluate('''()=>[window,frames[0],frames[0]?.frames[0]].filter(Boolean).flatMap((ctx,index)=>
+              [...ctx.document.querySelectorAll('body,#app,#deck,.po.on,.st,iframe,.h-page.on')].filter(x=>x.offsetWidth>0)
+              .map(x=>({index,node:x.id||x.className||x.tagName,delta:x.scrollLeft,top:x.scrollTop,
+               x:x.getBoundingClientRect().x,w:x.offsetWidth})).filter(o=>o.delta||o.top||Math.abs(o.x)>.1))''')
+            if shifts:
+                print('Viewport',name,shifts[:6],flush=True)
+                if any(x['delta'] or x['top'] or x['node']=='h-page on' and x['x'] for x in shifts):
+                    errors.append(['scrolled-stage',name,shifts[:6]])
         def waitMenu():
             p.wait_for_function('frames[0]?.HOME?.s.live?.ready && !frames[0].document.getElementById("boot-desk")')
             return p.frames[1]
@@ -102,6 +111,9 @@ try:
         desk.locator('[data-action="pick-'+str(a.start-1)+'"]').tap()
         desk.wait_for_function('(i)=>HOME.s.live?.i===i && HOME.s.live?.ready',arg=a.start-1)
         desk.locator('#hard' if a.hard else '#go').tap()
+        if a.hard:
+            shot('hard-first')
+            desk.locator('[data-action="confirmHard"]').tap()
         for ix in range(a.start-1,a.stop):
             stage=names[ix]
             print('playing',stage,flush=True)
@@ -131,6 +143,38 @@ try:
             if ix==a.stop-1:
                 game.locator('.h-page.win .h-row button').last.tap()
                 break
+            if ix==0 and a.detour:
+                game.locator('.h-page.win .h-row button').last.tap()
+                desk.wait_for_function("HOME.s.state==='title'")
+                p.evaluate("APP.back()")
+                desk.wait_for_function("HOME.desk.mode==='home' && HOME.s.cur===1 && HOME.s.live?.ready")
+                shot('after-first')
+                desk.locator('.desk-grid').tap()
+                desk.locator('[data-action="pick-5"]').tap()
+                desk.wait_for_function("HOME.s.cur===5 && HOME.s.live?.ready")
+                desk.locator('#hard').tap()
+                shot('notice')
+                desk.locator('[data-action="close"]').tap()
+                desk.locator('#go').tap()
+                desk.wait_for_function("HOME.s.state==='play'")
+                later=next(f for f in p.frames if '/loco.html' in f.url)
+                later.locator('.h-call.on .h-skip').tap(timeout=6000)
+                p.wait_for_timeout(650)
+                p.evaluate("APP.back()")
+                pause=later.locator('.h-page.on[aria-label="暂停"]')
+                pause.wait_for(timeout=5000)
+                shot('pause-reminder')
+                pause.get_by_text('退出',exact=True).tap()
+                desk.wait_for_function("HOME.s.state==='title'")
+                p.evaluate("APP.back()")
+                p.reload(wait_until='domcontentloaded')
+                desk=waitMenu()
+                assert desk.evaluate('HOME.s.cur')==1
+                assert desk.locator('#casestrip b').text_content()=='02'
+                shot('after-detour')
+                print('Stage 6 detour did not skip the remaining story',flush=True)
+                desk.locator('.desk-play').tap()
+                continue
             game.locator('.h-next').tap()
         desk.wait_for_function("HOME.s.state==='title'")
         p.reload(wait_until='domcontentloaded')

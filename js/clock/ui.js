@@ -157,7 +157,7 @@ export const UI = {
         if (cut) cut.frame(pen);
         if (aid && G.tool === PU && !bit && !shots.still && !G.air) shots.draw(pen);
         if (!G.scanning) G.fog.mark(pen, F);
-        if (bit && !bit.done && G.fl >= 1) draw(pen, bit);
+        if (!G.rv && (!bit || (!bit.done && G.fl >= 1))) draw(pen, bit);
       },
     });
   },

@@ -126,3 +126,5 @@
 .h-page .h-reminder p{font-size:clamp(15px,4.5vh,22px);font-weight:680;line-height:1.4}
 .h-reminder small{font-size:clamp(13px,3.7vh,17px);color:#c1e2db}
 @media(max-height:300px){.h-page[aria-label="暂停"]{gap:12px}.h-reminder{gap:.34em}.h-reminder small{max-width:88vw}}
+/* 跳过来电或键盘聚焦边缘控件时，浏览器不应横向滚动整张舞台。 */
+@supports (overflow:clip){body #app{overflow:clip}}

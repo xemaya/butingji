@@ -160,6 +160,7 @@ export class Dust extends Fault {
 // 三次冲击只接受回摆时刻。第一声高，半圈后低。快速重复触碰同一齿只判第一次。
 // 高低高的最后一对需要相连。错过最后一下时由低声重接，不扣之前抢回的船距。
 class Beat extends Fault {
+  get beat() { return this.s?.m === 'tap'; }
   constructor(o, low = false) {
     super(o);
     this.n = 0;
