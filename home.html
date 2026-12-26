@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>机械急诊室</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@700&family=Noto+Sans+SC:wght@700;900&display=swap">
+<link rel="stylesheet" href="css/home.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<!-- 主界面就是选关：左边斜切色板，右边机器。每台机器一张海报，由 home.js 按 machines.js 搭出来 -->
+<main id="app" data-s="title">
+  <div id="deck"></div>
+  <i id="blade" aria-hidden="true"></i>
+  <div id="ui">
+    <button id="mate" type="button" aria-label="助手"></button>
+    <div id="acts"><button id="go" type="button"><i></i><b>开始</b></button><button id="hard" type="button"><i></i><b>严苛</b></button></div>
+  </div>
+  <button id="snd" type="button" aria-label="声音"></button>
+  <nav id="dots" aria-label="机器"></nav>
+  <div id="all" role="dialog" aria-label="全部机器" hidden></div>
+</main>
+<script type="module" src="js/home.js"></script>
+</body>
+</html>

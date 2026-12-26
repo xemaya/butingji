@@ -24,9 +24,9 @@ const REEL = [
 ];
 export class Show {
   constructor(c) { this.c = c; this.active = false; this.dur = REEL.reduce((a, r) => a + r.d, 0); }
-  start() { const { G, e, A } = this.c; if (this.active) return; A.start(); G.menu(); G.ui.st('menu'); this.active = true; this.t = 0; this.i = -1; this.cv = document.getElementById('ov'); this.r = .34; this.kick = 0; this.lb = 0; this.fl = 0; this.pulse = []; for (const b in this) if (/^(b\d|pl)$/.test(b)) delete this[b]; e.ang = TAU * 40 - .9; this.u0 = this.c.post.b.strength; G.fx.a.length = 0; }
+  start() { const { G, e, A } = this.c; if (this.active) return; A.start(); G.title(); G.ui.st('title'); this.active = true; this.t = 0; this.i = -1; this.cv = document.getElementById('ov'); this.r = .34; this.kick = 0; this.lb = 0; this.fl = 0; this.pulse = []; for (const b in this) if (/^(b\d|pl)$/.test(b)) delete this[b]; e.ang = TAU * 40 - .9; this.u0 = this.c.post.b.strength; G.fx.a.length = 0; }
   stop() {
-    if (!this.active) return; const { G, e, A, post, L, cam } = this.c; this.active = false; e.blow(null); e.still(0); e.open = e.gearOut = 0; for (const b of [...e.bolts, e.gears]) b.visible = true; e.cyls[0].wire.visible = true; for (const c of e.cyls) c.temp = .35; e.pose(); Object.assign(post.u.lb, { value: 0 }); post.u.bl.value = 0; post.b.strength = this.u0; post.u.sh.value.set(0, 0); A.slow = 1; A.quiet(); G.litT = 0; L.key.color.setHex(0xcfe6ea); cam.up.set(0, 1, 0); G.menu(); G.ui.st('menu'); G.fx.a.length = 0; this.cv.getContext('2d').clearRect(0, 0, this.cv.width, this.cv.height); this.onend && this.onend();
+    if (!this.active) return; const { G, e, A, post, L, cam } = this.c; this.active = false; e.blow(null); e.still(0); e.open = e.gearOut = 0; for (const b of [...e.bolts, e.gears]) b.visible = true; e.cyls[0].wire.visible = true; for (const c of e.cyls) c.temp = .35; e.pose(); Object.assign(post.u.lb, { value: 0 }); post.u.bl.value = 0; post.b.strength = this.u0; post.u.sh.value.set(0, 0); A.slow = 1; A.quiet(); G.litT = 0; L.key.color.setHex(0xcfe6ea); cam.up.set(0, 1, 0); G.title(); G.ui.st('title'); G.fx.a.length = 0; this.cv.getContext('2d').clearRect(0, 0, this.cv.width, this.cv.height); this.onend && this.onend();
   }
   bolt(v) { const { G, A } = this.c; this.fl = v * 1.6; G.sky.u.bx.value = rnd(-.6, .6); A.thunder(); }
   step(dt) {

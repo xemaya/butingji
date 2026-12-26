@@ -14,6 +14,7 @@ export const A = {
   setMute(m) { this.mute = m; if (this.on) this.out.gain.setTargetAtTime(m ? 0 : .8, this.x.currentTime, .03); },
   mk(k, ty, f, q, vol, cr) { const x = this.x, s = x.createBufferSource(); s.buffer = this.nb; s.loop = true; s.playbackRate.value = rnd(.8, 1.2); const fl = x.createBiquadFilter(); fl.type = ty; fl.frequency.value = f; fl.Q.value = q; const g = x.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(this.sfx); s.start(); this.loops[k] = { g, fl, vol, cr, v: 0 }; },
   loop(k, v, f) { if (!this.on) return; const l = this.loops[k]; if (Math.abs(l.v - v) > .02) { l.v = v; l.g.gain.setTargetAtTime(v * l.vol, this.x.currentTime, .06); } if (f) l.fl.frequency.setTargetAtTime(f, this.x.currentTime, .1); if (l.cr && v > .05 && Math.random() < v * .3) this.nz(.012, rnd(2500, 6500), 4, v * .2); },
+  bite() { if (!this.on) return; this.nz(.012, 5200, 1.2, .55, 0, 'highpass'); this.nz(.03, 1500, 2.5, .8, 700, 0, this.T(.012)); this.tn(210, .07, .55, 'square', 92, this.T(.012)); [1240, 2110].forEach((f, i) => this.tn(f, .16, .10 - i * .03, 'triangle', f * .97, this.T(.014), 0, 1)); }, // 工具咬住零件：咔
   quiet() { for (const k in this.loops) this.loop(k, 0); },
   nz(d, f, q, v, f2, ty, at, dst) { if (!this.on) return; const x = this.x, t = at || x.currentTime, s = x.createBufferSource(); s.buffer = this.nb; const fl = x.createBiquadFilter(); fl.type = ty || 'bandpass'; fl.frequency.setValueAtTime(f, t); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + d); fl.Q.value = q; const g = x.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0008, t + d); s.connect(fl); fl.connect(g); g.connect(dst || this.sfx); s.start(t, Math.random() * 1.5); s.stop(t + d + .02); },
   tn(f, d, v, ty, f2, at, dst, wet) { if (!this.on) return; const x = this.x, t = at || x.currentTime, o = x.createOscillator(), g = x.createGain(); o.type = ty || 'sine'; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .004); g.gain.exponentialRampToValueAtTime(.0008, t + d); o.connect(g); g.connect(dst || this.sfx); if (wet) g.connect(this.rv); o.start(t); o.stop(t + d + .02); },
@@ -40,7 +41,7 @@ export const A = {
   focus() { [523, 784, 1046, 1568].forEach((f, i) => this.tn(f, 1.4, .11, 'sine', 0, this.T(i * .06), 0, 1)); this.nz(1.1, 300, .8, .5, 6000); }, unfocus() { this.nz(.7, 4000, .8, .3, 200); },
   win() { [0, 4, 7, 12, 16, 19].forEach((n, i) => this.tn(146.8 * Math.pow(2, n / 12), 3.2, .11, 'triangle', 0, this.T(i * .13), 0, 1)); }, fail() { this.nz(1.8, 900, .5, .9, 50, 'lowpass'); this.tn(90, 1.8, .6, 'sine', 25); }, stamp() { this.tn(110, .2, .9, 'sine', 46); this.nz(.07, 700, .8, .8); },
   // ================= 手里的工具 =================
-  // k 是工具编号，和工具栏顺序一样：0 扳手 1 钳子 2 焊枪 3 冷却 4 油壶 5 铁锤
+  // k 是手势编号，见 js/grip.js 的 ways()：0 画圈（扳手） 1 拖（钳子） 2 描线（焊枪） 3 按住到完（冷却） 4 按到刻度线（油壶） 5 踩点敲（铁锤）。换了工具的机器在自己的 audio.js 里盖掉要换的几个
   //   toolPick(k)          从盘里拿起来
   //   toolTouch(k, v, n)   碰到零件。铁锤的 v 是敲得准不准（1 正中，.7 稍偏），n 是第几下
   //   toolTick(k, v)       扳手转过一格、钳子又拉动一截。v 从 0 到 1：扳手是拧得多紧，钳子是拉开多远

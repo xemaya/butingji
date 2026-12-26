@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>机械急诊室 深潜器</title>
+<meta name="claude:search" content="机械急诊室的第二台机器：3D 机械急救动作游戏。深潜器在海沟里不停下沉，五个钛合金耐压球一个个进水，玩家用扳手、钳子、焊枪、冷却瓶、油壶和铁锤堵漏、换保险、敲开泵阀，决定救哪个舱、封哪个舱，最后拉掉总闸在漆黑的水下补焊主阀。写实剖面模型，探照灯、海雪和水面。submarine repair action game。">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=Noto+Sans+SC:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="css/hud.css"><link rel="stylesheet" href="css/sub.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="app" data-s="menu">
+  <canvas id="gl"></canvas>
+  <section id="gone"><p id="g-p">画面断开了，正在接回来。</p><button id="g-re" type="button" hidden>重新载入</button></section>
+  <div id="boot"><span id="bootp"></span></div>
+</div>
+<script type="module" src="js/sub/main.js"></script>
+</body>
+</html>

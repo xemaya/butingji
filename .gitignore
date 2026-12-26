@@ -1,5 +1,6 @@
 .DS_Store
-# local preview settings, holds machine paths
-.claude/
+# local preview settings, holds machine paths; the skills are part of the project
+.claude/*
+!.claude/skills/
 node_modules/
 __pycache__/

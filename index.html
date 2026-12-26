@@ -3,70 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>机械急诊室</title>
-<meta name="claude:search" content="机械急诊室：3D 机械抢修动作游戏，手机竖屏优先。送来的病人都是还在运转的机器，玩家主刀，机器人助手在旁边报情况。在“接诊”里挑一台机器，用扳手、钳子、焊枪、冷却瓶、油壶和铁锤，靠听节奏、看点火环找出故障，拆开前盖和齿轮组修到曲轴。九缸星形发动机、深潜器。类似外科手术触控游戏的修机器版，engine repair surgery action game。">
+<meta name="claude:search" content="机械急诊室：3D 修机器的动作游戏，手机横屏。送来的都是还在运转的机器，星形发动机在雷雨里接连熄火，深潜器在海沟里五个舱接连进水。用扳手、钳子、焊枪、冷却瓶、油壶和铁锤，点工具、点坏处、咬住再修，决定先救哪一处。类似外科手术触控游戏的修机器版，engine repair surgery action game。">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=Noto+Sans+SC:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="css/style.css">
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>html,body{margin:0;height:100%;background:#0c1413;overflow:hidden;overscroll-behavior:none;touch-action:none}</style>
 </head>
 <body>
-<div id="app" data-s="menu">
-  <canvas id="gl"></canvas><canvas id="ov"></canvas>
-  <div id="hud">
-    <div id="alt"><small>离山脊</small><b id="am">1500</b><span>米</span><em id="vs"></em><i id="ab"></i></div>
-    <ul id="log" aria-label="故障"></ul>
-    <div id="dial"><canvas id="dc" width="360" height="360" aria-label="点火环"></canvas><div id="oil"><span>油压</span><i></i></div></div>
-    <button id="pz" type="button" aria-label="暂停"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
-    <div id="rail"></div>
-    <div id="say"><div id="face"></div><p id="line"></p></div>
-    <button id="back" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>看全机</button>
-    <button id="focus" type="button"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/><circle id="fg" cx="50" cy="50" r="44" pathLength="100"/></svg><b>看穿</b><small>空格</small></button>
-    <div id="cb"></div>
-  </div>
-
-  <!-- 主界面：海报。标题字由 title.js 画，助手站在灯箱上 -->
-  <section id="menu">
-    <div id="poster">
-      <h1 id="title"></h1>
-      <button id="mate" type="button" aria-label="和助手说话"></button><p id="note" aria-live="polite"></p>
-    </div>
-    <div id="acts"><button id="go" class="main" type="button">开始抢修<small></small></button><button id="pick" class="key" type="button">接诊<small>选一台机器</small></button></div>
-    <div id="top"><button id="see" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v4.5h-4.5"/></svg>看机器</button><button id="vib" type="button" aria-label="震动开关" hidden></button><button id="snd" type="button" aria-label="声音开关"></button></div>
-  </section>
-
-  <!-- 接诊：左右滑大图换机器，下面一排名字能直接跳，机器多了再打开总览 -->
-  <section id="ward" aria-labelledby="w-h">
-    <header><h2 id="w-h">接诊</h2><span id="w-n"></span></header>
-    <div id="deck" role="group" aria-label="机器大图，左右滑动切换"></div>
-    <div id="names"><div id="tabs" role="tablist" aria-label="机器"></div><button id="all" type="button" aria-haspopup="dialog" hidden></button></div>
-    <div id="desk">
-      <p id="best"></p>
-      <div id="hard" role="radiogroup" aria-label="工况"><button type="button" role="radio" data-h="0">标准</button><button type="button" role="radio" data-h="1">严苛</button></div>
-      <button id="w-me" class="key" type="button" aria-label="回主界面"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5L7.5 12l7 7"/></svg></button>
-      <button id="w-go" class="main" type="button">开始抢修<small></small></button>
-    </div>
-    <div id="board" role="dialog" aria-label="全部机器" hidden><h2>全部机器</h2><div id="grid"></div><button id="b-x" class="key" type="button">收起</button></div>
-  </section>
-
-  <section id="result"><div id="bill"></div></section>
-
-  <section id="fail"><div class="box"><div class="pal" id="f-mate"></div><h2>抢救失败</h2><p id="f-p"></p><div class="row"><button id="f-re" class="main" type="button">再修一次</button><button id="f-me" class="ghost" type="button">回接诊</button></div></div></section>
-
-  <section id="pause"><div class="box"><h2>暂停</h2>
-    <dl class="kb"><dt><kbd>1</kbd>–<kbd>6</kbd></dt><dd>换工具</dd><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>换相邻的缸</dd><dt><kbd>Q</kbd>或右键</dt><dd>看全机</dd><dt><kbd>空格</kbd></dt><dd>看穿</dd></dl>
-    <p class="kb">点火环和左上角带号码的故障都能直接点。拖空白处，可以绕着机器看。</p>
-    <p class="tp">点工具就能换。点部件或点火环上的号码靠近，拖空白处绕着机器看。</p>
-    <p>右下角的“看穿”攒满后能用：时间停住 6 秒，标出每处故障和该先修哪个。一动手时间就继续，之后 8 秒修得更快。</p>
-    <div class="row"><button id="p-go" class="main" type="button">继续</button><button id="p-re" class="ghost" type="button">重新开始</button><button id="p-me" class="ghost" type="button">回接诊</button><button id="p-sn" class="ghost" type="button"></button><button id="p-vb" class="ghost" type="button" hidden></button></div></div></section>
-
-  <div id="toast" role="status"></div>
-  <button id="show-x" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>退出</button>
-  <!-- 手术室的两扇门：合上，换场，再推开 -->
-  <div id="cut" aria-hidden="true"><i></i><i></i></div>
-  <div id="boot"><div id="logo"></div><span id="bootp">正在准备</span></div>
-</div>
-<script type="module" src="js/title.js"></script>
-<script type="module" src="js/main.js"></script>
+<!-- 外壳页：手机竖着拿时把里面转 90 度，点“开始”时进系统全屏。见 js/shell.js -->
+<script type="module">import { mount } from './js/shell.js'; mount({ src: 'home.html' + location.search + location.hash });</script>
 </body>
 </html>

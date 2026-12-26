@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>带手指的测试</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 带手指的测试：像人一样用拇指玩，看手有没有挡住要看的东西。任何一台机器都能跑，只在本地用，不发布。
+怎么用：python3 tools/serve.py 8808，打开 http://localhost:8808/tools/test/?id=demo ，点“开始测”。地址里写上 do 就自动开始，跑完网页标题变成“全部通过”或“N 处不过”。
+  id     哪台机器，js/machines.js 里的编号
+  do     做哪几段，用逗号隔开，all 是全部。每段约一分钟
+         game   从头打完一局标准，左右拇指各一次，中途一直量遮挡、重叠、裁字、出屏
+         faults 每种故障：修了几次，零件和提示被手、被界面挡住百分之几。标准里没出现的，再打严苛补上
+         slips  误操作：点偏、抬手、点错工具、咬着时换工具、点空白处、两处挨着，还有工具栏和暂停
+         flow   从主界面进来、打完、退出、再进来
+  size   画面大小，比如 764x353，可以写几个；all 是手机和电脑五种。不写就是 764x353
+  slow   手多慢，1 是平常，1.6 是慢手
+  want   指定看穿时坏哪个零件，值由机器定，机器读 G.want。不写就随机
+  watch  写上就按真实速度放，看得到拇指；不写就尽快算完，不画三维画面
+机器页要有 window.JH：G.hud 是共用界面，frame(dt, draw) 走一帧，r 是渲染器。有看穿的机器再给一个 host.odd()，返回不对劲那个零件在屏幕上的 {x, y}，测试照着点。别的都不用给，测试只看界面交出来的数据和画出来的圈、箭头、虚线。
+遮挡只在按着操作时量；点中零件的那一下手本来就在零件上，不算。报出很高的数字时先用 watch 看一眼，再下结论。 -->
+<style>
+body{margin:0;padding:16px;background:#14201d;color:#ece8d6;font:15px/1.5 "PingFang SC","Microsoft YaHei",sans-serif}
+form{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px}select,input,button{font:inherit;padding:4px 8px}
+table{border-collapse:collapse;margin:12px 0}td,th{border:1px solid #46544f;padding:4px 10px;text-align:left;vertical-align:top}th{color:#a9b7b0}.no{color:#ff8a66;font-weight:700}.ok{color:#9fd08a}
+#box{position:relative;overflow:hidden;border:1px solid #46544f;width:0;height:0}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+</style>
+</head>
+<body>
+<form id="f"><select name="id"></select><select name="do"><option value="all">全部</option><option value="game">整局</option><option value="faults">每种故障</option><option value="slips">误操作</option><option value="flow">主界面</option></select><select name="size"><option>764x353</option><option>750x270</option><option>650x390</option><option>844x390</option><option>1360x800</option><option value="all">五种都测</option></select><label>手多慢 <input name="slow" value="1" size="3"></label><label><input type="checkbox" name="watch" value="1">放给我看</label><button>开始测</button></form>
+<p id="now"></p><div id="out"></div><div id="box"></div>
+<script type="module" src="run.js"></script>
+</body>
+</html>
