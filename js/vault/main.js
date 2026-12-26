@@ -1,3 +1,4 @@
+import { skipIdle, resting } from '../pace.js';
 // 启动、主循环、灯光、手里的工具
 import { THREE, V, clamp, lerp, rnd, materials } from '../kit.js';
 import { Sky } from '../sky.js';
@@ -21,7 +22,7 @@ import { Show } from './show.js';
 const el = id => document.getElementById(id), cv = el('gl'); let r, scene, tools, parts, probe, last = 0, gone = false;
 const KEY = new THREE.Vector3(-4.5, 5.5, 9).normalize(); // 主灯从左上方打过来，照亮门心；金库里的暖光从右边透出来
 
-function fit() { const a = el('app'); if (!a.clientWidth) return; G.w = a.clientWidth; G.h = a.clientHeight; r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); r.setSize(G.w, G.h, false); G.hud && G.hud.room(); }
+function fit() { const a = el('app'); if (!a.clientWidth) return; G.w = a.clientWidth; G.h = a.clientHeight; r.setPixelRatio(Math.min(2, devicePixelRatio || 1, Math.sqrt((globalThis.APP || matchMedia('(pointer:coarse)').matches ? 1.2e6 : 3e6)/(G.w*G.h)))); r.setSize(G.w, G.h, false); G.hud && G.hud.room(); }
 
 // 这台没有最后那道画面处理，火花和闪光直接上屏，收小收暗，不抢眼
 const calm = f => { const pop = f.pop, spark = f.spark, dim = (c, k) => c.map(v => Math.min(1, v * k)); f.pop = (p, s = 1, c = [2.4, 2, 1.2]) => pop.call(f, p, s * .55, dim(c, .16)); f.spark = (p, n = 8, v = 3, c = [6, 3, 1]) => spark.call(f, p, Math.min(12, n), v * .7, dim(c, .22)); return f; };
@@ -56,7 +57,7 @@ function frame(dt, draw = true) { // 测试用它手动走一帧；draw 为假�
   if (G.show.active) { tools.forEach(t => t.visible = false); G.show.step(dt); } else if (!G.paused) { G.step(dt); if (draw) flows(dt); G.fx.step(dt); G.body.seams.step(dt); } if (!draw) return;
   G.body.frame(G); G.now_ && G.shine(G.now_); if (!G.show.active) hand(G.paused ? 0 : dt); G.fx.flush(); G.fog.draw(); r.render(scene, G.cam); UI.frame(G.paused ? 0 : dt);
 }
-function tick(now) { requestAnimationFrame(tick); const dt = clamp((now - last) / 1000, .001, .05); last = now; if (!window.JH_HOLD && !document.hidden && !gone) frame(dt); }
+function tick(now) { requestAnimationFrame(tick); if (skipIdle(G,now-last)) return; const dt = clamp((now - last) / 1000, .001, .05); last = now; if (!window.JH_HOLD && !document.hidden && !gone) frame(dt); }
 
 addEventListener('resize', () => r && fit()); new ResizeObserver(() => { if (r && G.hud) { fit(); window.JH_HOLD || frame(1e-4); } }).observe(el('app'));
 cv.addEventListener('pointerdown', () => G.show && G.show.active && G.show.stop()); shell.away(off => A.on && (off ? A.x.suspend() : A.x.resume())); // 切到后台就不出声，暂停由 hud.js 管

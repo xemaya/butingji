@@ -67,7 +67,11 @@ export function* mission() {
   // 二、红排松了：教点工具、点坏处。前半分钟只坏一处
   make('Screw', 0); A.burst(); yield .4; if (once('fix')) { say('它歪着晃，先拧紧！'); yield 1.6; mate('点扳手，再点亮圈。'); G.ui.tell('fix'); } else say('它歪着晃，拧紧！'); yield clear; yield 1.1;
   make('Brush', 1); say('刷子断了！'); if (luck()) { yield 3; yield* next('Skew', 2); }
-  yield at(1); yield () => H || G.time >= 30; G.hush = false; yield* next('Leak'); A.burst(); yield gap(); yield* next('Slip', 1); say('油管裂了，滴到黄排上了！'); if (luck()) { yield gap(); yield* next('Squeal', 2); }
+  // 手快修完刷子，就接着漏油。保护期只限制并发，不再强制玩家等到第 30 秒。
+  yield at(1); yield () => H || G.time >= 30 || clear();
+  yield* next('Leak'); A.burst(); yield gap();
+  yield () => H || G.time >= 30 || clear();
+  G.hush = false; yield* next('Slip', 1); say('油管裂了，滴到黄排上了！'); if (luck()) { yield gap(); yield* next('Squeal', 2); }
 
   // 三、第一次齐停：灯没亮，是坏了
   yield at(2); yield within(9, clear); G.hush = true;

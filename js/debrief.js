@@ -22,7 +22,18 @@ export class Debrief {
     this.stats=document.createElement('div');this.stats.className='h-summary';
     h.end.querySelector('.h-row').before(this.stats);
     this.rail=h.root.querySelector('.h-rail');
+    this.breakdown=document.createElement('header');this.breakdown.className='h-reminder';
+    h.pz.prepend(this.breakdown);
     this.ready();
+  }
+  remind() {
+    const c=this.chapter;
+    if(!c)return;
+    const tools=['画圈拧紧，卡点敲击','夹住拖动，接件后拖入','沿线切焊，按住加热','按住降温，趁冷处理','按住滑动，对准后停稳','向右下拉吸走，向左上推打入'];
+    const tool=this.h.tool;
+    const hint=tool<0?'先选工具，再点坏处。咬住后可以挪开手。':tools[tool];
+    const label=tool<0?'操作':this.h.o.tools[tool].name;
+    this.breakdown.innerHTML=`<b>${c.title}　·　${this.h.hard?'严苛':'标准'}</b><p>${this.h.hard?'观察机器，听清节拍后再动手。':c.hint}</p><small>${label}　${hint}</small>`;
   }
   ready() {
     this.run=new Shift(); this.lastAct=undefined; this.seen=new Set(); this.hint=null; this.lastTool=-1;

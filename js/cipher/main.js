@@ -1,3 +1,4 @@
+import { skipIdle, resting } from '../pace.js';
 // 启动、主循环、手里的工具、天色
 import { THREE, V, clamp, lerp, damp, materials } from '../kit.js';
 import { Sky } from '../sky.js';
@@ -22,7 +23,7 @@ import { Show } from './show.js';
 const LAMP = V(-3.5, 6.5, 9).normalize(), SIZE = 4.9e5; // 灯在左上方，照着正面；工具的模型一共多少字节
 const el = id => document.getElementById(id), cv = el('gl'); let r, scene, parts, probe, lights, room, tools, last = 0, gone = false;
 
-function fit() { const a = el('app'); if (!a.clientWidth) return; G.w = a.clientWidth; G.h = a.clientHeight; r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); r.setSize(G.w, G.h, false); G.hud && G.hud.room(); }
+function fit() { const a = el('app'); if (!a.clientWidth) return; G.w = a.clientWidth; G.h = a.clientHeight; r.setPixelRatio(Math.min(2, devicePixelRatio || 1, Math.sqrt((globalThis.APP || matchMedia('(pointer:coarse)').matches ? 1.2e6 : 3e6)/(G.w*G.h)))); r.setSize(G.w, G.h, false); G.hud && G.hud.room(); }
 
 async function boot() {
   if (!home.inside && !home.title && home.full == null) { location.replace('index.html' + location.search); return; } // 直接打开这一页：回主界面，从那里进来
@@ -57,7 +58,7 @@ function frame(dt, draw = true) { // 测试用它手动走一帧；draw 为假�
   if (G.show.active) G.show.step(dt); else if (!G.paused) { G.step(dt); if (draw) touch(dt); } if (!draw) return;
   G.dt = G.paused ? 0 : dt; G.body.frame(G); sky(dt); hold(G.dt); G.fx.flush && G.fx.flush(); G.fog.draw(); r.render(scene, G.cam); UI.frame(G.dt);
 }
-function tick(now) { requestAnimationFrame(tick); const dt = clamp((now - last) / 1000, .001, .05); last = now; if (!window.JH_HOLD && !document.hidden && !gone) frame(dt); }
+function tick(now) { requestAnimationFrame(tick); if (skipIdle(G,now-last)) return; const dt = clamp((now - last) / 1000, .001, .05); last = now; if (!window.JH_HOLD && !document.hidden && !gone) frame(dt); }
 
 addEventListener('resize', () => r && G.hud && fit()); new ResizeObserver(() => { if (r && G.hud) { fit(); window.JH_HOLD || frame(1e-4); } }).observe(el('app'));
 cv.addEventListener('pointerdown', () => G.show && G.show.active && G.show.stop()); shell.away(off => A.on && (off ? A.x.suspend() : A.x.resume())); // 切到后台就不出声，暂停由 hud.js 管

@@ -35,7 +35,7 @@ export class Sim {
   // h 是机器那边：add(哪种, 第几段或第几个阀) 放一处坏，放不下返回空；没有就只算数
   constructor(hard, h = null) {
     Object.assign(this, { hard: !!hard, X: hard ? HARD : EASY, h, fuel: F0, v: 0, T: [.50, .55, .48], ice: [.20, .12, .10], hold: [0, 0, 0], red: [0, 0, 0], since: [0, 0, 0], cool: 0, cold: 0, run: 0, dry: 0, thrust: 1, use: .4, spd: [1, 1], still: 0, t: 0, brew: 0, luck: Math.random(), last: -1, next: 2, low: F0,
-      quiet: true, armed: false, stuck: false, lean: false, off: false, fallT: 0, fallV: 0, v0: 0, hot0: .6, lit: 0, flips: 0, burns: 0, gone: false, gust: 1, gt: 0, gv: Math.random() < .5 ? 1.01 : .99 }); // quiet 不添新毛病  armed 下一次点降温就堵  stuck 冷却管堵着  lean 火偏了  off 火关着
+      quiet: true, armed: false, stuck: false, lean: false, off: false, surgeTime: 0, drive: 0, fallT: 0, fallV: 0, v0: 0, hot0: .6, lit: 0, flips: 0, burns: 0, gone: false, gust: 1, gt: 0, gv: Math.random() < .5 ? 1.01 : .99 }); // quiet 不添新毛病  armed 下一次点降温就堵  stuck 冷却管堵着  lean 火偏了  off 火关着
   }
   get hot() { return Math.max(...this.T); } get over() { return clamp((.50 - this.hot) * 10); } get cap() { return this.X.cap; } get late() { return this.X.late; }
   // 换档。返回假：按不动，或者按下去才发现堵了
@@ -55,7 +55,12 @@ export class Sim {
     // 推力，往轨道上冲
     let th = e.press * e.pump; for (const k of [0, 1]) th *= e.valve[k] > 1 ? Math.sqrt(Q.jam) : e.valve[k] ? Math.sqrt(Q.half) : 1; if (this.stuck || this.lean) th *= Q.ease; const holes = e.hole[0] + e.hole[1] + e.hole[2]; th *= (1 - Q.holeThrust * holes) * (1 - Q.drag * e.n); this.thrust = th;
     for (let k = 0; k < 2; k++) { const to = e.press * (e.valve[k] > 1 ? .55 : 1) * (this.stuck || this.lean ? .8 : 1); this.spd[k] += (to - this.spd[k]) * Math.min(1, dt * 1.6); }
-    this.v += Math.max(0, th * (1 + Q.grav) - Q.grav) / Q.time * dt;
+    // 复燃后，没新故障且热度适中时切回省油，把无事可做的滑行变为一次主动冲刺。
+    // 动了冷却阀、喷喉过热或下一处损坏都会退出，不能靠一直停在一档取胜。
+    const spooling = this.lit>0 && this.v<.92 && !e.n && !this.cool && this.hot>=.48 && this.hot<RED-.04;
+    this.drive=clamp((this.drive||0)+(spooling?1:-2.5)*dt);
+    if(spooling) this.surgeTime+=dt;
+    this.v += Math.max(0, th * (1 + Q.grav) - Q.grav) * (1+this.drive*1.2) / Q.time * dt;
     // 燃料
     const L = st ? 0 : e.leak * X.leak * (!this.hard && this.fuel < Q.low && this.hot < RED + .08 ? Q.close : 1); this.use = Q.eco * (.4 + .6 * th) + L + (this.cool && !st ? Q.cool * (1 + X.waste * this.over) : 0); this.fuel = Math.max(0, this.fuel - this.use * dt); this.low = Math.min(this.low, this.fuel); if (this.cool) { this.run += dt; if (this.run > 1) this.dry = 0; } else { this.run = 0; if (!this.stuck && !this.lean) this.dry += dt; } const soak = 1 + clamp((this.dry - Q.soak[0]) / Q.soak[1]) * (Q.soak[2] - 1);
     // 壁温。火一阵旺一阵弱

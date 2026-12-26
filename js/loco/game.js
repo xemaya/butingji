@@ -74,7 +74,7 @@ export const G={
     this.reset(hard);this.hud.start(hard);this.state='play';this.go(1.2);
     if(!this.ui.told.call)this.hud.call([
       {text:'林姐和账本都在车上。'},
-      {name:'林姐',text:'鸦牌的人碰过锅炉。',face:'assets/crew/lin.webp',img:'assets/loco/sighting.webp'},
+      {name:'林姐',text:'鸦牌的人碰过锅炉。',face:'assets/cipher/lin-calm.webp',img:'assets/loco/sighting.webp'},
       {text:'山火咬住末节车厢了！',mood:'panic'},
       {text:'过了桥，阿岚在港口接应。',mood:'alert'},
     ],()=>this.ui.tell('call'));

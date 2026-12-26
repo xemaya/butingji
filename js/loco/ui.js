@@ -58,7 +58,7 @@ export const UI={
     if(this.told.end)finish();
     else G.hud.call([
       {text:'过桥了。火甩在对岸了！',mood:'joy'},
-      {text:'我是阿岚。船上的钟不对！',name:'阿岚',face:'assets/crew/lan.webp',mood:'alert'},
+      {text:'我是阿岚。船上的钟不对！',name:'阿岚',face:'assets/engine/lan-shout.webp',mood:'alert'},
     ],()=>{this.tell('end');finish();});
   },
   frame(dt){

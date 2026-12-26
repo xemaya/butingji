@@ -243,13 +243,26 @@ export const marks = {
   path(f) { const P = [marks.at(f)]; for (let j = Math.floor(f.i) + 3; j < f.L.length - 1; j += 3) P.push(G.scr(f.at(j))); P.push(G.scr(f.at(f.L.length - 1))); marks.p.path(P, marks.on(f), G.weld === f); },
   shut(s, f) { const p = marks.p, r = marks.R(s, f) + 11; p.arc(s.x, s.y, r); p.ink(5, '#ff5a3a', .9); }, // 这时候拔不动：外面套一圈红
 };
-export const draw = (p, f) => { marks.p = p; if (f && !f.done) f.draw(marks); };
+export const draw = (p, f) => { marks.p = p; const a = f ? null : armed(); if (a && a.beat) f = a; /* 要踩点的，点之前就看得到节拍 */ if (f && !f.done) f.draw(marks); };
 export const spin = f => f.s.dir || 1; // 画圈往哪边
 // 拖的方向（屏幕角度，往下为正），给箭头和示范用
 export const way = f => { const s = f.s; if (s.m === 'pump') return O.pump + (s.dir > 0 ? 0 : Math.PI); if (s.way != null) return s.way; if (s.m === 'fit') { const a = G.scr(f.a()), h = G.scr(f.hole()); return Math.atan2(h.y - a.y, h.x - a.x); } return 0; };
 const along = f => { const a = G.scr(f.at(f.i)), b = G.scr(f.at(f.L.length - 1)); return Math.atan2(b.y - a.y, b.x - a.x); };
 // 咬住以后的提示，直接给 hud.frame 的 tip
-export function tip(f) { const h = f && !f.done ? f.hint() : null, m = grip.mode; return h && h[1] && h[0] === G.hud.tool ? { key: f.constructor.name + f.st + h[1], text: h[1] === '↘' ? '向右下拉，吸走' : h[1] === '↖' ? '向左上推，打入' : f.force ? (m === 'tap' ? '硬敲较慢' : '硬拧较慢') : h[1], way: m === 'turn' ? spin(f) : m === 'drag' || m === 'pump' ? way(f) : m === 'trace' ? along(f) : 0 } : null; }
+// 仅给已推近的工位显示下一步。仍由玩家点中那一处开始操作。
+const armed=()=>{
+  const f=G.cur;
+  return f && !grip.t && !f.done && !f.dead && !G.airy && fits(f) && G.hud.host.ready() ? f : null;
+};
+export function tip(bit) {
+  const f=bit||armed(), h=f && !f.done ? f.hint():null;
+  if(!h || !h[1] || ![].concat(h[0]).includes(G.hud.tool))return null;
+  const m=grip.mode;
+  const text=h[1]==='↘' ? '向右下拉，吸走' : h[1]==='↖' ? '向左上推，打入' :
+    f.force ? (m==='tap'?'硬敲较慢':'硬拧较慢') : h[1];
+  const direction=m==='turn'? spin(f) : m==='drag'||m==='pump'?way(f) : m==='trace'?along(f):0;
+  return {key:f.constructor.name+f.st+h[1],text,arm:bit?null:{t:f,...G.scr(f.a())},way:direction};
+}
 export const heat = () => { const f = grip.t; return f && !f.done && f.s.hot ? 1 - f.p * .9 : 0; }; // 喷的地方多烫。不降到零：做完自己会叮两声，不用提前再叮一遍
 export const lit = () => !!(grip.t && grip.t.s && grip.t.s.fire); // 手里是橙火
 export const stroke = f => f && f.s && f.s.m === 'pump' ? f.s.dir > 0 ? f.p : 1 - f.p : null; // 活塞在哪

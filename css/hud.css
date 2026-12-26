@@ -18,7 +18,7 @@
 .h-mate{width:158px;transition:opacity .15s}.h-mate p{margin:0;padding:7px 10px 8px;border-radius:4px;background:var(--bone);color:var(--ink);font-size:14px;line-height:1.36;text-wrap:pretty;box-shadow:0 5px 14px rgba(0,0,0,.4)}.h-mate.panic p{background:var(--red);color:#fff}.h-face{width:54px;height:54px;margin:-3px 0 0 4px}.h-mate:not(.off) p{animation:h-in .2s}@keyframes h-in{from{transform:translateY(-6px);opacity:0}}
 
 /* 顶上中间：故障牌，咬住以后的提示 */
-.h-cards{position:absolute;left:calc(182px + var(--sl));right:calc(198px + var(--sr));top:calc(12px + var(--st));height:36px;display:flex;gap:8px;justify-content:safe center;align-items:center;white-space:nowrap}
+.h-cards{position:absolute;left:calc(182px + var(--sl));right:calc(max(198px,var(--mw,0px) + 74px) + var(--sr));top:calc(12px + var(--st));height:36px;display:flex;gap:8px;justify-content:safe center;align-items:center;white-space:nowrap}
 .h-cards button{position:relative;height:36px;padding:0 13px;border-radius:5px;background:var(--glass);color:#fff;border-left:4px solid var(--red);animation:h-in .2s}.hud .h-cards button{border-left:4px solid var(--red);padding:0 12px 0 10px;background:var(--glass)}.hud .h-cards .top{background:var(--red)}.h-cards button::after{content:"";position:absolute;inset:-10px -4px}.h-cards b{font:700 15px/1 var(--num);text-shadow:0 1px 4px #000}.h-cards b:empty{display:none}
 .h-tip{position:absolute;left:0;right:0;top:calc(55px + var(--st));margin:auto;width:max-content;height:34px;display:flex;align-items:center;gap:7px;padding:0 13px 0 6px;border-radius:5px;background:var(--glass)}.h-tip img{width:26px;height:26px;border-radius:4px;background:#d9d5c3}
 
@@ -72,7 +72,7 @@
 .h-row{display:flex;gap:10px}.h-page .h-b,.h-page .h-o{height:50px;padding:0 22px;border-radius:5px;font-size:17px;white-space:nowrap;box-shadow:inset 0 0 0 2.5px var(--bone)}.h-page .h-b{padding:0 34px;background:var(--bone);color:var(--ink);font-weight:900;font-size:21px}.h-page button:active{transform:translateY(2px)}.h-page .gone{display:none}.h-page .h-i{width:46px;height:46px}.h-page .h-i[aria-pressed=false]{color:#8d9692}
 .h-page p{margin:0;font-weight:900;font-size:22px;text-align:center;max-width:min(560px,86vw);text-wrap:balance;white-space:pre-line;line-height:1.4}.h-page.win{gap:12px}.h-page.win .h-row{margin-top:8px}.h-rank{font:700 116px/1 var(--num);color:#ffd25e;text-shadow:0 6px 26px rgba(0,0,0,.5)}.h-rank:empty{display:none}.h-page.on .h-rank{animation:h-st .34s .1s cubic-bezier(.3,1.6,.5,1) backwards}@keyframes h-st{from{transform:scale(2.6);opacity:0}}
 
-@media (max-width:700px){.h-cards{left:calc(172px + var(--sl));right:calc(190px + var(--sr));gap:5px}.hud .h-cards button{padding:0 9px 0 7px;font-size:14px}}
+@media (max-width:700px){.h-cards{left:calc(172px + var(--sl));right:calc(max(190px,var(--mw,0px) + 72px) + var(--sr));gap:5px}.hud .h-cards button{padding:0 9px 0 7px;font-size:14px}}
 /* 手机上沿长缝拖，拇指会划到中间：提示靠到另一只手那边，左右手对称 */
 @media (min-height:330px) and (max-height:479px){.h-tip{left:calc(182px + var(--sl));right:auto;margin:0}.left .h-tip{left:auto;right:calc(198px + var(--sr))}}
 /* 很矮的手机：提示放到左边数字下面，中间整条留给零件 */
@@ -86,7 +86,7 @@
 @media (hover:hover) and (pointer:fine){.h-tool kbd{display:block}.h-pips{left:auto;right:5px}}
 @media (prefers-reduced-motion:reduce){.hud *,.h-page *{animation-duration:.01s!important;animation-iteration-count:1!important}}
 /* 来电里的配图：一张旧照片 */
-.h-call .photo{position:absolute;left:50%;top:calc(16px + var(--st));width:auto;height:56%;max-width:62%;border-radius:2px;transform:translateX(-50%) rotate(-1.6deg);border:7px solid #ece4cd;border-bottom-width:20px;box-shadow:0 14px 34px rgba(0,0,0,.6);object-fit:cover;animation:h-in .3s}.h-call .photo.gone{display:none}
+.h-call .photo{position:absolute;left:50%;top:calc(12px + var(--st));box-sizing:border-box;width:auto;height:min(59%,calc(100% - 130px - var(--st) - var(--sb)));max-width:62%;border-radius:2px;transform:translateX(-50%) rotate(-1.6deg);border:7px solid #ece4cd;border-bottom-width:20px;box-shadow:0 14px 34px rgba(0,0,0,.6);object-fit:cover;animation:h-in .3s}.h-call .photo.gone{display:none}
 @media (max-height:329px){.hud .h-part{--d:62px;--f:62px;width:76px}.h-mate.by{bottom:calc(126px + var(--sb)*.6)}.tip:not(.left) .h-mate.by{margin-top:0}.h-part b{font-size:14px}}
 @media (max-height:329px){.hud .h-pal{--d:62px}.h-pal b{font-size:14px}.h-say{bottom:calc(94px + var(--sb)*.6);max-width:236px;font-size:14px}.tip:not(.left) .h-mate:not(.by) .h-face{display:none}.h-veil{padding-left:calc(98px + var(--sl));font-size:21px}.h-call .who{width:84px;height:84px}.h-call{font-size:19px}.h-find{width:84px;height:84px}}
 @media (min-height:480px){.h-mate.by{bottom:calc(236px + var(--sb)*.6);max-width:250px}.hud .h-part{--d:112px;--f:116px;width:132px;right:calc(22px + var(--sr))}.h-part b{font-size:18px}.h-tool .bit{width:40px;height:40px}}
@@ -118,3 +118,11 @@
 @media(max-height:320px){.h-page.win{gap:4px}.h-summary{gap:5px}.h-summary .run-data{row-gap:.28em;padding:.4em 0}.h-page.win .h-b,.h-page.win .h-o{height:42px}.h-page.win .h-rank{font-size:57px}.h-page.win .h-find{height:52px;width:52px}}
 .h-num.restored{--c:#8adec6;color:#acf1dc}
 .h-num.restored i{box-shadow:0 0 9px #8adec673}
+.h-call .words{min-height:78px;align-content:center}
+.h-call .words b:empty{min-height:0}
+@media (max-height:310px){.h-call{padding-bottom:calc(10px + var(--sb))}.h-call .words{min-height:74px}.h-call .photo{border-width:5px;border-bottom-width:13px;top:calc(10px + var(--st));height:calc(100% - 106px - var(--st) - var(--sb))}}
+.h-reminder{display:flex;flex-direction:column;align-items:center;gap:.55em;text-align:center}
+.h-reminder b{font-size:clamp(18px,6vh,38px);letter-spacing:.07em;color:#ffe7a4}
+.h-page .h-reminder p{font-size:clamp(15px,4.5vh,22px);font-weight:680;line-height:1.4}
+.h-reminder small{font-size:clamp(13px,3.7vh,17px);color:#c1e2db}
+@media(max-height:300px){.h-page[aria-label="暂停"]{gap:12px}.h-reminder{gap:.34em}.h-reminder small{max-width:88vw}}

@@ -1,3 +1,4 @@
+import { FrameBudget, skipIdle, resting } from '../pace.js';
 // 启动、主循环、灯光、手里的工具、输入
 import { THREE, V, clamp, lerp, damp, rnd, materials } from '../kit.js';
 import { Sky } from '../sky.js';
@@ -15,9 +16,11 @@ import { Show } from './show.js';
 import { shell } from '../shell.js';
 import L from './layout.js';
 import { U } from './glsl.js';
-const el = id => document.getElementById(id), cv = el('gl'); let r, scene, cam, post, K, tools, parts, probe, last = 0, q = 1, was = 0, q0 = 1, lock = false, acc = 0, cnt = 0, slowN = 0, gone = false;
+const el = id => document.getElementById(id), cv = el('gl'); let r, scene, cam, post, K, tools, parts, probe, last = 0, q = 1, gone = false;
 const mob = (!!globalThis.APP || matchMedia('(hover:none) and (pointer:coarse)').matches) || /[?&]phone\b/.test(location.search);
 let fk = ''; // 尺寸没变就不重设：重设会清掉画面，转屏时会闪
+const budget = new FrameBudget(mob, .73);
+q = budget.scale;
 function fit(force) { const a = el('app'); if (!a) return; const w = a.clientWidth, h = a.clientHeight, key = [w, h, devicePixelRatio, q].join(); if (!w || !h || key === fk && !force) return false; fk = key; G.w = w; G.h = h; const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt((mob ? 1.2e6 : 3.2e6) / (w * h * d * d))) * q; r.setPixelRatio(d * k); r.setSize(w, h, false); post.size(w, h, d * k); G.pw = Math.floor(w * d * k); if (G.hud) G.hud.room(); return true; }
 async function boot() {
   if (!home.inside && !home.title && home.full == null) { location.replace('index.html' + location.search); return; } // 直接打开这一页：回主界面，从那里进来
@@ -62,9 +65,13 @@ function frame(dt, draw = true) {
 }
 function paint() { G.fx.flush(); G.fog.draw(); r.info.reset(); post.c.render(); }
 function tick(now) {
-  requestAnimationFrame(tick); const raw = (now - last) / 1000; last = now; if (window.JH_HOLD || document.hidden || gone) return; frame(clamp(raw, .001, .05));
-  // 掉帧就降渲染分辨率；降了没变快，说明是屏幕或浏览器限帧，退回去
-  if (raw < .2 && !lock) { acc += raw; if (++cnt >= 60) { const a = acc / cnt; acc = cnt = 0; if (was) { if (a > was * .88) { q = q0; lock = true; fit(); } was = 0; } else if (a > .0225 && q > .5) { if (++slowN > 1) { was = a; q0 = q; q *= .78; slowN = 0; fit(); } } else slowN = 0; } }
+  requestAnimationFrame(tick);
+  if (window.JH_HOLD || document.hidden || gone) { last=now; return; }
+  if (skipIdle(G,now-last)) return;
+  const raw=(now-last)/1000; last=now;
+  const resolution=budget.sample(raw,resting(G),!G.hud?.grip?.touch && !G.cur);
+  if(resolution!==q){ q=resolution; fit(); }
+  frame(clamp(raw,.001,.05));
 }
 addEventListener('resize', () => r && post && fit()); new ResizeObserver(() => { if (post && G.hud && fit() && window.JH && !window.JH_HOLD && !gone) frame(1e-4); }).observe(el('app')); // 这时候这一帧已经画过了，清掉了要补一张
 const skip = () => { if (!G.show || !G.show.active) return false; if (G.show.t > .6) G.show.stop(); return true; }; cv.addEventListener('pointerdown', skip); addEventListener('keydown', e => { if (e.code !== 'KeyM') skip(); });

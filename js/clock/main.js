@@ -1,3 +1,4 @@
+import { skipIdle, resting } from '../pace.js';
 // 启动、主循环、手里的工具
 import { THREE, clamp, lerp, materials } from '../kit.js';
 import { Sky } from '../sky.js';
@@ -207,11 +208,11 @@ function frame(dt, draw = true) {
   UI.frame(G.paused ? 0 : dt);
 }
 function tick(now) {
-  requestAnimationFrame(tick);
+  requestAnimationFrame(tick); if (skipIdle(G,now-last)) return;
   const elapsed = (now - last) / 1000;
   last = now;
   if (window.JH_HOLD || document.hidden || gone) return;
-  if (elapsed > 0 && elapsed < 0.16 && !G.paused) {
+  if (elapsed > 0 && elapsed < 0.16 && !resting(G)) {
     monitor += elapsed;
     count++;
     if (monitor > 2.4) {

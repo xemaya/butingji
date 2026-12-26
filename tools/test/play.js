@@ -91,7 +91,7 @@ export class Player {
 
   // ---- 一处故障、一整局 ----
   async fix(s) { // 点工具，点坏处，修到松开为止。返回修好没有
-    const h = this.hud, L = this.look, t = s.t, sw = this.slow; if (!L.t) { const k = this.need(t); if (h.tool !== k) { await this.sec(.5 * sw); await this.tool(k); } if (h.pt && h.pt.t === t && !h.got && h.tool === h.o.parts) await this.grab(); await this.sec(.5 * sw); await this.until(() => h.host.ready(), 2); const q = (L.d.spots || []).find(q => q.t === t); if (!q || !this.clear(q)) return false; await this.tap(q.x + er(22), q.y + er(22)); await this.sec(.35); }
+    const h = this.hud, L = this.look, t = s.t, sw = this.slow; if (!L.t) { const k = this.need(t); if (h.tool !== k) { await this.sec(.5 * sw); await this.tool(k); } if (h.pt && h.pt.t === t && !h.got && h.tool === h.o.parts) { await this.grab(); await this.step(2); if (L.t === t) return true; /* 就在跟前，零件直接到手里 */ } await this.sec(.5 * sw); await this.until(() => h.host.ready(), 2); const q = (L.d.spots || []).find(q => q.t === t); if (!q || !this.clear(q)) return false; await this.tap(q.x + er(22), q.y + er(22)); await this.sec(.35); }
     const b = L.t; if (!b) return false; if (!this.fits(b)) { await this.sec(.5 * sw); await this.tool(this.need(b)); return true; } // 这处换了一步，要换工具
     const r = L.rec(b), t0 = this.time; while (h.on && L.t === b && !b.done && this.fits(b) && !this.near()) { await this.work(b); if (this.time - t0 > 40) { r.stuck++; await this.blank(); return false; } } r.n += b.done ? 1 : 0; await this.step(6); return true;
   }

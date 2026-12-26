@@ -35,6 +35,8 @@ export const UI = {
     if (G.state !== 'play') { this.hud.frame(dt, {}); return; } const s = G.sim, off = G.over || !!G.rv, f = G.cur, near = !!f, see = off ? [] : G.shown_(), top = off ? null : G.lead(), bit = grip.t;
     const spots = see.filter(x => (x !== f || !bit) && G.fog.of(x) < .6).map(x => { const p = O.at(x); return { t: x, x: p.x, y: p.y, r: G.view === 'all' && !near ? 22 : O.R(p, x), top: x === top }; }); // 雾盖住的坏处不画圈，照样点得中
     const k = G.offer, sc = G.scan, aid = shots.look(!off && G.port); this.hud.e.pal.classList.toggle('ask', !off && G.cue > 0);
+    // 主阀已断电，关门时仍要看得出闷度过线。只变环的颜色，不提前要求开门。
+    this.hud.e.pal.classList.toggle('thin-air', !off && G.e.sea && s.shut && s.air >= RED);
     this.hud.frame(dt, {
       main: s.d, unit: G.rise ? '米余量 · 上浮' : '米到压溃', rate: s.still > 0 ? 0 : s.vs, bar: s.d / D0, low: s.d < 300 && !G.rise, drop: s.vs < -9 && !(s.still > 0) && !G.rise, mini: g => this.mini(g), spots,
       act: off ? null : { v: s.air, line: RED, want: G.turn, on: s.shut, stuck: s.stuck > 0 ? '憋不住了，等等！' : '' }, // 头像那一圈就是舱里有多闷

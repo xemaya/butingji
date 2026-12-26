@@ -48,10 +48,11 @@ export const G = {
   open_() { return this.faults.filter(f => !f.done && !f.dead); }, get busy() { return this.open_().filter(f => nm(f) !== 'Port').length; }, has(k, z) { return this.faults.find(f => nm(f) === k && !f.done && !f.dead && (z == null || f.z === z)); },
   // 放一处坏。同一种同一处已经有了、一场出够了，就放不下，返回空
   add(k, z) {
-    if (k === 'Hole') { const c = this.has('Seam', z);
-      // 烧穿可以替换同段裂缝。三处都在忙时保留临界温度，手上松动后再穿。
-      if (!c && this.busy >= this.sim.cap) return null;
-      if (c) { if (this.cur === c) this.go('all'); c.dead = c.burnt = true; c.gone(); } } else if (z == null && this.has(k) || z != null && this.has(k, z) || (this.count[k] || 0) >= (MAX[k] ?? 9)) return null;
+    // 热损坏和结冰可能在同一帧发生。每次分配都按此刻的实际空位判断。
+    // 烧穿可以接替同一处裂缝，不再额外占位。
+    const c = k === 'Hole' && this.has('Seam', z);
+    if (!c && this.open_().length >= this.sim.cap) return null;
+    if (k === 'Hole') { if (c) { if (this.cur === c) this.go('all'); c.dead = c.burnt = true; c.gone(); } } else if (z == null && this.has(k) || z != null && this.has(k, z) || (this.count[k] || 0) >= (MAX[k] ?? 9)) return null;
     if (k === 'Tube' && z == null) z = Math.random() < .5 ? 1 : 2; if (this.has(k, z)) return null; if (k === 'Leak') z = undefined; const f = k === 'Leak' ? new F.Leak(this.lk = this.lk === 'K' ? 'H' : 'K') : k === 'Pump' ? new F.Pump(Math.random() < .5 ? 0 : 1) : new F[k](z); this.count[k] = (this.count[k] || 0) + 1; this.sim.last = START[k]; this.faults.push(f); f.born && f.born(); return f;
   },
   stray(k, z, m) { if (m && (this.count[k] || 0) >= 2) return null; const f = this.add(k, z); if (f) cry(f, m); return f; }, // 跟着换档来的：结冰、裂、烧穿、冻得缩了
@@ -117,7 +118,9 @@ export const G = {
     this.time += gd; const end = this.run(gd); if (this.state !== 'play') return;
     for (const f of this.faults.slice()) f.upd(shots.lag(f, gd)); // 针打下去的五秒，坏处都停在原地
     this.faults = this.faults.filter(f => !f.dead); for (const r of this.reds) r.upd(gd);
-    if (this.shy) { s.gt = 9; s.quiet = true; } s.step(gd, this.e = this.gather()); shots.step(gd); this.chain(); m.flame = damp(m.flame, s.off ? 0 : .25 + .75 * clamp(s.thrust) * (.55 + .45 * s.gust), s.off ? 9 : 5, dt);
+    if (this.shy) { s.gt = 9; s.quiet = true; } s.step(gd, this.e = this.gather()); shots.step(gd); this.chain();
+    if (s.drive>.84 && !s.firstPush) { s.firstPush=true; A.burst(); this.hud.buzz([12,32,22]); this.yell('推力回来了！守住温度！','joy'); }
+    m.flame = damp(m.flame, s.off ? 0 : .25 + .15*(s.drive||0) + .75 * clamp(s.thrust) * (.55 + .45 * s.gust), s.off ? 9 : 5, dt);
     this.grips(dt); this.steam(dt, gd); if (this.held && this.held.hold && grip.touch) this.held.hold(gd, this.vp.x, this.vp.y, dt);
     if (end) { this.win(); return; } if (s.fuel <= 0) { this.why = '燃料烧光了'; this.lose(); return; } if (s.gone) { this.why = '喷管烧没了'; this.fx.fire(V(...L.jet), 20, 2.2); this.shake = 30; A.burst(); this.lose(); return; } if (s.off && s.v < TUNE.crash) { this.why = '没来得及点着'; this.lose(); return; }
     this.hints(); this.loops();

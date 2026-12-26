@@ -164,4 +164,4 @@ el('mate').addEventListener('click', () => { S.chirp(); buzz(8); mate && mate.ch
 desk=makeDesk({app,get:store.get,save:store.set,rec,storyIndex,current:()=>aim,choose:i=>{if(i!==aim)to(i);},start,film,tick:()=>S.tick(),volume:v=>mute(v),logo:mark()});
 P[cur].e.classList.add('on'); fit(); near(cur); dots(); arm(true); addEventListener('resize', fit); shell.watch(() => fit()); document.fonts && document.fonts.ready.then(fit);
 setTimeout(() => import('./mate.js').then(M => { mate = M.mountMate(el('mate')); }).catch(e => console.warn('助手没画出来', e)), 60); // 助手要等 three，先让海报出来
-window.HOME = { to, start, film, stop, desk, get s() { return { cur, aim, state, live: live && { i: live.i, p: live.p, ready: live.ready }, want, frames: document.querySelectorAll('iframe').length }; } };
+window.HOME = { to, start, film, stop, cancel, desk, get s() { return { cur, aim, state, live: live && { i: live.i, p: live.p, ready: live.ready }, want, frames: document.querySelectorAll('iframe').length }; } };

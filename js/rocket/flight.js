@@ -15,9 +15,9 @@ export function* flight(s, h) {
   // 五、刚才最红的喷喉裂了
   yield* go(.50, 1, 2); if (!h.has('Seam', 1) && !h.has('Hole', 1) && (yield* put('Seam', 1))) h.on('seam');
   // 六、火偏了，半片卡在点火口。要拿出来，得先关火
-  yield* go(.58, 1, 3); s.tilt(); h.on('tilt'); yield () => !!h.add('Port'); yield () => s.lit > 0; h.on('lit');
+  yield* go(.58, 1, 3); yield () => h.busy() < s.cap; s.tilt(); h.on('tilt'); yield () => !!h.add('Port'); yield () => s.lit > 0; h.on('lit');
   // 七、停火那会儿下阀冻死；点火又震松接头；快到了，喷管的管子断了
-  yield 2; h.jam(1); h.on('jam'); last = s.t;
+  yield 2; yield () => h.busy() < s.cap || h.has('Ice',1); h.jam(1); h.on('jam'); last = s.t;
   yield* go(.76, 1, 0); if (!h.has('Leak') && h.n('Leak') < 3 && (yield* put('Leak'))) h.on('leak2');
   yield* go(.88, 1, 1); if (!h.has('Tube') && h.n('Tube') < 3 && (yield* put('Tube', 2))) h.on('tube2'); s.next = -1;
   yield at(1);

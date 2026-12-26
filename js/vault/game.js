@@ -57,7 +57,7 @@ export const G = {
 
   // ---- 场次 ----
   start(hard) {
-    this.free(); this.hud.start(hard); this.faults.forEach(f => f.gone && f.gone()); this.fog.clear(); this.fx.a.length = 0; Object.assign(this, { state: 'play', hard: !!hard, paused: false, sim: new Sim(hard), e: blank(), faults: [], cur: null, got: null, combo: 0, maxC: 0, score: 0, qs: [], tally: [0, 0, 0, 0, 0], time: 0, wait: null, demo: false, shy: false, hush: true, quiet: false, rv: null, overs: 0, fired: 0, outV: 0, sayT: 9, jolt: 0, door: 0, hits: 0, coasts: 0, timing: 0, revs: 0, paid: new Set(), peak: 0, togs: 0, low: 999, count: {}, endT: 0, shown: 0, hit: false, gear: 0, rev: 0, kick: 0, why: '', fogs: 0, order: Array.from({ length: N }, (_, i) => i), view: 'all', slowed: false });
+    this.free(); this.hud.start(hard); this.faults.forEach(f => f.gone && f.gone()); this.fog.clear(); this.fx.a.length = 0; Object.assign(this, { state: 'play', hard: !!hard, paused: false, sim: new Sim(hard), e: blank(), faults: [], cur: null, got: null, combo: 0, maxC: 0, score: 0, qs: [], tally: [0, 0, 0, 0, 0], time: 0, wait: null, demo: false, shy: false, hush: true, quiet: false, rv: null, overs: 0, fired: 0, outV: 0, sayT: 9, jolt: 0, door: 0, hits: 0, coasts: 0, timing: 0, revs: 0, paid: new Set(), queuedGlass: false, peak: 0, togs: 0, low: 999, count: {}, endT: 0, shown: 0, hit: false, gear: 0, rev: 0, kick: 0, why: '', fogs: 0, order: Array.from({ length: N }, (_, i) => i), view: 'all', slowed: false });
     this.turnTo = aimAt(this.order); this.body.reset(); shots.start(V(...L.Oil).add(V(0, .14, .14)), 2); this.run = mission(); this.go(1.4);
   },
   menu() { this.free(); this.hud.stop(); this.faults.forEach(f => f.gone && f.gone()); this.fog.clear(); this.state = 'menu'; this.sim = new Sim(); this.e = blank(); this.faults = []; this.cur = this.got = this.rv = null; this.quiet = false; this.outV = 0; this.order = Array.from({ length: N }, (_, i) => i); this.turnTo = aimAt(this.order); this.body.reset(); this.view = 'all'; this.go(1.1); A.quiet(); }, // 回标题画面
@@ -110,7 +110,18 @@ export const G = {
     const s = this.sim, f = this.cur; this.overs++; this.jolt = 1; this.combo = 0; A.burst(); buzz([50, 40, 70]); if (f) f.bad += 1; if (grip.on) this.drop(.55); this.hit = false; if (!this.hard && this.time < TUNE.calm) { this.back(); this.tell('early', '太急了，栓弹回去了。'); return; } // 刚上手：只弹回，不裂玻璃
     if (s.panes <= 0) { this.lose('lock'); return; } this.back(s.crack || s.bare ? 1 : 0); if (s.bare || s.crack) return; s.crack = true; A.crack(); this.glass(); if (!this.tell('glass', '玻璃裂了，我带了四片。') && !this.hard && this.sayT > 3) this.say(s.panes > 1 ? `新玻璃还剩${'零一两三四'[s.panes]}片。` : '最后一片玻璃了，手轻点！', s.panes > 1 ? 'alert' : 'panic');
   },
-  glass() { if (this.sim.crack && !this.sim.bare && !this.has('Glass') && !this.has('Last')) this.add(new Glass()); else if (this.sim.crack) this.body.glazed('crack'); },
+  glass() {
+    const s = this.sim;
+    this.queuedGlass = false;
+    if (!s.crack || s.bare || this.has('Glass') || this.has('Last')) return;
+    // 满场时先显示裂纹，震动门槛照常降低；空出一个位置就优先交给新玻璃。
+    if (this.open_().length >= this.cap) {
+      this.queuedGlass = true;
+      this.body.glazed('crack');
+      return;
+    }
+    this.add(new Glass());
+  },
   back(n = 0) { // 栓弹回去：正摇着的这一根从头来，n 是另外再退回几根已经咔嗒过的
     const s = this.sim, b = Math.max(0, Math.floor(s.out + .002) - n); if (s.out < b + .03) return; s.out = b; A.shoot(); const a = ang(this.order[Math.min(b, this.order.length - 1)]), v = V(Math.cos(a) * 2.4, Math.sin(a) * 2.4, 0); this.hud.note(() => this.cur ? { x: this.hud.box.bite.x, y: this.hud.box.bite.y } : this.scr(v), '弹回一根', 0);
   },
@@ -164,6 +175,7 @@ export const G = {
     if (h && !h.main && h.s && h.s.q) { const mv = h === this.lh && h.st === this.ls && Math.abs(h.p - this.lp) > 1e-5 || h.p !== p0 || h.hd && grip.touch && Math.hypot(this.vp.x - this.lx, this.vp.y - this.ly) > .5; if (mv) this.mt = .14; this.lh = h; this.ls = h.st; this.lp = h.p; this.lx = this.vp.x; this.ly = this.vp.y; if ((this.mt = (this.mt || 0) - dt) > 0) this.stir(h.s.q * (this.hit ? 3 : 1)); }
     const e = this.e = this.gather(), air = s.air; if (this.demo) { if (s.on) s.h = Math.min(.74, Math.max(s.h, .12) + dt * .12); s.step(dt, e); s.ev = null; } else { if (!(h && h.main)) s.slide(dt); s.step(dt, e, this.g, this.moved); if (this.quiet || this.dark) { s.air = air; s.st = s.rate = 0; } this.low = Math.min(this.low, s.air); }
     shots.step(dt); this.airs(dt); if (e.wire && !s.still && s.wireT > TUNE.pull[s.k] - .6 && !this.taut) { this.taut = true; A.taut(); } if (s.ev === 'yank') { this.taut = false; this.yank(); } else if (s.ev === 'over') this.burst(); if (this.state !== 'play') return; if (s.air <= 0) { this.lose('air'); return; }
+    if (this.queuedGlass && this.open_().length < this.cap) this.glass();
     this.peak = Math.max(this.peak, this.open_().length); if (!this.demo && !this.hush && !this.quiet && !this.dark) more(); this.hints(); A.room(s, e, this.tense()); A.loop('weld', this.weld ? 1 : 0); A.loop('spray', this.spray ? 1 : 0);
   },
   hints() { // 第一次碰到才说的几句

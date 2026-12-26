@@ -1,3 +1,4 @@
+import { FrameBudget, skipIdle, resting } from './pace.js';
 // 启动、主循环、灯光、手里的工具、输入
 import { THREE, V, TAU, clamp, lerp, damp, rnd } from './kit.js';
 import { Engine, N } from './engine.js';
@@ -19,8 +20,10 @@ import { G, P, hook } from './game.js';
 import { Union } from './faults.js';
 import { UI, home } from './ui.js';
 import { A } from './engine-audio.js';
-hook(); const el = id => document.getElementById(id), cv = el('gl'), ov = el('ov'); let r, scene, cam, post, L, tools, hands, probe, drops, beads, stage, last = 0, q = 1, was = 0, q0 = 1, lock = false, acc = 0, cnt = 0, slowN = 0;
+hook(); const el = id => document.getElementById(id), cv = el('gl'), ov = el('ov'); let r, scene, cam, post, L, tools, hands, probe, drops, beads, stage, last = 0, q = 1;
 const mob = (!!globalThis.APP || matchMedia('(hover:none) and (pointer:coarse)').matches);
+const budget = new FrameBudget(mob, .90);
+q = budget.scale;
 function fit() { const a = el('app'), w = G.w = a.clientWidth, h = G.h = a.clientHeight; const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt((mob ? 1.2e6 : 3e6) / (w * h * d * d))) * q; r.setPixelRatio(d * k); r.setSize(w, h, false); post.size(w, h, d * k); G.sky.size(w * d * k, h * d * k); UI.d = d; ov.width = w * d; ov.height = h * d; if (stage) stage.place(V(-1.5, 5.1, .2), V(0, .3, .8), 1.1); if (G.hud) G.hud.room && G.hud.room(); }
 const SIZE = 2.39e6; // 第一批要下载的字节数（模型加小贴图），只用来算百分比
 async function boot() {
@@ -76,15 +79,19 @@ function frame(dt, draw = true) {
 }
 function paint(dt) { G.fx.flush(); G.fog.draw(); G.sky.pre(r, cam); G.e.herd(cam, r.domElement.height); post.c.render(); UI.frame(dt); }
 // 三种情况停下渲染循环：选关页盖在上面（JH.sleep）、切到后台、显卡把画面收走了
-const off = { nap: false, bg: false, gl: false }; let raf = 0; function run() { cancelAnimationFrame(raf); raf = 0; if (off.nap || off.bg || off.gl || !scene) return; last = performance.now(); acc = cnt = 0; raf = requestAnimationFrame(tick); }
+const off = { nap: false, bg: false, gl: false }; let raf = 0; function run() { cancelAnimationFrame(raf); raf = 0; if (off.nap || off.bg || off.gl || !scene) return; last = performance.now(); budget.reset(); raf = requestAnimationFrame(tick); }
 function sleep(on = true) { off.nap = !!on; if (A.on) on ? A.x.suspend() : document.hidden || A.x.resume(); run(); }
 // iOS 切出去久了会收回显存。接回来以后，网格和画出来的贴图会自己重传，图集和环境光要重做
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); off.gl = true; run(); if (G.state === 'play' && !G.over && !G.paused) G.hud.pause(true); el('bootp').textContent = '画面断了，正在接回来'; el('boot').hidden = false; el('boot').classList.remove('ok'); });
 cv.addEventListener('webglcontextrestored', async () => { for (let i = 0; i < 5; i++) try { await Promise.all([Engine.again(), loadGear.again()]); break; } catch (e) { await new Promise(k => setTimeout(k, 1200)); } scene.environment = Sky.env(r); fit(); off.gl = false; run(); el('boot').classList.add('ok'); });
 function tick(now) {
-  if (off.nap) return; raf = requestAnimationFrame(tick); const raw = (now - last) / 1000; last = now; if (window.JH_HOLD) return; frame(clamp(raw, .001, .05));
-  // 掉帧就降渲染分辨率；降了没变快，说明是屏幕或浏览器限帧，退回去
-  if (raw < .2 && !lock) { acc += raw; if (++cnt >= 60) { const a = acc / cnt; acc = cnt = 0; if (was) { if (a > was * .88) { q = q0; lock = true; fit(); } was = 0; } else if (a > .0225 && q > .5) { if (++slowN > 1) { was = a; q0 = q; q *= .78; slowN = 0; fit(); } } else slowN = 0; } }
+  if (off.nap) return; raf = requestAnimationFrame(tick);
+  if (window.JH_HOLD) { last=now; return; }
+  if (skipIdle(G,now-last)) return;
+  const raw=(now-last)/1000; last=now;
+  const resolution=budget.sample(raw,resting(G),!G.hud?.grip?.touch && !G.cur);
+  if(resolution!==q){ q=resolution; fit(); }
+  frame(clamp(raw,.001,.05));
 }
 addEventListener('resize', () => r && fit()); new ResizeObserver(() => { if (r && post) fit(); }).observe(el('app'));
 // 修东西时的手指、滚轮、键盘都由 hud.js 管；这里只管放演示的时候，碰一下就停

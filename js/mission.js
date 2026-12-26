@@ -26,7 +26,7 @@ export function* mission() {
   G.hush = true; s.breed = false; G.cap = 1;
   if (!T.open) {
     G.shy = true; [S + 'door', E + 'crate', E + 'label'].forEach(u => { new Image().src = u + '.webp'; }); G.hud.call([
-      { who: 'mate', text: '师傅失踪三年了。', mood: 'calm', img: S + 'door.webp' }, { who: 'partner', text: '急诊室吗？有只箱子寄给你。', mood: 'calm', img: E + 'crate.webp' }, { who: 'mate', text: '箱子上是师傅的字！', mood: 'panic', img: E + 'label.webp' },
+      { who: 'mate', text: '师傅失踪后，你值了三年夜班。', mood: 'calm', img: S + 'door.webp' }, { who: 'partner', text: '急诊室吗？有只箱子寄给你。', mood: 'calm', img: E + 'crate.webp' }, { who: 'mate', text: '箱子上是师傅的字！', mood: 'panic', img: E + 'label.webp' },
       { who: 'partner', text: '昨天刚大修，缸却一个个熄火！', mood: 'alert', on: () => { G.sput = 6; } }, { who: 'partner', text: '前面是山，停了就过不去！', mood: 'panic', on: () => { G.sput = -1; G.strike(); G.ridge = 1; } }], () => { G.sput = -1; G.ridge = 0; }); G.ui.tell('open'); yield .1; G.shy = false;
   } else { yield .9; say('前面是山，看你的了！', 'alert'); yield 1.2; }
   if (first('wind')) {

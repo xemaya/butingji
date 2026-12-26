@@ -19,6 +19,7 @@ export const TUNE = {
   dense: [.10, 1.85], hardDense: [.12, 1.75], // 快到底时和刚开局时，下沉各乘多少：给落后的人留余地
   trap: .68,                       // 关着门，空气压在舱顶，水灌到这里就进不去了
   seepTo: .5, seepShut: 1.6, sea: .13, hardSea: .15, // 倒灌：灌到这里就和外面平了；关着门灌得快这么多倍；阀盖拆开又开着门，每舱进多少
+  coreJet: .25, coreStale: [.078, .076], coreVent: .205, // 主阀盖揭开后，两个门道各自的倒灌、关门闷度增量、开门换气
   shut: 1 / 20, vent: 1 / 8,       // 关着门每秒闷多少，开着每秒散多少
   still: 1.15, hardStill: 1.4, fire: .03, can: .015, thin: .015, hardAir: 1.12, // 断电没风机、着火、吸收罐满了、气舱漏气，关着门各闷快多少
   thinVent: .12, canVent: .5, wetVent: .5, fireVent: .3,       // 开着门换气剩几成
@@ -51,6 +52,14 @@ export class Sim {
     // 漫过门槛：横着找平，竖着往下灌（下面满了就灌不进去）。冲进去的水记在 wash 里
     const rush = !e.sea && !e.seep && Math.max(...e.leak) > .08; // 裂缝还在往里灌、门又开着，才会冲得船往下坠；堵住以后开门放水不算
     LINKS.forEach(([a, b, ty], i) => { this.flow[i] = 0; if (!open || held) return; const ha = Math.max(0, lv[a] - SILL), hb = Math.max(0, lv[b] - SILL); let q = (ty === 'v' ? T.spill * ha * (1 - ease(.86, .98, lv[b])) : T.spill * .6 * (ha - hb)) * dt; q = q > 0 ? Math.min(q, ha * VOL[a] * .5) : -Math.min(-q, hb * VOL[b] * .5); lv[a] -= q / VOL[a]; lv[b] += q / VOL[b]; this.flow[i] = q / dt; const t = q > 0 ? b : a; this.wash[t] += Math.abs(q); if (rush && this.wash[t] > T.wash && !this.fell[t]) { this.fell[t] = 1; this.vs -= T.lurch; this.ev = 'lurch'; } });
+    // 只有揭开主阀时，海水会沿两条开着的通道直接冲向载人球；水位接近 38% 时这股水自行减弱。
+    if (e.sea && open && !held) {
+      const jet = T.coreJet * pm * (1 - ease(.23, .38, lv[CREW]));
+      for (let i = 0; i < LINKS.length; i++) if (LINKS[i][1] === CREW) {
+        this.flow[i] += jet;
+        lv[CREW] += jet * dt / VOL[CREW];
+      }
+    }
     for (let k = 0; k < NC; k++) if (lv[k] < .06 && this.wash[k] > 0) { this.wash[k] = Math.max(0, this.wash[k] - dt * .02); this.fell[k] = 0; }
     let W = 0; for (let k = 0; k < NC; k++) { lv[k] = clamp(lv[k]); W += lv[k] * VOL[k]; this.net[k] += ((lv[k] - was[k]) / dt - this.net[k]) * Math.min(1, dt * 2.5); this.wetT[k] = lv[k] >= LINE ? this.wetT[k] + dt : Math.max(0, this.wetT[k] - dt * .5); }
     // 下沉
@@ -58,8 +67,10 @@ export class Sim {
     if (want < 0) { const [a, b] = H ? T.hardDense : T.dense; want *= a + (b - a) * clamp(this.d / D0); } this.want = want; this.vs += (want - this.vs) * (1 - Math.exp(-dt * 1.4)); if (!held) this.d = clamp(this.d + this.vs * dt, 0, D0 * 1.4);
     // 闷。续命针管不着这个
     if (this.stuck > 0) this.stuck = Math.max(0, this.stuck - dt);
-    if (open) this.air -= dt * T.vent * (e.thin ? T.thinVent : e.can ? T.canVent : 1) * (this.ok(GAS) ? 1 : T.wetVent) * (1 - (1 - T.fireVent) * e.fire);
+    if (open) this.air -= dt * (e.sea ? T.coreVent : T.vent) * (e.thin ? T.thinVent : e.can ? T.canVent : 1) * (this.ok(GAS) ? 1 : T.wetVent) * (1 - (1 - T.fireVent) * e.fire);
     else { this.shutT += dt; this.air += dt * (H ? T.hardAir : 1) * (T.shut * (e.black ? H ? T.hardStill : T.still : 1) + T.fire * e.fire + (e.can ? T.can : 0) + (e.thin ? T.thin : 0)); }
+    // 断电封舱，先逼近红线，再放缓。留给玩家松手通风的时间。
+    if (e.sea && !open) this.air += dt * T.coreStale[+H] * (1 - ease(.55, .80, this.air));
     this.air = clamp(this.air); if (this.air >= 1 && !open) { this.shut = false; this.stuck = T.stuck; this.faint++; this.ev = 'burst'; }
     this.crewT = lv[CREW] > LINE ? this.crewT + dt : 0;
   }

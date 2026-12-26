@@ -29,3 +29,24 @@ export class Bot extends Player {
   rev(t) { const G = this.w.JH.G; return this.hit && t.constructor.name === 'Bolts' && (this.go || G.sim.still > .4) ? 2.3 : 1.45; }
   async play(hard) { const { UI, G } = this.w.JH; UI.go(!!hard); this.hot = false; this.w8 = 0; this.aided = 0; const r = await this.game(420), s = G.sim; return { ...r, why: G.why, air: Math.round(s.air), low: Math.round(G.low), over: G.overs, panes: s.panes, togs: G.togs, coasts: G.coasts, timing: G.timing, revs: +G.revs.toFixed(1), hits: G.hits || 0, out: Math.floor(s.out), fogs: G.fogs, v: G.res && +G.res.v.toFixed(2), n: { ...G.count } }; }
 }
+
+// 独立隔离页回归。三张牌都被占用时震裂玻璃，腾一张后能继续修，不超出上限。
+export async function glassCase(win) {
+  const { G, UI } = win.JH;
+  const { Pipe, Bolts, Vent } = await import('../js/vault/faults.js');
+  const was = win.JH_HOLD;
+  try {
+    win.JH_HOLD = true;
+    UI.go(false);
+    G.time = 35;
+    G.wait = () => false;
+    G.add(new Pipe()); G.add(new Bolts(5));
+    const vent = G.add(new Vent());
+    G.burst();
+    const pending = G.queuedGlass && G.sim.crack && G.open_().length === 3 && !G.has('Glass');
+    vent.next(3); G.step(1 / 60);
+    const resumed = G.has('Glass') && !G.queuedGlass && G.open_().length === 3;
+    if (!pending || !resumed) throw new Error('满场碎玻璃没有按顺序补回');
+    return { pending, resumed };
+  } finally { G.menu(); win.JH_HOLD = was; }
+}

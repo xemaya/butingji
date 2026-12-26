@@ -34,7 +34,7 @@ export function on(k) {
   else if (k === 'seam') yell('刚才烧太红了！');
   else if (k === 'tilt') { const key = () => G.hud.once('关火', () => G.shut()); G.jolt(1.2); A.alarm(); if (first('tilt') || G.hard && !T.tilt) { G.ui.tell('tilt'); G.later(.7, () => { if (G.state !== 'play') return; G.cancel(); G.hud.call([{ who: 'partner', text: '火偏了！那半片卡在点火口！', mood: 'panic' }, { who: 'partner', text: '要拿出来，就得先关火。', mood: 'alert' }, { who: 'partner', text: '再用你的焊割枪点着。', mood: 'alert' }], key); }); } else { yell('得关火，把那半片拿出来！'); G.later(.5, key); } }
   else if (k === 'lit') yell('着了！往上走！', 'joy');
-  else if (k === 'jam') yell('停火那会儿冻上的！');
+  else if (k === 'jam') yell('解冻！温度稳住，省油冲刺！');
   else if (k === 'leak2') yell('点火震松了接头！');
   else if (k === 'tube2') yell('快到了，撑住！');
 }

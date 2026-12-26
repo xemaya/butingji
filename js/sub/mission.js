@@ -56,7 +56,7 @@ export function* mission() {
 
   // 七、变故：四个舱一起涨，关门也不管用。主阀里顶着一只铜圈；拆盖以前先把气换够
   G.hush = true; const c = add('Core'); A.alarm(); yield .8; say('没看见漏，水是哪来的？'); yield () => c.st > 0; if (s.shut || s.air > .4) { yield 2.2; if (c.st < 2) mate('先开门透气，再拆阀盖。'); } yield () => c.done; yield () => !G.rv;
-  yield .5; A.seat(); yield .35; G.rise = true; A.release(); G.shake = 16; G.tween(G.m, 'iron', 1, 1.8); yield 1; G.black = false; G.flash = .25; G.tween(G.m, 'lever', 0, .3); yield .5; G.tween(G.m, 'open', 0, .8); say('浮起来了！修完渗水就能出海。','joy'); G.hush = false; G.act++; for (let k = 0; k <= CREW; k++) s.spare(k); yield 3;
+  yield .5; A.seat(); yield .35; G.rise = true; A.release(); G.shake = 16; G.tween(G.m, 'iron', 1, 1.8); yield 1; G.black = false; G.flash = .25; G.tween(G.m, 'lever', 0, .3); yield .5; G.tween(G.m, 'open', 0, .8); say('浮起来了！堵住漏水就能出水。','joy'); G.hush = false; G.act++; for (let k = 0; k <= CREW; k++) s.spare(k); yield 3;
 
   // 八、往上走，压差变小：观察窗的压圈松了，推进舱的旧伤又裂开
   if (!H) yield within(12, () => s.lv[CREW] < .30); yield* put('Pane', 0, CREW); say('玻璃边上在渗水！'); if (H || G.time < 230) { yield* put('Rift', 5, MOTOR); say('推进舱的旧伤裂了！'); } if (H) yield* put('Can', 3); else if (G.time < 200) yield* put('Flange', 2, ELEC); yield clear; say('不漏了。看，天亮了！','joy'); yield 3.5; G.win();

@@ -103,7 +103,7 @@ export class Sim {
       }
     if (this.pressed) {
       this.lock += dt;
-      const speed = this.lock < 1.7 && this.delta * this.anchor > 0.066 ? 0.53 : this.lock < 3.24 ? 0.032 : 0.5;
+      const speed = this.lock < 1.7 && this.delta * this.anchor > 0.066 ? 0.53 : this.lock < (this.hard ? 3.24 : 4.2) ? 0.032 : 0.5;
       this.delta = limit(this.delta - dt * speed * this.anchor);
     } else {
       this.openTime += dt;
@@ -116,8 +116,10 @@ export class Sim {
     const lean = this.err;
     const scrape = Math.max(0, lean - 0.56) * 12;
     // 偏航红线内允许短时漂移。持续顶舵或放任船走偏，舷侧会擦过一块礁。
-    this.rub = lean > 0.72 ? this.rub + dt : Math.max(0, this.rub - dt * 1.8);
-    if (this.rub > 2.1) {
+    // 标准档已在正确方向压舵，给船实际回正的半拍。压过头、放舵或严苛时照常计。
+    const correcting = !this.hard && this.pressed && this.lock < 1.7 && this.delta * this.anchor > 0;
+    this.rub = lean > 0.72 && !correcting ? this.rub + dt : Math.max(0, this.rub - dt * 1.8);
+    if (this.rub > (this.hard ? 2.1 : 3.7)) {
       this.scuffs++;
       this.rub = -1.2;
       this.panic = 0.45;
@@ -125,7 +127,7 @@ export class Sim {
       this.wave = 1;
     }
     const c =
-      (0.65 + damage * 0.61 + lean * lean * 2.81 + scrape + (this.pressed ? 0.53 : 0) + (this.over ? 5.8 : 0)) *
+      (0.65 + damage * 0.61 + lean * lean * 2.81 + scrape + (this.pressed ? 0.53 : 0) + (this.over && (this.hard || this.lock > 6.3) ? 5.8 : 0)) *
       (this.hard ? 1.61 : 1) *
       rush;
     // 回正后船从礁边切回来，约一秒内就能看见数字向上转。
