@@ -1,0 +1,5 @@
+/* 操作界面的样式在 hud.css，这里只管画布和载入时的底色 */
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0c1413;overflow:hidden;overscroll-behavior:none}
+body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;color:#ece8d6;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+#app{position:fixed;inset:0;overflow:hidden;touch-action:none}#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+#boot{position:absolute;inset:0;z-index:9;display:grid;place-content:center;text-align:center;padding:20px;background:#0c1413;transition:opacity .4s,visibility 0s .4s}#boot.ok{opacity:0;visibility:hidden;pointer-events:none}

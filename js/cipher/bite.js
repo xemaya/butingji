@@ -5,6 +5,7 @@ import { G } from './game.js';
 
 // r 推近后画面半宽多少，p 零件半径，s 工具大小，都是世界单位；d 镜头在哪一边；up 往哪边多让一点，凸块转一圈要看得全
 const DRUM = V(.10, .16, 1), SIDE = V(-.24, .26, 1), T = {
+  Copper: { r: .70, p: .17, s: .4, d: DRUM },
   Screw: { r: .74, p: .10, s: .34, d: DRUM }, Hair: { r: .80, p: .12, s: .42, d: DRUM, hub: .6 }, Skew: { r: .74, p: .10, s: .36, d: DRUM }, Cup: { r: .74, p: .10, s: .36, d: DRUM },
   Slip: { r: .62, p: .17, s: .42, d: SIDE }, Leak: { r: .64, p: .14, s: .40, d: SIDE }, Relay: { r: .72, p: .14, s: .40, d: V(.10, .34, 1) }, Wire: { r: .82, p: .10, s: .34, d: V(-.10, .16, 1) }, Lamp: { r: .90, p: .10, s: .34, d: DRUM },
   Motor: { r: .62, p: .11, s: .38, d: V(0, .34, 1) }, Plug: { r: .74, p: .15, s: .44, d: DRUM }, Ring: { r: .74, p: .26, s: .50, d: V(-.10, .52, 1) }, Plate: { r: .82, p: .24, s: .46, d: V(-.10, .52, 1) }, Join: { r: .78, p: .22, s: .46, d: V(-.10, .40, 1) },

@@ -1,0 +1,93 @@
+// 八台机器共用一段经历。只有打完一关才记入，浏览、重试和演示不会推进故事。
+export const CHAPTERS = {
+  engine: { code: 'T', title: '迟到的邮件', name: '阿岚', face: 'lan', meter: '高度', role: '邮航飞行员', hook: '雷雨里有架邮机，带着一只寄给你的旧箱子。', proof: '师傅的工具箱里，压着一张海图。', hint: '瞄准漏油处。灭火后先等缸壁降温，再焊。' },
+  sub:    { code: 'A', title: '海沟来电', name: '老周', face: 'zhou', meter: '余深', role: '潜航员', hook: '海图的尽头，老周捞起一只铁盒。深潜器却浮不起来了。', proof: '铁盒里只有账本的封皮，完整的账在鸦牌厂。', hint: '先抢回供电。水跨过黄线前，隔开进水舱。' },
+  v8:     { code: 'K', title: '最后五圈', name: '小野', face: 'ye', meter: '领先', role: '赛车手', hook: '鸦牌厂只请冠军入场。小野要赢下这场比赛。', proof: '小野带着冠军通行证进了厂，后车没跟进来。', hint: '弯里松油最划算。进直道前把手松开。' },
+  vault:  { code: 'E', title: '门外的人', name: '小野', face: 'ye', meter: '氧气', role: '赛车手', hook: '小野拿到了账本。有人从外面锁上了金库。', proof: '门开了。纸上只有一行行字母，送去找林姐。', hint: '玻璃在响就先停手。等震动退下再听。' },
+  cipher: { code: 'O', title: '天亮之前', name: '林姐', face: 'lin', meter: '余时', role: '报务员', hook: '林姐认得师傅的笔迹。天亮前，她得把滚筒修好。', proof: '账本最后一行只有四个字。末班，海港。', hint: '找亮灯的间隙，按住林姐再下手。' },
+  loco:   { code: 'V', title: '火线过桥', name: '石叔', face: 'shi', meter: '火距', role: '火车司机', hook: '通往海港的最后一班车，正被山火追上。', proof: '阀里藏着船名。阿岚去接船了，她缺一只准钟。', hint: '汽压快到红线时放汽，过坡顶再靠惯性滑行。' },
+  clock:  { code: 'E', title: '丢失的一拍', name: '阿岚', face: 'lan', meter: '礁距', role: '领航员', hook: '礁群里，两声滴答对不上。领航船正在偏离航道。', proof: '校时信号穿过晨雾。发射船上传来师傅的声音。', hint: '盯住摆轮换向。漏了一拍，等下一次回摆。' },
+  rocket: { code: 'R', title: '交班', name: '师傅', face: 'master', meter: '燃料', role: '急诊室创办人', hook: '三年没响过的频道接通了。师傅正在火箭上。', proof: '“以后急诊室归你。门口那盏灯，记得留给我。”', hint: '分清哪头冻住了。停泵之前先给喷管降温。' },
+};
+export const portrait = c => c.face === 'ye' ? 'assets/v8/ye-calm.webp' : `assets/crew/${c.face}.webp`;
+export const relic = id => CHAPTERS[id] ? `assets/crew/ring-${CHAPTERS[id].code.toLowerCase()}.svg` : '';
+export const pad = n => String(n).padStart(2, '0');
+export const clock = s => pad(Math.floor(s / 60)) + '′' + pad(Math.floor(s % 60)) + '″';
+const safe = v => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+
+// 计时只用游戏本身的 dt。对话、选单和抢救间的演出不吃掉下一次换工具的机会。
+export class Shift {
+  constructor() {
+    this.time = this.active = this.perfect = this.total = this.chain = this.longest = this.links = this.misses = 0;
+    this.window = this.cool = 0;
+    this.last = this.bound = -1;
+    this.tools = new Set();
+    this.series = [];
+    this.pending = false;
+  }
+  tick(dt, d, engaged) {
+    if (!(dt > 0) || !Number.isFinite(d.main)) return;
+    this.time += dt;
+    if (this.series.length === 0 || this.time >= this.nextSample) {
+      this.series.push(Math.round(d.main)); this.nextSample = this.time + .6;
+      if (this.series.length > 900) this.series.shift();
+    }
+    this.cool = Math.max(0, this.cool - dt);
+    if (d.seeing || d.notes?.length || !d.cards?.length && !d.spots?.length && !engaged) return;
+    this.active += dt;
+    if (this.window && !engaged) this.window = Math.max(0, this.window - dt);
+  }
+  wrong() { this.pending = false; this.bound = -1; this.window = this.chain = 0; this.misses++; }
+  grab(tool) {
+    this.bound = tool;
+    this.pending = this.window > 0 && this.last >= 0 && tool !== this.last;
+  }
+  rate(q, tool, combo) {
+    if (tool < 0) tool = this.bound;
+    this.total++;
+    if (q === 4) this.perfect++;
+    if (tool >= 0) this.tools.add(tool);
+    this.longest = Math.max(this.longest, safe(combo));
+    const link = q >= 3 && this.pending && this.bound === tool && tool !== this.last && this.window > 0;
+    this.chain = link ? this.chain + 1 : q >= 3 ? 1 : 0;
+    this.pending = false;
+    if (link) this.links++;
+    this.window = this.chain && tool >= 0 ? 3.4 : 0;
+    this.last = tool;
+    return link;
+  }
+  summary() {
+    return { time: Math.round(this.time), perfect: this.perfect, total: this.total, combo: this.longest,
+      links: this.links, tools: this.tools.size, misses: this.misses };
+  }
+}
+
+// 同一次结算只由本关写记录，主界面沿用旧的 best.*。旧存档不会虚构手势数据。
+export function capture(store, id, run, hard, rank, score) {
+  if (!Object.prototype.hasOwnProperty.call(CHAPTERS,id) || !/^[SABC]$/.test(rank) || run.saved) return;
+  run.saved = true;
+  const key = 'shift.' + id, old = store.get(key, null), now = run.summary();
+  store.set(key, {
+    wins: safe(old?.wins) + 1, combo: Math.max(safe(old?.combo), now.combo),
+    links: Math.max(safe(old?.links), now.links), precise: safe(old?.precise) + now.perfect,
+    clean: !!old?.clean || (now.misses === 0 && now.total > 0 && now.tools >= 4),
+    last: { ...now, hard: !!hard, rank, score: safe(score) }
+  });
+  store.set('shift.last', id);
+}
+export function achievements(records) {
+  const n = records.filter(x=>x.n || x.h).length;
+  const count = f => records.filter(f).length;
+  const max = k => Math.max(0,...records.map(x=>safe(x.stats?.[k])));
+  const badge = (name, detail, actual, goal) => ({name, detail, value:Math.min(actual,goal), goal, done:actual >= goal});
+  return [
+    badge('第一通电话', '救回一台机器', n, 1),
+    badge('一气呵成', '单局达到八连击', max('combo'), 8),
+    badge('左右开弓', '单局完成四次换工具连修', max('links'), 4),
+    badge('眼准手稳', '用过四种工具且没拿错一次', count(x=>x.stats?.clean), 1),
+    badge('金手指', '累计完成一百次精准操作', records.reduce((a,x)=>a+safe(x.stats?.precise),0), 100),
+    badge('分秒必争', '在严苛难度修好任意机器', count(x=>x.h), 1),
+    badge('接班人', '收齐八枚铜圈', n, 8),
+    badge('全线免检', '八关都取得 S 评级', count(x=>x.n?.rank==='S'||x.h?.rank==='S'), 8)
+  ];
+}

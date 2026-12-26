@@ -16,3 +16,17 @@ export function logo() {
   return `<svg viewBox="0 0 ${W + P * 2} ${b ? 242 : 104}" role="img" aria-label="${TITLE}"><g class="up" fill="none" stroke="currentColor" stroke-miterlimit="8">${word(a, P, 2, z, gap)}</g>${b ? `<g class="lit"><rect class="bx" x="0" y="113" width="${W + P * 2}" height="128" rx="7"/><rect class="gl" x="5" y="118" width="${W + P * 2 - 10}" height="118" rx="4"/><g fill="none" stroke="currentColor" stroke-miterlimit="8">${word(b, P, 127, z, gap)}</g></g>` : ''}</svg>`;
 }
 document.title = TITLE; const e = document.getElementById('logo'); if (e) e.innerHTML = logo();
+
+// 一行的金属字标。笔画来自原来的灯箱，底色和弧面反光独立。
+export function mark() {
+  return `<svg viewBox="0 0 568 122" role="img" aria-label="${TITLE}">
+    <defs>
+      <linearGradient id="ivory" x2="0" y2="1"><stop stop-color="#fffdf1"/><stop offset=".46" stop-color="#f9f2dd"/><stop offset="1" stop-color="#e5dab7"/></linearGradient>
+      <linearGradient id="hot" x2="0" y2="1"><stop stop-color="#ff946b"/><stop offset=".48" stop-color="#ff6941"/><stop offset="1" stop-color="#ec4a28"/></linearGradient>
+    </defs>
+    <g transform="translate(17 7) skewX(-7)" stroke-miterlimit="6" fill="none">
+      <g stroke="#050908" transform="translate(0,5)">${word(TITLE,0,0,100,12)}</g>
+      <g stroke="url(#ivory)">${word(TITLE.slice(0,2),0,0,100,12)}</g>
+      <g stroke="url(#hot)">${word(TITLE.slice(2),224,0,100,12)}</g>
+    </g></svg>`;
+}

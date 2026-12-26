@@ -28,7 +28,7 @@ with sync_playwright() as pw:
             c.add_init_script(f"{{ let n={args.seed}; Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296); }}")
         p=c.new_page()
         errs=[]
-        p.on('pageerror', lambda err: errs.append(str(err)))
+        p.on('pageerror', lambda err: errs.append(err.stack or str(err)))
         p.on('response', lambda r: errs.append(str(r.status)+' '+r.url) if r.status>=400 else None)
         t=time.time()
         print('Start',name,args.do,args.size,flush=True)

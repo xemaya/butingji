@@ -12,5 +12,9 @@ export const S = Object.assign(Object.create(Base), {
   crack() { for (const [t, f] of [[0, 6200], [.03, 4800], [.07, 7100], [.16, 5600]]) this.nz(.018, f, 6, .8, 0, 0, this.T(t)); this.ring([[3900, .5, .12], [5300, .4, .08]], 1, this.T(.02)); },
   fan(on) { this.tn(on ? 90 : 170, .5, .22, 'sine', on ? 180 : 70); this.nz(.02, 1800, 4, .5); },
   scope(q, p) { this.tn(64 + 20 * p, .12, .75 * q, 'sine', 40); this.nz(.016, 1900, 7, .4 * q); }, // 听筒里：静的时候一下一下很清楚
+  reply(strong) { // 敲门声闷而短，留出高频给玩家回敲的木槌。
+    this.tn(strong ? 112 : 147, .13, .55, 'sine', 72);
+    this.nz(.032, 370, 1.4, .45, 0, 'lowpass');
+  },
   room(s, e, q) { const k = Math.max(0, (q - .3) / .7); this.loop('fan', s.spin * (e.blade ? .9 : .6), 240 + 160 * s.spin); this.loop('vent', s.spin * (e.vent ? .25 : .7)); this.loop('hiss', e.leak ? .8 : 0); this.loop('rum', Math.min(1, k * k * 1.2), 70 + 60 * k); this.loop('ring', q > .62 ? (q - .62) / .38 * .7 : 0, 4600 + 1400 * q); }, // 门震得越凶，低吼越响；快到线了，玻璃开始尖叫
 });

@@ -52,6 +52,7 @@
 // 其他：hud.tool 手里第几件（-1 是空手）  hud.spotOf(k) 工具栏里那件的位置，工具从这里飞出去  hud.say(一句话, 情绪)
 //       hud.pop(点或函数, 质量 0–4, 连续几次)  零件旁边蹦一个“精准 ×5”    hud.note(点或函数, 字, 颜色 0–4)    hud.buzz(毫秒)
 // 和主界面对接用最下面的 link()。
+import { Debrief } from './debrief.js';
 import { mountMate } from './mate.js';
 import { shell } from './shell.js';
 import { WORD } from './words.js';
@@ -82,7 +83,7 @@ export class Hud {
     go(0, () => this.pause(false)); go(1, out(() => H.again())); go(2, out(() => H.quit())); go(3, () => this.sound()); go(4, () => this.shake()); go(0, out(() => H.next && H.next()), this.end); go(1, out(() => H.again()), this.end); go(2, out(() => H.quit()), this.end);
     press(this.e.pz, () => this.pause(true)); press(this.e.act, () => this.live() && H.act && H.act()); press(this.e.cards, v => { const b = v.target.closest('button'); if (b && b.t && this.live()) H.see(b.t); });
     this.e.mini.addEventListener('pointerdown', e => { e.stopPropagation(); const b = this.e.mini.getBoundingClientRect(), [w, h] = o.mini; if (this.live()) H.dial((e.clientX - b.left) / b.width * w, (e.clientY - b.top) / b.height * h); });
-    this.mute = store.get('mute', false); this.buz = store.get('buzz', true); this.icons(); this.bind(); shell.watch(() => this.room()); new ResizeObserver(() => this.room()).observe(this.app); this.room();
+    this.mute = store.get('mute', false); this.buz = store.get('buzz', true); this.icons(); this.log = new Debrief(this,store); this.bind(); shell.watch(() => this.room()); new ResizeObserver(() => this.room()).observe(this.app); this.room();
   }
   live() { return this.on && !this.paused && this.host.live(); }
 
@@ -93,7 +94,7 @@ export class Hud {
   }
   // 2 点坏处：工具对就咬住；不对，手里这件弹一下，该用的那件闪一下
   hit(t) {
-    const n = [].concat(this.host.need(t)); if (n.includes(this.tool)) { this.host.bite(t); this.idle = 0; return; } if (!this.grip.t) this.host.wrong(t, this.tool); this.flash(this.tool, 'bad'); if (!this.hard) this.flash(n[0], 'ask'); this.buzz([14, 40, 14]);
+    const n = [].concat(this.host.need(t)); if (n.includes(this.tool)) { this.log.hit(t,this.tool); this.host.bite(t); this.idle = 0; return; } this.log.wrong(this.tool); if (!this.grip.t) this.host.wrong(t, this.tool); this.flash(this.tool, 'bad'); if (!this.hard) this.flash(n[0], 'ask'); this.buzz([14, 40, 14]);
   }
   down(x, y) {
     if (this.grip.t && Math.abs(x / this.W - .5) > .1) { const l = x < this.W / 2; if (l !== this.left) this.root.classList.toggle('left', this.left = l); } // 手按在左边：矮屏的提示让到右边，示范手势换到左边
@@ -132,12 +133,12 @@ export class Hud {
   }
 
   // ================= 场次 =================
-  start(hard) { this.shut(); this.hold(false); this.les = null; this.endCall(); this.hard = !!hard; this.on = true; this.tool = -1; this.ord = []; this.pops = []; this.last = {}; this.sayT = 0; this.rest = this.idle = 0; this.key = null; this.e.cards.replaceChildren(); this.root.classList.add('on'); this.mood('calm'); for (const k of ['mate', 'tip', 'gas', 'act', 'eye']) this.e[k].classList.add('off'); this.room(); }
+  start(hard) { this.log.ready(); this.shut(); this.hold(false); this.les = null; this.endCall(); this.hard = !!hard; this.on = true; this.tool = -1; this.ord = []; this.pops = []; this.last = {}; this.sayT = 0; this.rest = this.idle = 0; this.key = null; this.e.cards.replaceChildren(); this.root.classList.add('on'); this.mood('calm'); for (const k of ['mate', 'tip', 'gas', 'act', 'eye']) this.e[k].classList.add('off'); this.room(); }
   stop() { this.shut(); this.hold(false); this.les = null; this.endCall(); this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); } // 收起全部界面，标题画面用
   shut() { this.paused = false; this.pz.classList.remove('on'); this.end.classList.remove('on'); }
   pause(on) { if (on === this.paused || on && !(this.on && this.host.live())) return; this.paused = on; if (on) { this.cancel(); this.hold(false); } this.pz.classList.toggle('on', on); this.host.hold && this.host.hold(on); }
-  win({ rank, score, best, find }) { const i = this.end.querySelector('.h-find'); i.classList.toggle('gone', !find); if (find) i.src = find; this.over(); this.end.className = 'h-page on win'; this.end.querySelector('.h-rank').textContent = rank; this.end.querySelector('p').textContent = best ? `${score}，新纪录` : score; this.lead(!!this.host.next); }
-  fail(why) { this.end.querySelector('.h-find').classList.add('gone'); this.over(); this.end.className = 'h-page on'; this.end.querySelector('.h-rank').textContent = ''; this.end.querySelector('p').textContent = why; this.lead(false); }
+  win({ rank, score, best, find }) { const i = this.end.querySelector('.h-find'); i.classList.toggle('gone', !find); if (find) i.src = find; this.over(); this.end.className = 'h-page on win'; this.end.querySelector('.h-rank').textContent = rank; this.end.querySelector('p').textContent = best ? `${score}，新纪录` : score; this.log.show(true,score,rank); this.lead(!!this.host.next); }
+  fail(why) { this.end.querySelector('.h-find').classList.add('gone'); this.over(); this.end.className = 'h-page on'; this.end.querySelector('.h-rank').textContent = ''; this.end.querySelector('p').textContent = why; this.log.show(false); this.lead(false); }
   over() { this.hold(false); this.les = null; this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); }
   lead(next) { const e = this.end; e.querySelector('.h-next').classList.toggle('gone', !next); e.querySelector('.h-re').className = next ? 'h-o h-re' : 'h-b h-re'; }
   setMute(v) { if (this.mute !== !!v) this.sound(); }
@@ -171,20 +172,20 @@ export class Hud {
     if (pal) { const u = this.P.face; img.src = typeof u === 'string' ? u : u[m] || u.calm; } else { this.cm ||= mountMate(f); this.cm.mood(m); this.cm.talk(this.lineD - .8); } img.classList.toggle('gone', !pal); f.classList.toggle('gone', !!pal); b.querySelector('b').textContent = pal ? this.P.name : ''; const p = b.querySelector('p'); p.textContent = l.text; p.classList.remove('in'); void p.offsetWidth; p.classList.add('in'); this.host.voice && this.host.voice(this.lineD - .9, m, pal ? 'partner' : undefined);
   }
   endCall(run) { if (!this.lines) return; this.lines = null; this.box2.classList.remove('on'); this.root.classList.remove('calling'); const f = this.callEnd; this.callEnd = null; if (run && f) f(); }
-  pop(at, q, n = 0) { this.note(at, WORD[q] + (n > 1 ? ` ×${n}` : ''), q); }
+  pop(at, q, n = 0) { this.note(at, this.log.rate(q,n), q); }
   note(at, s, q = 1) { this.pops = [{ at: typeof at === 'function' ? at : () => at, s: String(s), q, t: 0 }]; } // 同时只留一个，连着来也不会叠
   flash(k, c) { const b = this.tools[k]; if (!b) return; b.classList.remove(c); void b.offsetWidth; b.classList.add(c); clearTimeout(b['t' + c]); b['t' + c] = setTimeout(() => b.classList.remove(c), c === 'bad' ? 480 : 1400); }
 
   // ================= 每帧 =================
   set(k, v, f) { if (this.last[k] !== v) { this.last[k] = v; f(v); } }
   frame(dt, d) {
-    const E = this.e, g = this.g, G = this.grip, H = this.host; this.now += dt; if (this.lines && (this.lineT += dt) > this.lineD) this.nextLine(); g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.W, this.H); if (!this.on) return; const cls = (e, c, on) => e.classList.toggle(c, on);
+    const E = this.e, g = this.g, G = this.grip, H = this.host; this.log.tick(dt,d); this.now += dt; if (this.lines && (this.lineT += dt) > this.lineD) this.nextLine(); g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.W, this.H); if (!this.on) return; const cls = (e, c, on) => e.classList.toggle(c, on);
     this.set('v', Math.round(d.main), v => { E.v.textContent = v; }); this.set('low', !!d.low, v => cls(E.num, 'low', v)); this.set('bar', Math.round(clamp(d.bar ?? 1) * 200), v => E.bar.style.setProperty('--p', v / 2 + '%'));
     if (Math.floor(this.now * 4) !== this.q4) { this.q4 = Math.floor(this.now * 4); const r = d.rate || 0; this.set('d', Math.abs(r) < .05 ? '' : (r < 0 ? '↓' : '↑') + (Math.abs(r) < 10 ? Math.abs(r).toFixed(1) : Math.round(Math.abs(r))), v => { E.d.textContent = v; cls(E.d, 'up', r > 0); }); }
     this.set('gas', d.gas ? d.gas.name + Math.round(d.gas.v * 100) : '', v => { cls(E.gas, 'off', !v); if (v) { E.gas.firstChild.textContent = d.gas.name; E.gas.lastChild.style.setProperty('--p', d.gas.v * 100 + '%'); } });
     const note = d.notes && d.notes.length; this.set('see', !!note || !!d.seeing, v => cls(this.root, 'see', v)); this.set('ask', d.seeing ? d.ask || '' : '', v => { cls(E.ask, 'off', !v); if (v) E.ask.textContent = v; }); this.set('bite', !!G.t, v => cls(this.root, 'bite', v)); this.cards(d.cards || []);
     this.set('eye', !note && !d.seeing && !this.les && (!!d.look || (d.sight || 0) >= 1), v => cls(E.eye, 'off', !v)); this.set('look', !!d.look, v => cls(E.eye, 'look', v)); if (this.P) this.pal(d.act, d.seeing); this.set('act', !this.P && d.act && (!G.t || d.act.keep) && !note ? d.act.text : '', v => { cls(E.act, 'off', !v); if (v) E.act.textContent = v; });
-    const top = this.hard ? null : (d.spots || []).find(s => s.top), n = top && !G.t ? [].concat(H.need(top.t)) : null, want = n && n[0] !== this.tool ? n[0] : -1; this.set('on', this.tool, k => this.tools.forEach((b, i) => { cls(b, 'on', i === k); b.setAttribute('aria-pressed', i === k); })); this.set('want', want, k => this.tools.forEach((b, i) => cls(b, 'want', i === k)));
+    const top = this.hard ? null : (d.spots || []).find(s => s.top), n = top && !G.t ? [].concat(H.need(top.t)) : null, want = n && this.log.suggest(top.t,n[0]) && n[0] !== this.tool ? n[0] : -1; this.set('on', this.tool, k => this.tools.forEach((b, i) => { cls(b, 'on', i === k); b.setAttribute('aria-pressed', i === k); })); this.set('want', want, k => this.tools.forEach((b, i) => cls(b, 'want', i === k)));
     // 提示：同一种活前两次给，之后停手三秒才给
     const t = !this.hard && G.t && d.tip ? d.tip : null, id = t ? t.key : null; if (G.t !== this.ht || id !== this.hk) { this.ht = G.t; this.hk = id; if (id) this.seen[id] = (this.seen[id] || 0) + 1; this.idle = 0; } const show = t && (this.seen[id] < 3 || this.idle > 3); this.set('tip', show ? this.tool + t.text : '', v => { cls(E.tip, 'off', !v); cls(this.root, 'tip', !!v); if (v) { E.tip.firstChild.src = this.o.tools[this.tool].icon; E.tip.lastChild.textContent = t.text; } });
     if (this.sayT > 0) this.sayT -= dt; this.set('say', this.sayT > 0 ? this.pals ? 2 : 1 : 0, v => { cls(E.mate, 'off', v !== 1); cls(E.say, 'off', v !== 2); if (v !== 1) this.mood('calm'); if (v !== 2 && this.P) this.face('calm'); });

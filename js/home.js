@@ -1,8 +1,13 @@
-// 主界面就是选关：左边色板，右边机器。这里不认识任何一台具体的机器，清单在 machines.js
+// 标题、选关和机器画面始终复用同一台渲染器。
 // 机器页放在同源的 iframe 里，同时只开一台，两边的消息都带 from: 机器 id：
 //   机器页发来  load{p 0–1}  ready  showend  done{hard, rank, score}  exit  next
 //   这里发过去  start{hard, best 这一档以前的最高分}  show  stop  mute{on}
 import { MACHINES as L } from './machines.js';
+import { makeDesk } from './desk.js';
+import { mark } from './title.js';
+import { ignition } from './ignition.js';
+const loading = ignition();
+let desk;
 import { TITLE } from './words.js';
 import { shell } from './shell.js';
 const el = id => document.getElementById(id), app = el('app'), deck = el('deck'), blade = el('blade'), go = el('go'), hardB = el('hard');
@@ -21,7 +26,7 @@ const S = {
 const buzz = ms => { if (store.get('buzz', true) && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) shell.buzz(ms); };
 
 // ---------------- 成绩 ----------------
-const keys = m => m.best || ['best.' + m.id], recs = {}, good = r => r && K.includes(r.rank) && Number.isFinite(r.score);
+const keys = m => m.best || ['best.' + m.id], recs = {}, good = r => r && typeof r.rank === 'string' && r.rank.length === 1 && K.includes(r.rank) && Number.isFinite(r.score);
 function rec(m) { if (recs[m.id]) return recs[m.id]; const r = {}; for (const k of keys(m)) { const o = store.get(k, null) || {}; for (const s of ['n', 'h']) if (good(o[s])) r[s] = top(r[s], o[s]); } return recs[m.id] = r; }
 const top = (a, b) => a ? { score: Math.max(a.score, b.score), rank: K.indexOf(a.rank) > K.indexOf(b.rank) ? a.rank : b.rank } : { score: b.score, rank: b.rank };
 function save(m, hard, r) { const q = rec(m), s = SEG(hard), was = q[s]; q[s] = top(was, r); store.set(keys(m)[0], q); return !was || was.rank !== q[s].rank ? s : ''; } // 章换了才再盖一次
@@ -38,7 +43,7 @@ const P = L.map(m => {
   const e = document.createElement('section'); e.className = 'po'; e.style.setProperty('--c', m.color); e.innerHTML = `<div class="st"><img alt="" draggable="false"></div><div class="pn"><i class="sl"></i><div class="tx"><small>${TITLE}</small><h1 aria-label="${m.name}"></h1><p>${m.line}</p></div></div>`; deck.append(e);
   const q = { m, e, st: e.querySelector('.st'), img: e.querySelector('img'), tx: e.querySelector('.tx'), h: e.querySelector('h1'), two: null }; q.img.addEventListener('load', () => q.img.classList.add('ok')); q.img.addEventListener('error', () => { q.img.removeAttribute('src'); }); return q;
 });
-let W = 1, H = 1, U = 1, SL = 1, cur = Math.max(0, L.findIndex(m => m.id === store.get('machine', ''))), aim = cur, pr = null, state = 'title', live = null, want = null, fresh = '', mate = null, timer = 0;
+let W = 1, H = 1, U = 1, SL = 1, cur = Math.max(0, L.findIndex(m => m.id === store.get('shift.active', store.get('machine', '')))), aim = cur, pr = null, state = 'title', live = null, want = null, fresh = '', mate = null, timer = 0;
 // 名字撑满色板：一行放得下就一行，六个字起排两行
 function fit() {
   const w = app.clientWidth, h = app.clientHeight; if (!w || !h) return; W = w; H = h; U = Math.min(W / 764, H / 353); SL = H * TAN; const ex = H - 353 * U, y = ex / 2 + 174 * U, room = rim(y) - P[0].tx.offsetLeft - 9 * U;
@@ -64,7 +69,7 @@ function paint() {
 let raf = 0, was = 0; const spin = () => { if (!raf) { was = performance.now(); raf = requestAnimationFrame(run); } };
 function run(now) { raf = 0; if (!pr || drag && drag.on) return; let dt = Math.min(.05, Math.max(0, (now - was) / 1000)); was = now; for (; dt > 0; dt -= .008) { const h = Math.min(.008, dt); pr.v += ((pr.to - pr.t) * 190 - pr.v * 26) * h; pr.t += pr.v * h; } if (Math.abs(pr.to - pr.t) < .0015 && Math.abs(pr.v) < .03 || pr.to && pr.t >= 1 || !pr.to && pr.t <= 0) return settle(); paint(); raf = requestAnimationFrame(run); }
 function settle() {
-  if (!pr) return; const { lo, hi, to } = pr, k = to ? hi : lo, moved = k !== cur; pr = null; cur = aim = k; app.classList.remove('mv'); blade.style.visibility = ''; P.forEach((q, i) => { wipe(q); q.e.classList.toggle('on', i === k); if (i !== k) q.e.classList.remove('out'); }); store.set('machine', L[k].id); near(k); dots(); arm(); if (mate && moved) mate.look(1, .12, 1.7);
+  if (!pr) return; const { lo, hi, to } = pr, k = to ? hi : lo, moved = k !== cur; pr = null; cur = aim = k; app.classList.remove('mv'); blade.style.visibility = ''; P.forEach((q, i) => { wipe(q); q.e.classList.toggle('on', i === k); if (i !== k) q.e.classList.remove('out'); }); store.set('machine', L[k].id); near(k); dots(); desk?.sync(); arm(); if (mate && moved) mate.look(1, .12, 1.7);
 }
 function to(i, v = 0) { // 换到第 i 台，隔几台也只推一张
   i = clamp(i, 0, L.length - 1); if (pr) { if (aim === i) return; pr.t = pr.to; settle(); } if (i === cur) return nudge(); cancel(); const f = i > cur; pair(f ? cur : i, f ? i : cur, f ? 0 : 1); pr.to = f ? 1 : 0; pr.v = v; aim = i; dots(); S.slide(); buzz(6); spin();
@@ -73,7 +78,7 @@ function nudge() { const s = P[cur].st; if (!calm && s.animate) s.animate([{ tra
 
 // ---------------- 手指和鼠标 ----------------
 let drag = null, sup = 0; const SPAN = () => W * .62;
-app.addEventListener('pointerdown', e => { if (e.button || drag || !el('all').hidden) return; if (state === 'show') { drag = { id: e.pointerId, dead: 1 }; return stop(); } if (state !== 'title' || e.target.closest('#snd,#dots')) return; drag = { id: e.pointerId, x: e.clientX, lx: e.clientX, t: performance.now(), v: 0, on: 0, tap: !e.target.closest('button'), t0: pr ? pr.t : null }; drag.t1 = drag.t; });
+app.addEventListener('pointerdown', e => { if (e.button || drag || !el('all').hidden) return; if (state === 'show') { drag = { id: e.pointerId, dead: 1 }; return stop(); } if (state !== 'title' || desk?.overlay || desk?.mode==='home' || e.target.closest('#snd,#dots,#desk,#drawer')) return; drag = { id: e.pointerId, x: e.clientX, lx: e.clientX, t: performance.now(), v: 0, on: 0, tap: !e.target.closest('button'), t0: pr ? pr.t : null }; drag.t1 = drag.t; });
 app.addEventListener('pointermove', e => {
   const d = drag; if (!d || d.dead || e.pointerId !== d.id) return; const dx = e.clientX - d.x, now = performance.now(); if (!d.on) { if (Math.abs(dx) < 9) return; d.on = 1; d.x = e.clientX - Math.sign(dx) * 2; try { app.setPointerCapture(d.id); } catch (e) { } app.classList.add('drag'); cancel(); }
   if (now > d.t1) { d.v = d.v * .6 + (e.clientX - d.lx) / (now - d.t1) * .4; d.t1 = now; d.lx = e.clientX; } const q = -(e.clientX - d.x) / SPAN(); if (d.t0 != null) return pair(pr.lo, pr.hi, clamp(d.t0 + q)); // 还在动的时候按住，接着拖这一对
@@ -86,53 +91,65 @@ function up(e) {
 }
 app.addEventListener('pointerup', up); app.addEventListener('pointercancel', up);
 app.addEventListener('click', e => { if (performance.now() - sup < 60) { e.preventDefault(); e.stopPropagation(); } }, true); // 拖完松手不算点
-let wt = 0; app.addEventListener('wheel', e => { if (state !== 'title' || !el('all').hidden) return; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY, t = performance.now(); if (Math.abs(d) < 8 || t - wt < 480) { if (Math.abs(d) > 3 && t - wt < 480) wt = Math.max(wt, t - 330); return; } wt = t; to(aim + Math.sign(d)); }, { passive: true });
+let wt = 0; app.addEventListener('wheel', e => { if (state !== 'title' || desk?.overlay || desk?.mode==='home' || !el('all').hidden) return; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY, t = performance.now(); if (Math.abs(d) < 8 || t - wt < 480) { if (Math.abs(d) > 3 && t - wt < 480) wt = Math.max(wt, t - 330); return; } wt = t; to(aim + Math.sign(d)); }, { passive: true });
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return; if (state === 'show') { e.preventDefault(); return stop(); } if (state === 'play') { live && live.f.contentWindow.focus(); return; }
-  if (!el('all').hidden) { if (e.key === 'Escape') all(false); return; } if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); to(aim + (e.key === 'ArrowRight' ? 1 : -1)); } else if (e.key === 'Enter' && document.activeElement === document.body) start(false);
+  if (e.key === 'Escape') {e.preventDefault(); if(desk.overlay) desk.back(); else if(want) cancel(); else desk.back(); return;}
+  if (desk.overlay) return;
+  if (desk.mode==='home' && ['ArrowRight','ArrowLeft'].includes(e.key)) {e.preventDefault();desk.show('grid');return;} if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); to(aim + (e.key === 'ArrowRight' ? 1 : -1)); } else if (e.key === 'Enter' && document.activeElement === document.body) start(false);
 });
 
 // ---------------- 圆点和总览 ----------------
 function dots() {
-  const D = el('dots'), n = L.length; if (n < 2) return; if (n > 8) { if (!D.firstChild) { D.innerHTML = '<button class="n" type="button" aria-haspopup="dialog"></button>'; D.firstChild.addEventListener('click', () => all(true)); } D.firstChild.textContent = `${aim + 1}/${n}`; D.firstChild.setAttribute('aria-label', `全部机器，第 ${aim + 1} 台，共 ${n} 台`); return; }
-  if (!D.firstChild) { D.innerHTML = L.map(m => `<button type="button" aria-label="${m.name}"><i></i></button>`).join(''); [...D.children].forEach((b, i) => b.addEventListener('click', () => { S.tick(); to(i); })); } [...D.children].forEach((b, i) => b.setAttribute('aria-current', i === aim));
+  const D=el('dots');
+  if(!D.firstChild) {
+    D.innerHTML='<button class="n" type="button" aria-haspopup="dialog"></button>';
+    D.firstChild.addEventListener('click',()=>{ S.tick(); desk.show('grid'); });
+  }
+  D.firstChild.textContent='选关　'+(aim+1)+' / '+L.length;
+  D.firstChild.setAttribute('aria-label','全部机器，第'+(aim+1)+'台，共'+L.length+'台');
 }
-function all(v) {
-  const A = el('all'); A.hidden = !v; S.tick(); if (!v) { A.innerHTML = ''; arm(); el('dots').firstChild.focus({ preventScroll: true }); return; } cancel(); clearTimeout(timer);
-  A.innerHTML = L.map((m, i) => { const c = [...m.name], h = c.length > 4 ? Math.ceil(c.length / 2) : 9; return `<button class="ti${i === cur ? ' on' : ''}" type="button" data-i="${i}" style="--c:${m.color}" aria-label="${m.name}"><img alt="" loading="lazy" src="${m.still}"><s></s><b><span>${c.slice(0, h).join('')}</span><span>${c.slice(h).join('')}</span></b>${seals(m)}</button>`; }).join('') + '<button class="x" type="button" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
-  A.querySelectorAll('img').forEach(g => g.addEventListener('error', () => g.remove())); const c = A.children[cur]; c.scrollIntoView({ block: 'center' }); c.focus({ preventScroll: true });
-}
-el('all').addEventListener('click', e => { const b = e.target.closest('.ti'); all(false); if (b && +b.dataset.i !== cur) to(+b.dataset.i); });
 
 // ---------------- 真画面：停稳 0.6 秒才载入，同时只留一台 ----------------
 const post = d => { try { live.f.contentWindow.postMessage({ from: L[live.i].id, ...d }, location.origin === 'null' ? '*' : location.origin); } catch (e) { } };
 function drop() { if (!live) return; clearTimeout(live.w); live.f.remove(); live = null; }
-function arm() { clearTimeout(timer); if (live && live.i !== cur) drop(); if (want) return fire(); if (!live && !P[cur].bad) timer = setTimeout(load, 600); }
+function arm(initial=false) { clearTimeout(timer); if (live && live.i !== cur) drop(); if (want) return fire(); if (!live && !P[cur].bad) timer = setTimeout(load, initial ? 0 : 250); }
 function load() {
-  clearTimeout(timer); if (live || pr || drag && drag.on) return; const m = L[cur], f = document.createElement('iframe'), me = live = { i: cur, f, p: 0, ready: false, w: 0 }; f.title = m.name; f.tabIndex = -1; f.allow = 'autoplay; fullscreen'; f.src = m.page + location.search + '#title'; const dead = ms => { clearTimeout(me.w); me.w = setTimeout(() => live === me && !me.heard && fail(), ms); }; f.addEventListener('load', () => dead(8000)); dead(45000); P[cur].st.append(f); // 页面开了八秒还没有一条消息，就是没打开
+  el('load-alert')?.remove();
+  clearTimeout(timer); if (live || pr || drag && drag.on) return; const m = L[cur], f = document.createElement('iframe'), me = live = { i: cur, f, p: 0, ready: false, w: 0 }; f.title = m.name; f.tabIndex = -1; f.allow = 'autoplay; fullscreen'; f.src = m.page + location.search + '#title'; const dead = ms => { clearTimeout(me.w); me.w = setTimeout(() => live === me && !me.ready && fail(), ms); }; f.addEventListener('load', () => dead(24000)); dead(45000); P[cur].st.append(f); // 页面开了八秒还没有一条消息，就是没打开
 }
-function fail() { const b = want && want.k === 'start' ? want.hard ? hardB : go : null; P[live.i].bad = true; drop(); cancel(); if (b) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); } }
-function prog() { // 等着的时候，进度写在按下去的那个按钮里
+function fail() {
+  loading.ready(false);
+  const alert=document.createElement('button');
+  alert.id='load-alert';alert.className='desk-alert';alert.textContent='载入中断，点此重试';
+  alert.onclick=()=>{P[cur].bad=false;load();}; el('desk').append(alert);
+  const b = want && want.k === 'start' ? want.hard ? hardB : go : null; P[live.i].bad = true; drop(); cancel(); if (b) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); } }
+function prog() {
+  if(desk?.mode === 'home') desk.loading(want ? live?.p || 0 : null); // 等着的时候，进度写在按下去的那个按钮里
   for (const [b, h, t] of [[go, false, '开始'], [hardB, true, '严苛']]) { const w = !!want && want.k === 'start' && want.hard === h, p = w && live && live.i === aim ? live.ready ? 1 : live.p : 0; b.classList.toggle('wait', w); b.style.setProperty('--p', p.toFixed(3)); b.lastChild.textContent = w ? `${Math.min(99, Math.round(p * 100))}%` : t; } el('dots').classList.toggle('wait', !!want && want.k === 'show');
 }
 const cancel = () => { if (want) { want = null; prog(); } };
 function ask(w) { P[cur].bad = false; want = w; if (pr && !(drag && drag.on)) { prog(); return; } fire(); }
 function fire() { // 要开始或要演示：没载入就载入，载好了就走
   if (!want || pr) return; if (!live) load(); if (!live || !live.ready) return prog(); const w = want, m = L[cur]; want = null; prog(); P[cur].e.classList.add('out'); state = app.dataset.s = w.k === 'show' ? 'show' : 'play';
-  if (w.k === 'show') return post({ type: 'show' }); const r = rec(m)[SEG(w.hard)]; post({ type: 'start', hard: w.hard, best: r ? r.score : 0 }); live.f.contentWindow.focus();
+  if (w.k === 'show') return post({ type: 'show' }); store.set('shift.active',m.id); const r = rec(m)[SEG(w.hard)]; post({ type: 'start', hard: w.hard, best: r ? r.score : 0 }); live.f.contentWindow.focus();
 }
-function start(hard) { S.wake(); if (want && want.k === 'start' && want.hard === hard) return cancel(); S.clunk(); buzz(12); shell.land(); ask({ k: 'start', hard }); } // 等的时候再点一次就是不等了
-function film() { S.wake(); S.tick(); nudge(); ask({ k: 'show' }); }
+function start(hard) { if(state!=='title'||desk?.overlay) return; S.wake(); if (want && want.k === 'start' && want.hard === hard) return cancel(); S.clunk(); buzz(12); shell.land(); ask({ k: 'start', hard }); } // 等的时候再点一次就是不等了
+function film() { if(state!=='title'||desk?.overlay) return; S.wake(); S.tick(); nudge(); ask({ k: 'show' }); }
 let st = 0; function stop() { post({ type: 'stop' }); clearTimeout(st); st = setTimeout(() => state === 'show' && back(), 900); }
-function back() { if (state === 'title') return; clearTimeout(st); state = app.dataset.s = 'title'; P[cur].e.classList.remove('out'); mute(!!store.get('mute', false), true); if (fresh) { seal(P[cur], fresh); fresh = ''; S.stamp(.5); mate && mate.cheer(2.4, 700); } else mate && mate.look(1, .1, 1.6); window.focus(); document.activeElement && document.activeElement.blur(); }
+function back() { if (state === 'title') return; clearTimeout(st); state = app.dataset.s = 'title'; P[cur].e.classList.remove('out'); mute(!!store.get('mute', false), true); desk.sync(); if (fresh) { seal(P[cur], fresh); fresh = ''; S.stamp(.5); mate && mate.cheer(2.4, 700); } else mate && mate.look(1, .1, 1.6); window.focus(); document.activeElement && document.activeElement.blur(); }
 addEventListener('message', e => {
   const d = e.data, me = live; if (!me || e.source !== me.f.contentWindow || !d || d.from !== L[me.i].id) return; me.heard = true; const m = L[me.i];
-  if (d.type === 'load') { me.p = clamp(+d.p || 0, me.p, 1); if (want) prog(); }
-  else if (d.type === 'ready') { if (me.ready) return; me.ready = true; me.f.classList.add('ok'); prog(); if (want) setTimeout(() => live === me && fire(), calm ? 0 : 300); } // 先淡进来，再滑开
+  if (d.type === 'load') { me.p = clamp(+d.p || 0, me.p, 1); loading.load(Math.min(.98, me.p)); if (want) prog(); }
+  else if (d.type === 'ready') { if (me.ready) return; me.ready = true; clearTimeout(me.w); me.f.classList.add('ok'); requestAnimationFrame(()=>loading.ready()); prog(); if (want) setTimeout(() => live === me && fire(), calm ? 0 : 300); } // 先淡进来，再滑开
   else if (d.type === 'showend') { if (state === 'show') back(); }
   else if (state !== 'play') return;
-  else if (d.type === 'done') { if (K.includes(d.rank) && d.rank && Number.isFinite(d.score)) fresh = save(m, !!d.hard, { rank: d.rank, score: Math.max(0, Math.round(d.score)) }) || fresh; seal(P[me.i]); }
-  else if (d.type === 'exit') back();
+  else if (d.type === 'done') { if (good(d)) { fresh = save(m, !!d.hard, { rank: d.rank, score: Math.max(0, Math.round(d.score)) }) || fresh; store.set('shift.active',L[nextOf(cur,!!d.hard)].id); } seal(P[me.i]); }
+  else if (d.type === 'exit') {
+    back();
+    const i=L.findIndex(q=>q.id===store.get('shift.active',''));
+    if(desk.mode==='home' && i>=0 && i!==cur) to(i);
+  }
   else if (d.type === 'next') { const h = !!d.hard, i = nextOf(cur, h); fresh = ''; if (i === cur) return back(); state = app.dataset.s = 'title'; window.focus(); document.activeElement && document.activeElement.blur(); to(i); want = { k: 'start', hard: h }; prog(); }
 });
 
@@ -141,6 +158,7 @@ go.addEventListener('click', () => start(false)); hardB.addEventListener('click'
 function mute(v, quiet) { S.mute = v; if (!quiet) store.set('mute', v); const b = el('snd'); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.500 9.500z"/><path d="${v ? 'M16 9.500l5 5M21 9.500l-5 5' : 'M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11'}"/></svg>`; b.setAttribute('aria-pressed', !v); if (live && !quiet) post({ type: 'mute', on: v }); }
 el('snd').addEventListener('click', () => { mute(!S.mute); S.tick(); }); mute(S.mute, true);
 el('mate').addEventListener('click', () => { S.chirp(); buzz(8); mate && mate.cheer(1.7); });
-P[cur].e.classList.add('on'); fit(); near(cur); dots(); arm(); addEventListener('resize', fit); shell.watch(() => fit()); document.fonts && document.fonts.ready.then(fit);
+desk=makeDesk({app,get:store.get,save:store.set,rec,current:()=>aim,choose:i=>{if(i!==aim)to(i);},start,film,tick:()=>S.tick(),volume:v=>mute(v),logo:mark()});
+P[cur].e.classList.add('on'); fit(); near(cur); dots(); arm(true); addEventListener('resize', fit); shell.watch(() => fit()); document.fonts && document.fonts.ready.then(fit);
 setTimeout(() => import('./mate.js').then(M => { mate = M.mountMate(el('mate')); }).catch(e => console.warn('助手没画出来', e)), 60); // 助手要等 three，先让海报出来
-window.HOME = { to, start, film, stop, get s() { return { cur, aim, state, live: live && { i: live.i, p: live.p, ready: live.ready }, want, frames: document.querySelectorAll('iframe').length }; } };
+window.HOME = { to, start, film, stop, desk, get s() { return { cur, aim, state, live: live && { i: live.i, p: live.p, ready: live.ready }, want, frames: document.querySelectorAll('iframe').length }; } };

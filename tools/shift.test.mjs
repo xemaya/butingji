@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Shift, achievements, capture, CHAPTERS } from '../js/shift.js';
+
+function good(run, tool, q=4) { run.grab(tool); return run.rate(q, tool, 2); }
+test('一次合格换工具算一次连修，同工具不算，演出和操作时间不吃换手窗口', () => {
+  const r = new Shift();
+  const busy={main:102, cards:[{}]};
+  assert.equal(good(r, 1),false);
+  for(let i=0;i<600;i++) r.tick(1/60,{main:100},false);
+  assert.equal(good(r, 1),false);
+  r.tick(2.5,busy,false); r.grab(0); r.tick(4,busy,true);
+  assert.equal(r.rate(3,0,2),true);
+  assert.equal(good(r,5,2),false);
+  assert.equal(good(r,4),false);
+  r.tick(3.6,busy,false);
+  assert.equal(good(r,3),false);
+  r.wrong(); assert.equal(good(r,4),false);
+  assert.equal(r.links,1);
+  assert.equal(r.misses,1);
+});
+test('一个操作不能重复领奖。拿错后，即使马上拿对也要重新开始',()=>{
+  const r=new Shift(); good(r,2); good(r,4); r.rate(4,4,3);
+  assert.equal(r.links,1); r.grab(5); r.wrong(); r.rate(4,5,1); assert.equal(r.links,1);
+});
+test('保留旧成绩，容忍损坏的局部记录，严格区分成就累计与单局最高', () => {
+  const data=new Map([['best',{n:{rank:'A',score:3127}}],['shift.engine',{wins:'xx',precise:-8}]]);
+  const store={get:k=>data.get(k),set:(k,v)=>data.set(k,v)};
+  for(let game=0;game<2;game++){
+    const r=new Shift();
+    for(let i=0;i<6;i++) good(r,i);
+    capture(store,'engine',r,false,'A',3010);
+    capture(store,'engine',r,false,'A',3010);
+  }
+  const v=data.get('shift.engine');
+  assert.equal(v.precise,12); assert.equal(v.wins,2); assert.equal(v.links,5);
+  assert.equal(data.get('best').n.score,3127);
+  const list=achievements([{stats:v,n:{rank:'A'}},{h:{rank:'S'}}]);
+  assert.equal(list.filter(x=>x.done).length,4);
+  assert.equal(list.at(-1).value,1);
+  assert.equal(achievements([]).some(x=>x.done),false);
+  assert.equal(achievements(Object.keys(CHAPTERS).map(()=>({h:{rank:'S'}}))).at(-1).done,true);
+});
+test('八关线索按章顺序拼合',()=>assert.equal(Object.values(CHAPTERS).map(x=>x.code).join(''),'TAKEOVER'));

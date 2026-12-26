@@ -52,7 +52,7 @@ async function slips(id, size, o) {
 }
 
 // 窗口在后面时浏览器不走动画，换成自己推
-const later = f => { const m = new MessageChannel(); m.port1.onmessage = f; m.port2.postMessage(0); }, pump = c => { let t = 0; c.requestAnimationFrame = f => { const go = () => performance.now() - t < 16 ? later(go) : f(t = performance.now()); later(go); return 1; }; };
+const later = f => { const m = new MessageChannel(); m.port1.onmessage = f; m.port2.postMessage(0); }, pump = c => { let t = 0; c.requestAnimationFrame = f => { const go = () => { if(c.closed || !c.frameElement?.isConnected)return; performance.now() - t < 16 ? later(go) : f(t = performance.now()); }; later(go); return 1; }; };
 async function flow(id, size, o) { // 从外壳页一路点进去
   group = `${id} ${size.join('×')} 从主界面进出`; now(group); const keep = { ...localStorage }; try {
     const w = await open('../../index.html?phone', size, c => c.frames[0] && c.frames[0].HOME); if (!w) { say('主界面打得开', false, errs[0] || ''); return; } say('主界面打得开', true); const home = w.frames[0], H = home.HOME, el = q => home.document.querySelector(q); let seen = null; pump(home); watch(home);

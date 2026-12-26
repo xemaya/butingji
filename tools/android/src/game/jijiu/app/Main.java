@@ -64,8 +64,18 @@ public class Main extends Activity {
     s.setSupportZoom(false);
     s.setAllowFileAccess(false);
     s.setAllowContentAccess(false);
-    WebView.setWebContentsDebuggingEnabled(true); // 试玩包，插上电脑能看报错；正式发布前关掉
-    web.setWebChromeClient(new WebChromeClient());
+    boolean preview = getPackageName().equals("game.jijiu.eight");
+    WebView.setWebContentsDebuggingEnabled(false);
+    web.setWebChromeClient(new WebChromeClient() {
+      @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage msg) {
+        String line = msg.message();
+        if (preview && line != null && line.startsWith("JH_FRAME ") && line.length() < 380) {
+          android.util.Log.i("JHFrame", line.substring(9));
+          return true;
+        }
+        return super.onConsoleMessage(msg);
+      }
+    });
     web.setWebViewClient(new WebViewClient() {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest q) {
         return HOST.equals(q.getUrl().getHost()) ? asset(q.getUrl().getPath()) : null;

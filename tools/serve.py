@@ -1,8 +1,15 @@
 # 本地看游戏：python3 tools/serve.py [端口] [--lan]
 # 默认只有这台电脑能打开；加 --lan，同一个网络里的手机也能打开
-import http.server, os, re, subprocess, sys
+import http.server, os, re, subprocess, sys, pathlib
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 class H(http.server.SimpleHTTPRequestHandler):
+    def send_head(self):
+        path = pathlib.Path(self.translate_path(self.path)).resolve()
+        base = pathlib.Path.cwd()
+        if (not path.is_relative_to(base) or any(p.startswith('.') for p in path.relative_to(base).parts)
+                or path.suffix in ('.keystore', '.jks', '.pem', '.key') or (path.is_dir() and not (path/'index.html').exists())):
+            self.send_error(404); return None
+        return super().send_head()
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store'); super().end_headers()
     def log_message(self, *a): pass

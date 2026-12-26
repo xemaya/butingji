@@ -7,6 +7,8 @@ export const DIR = V(.37, .10, .93).normalize(); // 从右前方看过去：看�
 const FRONT = V(.10, .10, 1).normalize(), ROOM = V(.22, .06, .97).normalize(), LEFT = V(-.12, .12, 1).normalize();
 // r 推近后画面半宽多少，p 零件半径，s 工具大小，都是世界单位；n 从哪边看
 const T = {
+  Copper: { r: .70, p: .17, s: .41, n: FRONT },
+  Echo: { r: .85, p: .17, s: .58, n: FRONT },
   Ring: { r: .98, p: .17, s: .62, n: FRONT }, Clock: { r: .92, p: .30, s: .42, n: FRONT }, Fan: { r: .98, p: .16, s: .60, n: ROOM },
   Pawl: { r: .84, p: .16, s: .50, n: LEFT }, Vent: { r: 1.05, p: .24, s: .62, n: ROOM }, Pane: { r: 1.05, p: .34, s: .58, n: FRONT }, Back: { r: 1.05, p: .34, s: .58, n: FRONT },
   Crack: { r: .74, p: .05, s: .50, n: FRONT }, Leak: { r: .84, p: .06, s: .55, n: ROOM }, Jam: { r: .92, p: .20, s: .62, n: FRONT },

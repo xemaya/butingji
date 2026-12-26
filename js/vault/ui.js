@@ -1,6 +1,6 @@
 // 界面接线：把这一帧的状态整理成 ../hud.js 要的数据，和主界面说话。按钮、布局、点按规则都在 hud.js，这里不做
 import { TAU } from '../kit.js';
-import { Hud, link } from '../hud.js';
+import { Hud, link, store } from '../hud.js';
 import { S as A } from './audio.js';
 import { L, N } from './layout.js';
 import { TUNE } from './sim.js';
@@ -13,24 +13,43 @@ const W = 104, H = 62, R = (f, s) => Math.max(24, size(f) * s.k * 1.3 + 7); // �
 export const home = link('vault', { start(hard, best) { UI.best = best || 0; UI.go(hard); }, show: () => G.show.start(), stop: () => G.show.stop(), mute: v => G.hud.setMute(v) });
 
 export const UI = {
-  best: 0,
+  best: 0, told: store.get('vault.told', {}),
+  tell(k) { this.told[k] = true; if (!window.JH_BOT) store.set('vault.told', this.told); },
   init(icons) {
     if (home.inside) G.host.next = () => { G.menu(); home.send('next', { hard: G.hard }); };
-    G.hud = new Hud({ app: document.getElementById('app'), cv: document.getElementById('gl'), grip, tools: TOOLS.map((t, i) => ({ name: t.name, icon: icons[i] })), unit: '秒', mini: [W, H], host: G.host });
+    const partner = { name: '小野', text: '排风', face: { calm: 'assets/v8/ye-calm.webp', alert: 'assets/v8/ye-shout.webp', panic: 'assets/v8/ye-shout.webp', joy: 'assets/v8/ye-joy.webp' } };
+    G.hud = new Hud({ app: document.getElementById('app'), cv: document.getElementById('gl'), grip, tools: TOOLS.map((t, i) => ({ name: t.name, icon: icons[i] })), unit: '秒', mini: [W, H], host: G.host, partner });
     A.mute = G.hud.mute; for (const t of ['pointerup', 'keydown']) addEventListener(t, () => G.state !== 'menu' && A.start(), true); // 浏览器要等第一次触碰才许出声
   },
   go(hard) { if (G.show.active) G.show.stop(); A.start(); G.start(hard); },
   quit() { if (!home.inside && !window.JH_BOT) { location.href = 'index.html' + location.search; return; } G.menu(); home.send('exit'); },
   result() { // 门开了，或者气用完了，出结算
-    if (G.state === 'lost') { G.hud.fail('气用完了，凿墙救人'); return; } const { rank, score } = G.res; A.stamp(); G.hud.win({ rank, score, best: this.best > 0 && score > this.best }); this.best = Math.max(this.best, score); home.send('done', { hard: G.hard, rank, score });
+    if (G.state === 'lost') {
+      G.hud.fail(G.sim.breath > .7 ? '气用完了，红圈亮时按住小野' : G.overs > 1 ? '门震得太厉害，听咔嗒松手' : '气用完了，先修漏气的地方');
+      return;
+    }
+    const finish = () => {
+      const { rank, score } = G.res;
+      A.stamp();
+      G.hud.win({ rank, score, best: this.best > 0 && score > this.best, find: G.hasRing ? 'assets/crew/ring-e.svg' : null });
+      this.best = Math.max(this.best, score);
+      home.send('done', { hard: G.hard, rank, score });
+    };
+    if (this.told.end) return finish();
+    G.hud.call([
+      { text: '哈……账本没丢。', mood: 'joy' },
+      { text: '一页都看不懂。找林姐！' },
+    ], () => { this.tell('end'); finish(); });
   },
   frame(dt) { // 屏幕很矮的时候，咬住以后不出“震动”条：那里要放手势提示，圈自己会抖会变红
     if (G.state !== 'play') { G.hud.frame(dt, {}); return; } const s = G.sim, bit = grip.t, see = G.xT > 0, top = G.first(), F = G.open_().map(f => ({ t: f, ...G.scr(f.mid ? f.mid() : f.a()) })), q = G.tense();
     G.hud.frame(dt, {
-      main: s.air, rate: s.rate, bar: s.air / TUNE.air[s.h], low: s.air < 45, sight: see ? 0 : G.gauge, gas: q > .3 && !(bit && G.h < 300) ? { name: '震动', v: Math.min(1, q) } : null, mini: g => this.mini(g), act: G.act(),
+      main: Math.ceil(s.air), rate: s.rate, bar: s.air / TUNE.air[s.h], low: s.air < 38,
+      sight: see || G.search || !F.length ? 0 : G.gauge, look: !!G.search && !G.see, seeing: G.see, ask: '哪只钟在倒走？',
+      gas: q > .3 && !(bit && G.h < 300) && !G.search ? { name: '震动', v: Math.min(1, q) } : null, mini: g => this.mini(g), act: G.act(),
       cards: G.open_().map(f => ({ text: f.label, w: G.gain(f), t: f })),
       spots: see || bit ? [] : F.map(q => ({ t: q.t, x: q.x, y: q.y, r: R(q.t, q), top: q.t === top })),
-      tip: bit && !bit.done ? { key: bit.constructor.name, text: bit.text, way: bit.by === 'trace' ? this.along(bit) : bit.way || 0 } : null,
+      tip: bit && !bit.done ? { key: bit.constructor.name + (bit.kind ? bit.text : ''), text: bit.text, way: bit.by === 'trace' ? this.along(bit) : bit.way || 0 } : null,
       notes: see && G.ct >= 1 ? F.map(q => ({ x: q.x, y: q.y, tool: q.t.need(), text: q.t.cause, sub: q.t.main ? '' : `不修，少 ${Math.max(1, Math.round(q.t.save || 1))} 秒`, top: q.t === top })) : null,
       draw: pen => { if (bit && !bit.done && G.fl >= 1) { const q = G.scr(bit.a()); bit.draw(pen, q, R(bit, q)); } },
     });

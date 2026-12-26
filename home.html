@@ -5,11 +5,12 @@
 <title>机械急诊室</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="stylesheet" href="css/home.css">
+<link rel="stylesheet" href="css/desk.css">
 <script type="importmap">{"imports":{"three":"./tools/android/three/three.module.min.js","three/addons/":"./tools/android/three/jsm/"}}</script>
 </head>
 <body>
-<!-- 主界面就是选关：左边斜切色板，右边机器。每台机器一张海报，由 home.js 按 machines.js 搭出来 -->
-<main id="app" data-s="title">
+<section id="boot-desk"><div>机械急诊室<output>00%</output></div><span><i></i></span></section>
+<main id="app" data-s="title" data-view="home">
   <div id="deck"></div>
   <i id="blade" aria-hidden="true"></i>
   <div id="ui">

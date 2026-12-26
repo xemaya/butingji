@@ -1,0 +1,79 @@
+import { CHAPTERS, Shift, relic, capture, clock, pad } from './shift.js';
+import { WORD } from './words.js';
+
+// 在结算画面保留这一局的真实走势。横轴为操作时间，每格 0.6 秒。
+function line(samples) {
+  if(samples.length<2) return '';
+  const high=Math.max(...samples), low=Math.min(...samples);
+  const points=samples.map((x,i)=>[1+204*i/(samples.length-1),high===low?14:24-(x-low)/(high-low)*20]);
+  const at=points[samples.indexOf(low)];
+  const d=points.map(([x,y],i)=>(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)).join('');
+  return `<svg aria-hidden="true" viewBox="0 0 206 28" preserveAspectRatio="none">
+    <path d="M0 5H206M0 15H206M0 25H206" stroke="#f2ddb82e" stroke-width=".6"/>
+    <path d="${d}V28H1Z" fill="#f8c17320" stroke="none"/>
+    <path d="${d}" stroke="#ffca7c" stroke-width="1.5"/>
+    <circle r="2.5" cx="${at[0]}" cy="${at[1]}" fill="#ff653f" stroke="none"/></svg>`;
+}
+
+const turn = () => location.pathname.split('/').pop().split('.')[0];
+export class Debrief {
+  constructor(h,store){
+    this.h=h; this.store=store; this.id=turn(); this.chapter=CHAPTERS[this.id];
+    this.stats=document.createElement('div');this.stats.className='h-summary';
+    h.end.querySelector('.h-row').before(this.stats);
+    this.rail=h.root.querySelector('.h-rail');
+    this.ready();
+  }
+  ready() {
+    this.run=new Shift(); this.seen=new Set(); this.hint=null; this.lastTool=-1;
+    this.assist=this.store.get('assist',true); this.stats.replaceChildren();
+    this.reduced=this.store.get('motion',matchMedia('(prefers-reduced-motion:reduce)').matches);
+    this.h.root.classList.toggle('reduced',this.reduced);
+    this.h.root.classList.remove('h-link','h-window');
+    this.h.root.style.removeProperty('--chain');
+  }
+  hit(t,k) { this.run.grab(k); this.seen.add(k); }
+  wrong(k) { if(k>=0) this.run.wrong(); this.hintTime=9; }
+  suggest(t,k) {
+    if(this.hint!==t||this.lastTool!==k) {
+      this.hint=t; this.lastTool=k;this.hintTime=0;
+    }
+    return k>=0 && (!this.seen.has(k) || (this.assist && this.hintTime>=2.5));
+  }
+  tick(dt,d) {
+    const h=this.h, r=this.run;
+    if(!h.on || h.paused || h.calling || h.frozen || !Number.isFinite(d.main))return;
+    const busy=!!h.grip.t;
+    r.tick(dt,d,busy);
+    if(!busy && this.hint && h.host.ready()) this.hintTime+=dt;
+    const lit=r.window>0 && !busy && !!(d.cards?.length||d.spots?.length) && !d.seeing;
+    h.root.classList.toggle('h-window',lit);
+    if(lit) {
+      const step=Math.ceil(r.window*20);
+      if(step!==this.step){this.step=step; h.root.style.setProperty('--chain',String(step/68));}
+    }
+    if(r.cool===0)h.root.classList.remove('h-link');
+  }
+  rate(q,combo) {
+    const h=this.h, r=this.run, tool=h.tool;
+    if(!r.rate(q,tool,combo))return WORD[q]+(combo>1?' ×'+combo:'');
+    r.cool=.42; h.root.classList.add('h-link');
+    h.buzz([9,34,16]);
+    return '连修 ×'+r.chain;
+  }
+  show(win,score,rank){
+    const {h,stats,id,run:r,chapter:c,store}=this;
+    if(!c)return;
+    const data=r.summary(), low=r.series.length?Math.min(...r.series):null;
+    if(win){
+      capture(store,id,r,h.hard,rank,score);
+      const chip=h.end.querySelector('.h-find');
+      if(chip){chip.classList.remove('gone'); chip.src=relic(id);chip.alt='铜圈 '+c.code;}
+    }
+    const graph=line(r.series);
+    stats.innerHTML=`<section class="run-data"><header><strong>${c.title}</strong><b>${clock(data.time)}</b></header>
+      <div class="quality"><span>精准 <b>${data.perfect}</b>/${data.total}</span><span>最高连击 <b>${data.combo}</b></span><span>连修 <b>${data.links}</b></span></div>
+      ${graph?`<div class="curve">${graph}<span>${c.meter}最低<br><b>${low}</b></span></div>`:''}
+    </section><div class="run-msg">${win ? c.proof : c.hint}</div>`;
+  }
+}

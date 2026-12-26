@@ -1,11 +1,11 @@
 // 机器的样子。灰盒用简单形状拼；做精细模型时只换这个文件，名字和方法留着，别处就不用改
-// 省着画：二十七个鼓是实例化的，一种零件一次画完；不动的东西按材质并成几份；会动的每样一份
+// 一共二十四个鼓，同一种零件只画一次；静态结构按材质合并。
 import { THREE, V, TAU, clamp, lerp, box, cyl, at, ext, lathe, tube, gearPts, disc, hole, cvTex } from '../kit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { L, colx, drumAt } from './layout.js';
 const N = L.col.n, C = new THREE.Color();
 export const ROW = [0x8e1f17, 0x865c12, 0x1a5c38]; // 暗红、暗黄铜、暗绿：一排鼓连成一条颜色带
-export const ABC = 'QETUOLJGDA'; // 鼓边上的一圈字母，找到的那几个也从这里来，两边才对得上。字母自己排的，不照抄真机
+export const ABC = 'LARTSIQOEK'; // 鼓边的十个字母和剧情线索一致。
 
 // 每块几何自己带颜色，这样不同颜色的零件也能并成一份
 const dye = (g, c) => { g = g.index ? g.toNonIndexed() : g; for (const k in g.attributes) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); const n = g.attributes.position.count, a = new Float32Array(n * 3); C.set(c); for (let i = 0; i < n; i++) a.set([C.r, C.g, C.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
@@ -87,6 +87,13 @@ export class Body {
     { const P = L.post, g = this.post = new THREE.Group(); g.position.set(P.x, 0, S.z); root.add(g); const p = [[Y(.10, P.t - P.b, 0, (P.t + P.b) / 2, 0), STEEL], [at(bevel(.20, 16, .11), 0, L.motor[1] + .19, 0, TAU / 4), BRASS]]; for (const y of L.row) p.push([at(bevel(L.gear, 20, .16), 0, y + L.gear + .02, 0, TAU / 4), BRASS], [Y(.14, .11, 0, y + L.gear + .05, 0), BRASS]); add(put(p), metal, g); }
     { const [x, y] = L.clutch, g = this.clutch = new THREE.Group(); g.position.set(x, y, S.z); root.add(g); this.plate = add(put([[Y(.30, .05, 0, 0, 0, 36), 0x8a5a35]]), own(metal), g); this.ring = add(put([[Y(.33, .055, 0, .062, 0, 36), DARK], ...Array.from({ length: 8 }, (_, i) => [at(cyl(.028, .08, 6), Math.cos(i * TAU / 8) * .27, .10, Math.sin(i * TAU / 8) * .27), BRASS])]), this.gl[5], g); add(put([[Y(.33, .055, 0, -.062, 0, 36), DARK]]), this.gl[5], g); }
     this.work = new THREE.PointLight(0xfff0d6, 20, 9, 1.3); this.work.position.set((K.l + K.r) / 2 + .7, .15, 2.1); root.add(this.work); // 照亮剖面的灯
+    const mark = new THREE.TextureLoader().load('assets/crew/ring-o.svg');
+    mark.colorSpace = THREE.SRGBColorSpace;
+    this.copper = new THREE.Group();
+    const edge = new THREE.Mesh(new THREE.TorusGeometry(.152, .032, 10, 48), new THREE.MeshStandardMaterial({ color: 0xd69348, emissive: 0x501e04, roughness: .28, metalness: .76 }));
+    const seal = new THREE.Mesh(new THREE.PlaneGeometry(.39, .39), new THREE.MeshBasicMaterial({ map: mark, toneMapped: false, transparent: true }));
+    seal.position.z = .032;
+    this.copper.add(edge, seal); this.copper.visible = false; root.add(this.copper);
     this.parts(); this.reset();
   }
   parts() { // 会坏的小零件，坏的时候才露出来
@@ -104,7 +111,7 @@ export class Body {
   trail(g, p) { g.userData.b.geometry.setDrawRange(0, Math.floor(g.userData.n * p / 48) * 48); } hot(g) { g.userData.hot = 1; }
   plug(k) { this.sock.position.x = L.plug[0] - .34 * (1 - k); this.sock.rotation.z = -.22 * (1 - k); }
   slide(k) { this.plate.position.set(.62 * k, 0, .20 * k); } fresh() { this.plate.material.color.setRGB(1.25, 1.1, .9); this.plate.userData.new = 1; }
-  deal() { const a = [...ABC]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } this.word = a.slice(0, N).join(''); } // 今晚的答案，每场不一样
+  deal() { this.word = 'LASTRAIL'; } // 账本上最后一行的八个字母，指向末班车。
   reset() { this.deal(); this.wob.fill(0); this.skew.fill(0); this.lift = 0; this.plug(1); this.drip(-1); this.slide(0); this.plate.material.color.setRGB(1, 1, 1); for (const l of this.lines) { l.removeFromParent(); l.traverse(q => q.geometry && q.geometry.dispose()); } this.lines = []; for (const h of this.halo) h.visible = false; }
   // 每个鼓的外圈和指针摆在哪。wob 是松了以后晃多少，skew 是错开几格
   place() { const o = this.o; for (let i = 0; i < N * 3; i++) { const r = i / N | 0, [x, y] = drumAt(r, i % N), w = this.wob[i], a = -(this.ang[r] + this.off[i]) - this.skew[i] * .42; o.position.set(x + w * Math.cos(this.ang[r] * 3) * .045, y + w * Math.sin(this.ang[r] * 3) * .045, L.drum.z); o.rotation.set(w * .24 * Math.sin(this.ang[r] * 3), w * .24 * Math.cos(this.ang[r] * 3), a); o.scale.setScalar(1); o.updateMatrix(); this.rim.setMatrixAt(i, o.matrix); this.dial.setMatrixAt(i, o.matrix); this.hand.setMatrixAt(i, o.matrix); } this.rim.instanceMatrix.needsUpdate = this.hand.instanceMatrix.needsUpdate = this.dial.instanceMatrix.needsUpdate = true; }
@@ -120,6 +127,11 @@ export class Body {
   }
   frame(G) {
     this.lit(G);
+    if (G.see) this.skew[N + G.oddCol] = G.drift / .42;
+    else if (this.searchIndex != null) this.skew[this.searchIndex] = 0;
+    this.searchIndex = G.see ? N + G.oddCol : null;
+    this.copper.visible = G.state === 'play' && G.spied && !G.hasRing;
+    if (this.copper.visible && !G.cur) this.copper.position.set(...drumAt(1, G.oddCol)).add(V(0, 0, .14));
     for (let r = 0; r < 3; r++) this.ang[r] = G.turn[r] * TAU; this.place(); const m = G.main * TAU;
     for (let r = 0; r < 3; r++) { this.dr[r].rotation.x = G.turn[r] * TAU * 2; this.sx[r].rotation.x = m; this.sx[r].position.x = .10 * (G.gapx ? G.gapx[r] : 0); this.nut[r].position.x = L.nut + this.sx[r].position.x; } this.post.rotation.y = m; this.ring.rotation.y = this.plate.rotation.y = m;
     this.ring.position.y = .16 * this.lift; const ot = G.faults.find(f => f.kind === 'Ring' && f.out); this.plate.material.emissive.setRGB(ot ? .5 + .3 * Math.sin(G.now * 8) : 0, ot ? .10 : 0, 0);

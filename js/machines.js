@@ -13,5 +13,7 @@ export const MACHINES = [
   { id: 'v8', name: 'V8发动机', line: '最后几圈，水温压不住了。', color: '#e2683f', still: 'assets/cards/v8-wide.webp', page: 'v8.html', act: ['松油'] },
   { id: 'vault', name: '金库门', line: '有人锁在里面，气不多了。', color: '#8fc48a', still: 'assets/cards/vault-wide.webp', page: 'vault.html', act: ['排风', '关风'] },
   { id: 'cipher', name: '密码破译机', line: '天亮密码就换了，它不能停。', color: '#a9a4dc', still: 'assets/cards/cipher-wide.webp', page: 'cipher.html', act: ['停'] },
+  { id: 'loco', name: '蒸汽机车', line: '汽压要爆表，山火紧追车尾。', color: '#e4904f', still: 'assets/cards/loco-wide.webp', page: 'loco.html', act: ['放汽'] },
+  { id: 'clock', name: '航海钟', line: '钟差了一拍，船正冲向暗礁。', color: '#68c2b5', still: 'assets/cards/clock-wide.webp', page: 'clock.html', act: ['稳舵'] },
   { id: 'rocket', name: '火箭发动机', line: '点着了就不能关，喷管快烧穿了。', color: '#8cc4dc', still: 'assets/cards/rocket-wide.webp', page: 'rocket.html', act: ['加冷', '停冷'] },
 ];

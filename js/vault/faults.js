@@ -39,20 +39,65 @@ class Turn extends Fault {
 }
 // 摇齿环退锁栓，全场的正事。to 退到第几根算这一段做完
 export class Ring extends Turn {
-  constructor(to) { super({ label: '锁栓没退完', cause: '锁栓没退完', main: true, to, from: G.sim.out, secs: 5, slow: 99, k: 0 }); }
+  constructor(to) {
+    super({ label: '锁栓没退完', cause: '发条没上满', text: '顺时针摇，圈亮时松手', main: true, to, from: G.sim.out, secs: 5, slow: 99, k: 0 });
+    this.flash = -1; this.touching = false; this.surge = null;
+  }
   hid() { return !!G.e.jam || G.e.stop > 2; }
   glow(v) { this.lit = v; }
   wind(r) {
-    const s = G.sim, was = s.out; if (s.out >= G.stop - .02) { s.out = G.stop; G.push += r; G.stir(r / TURN * .4); if ((this.k += r) > .16) { this.k = 0; A.creak(); } return; } // 顶住了：越使劲越震
-    s.turn(r, G.e); if (s.out >= G.stop) { s.out = G.stop; G.push += r; } if ((this.k += r) > .10) { this.k = 0; A.click(); } if (Math.floor(was + .06) !== Math.floor(s.out + .06)) { A.bolt(Math.floor(s.out)); G.hud.buzz(30); }
-    if (s.out >= Math.min(s.all, this.goal()) - 1e-3) { s.out = Math.min(s.all, this.goal()); this.finish(); }
+    if (this.done || this.surge) return;
+    const s = G.sim, was = s.out; G.revs += r;
+    s.turn(r, G.e);
+    if (s.out >= G.stop) {
+      s.out = G.stop; this.flash = -1;
+      if (G.push <= .1) { A.creak(); G.hud.buzz([20, 26, 40]); }
+      G.push = .11; return;
+    }
+    if ((this.k += r) > .12) { this.k = 0; A.click(); }
+    const next = Math.floor(s.out + .06);
+    if (Math.floor(was + .06) !== next) {
+      this.flash = G.now + (G.hard ? .25 : .38); this.target = next + 1;
+      A.bolt(next); G.hud.buzz(30);
+      s.q *= .73;
+    }
+    if (s.out >= this.goal() - .06) { s.out = this.goal(); this.finish(); }
   }
   goal() { return this.to >= N ? G.sim.all : this.to; }
-  upd(dt) { super.upd(dt); this.p = clamp((G.sim.out - this.from) / Math.max(.1, this.goal() - this.from)); }
+  upd(dt) {
+    super.upd(dt);
+    const s = G.sim, g = G.hud.grip, held = g.t === this && g.touch;
+    // 棘爪响后松手，飞轮接力一根。持续摇也能过，只是更费力。
+    if (g.t === this && this.touching && !held && G.now <= this.flash && this.target <= G.stop && !G.e.jam && s.out >= this.target - 1.1) {
+      this.surge = { from: s.out, to: Math.min(this.goal(), this.target), t: 0 };
+      this.flash = -1; s.q *= .38; G.coasts++; G.breathe(1.5); G.score += 180;
+    }
+    this.touching = held;
+    const f = this.surge;
+    if (f) {
+      const t = clamp((f.t += dt) / .44);
+      s.out = lerp(f.from, f.to, 1 - (1 - t) ** 2);
+      if (t >= 1) {
+        A.bolt(f.to); G.hud.buzz([18, 28, 24]); this.surge = null;
+        if (s.out >= this.goal()) this.finish();
+        G.note('连退 +1', this.a(), 4);
+      }
+    }
+    this.p = clamp((s.out - this.from) / Math.max(.1, this.goal() - this.from));
+  }
+  draw(pen, s, r) {
+    super.draw(pen, s, r);
+    if (this.target <= G.stop && this.flash > G.now) {
+      pen.arc(s.x, s.y, r + 11); pen.ink(6, '#7effcc');
+    } else {
+      const rel = G.sim.out % 1;
+      pen.arc(s.x, s.y, r + 10, -TAU / 4, TAU * (rel - .25)); pen.ink(3, '#ffde84', .9);
+    }
+  }
 }
 // 定时钟：停一只，齿环沉一分；放着不管，旁边的跟着停；三只全停，齿环锁死
 export class Clock extends Turn {
-  constructor(k0 = 0) { super({ label: '定时钟停了', cause: '发条走完', loud: .8, secs: 6, slow: 12, n: 2, order: k0 ? [2, 1, 0] : [0, 1, 2], m: 1, age: 0 }); }
+  constructor(k0 = 0) { super({ label: '定时钟停了', cause: '发条走完', loud: .8, secs: 6, slow: 12, n: 1.5, order: k0 ? [2, 1, 0] : [0, 1, 2], m: 1, age: 0 }); }
   a() { const [x, y] = L.clocks[this.order[Math.min(this.st, 2)]]; return V(x, y, .22); }
   off(k) { const i = this.order.indexOf(k); return i >= this.st && i < this.m; }
   fx(e) { e.stop = this.m - this.st; }
@@ -62,18 +107,26 @@ export class Clock extends Turn {
 }
 // 风扇松了：排风一开就抖，玻璃补好又裂的真正原因
 export class Fan extends Turn {
-  constructor() { super({ label: '风扇松了', cause: '风扇松动', loud: .8, n: 2.6, secs: 6 }); }
+  constructor() { super({ label: '风扇松了', cause: '风扇松动', loud: .8, n: 1.65, secs: 6 }); }
   fx(e) { e.blade = 1; } glow(v) { this.red(G.body.fan.children[1], v); }
 }
 
 // ================= 拖 =================
 class Pull extends Fault {
-  constructor(o) { super({ by: 'drag', loud: 2, D: 104, gain: .62, secs: 5, ...o }); } // D 零件要走多少像素，gain 有多沉
+  constructor(o) { super({ by: 'drag', loud: 1.65, D: 100, gain: .84, secs: 5, ...o }); } // D 零件要走多少像素，gain 有多沉
   down() { A.grab(); this.lx = G.hud.grip.dx; this.ly = G.hud.grip.dy; } grab() { this.p = 0; }
   move() { const g = G.hud.grip; G.stir(Math.hypot(g.dx - this.lx, g.dy - this.ly) / this.gain / DRAG); this.lx = g.dx; this.ly = g.dy; this.p = clamp((g.dx * Math.cos(this.way) + g.dy * Math.sin(this.way)) / this.D); if (this.p >= 1) { A.pull(); this.finish(); this.end && this.end(); } }
   put() { if (!this.done) this.show(this.p); }
   loose() { if (!this.done) { this.p = 0; this.show(0); } }
   draw(pen, s, r) { super.draw(pen, s, r); if (!G.hud.grip.touch) pen.arrow(s.x, s.y, r, this.way); }
+}
+// 三只钟里逆走的那只。先看穿，再用拉钩把铜圈带出来。
+export class Copper extends Pull {
+  constructor(k) { super({ label: '铜圈卡住了', cause: '压住发条', text: '向上拖，取出铜圈', way: -TAU / 4, k, D: 92, gain: .91, loud: .8 }); }
+  a() { return V(...L.clocks[this.k], .27); }
+  show(p) { G.body.copper.position.copy(this.a()).add(V(0, .43 * p, .10 + .30 * p)); }
+  tip() { return G.body.copper.position.clone(); }
+  end() { G.hasRing = true; G.body.copper.visible = false; G.breathe(3); }
 }
 // 棘爪的弹簧掉了：每隔几秒弹回去一根
 export class Pawl extends Pull {
@@ -91,14 +144,14 @@ export class Vent extends Pull {
 }
 // 玻璃片：取下来才够得着后面的拨齿。取下来以后备用栓只靠细线拽着，线浅得多
 export class Pane extends Pull {
-  constructor() { super({ label: '玻璃片挡着', cause: '拨齿在它后面', text: '往下拖，别快', way: TAU * .125, D: 118, gain: .52, loud: 2.2, secs: 6 }); }
+  constructor() { super({ label: '玻璃片挡着', cause: '拨齿在它后面', text: '往右下拖，别快', way: TAU * .125, D: 105, gain: .82, loud: 1.85, secs: 6 }); }
   fx(e) { e.jam = 1; } glow(v) { this.red(G.body.glass, v * .35); }
   show(p) { const a = L.Pane, b = L.aside, h = clamp(p * 3); G.body.pane.position.set(lerp(a[0], b[0], p), lerp(a[1], b[1], p), lerp(a[2], b[2], h)); }
   tip() { return G.body.pane.position.clone().add(V(.36, .28, .05)); } end() { this.show(1); G.bare = true; G.add(new Tooth()); G.once('bare', '备用栓只剩细线拽着，别震。', 'panic'); }
 }
 // 装回去：可以不装，直接摇，那就一点都震不得
 export class Back extends Pull {
-  constructor() { super({ label: '玻璃片没装', cause: '备用栓没人拽', text: '往上拖，装回去', way: -TAU * .375, D: 118, gain: .52, loud: 2.2, secs: 6 }); }
+  constructor() { super({ label: '玻璃片没装', cause: '备用栓没人拽', text: '往左上拖，装回去', way: -TAU * .375, D: 105, gain: .82, loud: 1.85, secs: 6 }); }
   a() { return V(...L.aside); } glow(v) { this.red(G.body.glass, v * .35); } show(p) { const a = L.aside, b = L.Pane, h = clamp((p - .66) * 3); G.body.pane.position.set(lerp(a[0], b[0], p), lerp(a[1], b[1], p), lerp(a[2], b[2], h)); }
   tip() { return G.body.pane.position.clone().add(V(-.36, -.28, .05)); } end() { this.show(1); G.bare = false; G.glass(); }
 }
@@ -140,12 +193,32 @@ export class Leak extends Trace {
 // ================= 按住听 =================
 // 看得见的在这里，病根在别处。门越静听得越快；听完才知道该修哪
 export class Jam extends Fault {
-  constructor(kind) { super({ by: 'hold', kind, label: kind === 'rod' ? '齿环不动' : '玻璃又裂了', cause: kind === 'rod' ? '对面连杆弯了' : '风扇在抖', text: '按住听，别震', secs: 9, slow: 14, w: 0 }); }
-  a() { return this.kind === 'rod' ? V(...polar(L.ang[3], 2.2, .1)) : V(...L.Pane); }
-  fx(e) { if (this.kind === 'rod') e.jam = 1; else e.blade = 1; } heal(s) { if (this.kind !== 'rod') s.cracks = 0; return s; }
-  still() { return clamp(1.12 - G.sim.q * 2.4, .06, 1); }
-  hold(dt) { this.p = clamp(this.p + dt / 2.1 * this.still()); if (Math.floor(this.tk || 0) !== Math.floor(G.tk * 2)) { this.tk = G.tk * 2; A.scope(this.still(), this.p); } if (this.p >= 1) { this.finish(); G.add(this.kind === 'rod' ? new Rod(10) : new Fan()); G.once(this.kind, this.kind === 'rod' ? '是对面的连杆弯了。' : '是风扇在抖。', 'alert'); } }
-  upd(dt) { super.upd(dt); if (G.held !== this) this.p = Math.max(0, this.p - dt * .05); }
+  constructor(kind) {
+    const [label, cause] = { rod: ['齿环不动', '对面连杆弯了'], echo: ['门内有敲击声', '小野在敲门'], fan: ['玻璃又裂了', '风扇在抖'] }[kind];
+    super({ by: 'hold', kind, label, cause, text: '按住听', secs: 6, slow: 14 });
+  }
+  a() { return this.kind === 'rod' ? V(...polar(L.ang[3], 2.2, .1)) : this.kind === 'echo' ? V(0, -.10, .10) : V(...L.Pane); }
+  fx(e) { if (this.kind === 'rod') e.jam = 1; else if (this.kind === 'fan') e.blade = 1; }
+  heal(s) { if (this.kind === 'fan') s.cracks = 0; return s; }
+  still() { return clamp(1.12 - G.sim.q * 2.3, .43, 1); }
+  hold(dt) {
+    const clarity = this.still();
+    this.p = clamp(this.p + dt / 1.96 * clarity);
+    if (this.tk !== Math.floor(G.tk * 2)) {
+      this.tk = Math.floor(G.tk * 2);
+      A.scope(clarity, this.p); G.hud.buzz(7 + Math.round(clarity * 7));
+    }
+    if (this.p >= 1) {
+      this.finish();
+      if (this.kind === 'echo') { G.add(new Echo()); return; }
+      G.add(this.kind === 'rod' ? new Rod(10) : new Fan());
+      G.once(this.kind, this.kind === 'rod' ? '敲对面，跟着钟声！' : '原来是风扇在抖！', 'alert');
+    }
+  }
+  upd(dt) {
+    super.upd(dt);
+    this.text = this.still() < .66 && G.sim.fan ? '松开排风，按住听' : '按住，听清敲击声';
+  }
   draw(pen, s, r) { // 听到的声音画成一条线：门静的时候，只剩一下一下的敲击
     super.draw(pen, s, r); const g = pen.g, w = Math.min(150, G.w * .2), q = 1 - this.still(), t = G.now, y0 = s.y + r + 30; g.beginPath(); for (let i = 0; i <= 90; i++) { const u = i / 90, ph = mod(u * 2.2 - t * 1.1, 1), k = Math.exp(-(((ph - .5) / .035) ** 2)) * Math.sin((ph - .5) * 120) * 17 * (.35 + .65 * (1 - q)), n = q * 11 * Math.sin(u * 97 + t * 61) * Math.sin(u * 41 - t * 37); g[i ? 'lineTo' : 'moveTo'](s.x + (u - .5) * w * 2, y0 + k + n); } pen.ink(3, q > .6 ? RED : '#bff2ff');
   }
@@ -168,17 +241,66 @@ class Tap extends Fault {
   constructor(o) { super({ by: 'tap', loud: 0, secs: 7, text: '红圈缩到底时点', n: 0, m: 3, err: 0, soft: .16, hard: .42, ...o }); }
   phase() { return mod(G.tk, 1); } late() { const f = this.phase(); return (f > .5 ? f - 1 : f) * BEAT; } // 离到点差几秒，负数是还没到
   down() {
+    if (this.lastBeat === Math.round(G.tk)) return false;
     const e = Math.abs(this.late()); G.swing = 1; if (e > .20) { G.bump(this.hard); this.slip(this.late() < 0 ? '早了' : '晚了'); return false; }
+    this.lastBeat = Math.round(G.tk);
     this.n++; this.err += e; this.p = this.n / this.m; G.bump(this.soft * (1 + e * 4)); A.clang(e < .1 ? 1 : .7); this.hit && this.hit(this.p); if (this.n >= this.m) this.finish(); return false; // 返回 false：这一下已经办完
   }
   draw(pen, s, r) { tremor(pen, s.x, s.y, r); pen.gauge(s.x, s.y, r, 0); pen.beat(s.x, s.y, r, 1 - this.phase(), this.n, this.m, Math.abs(this.late()) < .12); }
 }
 export class Rod extends Tap { // 连杆弯了：齿环顶不过去
   constructor(k) { super({ label: '连杆弯了', cause: '连杆弯了', k }); } a() { return V(...polar(L.ang[this.k] - .1, 1.98, 0)); }
-  born() { G.body.bend = this.k; G.body.bendK = 1; } fx(e) { e.jam = 1; } hit(p) { G.body.bendK = 1 - p; if (p >= 1) { G.stop = 1e9; G.push = 0; } } gone() { G.body.bendK = 0; G.body.bend = -1; }
+  born() { G.body.bend = this.k; G.body.bendK = 1; } fx(e) { e.jam = 1; }
+  hit(p) {
+    G.body.bendK = 1 - p; G.runTo(3 + this.n);
+    if (Math.abs(this.late()) < .09) { G.breathe(1); G.sim.q *= .6; }
+    if (p >= 1) {
+      G.stop = 1e9; G.push = 0;
+      const ring = G.faults.find(f => f.main && !f.done);
+      if (ring) ring.kill();
+      G.once('sent', '连退三根！', 'joy');
+    }
+  }
+  gone() { G.body.bendK = 0; G.body.bend = -1; }
 }
 export class Tooth extends Tap { // 玻璃片后面那只齿：要用力才拨得动，偏偏这时候震不得，每一下都得等门静下来
   constructor() { super({ label: '拨齿卡住', cause: '拨齿卡死', soft: .25, hard: .50, slow: 14 }); } a() { return V(L.Pane[0], L.Pane[1], -.10); }
   fx(e) { e.jam = 1; } hit(p) { G.body.tooth.rotation.z = -1.1 * p; } glow(v) { this.red(G.body.tooth.children[0], v); }
 }
-export const FAULTS = { Ring, Clock, Fan, Pawl, Vent, Pane, Back, Crack, Leak, Jam, Damper, Dry, Rod, Tooth };
+
+// 一人在里，一人在外。间隔短、短、长，门上最后一拍是玩家的。
+export class Echo extends Tap {
+  constructor() {
+    super({ label: '门心松动', cause: '回敲稳住门心', text: '跟着敲门声点', m: 6, soft: .13, hard: .31, slow: 16 });
+    this.pulses = [.80, .80, 1.25]; this.elapsed = 0; this.pulse = 0; this.ping = 0;
+  }
+  a() { return V(0, -.10, .10); }
+  get interval() { return this.pulses[this.pulse % 3]; }
+  phase() { return this.elapsed / this.interval; }
+  late() { return this.elapsed < this.interval / 2 ? this.elapsed : this.elapsed - this.interval; }
+  upd(dt) {
+    super.upd(dt);
+    if (G.cur !== this || G.fl < 1) return;
+    this.elapsed += dt;
+    if (this.elapsed >= this.interval) {
+      this.elapsed -= this.interval; this.pulse++;
+      this.ping = .16; A.reply(this.pulse % 3 === 0);
+      G.hud.buzz(8);
+    }
+    this.ping = Math.max(0, this.ping - dt);
+  }
+  glow(v) { G.body.boss.material.emissive.setRGB(v ? .32 + this.ping * 3 : 0, v * .15, 0); }
+  down() {
+    const beat = this.pulse + Math.round(this.phase());
+    if (beat < 1 || this.lastBeat === beat) return false;
+    const e = Math.abs(this.late());
+    G.swing = 1;
+    if (e > (G.hard ? .16 : .21)) { G.bump(this.hard); this.slip(this.late() < 0 ? '早了' : '晚了'); return false; }
+    this.lastBeat = beat; this.n++; this.p = this.n / this.m; this.err += e;
+    G.bump(this.soft); A.clang(e < .1 ? 1 : .72);
+    if (e < .10) { G.sim.q *= .5; G.breathe(.50); }
+    if (this.n === this.m) { this.bad += this.err / this.m > .12 ? 1 : 0; this.finish(); G.sim.breath *= .4; }
+    return false;
+  }
+}
+export const FAULTS = { Ring, Clock, Fan, Pawl, Vent, Pane, Back, Crack, Leak, Jam, Damper, Dry, Rod, Tooth, Copper, Echo };

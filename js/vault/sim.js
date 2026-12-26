@@ -6,30 +6,40 @@
 import { clamp } from '../kit.js';
 import { N, TURNS } from './layout.js';
 export const TUNE = {
-  air: [195, 123], base: [1, 1.12], // 开场的气；排风关着，每秒掉多少。都是 [标准, 严苛]
-  fan: .48, warm: 1.1, hum: .17, loose: .60, // 排风：每秒省多少，转起来要几秒，一直抖多少，手上的活多震几成
-  shake: .165, pow: 2.5, move: .15, still: 2.1, spring: .161, // 手上的活震多快；手动着、手停着，每秒静下来多少；栓每秒往回滑几根
+  air: [174, 116], base: [1, 1.14], // 左上是还剩几秒。留得住每次赢回的气。
+  fan: .26, warm: .72, hum: .20, loose: .72, // 转起来要一点时间，满速时给工具带来额外震动。
+  shake: .133, pow: 2.46, move: .28, still: 2.4, spring: .045, assist: 1.86, // 发条助力。棘爪仍在，停手不会从头来。
   leak: .50, vent: .25, blade: .34, dry: 1.55, damp: .45, stop: [1, 1.3, 1.7, 1e9], pawl: 8, // 各种故障：见 docs/vault.md
   calm: [.5, .2], load: [1.25, 3], // 看穿以后手稳几成；修好一处，看穿攒得多快
   crack: .16, scar: .012, most: .07, after: .15, bare: .64, hard: 1.45,
 };
 export const blank = () => ({ leak: 0, vent: 0, blade: 0, dry: 0, damp: 0, stop: 0, pawl: 0, jam: 0, bare: 0 }); // 现在有哪些毛病
 export class Sim {
-  constructor(hard) { this.h = hard ? 1 : 0; this.air = TUNE.air[this.h]; Object.assign(this, { q: 0, out: 0, cracks: 0, scar: 0, spare: 0, fan: false, spin: 0, rate: 0, ev: null, slipT: 0, t: 0 }); }
+  constructor(hard) { this.h = hard ? 1 : 0; this.air = TUNE.air[this.h]; Object.assign(this, { q: 0, out: 0, cracks: 0, scar: 0, spare: 0, fan: false, spin: 0, rate: 0, ev: null, slipT: 0, t: 0, breath: 0, sealed: false, recoup: 0 }); }
   copy() { return Object.assign(Object.create(Sim.prototype), this); }
   get all() { return N + this.spare; }
   limit(e) { return e.bare ? TUNE.bare : 1 - TUNE.crack * this.cracks - this.scar; }
-  drain(e) { return TUNE.base[this.h] - TUNE.fan * this.spin * (e.vent ? TUNE.vent : 1) + e.leak * TUNE.leak; }
-  turn(rev, e) { const d = rev / TURNS / TUNE.stop[Math.min(3, e.stop)]; this.out = clamp(this.out + (e.jam ? 0 : d), 0, this.all); return d; } // 摇把转了几圈
+  drain(e) {
+    const stale = Math.max(0, (this.breath - .66) / .34);
+    return TUNE.base[this.h] + stale * .63 - TUNE.fan * this.spin * (e.vent ? TUNE.vent : 1) + e.leak * TUNE.leak;
+  }
+  turn(rev, e) { const d = rev * TUNE.assist / TURNS / TUNE.stop[Math.min(3, e.stop)]; this.out = clamp(this.out + (e.jam ? 0 : d), 0, this.all); return d; }
+  vent(dt, e) {
+    this.spin = clamp(this.spin + (this.fan ? dt : -dt * 1.35) / TUNE.warm);
+    const k = this.spin * (e.vent ? TUNE.vent : 1);
+    if (this.sealed) this.breath = clamp(this.breath + dt * (.048 + e.leak * .04 - k * .46));
+  }
   // u 手有多急，loud 这种活有多震
   step(dt, e, u = 0, loud = 1, calm = false) {
-    this.t += dt; this.ev = null; this.spin = clamp(this.spin + (this.fan ? dt : -dt) / TUNE.warm);
+    this.t += dt; this.ev = null; this.vent(dt, e);
     const T = TUNE, k = (u > .08 ? T.move : T.still) * (e.damp ? T.damp : 1), hum = this.spin * (T.hum + e.blade * T.blade * (.75 + .25 * Math.sin(this.t * 2.6))), v = Math.min(3, u);
     this.q = Math.max(0, this.q + (T.shake * v ** T.pow * loud * (this.h ? T.hard : 1) * (calm ? T.calm[this.h] : 1) * (1 + T.loose * this.spin) + k * (hum - this.q)) * dt);
     if (this.q >= this.limit(e)) { this.ev = 'over'; this.q = T.after; }
     if (!calm) this.out = Math.max(Math.floor(this.out + .06), this.out - T.spring * dt);
     if (e.pawl && (this.slipT += dt) > T.pawl) { this.slipT = 0; this.ev ||= 'slip'; } if (!e.pawl) this.slipT = 0;
-    this.rate = -this.drain(e); this.air = Math.max(0, this.air + this.rate * dt);
+    const bonus = Math.min(dt * 4, this.recoup); this.recoup -= bonus;
+    this.rate = -this.drain(e) + bonus / Math.max(1e-6, dt);
+    this.air = clamp(this.air + this.rate * dt, 0, T.air[this.h]);
   }
 }
 // 从现在往后推二十五秒：假设有个人一口气一根地摇，还剩多少气、退了几根。合成一个数，越大越好

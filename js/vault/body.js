@@ -49,6 +49,14 @@ export class Body {
     { const [x, y, z] = L.Fan; const bl = Array.from({ length: 5 }, (_, i) => { const g = box(.36, .19, .02, .008); g.rotateX(.55); return spin(put(g, .23, 0, 0), i / 5 * TAU); }); this.fan = grp(mesh(mg(bl), M.blade), mesh(mg([Z(.10, .13, 24, .02), Z(.052, .10, 6, .12)]), M.brass.clone())); this.fan.position.set(x, y, z + .02); base.add(this.fan); }
     this.cash = grp(mesh(mg([[-.02, -.05, .1], [.05, .03, -.15], [-.05, .09, .32]].map(([a, b, r], i) => put(spin(box(.40, .20, .05, .01), r), a, b, i * .055))), M.money.clone()), mesh(mg([[-.02, -.05, .1], [.05, .03, -.15], [-.05, .09, .32]].map(([a, b, r], i) => put(spin(box(.07, .206, .054, .004), r), a, b, i * .055 + .001))), M.band)); this.cash.position.set(...L.Vent); base.add(this.cash);
     this.split = new THREE.Group(); base.add(this.split); // 气管上的裂口
+    const mark = new THREE.TextureLoader().load('assets/crew/ring-e.svg');
+    mark.colorSpace = THREE.SRGBColorSpace;
+    this.copper = grp(
+      mesh(new THREE.TorusGeometry(.146, .028, 8, 48), std(0xcb8140, .65, .29, { emissive: 0x632700 }), false),
+      mesh(put(new THREE.PlaneGeometry(.373, .373), 0, 0, .03), new THREE.MeshBasicMaterial({ map: mark, transparent: true, toneMapped: false }), false)
+    );
+    root.add(this.copper); this.copper.visible = false;
+    this.boss = own(std(0xc49551, .85, .33), put(Z(.13, .06, 28), 0, -.10, .046));
     this.reset();
   }
   // 门框、墙、墙的切面
@@ -113,7 +121,19 @@ export class Body {
     // 谁亮谁暗：正在退的那根最亮，弹出来的备用栓次之，其余压暗
     { const now = G.state === 'win' ? -1 : Math.floor(s.out + .06), d = Math.min(1, G.dtm * 7), H = this.hue; for (let k = 0; k < N + 2; k++) { const l = this.lit[k] += ((k === now ? 1 : 0) - this.lit[k]) * d; if (k < N) this.bolts.setColorAt(k, H.setRGB(lerp(.19, 1.12, l), lerp(.205, 1.09, l), lerp(.20, 1.0, l))); else { const i = k - N, v = Math.max(l, G.spareOut(i) * .4); this.spares.setColorAt(i, H.setRGB(lerp(.105, .8, v), lerp(.016, .035, v), lerp(.012, .015, v))); this.tips.setColorAt(i, H.setScalar(lerp(.22, 1.2, v))); } } for (const m of [this.bolts, this.spares, this.tips]) m.instanceColor.needsUpdate = true; }
     const t = G.dog(), th = t; this.ring.rotation.z = th; this.big.rotation.z = th * 8 + .09; this.mid.rotation.z = -th * 8 * 32 / 12; this.arb.rotation.z = th * 32;
-    this.clocks.forEach((c, k) => { const on = G.ticks(k); if (on) { c.t += G.dtm; c.a -= G.dtm * .35; } c.h.rotation.z = c.a; c.bal.rotation.z = sin(c.t * TAU * 1.1) * 1.9; });
+    this.clocks.forEach((c, k) => {
+      if (G.ticks(k)) {
+        c.t += G.dtm;
+        c.a += G.dtm * (G.see ? k === G.oddIndex ? 2.6 : -2.6 : -.35);
+      }
+      c.h.rotation.z = c.a;
+      c.bal.rotation.z = sin(c.t * TAU * 1.1) * 1.9;
+      if (G.see) c.face.material.emissive.setRGB(.30, .245, .15);
+      else if (this.wasSeeing) c.face.material.emissive.set(0);
+    });
+    this.wasSeeing = G.see;
+    this.copper.visible = G.state === 'play' && G.spied && !G.hasRing;
+    if (this.copper.visible && !G.hasRing && G.cur?.constructor.name !== 'Copper') this.copper.position.set(...L.clocks[G.oddIndex], .36);
     this.fan.rotation.z -= s.spin * G.dtm * 26; const wob = s.spin * (G.has('Fan') ? .035 : 0); this.fan.position.set(L.Fan[0] + sin(G.now * 47) * wob, L.Fan[1] + cos(G.now * 41) * wob, L.Fan[2] + .02);
     this.oil.scale.y = Math.max(.03, this.oilV); this.damp.scale.y = Math.max(.03, this.dampV); this.wires.visible = G.wired(); const k = clamp(s.air / 60); this.light.intensity = 48 * (.45 + .55 * k) * Math.min(1, G.glow); this.warm.intensity = G.state === 'win' ? 46 * G.door : 0; this.head.rotation.set(-.10 + .04 * sin(G.now * .9), .25 * sin(G.now * .23), 0); this.man.scale.y = 1.3 + .013 * sin(G.now * (1.5 + (1 - k)));
   }

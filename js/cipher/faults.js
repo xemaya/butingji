@@ -1,6 +1,6 @@
 // 故障。每种写清四件事：看见的（label）、病根（cause）、拖慢谁（fx）、怎么修
 // x、y 是换算以后的虚拟指针（见 ../grip.js），一直在零件旁边，手指其实在屏幕别处
-// 鼓上的几种（有 r 排、c 列）有两种修法：停下这排，又快又稳，这一圈白算；不停，慢得多，凸块转过来那一下手里还在动就滑，这一圈一样白算，还碰歪旁边一个
+// 让林姐按住一排，松开它就接着走。若转着修，避开红弧，接着白凸块的尾巴就有追拍加速。
 import { V, TAU, clamp, lerp, mod } from '../kit.js';
 import { S as A } from './audio.js';
 import { L, drumAt } from './layout.js';
@@ -9,7 +9,7 @@ import { TUNE } from './sim.js';
 import { G } from './game.js';
 
 export const KICK = [1.7, 2.1, 2.6]; // 凸块几秒转过来一回：红排最勤，绿排最少
-export const DANGER = .46;           // 凸块过来那一下有多长，秒
+export const DANGER = .34;           // 凸块过来那一下有多长，秒
 const NAME = ['红排', '黄排', '绿排'], byTime = (t, a, b, c) => t < a ? 4 : t < b ? 3 : t < c ? 2 : 1;
 
 export class Fault {
@@ -18,18 +18,31 @@ export class Fault {
   get kind() { return this.constructor.name; } need() { return toolFor(this.by); } fx() { } sub() { return ''; } born() { } gone() { }
   // ---- 停和不停 ----
   get run() { return this.r >= 0 && !G.sim.off[this.r] && !G.sim.hold && !G.sim.loose[this.r]; } // 这排还在转
-  get rate() { return this.run ? TUNE.slow : 1.2; }
+  get clearBeat() { const d = this.late(); return this.run && d > DANGER / 2 && d < DANGER / 2 + .40; }
+  get rate() { return this.run ? (this.clearBeat ? 1.36 : TUNE.moving) : TUNE.still; }
   hub() { return this.a(); } // 凸块绕着谁转
   phase() { return mod(G.lug[this.r] + (this.c >= 0 ? G.body.off[this.r * L.col.n + this.c] / TAU : 0) - (this.notch || 0), 1); } // 0 就是凸块正好过来
   late() { const f = this.phase(); return (f > .5 ? f - 1 : f) / Math.max(.05, G.lugv[this.r]); } // 离凸块过来差几秒，负数是还没到
   get kick() { return this.run && Math.abs(this.late()) < DANGER / 2; }
-  jolt(cut = TUNE.cut) { // 凸块过来时手里还在动：滑了。手上的活退一点，这一圈白算，还碰歪旁边一个
-    if (!this.kick || this.numb > 0) return false; this.numb = .7; this.sl++; this.p = Math.max(0, this.p - cut); this.slid('滑了'); return true;
+  jolt(cut = TUNE.cut) {
+    if (!this.kick || this.numb > 0) return false;
+    this.numb = .43; this.sl++; this.p = Math.max(0, this.p - cut);
+    this.slid('避开红弧'); return true;
   }
-  get lag() { return (this.by === 'drag' ? 3 : this.by === 'tap' ? KICK[this.r] * 3.2 : 10.5) * (1 - this.p); } // 不停的话，还要几秒修好
-  slid(text) { const n = Math.round(G.jam(this.r)); G.knock(this); this.slip(n ? `${text} −${n} 秒` : text); G.slips++; G.shake = 9; }
+  get lag() { return (this.by === 'drag' ? .65 : this.by === 'tap' ? KICK[this.r] * 1.9 : 2.15) * (1 - this.p); }
+  slid(text) { G.jam(this.r); this.slip(text); G.slips++; G.shake = 6; }
   // ---- 通用 ----
-  upd(dt) { this.t += dt; if (G.held === this) this.used += dt; if (G.cur === this) this.near = (this.near || 0) + dt; this.numb = Math.max(0, this.numb - dt); }
+  upd(dt) {
+    this.t += dt;
+    if (G.held === this) this.used += dt;
+    if (G.cur === this) {
+      this.near = (this.near || 0) + dt;
+      const lead = this.run && this.late() < -.18 && this.late() > -.35;
+      if (lead && !this.lead) A.cue(this.r);
+      this.lead = lead;
+    }
+    this.numb = Math.max(0, this.numb - dt);
+  }
   finish(q) { if (this.done) return; this.done = true; this.gone(); A.seat(); G.rate(clamp(Math.round(q - Math.min(2, this.bad)), 1, 4), this.a()); G.fixed(this); }
   kill() { this.done = true; this.gone(); } // 收场时一起收走
   slip(text) { this.bad = Math.min(2, this.bad + .4); A.slip(); G.note(text, this.a()); }
@@ -41,16 +54,21 @@ class Turn extends Fault {
   get text() { return this.way > 0 ? '顺时针画圈' : '逆时针画圈'; }
   look(x, y) { const s = G.scr(this.a()); return Math.atan2(y - s.y, x - s.x); } down(x, y) { this.ang = this.look(x, y); this.ac = 0; A.click(); }
   move(x, y) {
-    const b = this.look(x, y), d = mod(b - this.ang + Math.PI, TAU) - Math.PI; this.ang = b; if (Math.abs(d) > .02 && this.jolt()) { G.drop(.35); return; } if (this.numb > .35) return;
+    const b = this.look(x, y), d = mod(b - this.ang + Math.PI, TAU) - Math.PI; this.ang = b; if (Math.abs(d) > .02 && this.jolt()) { G.drop(.21); return; } if (this.numb > .20) return;
     const was = this.p; this.p = clamp(this.p + d * this.way * this.rate / TAU / this.n); const g = this.p - was; if (g > 0) { this.spin(g * this.n * TAU * this.way); if ((this.ac += g * this.n * 12) > 1) { this.ac = 0; A.click(.6 + this.p * .4); } } if (this.p >= 1) this.finish(byTime(this.near, 6, 11, 18));
   }
   spin() { } draw(pen, s, r) { super.draw(pen, s, r); if (!G.hud.grip.touch) pen.turn(s.x, s.y, r, this.way); }
 }
-// 拖：往 way 那边拖够了就成；不停的时候要分几下
+// 不论转不转，抓准时机一次就能夹出来。
 class Pull extends Fault {
   constructor(o) { super({ by: 'drag', secs: 3, q: 0, ...o }); } get text() { return '顺着箭头拖'; } down() { A.grab(); this.q = 0; }
-  move() { const g = G.hud.grip, far = Math.max(0, g.dx * Math.cos(this.way) + g.dy * Math.sin(this.way)); if (this.jolt(0)) { this.q = 0; G.drop(.35); return; } this.q = clamp(far / 92); if (far > 92) { const k = this.run ? .255 : 1; this.p = Math.min(1, this.p + k); if (this.p > .99) { A.pull(); this.end(); } else { A.creak(); this.q = 0; G.drop(.4); } } }
-  up() { this.q = 0; } get out() { return clamp(this.p + this.q * (1 - this.p) * (this.run ? .5 : 1)); } end() { this.finish(byTime(this.near, 5, 10, 17)); }
+  move() {
+    const g = G.hud.grip, far = Math.max(0, g.dx * Math.cos(this.way) + g.dy * Math.sin(this.way));
+    if (this.jolt(0)) { this.q = 0; G.drop(.21); return; }
+    this.q = clamp(far / 92);
+    if (this.q >= 1) { this.p = 1; A.pull(); this.end(); }
+  }
+  up() { this.q = 0; } get out() { return clamp(this.p + this.q * (1 - this.p)); } end() { this.finish(byTime(this.near, 5, 10, 17)); }
   draw(pen, s, r) { super.draw(pen, s, r); if (!G.hud.grip.touch) pen.arrow(s.x, s.y, r, this.way); }
 }
 // 描线：顺着线走，走太快就断
@@ -67,7 +85,7 @@ class Trace extends Fault {
 // 按到刻度线：到线松手，过头就溢出来
 class Fill extends Fault {
   constructor(o) { super({ by: 'fill', secs: 3, line: .78, ...o }); } get text() { return '按住，到线松手'; } down() { } get ok() { return this.numb <= 0; }
-  hold(dt) { this.jolt(); if (this.numb > .3) return; this.p += dt * .56 * this.rate; if (this.p > 1) { this.slip('溢出'); this.finish(2); } }
+  hold(dt) { this.jolt(); if (this.numb > .17) return; this.p += dt * .56 * this.rate; if (this.p > 1) { this.slip('溢出'); this.finish(2); } }
   up() { const e = Math.abs(this.p - this.line); if (!this.done && this.p > this.line - .15) this.finish(e < .045 ? 4 : e < .10 ? 3 : 2); } // 不够就留着，再按接着加
   draw(pen, s, r) { pen.mark(s.x, s.y, r, true); pen.level(s.x - Math.max(r, this.R0 || 0) - 74, s.y, this.p, this.line); }
 }
@@ -85,7 +103,17 @@ export class Hair extends drum(Pull) { // 鼓刷断了一撮毛，卡在鼓边�
 export class Skew extends drum(Fault) { // 字母错开一格，这排对不上字。转着就等凸块到顶上那一下拨；停下来随便拨
   constructor(r, c) { super({ by: 'tap', r, c, n: 0, err: 0, label: NAME[r] + '错字', cause: '字母错开了一格' }); } get text() { return this.run ? '红圈缩到底时点' : '点三下'; } fx(e) { e.row[this.r] *= .45; } get kick() { return false; }
   upd(dt) { super.upd(dt); G.body.skew[this.i0] = (1 - this.n / 3) * 1.4 * (.75 + .25 * Math.sin(this.t * 9)); } gone() { G.body.skew[this.i0] = 0; }
-  down() { G.swing = 1; if (!this.run) { this.hit(.05); return false; } const e = Math.abs(this.late()); if (e > .22) { this.sl++; this.slid(this.late() < 0 ? '早了' : '晚了'); return false; } this.hit(e); return false; }
+  down() {
+    if (this.done || this.t < (this.after || 0)) return false;
+    G.swing = 1; this.after = this.t + .15;
+    if (!this.run) { this.hit(.08); return false; }
+    const e = Math.abs(this.late());
+    if (e > .22) { this.sl++; this.slid(this.late() < 0 ? '早了' : '晚了'); return false; }
+    if (this.t < (this.lastHit ?? -1) + .62) return false;
+    this.lastHit = this.t; this.hit(e);
+    if (e < .085 && !this.done && !this.dual) { this.dual = true; this.hit(e); G.hud.buzz([14, 24, 16]); }
+    return false;
+  }
   hit(e) { this.n++; this.err += e; this.p = this.n / 3; A.clang(e < .1 ? 1 : .7); if (this.n > 2) this.finish(this.err / 3 < .09 ? 4 : this.err / 3 < .14 ? 3 : 2); }
   draw(pen, s, r) { pen.mark(s.x, s.y, r, true); if (this.run) pen.beat(s.x, s.y, r, 1 - this.phase(), this.n, 3, Math.abs(this.late()) < .13); else pen.gauge(s.x, s.y, r, this.p); }
 }
@@ -124,6 +152,23 @@ export class Plate extends Pull {
 }
 export class Join extends Fault { // 踩着点一排一排合上，合上哪排，哪排就不溜了
   constructor() { super({ by: 'tap', boss: 1, label: '合上离合', cause: '三排都还松着', n: 0, err: 0, text: '红圈缩到底时点' }); } a() { return V(L.clutch[0], L.clutch[1], L.shaft.z + .33); } phase() { return mod(G.now / 1.15, 1); } late() { const f = this.phase(); return (f > .5 ? f - 1 : f) * 1.15; }
-  down() { const e = Math.abs(this.late()); G.swing = 1; if (e > .22) { this.slip(this.late() < 0 ? '早了' : '晚了'); return false; } this.err += e; G.join(this.n); this.n++; this.p = this.n / 3; A.clang(1); G.shake = 9; if (this.n > 2) this.finish(this.err / 3 < .09 ? 4 : this.err / 3 < .14 ? 3 : 2); return false; }
+  down() {
+    const e = Math.abs(this.late()), beat = Math.round(G.now / 1.15);
+    if (this.done || this.lastBeat === beat) return false;
+    G.swing = 1; if (e > .22) { this.slip(this.late() < 0 ? '早了' : '晚了'); return false; }
+    this.lastBeat = beat; this.err += e; G.join(this.n); this.n++;
+    this.p = this.n / 3; A.clang(1); G.shake = 9;
+    if (this.n > 2) this.finish(this.err / 3 < .09 ? 4 : this.err / 3 < .14 ? 3 : 2);
+    return false;
+  }
   draw(pen, s, r) { pen.mark(s.x, s.y, r, true); pen.beat(s.x, s.y, r, 1 - this.phase(), this.n, 3, Math.abs(this.late()) < .12); }
+}
+export class Copper extends Pull {
+  constructor(c) { super({ c, by: 'drag', way: -TAU / 4, label: '铜圈压着鼓', cause: '铜圈卡住了' }); }
+  a() { return V(...drumAt(1, this.c)).add(V(0, 0, .14)); }
+  upd(dt) {
+    super.upd(dt);
+    G.body.copper.position.copy(this.a()).add(V(0, this.out * .43, this.out * .25));
+  }
+  end() { G.hasRing = true; G.body.copper.visible = false; super.end(); }
 }
