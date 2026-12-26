@@ -38,9 +38,10 @@ javac --release 11 -Xlint:-options -cp "$JAR" -d "$D/cls" src/**/*.java "$D"/gen
 "$BT/d8" --release --min-api 26 --lib "$JAR" --output "$D" "$D"/cls/**/*.class
 (cd "$D" && zip -qj base.apk classes.dex)
 "$BT/zipalign" -f 4 "$D/base.apk" "$D/aligned.apk"
-KEY="${PREVIEW_KEY:-$PWD/preview.keystore}"
+KEY="${PREVIEW_KEY:-$HOME/.android/butingji-eight-preview.keystore}"
 if [[ ! -f "$KEY" ]]; then
-  (umask 077; keytool -genkeypair -keystore "$KEY" -storepass android -keypass android -alias preview -keyalg RSA -keysize 2048 -validity 4000 -dname 'CN=Local Game Preview')
+  echo '首次生成本地试玩签名。后续更新必须使用同一签名。'
+  (umask 077; mkdir -p "${KEY:h}"; keytool -genkeypair -keystore "$KEY" -storepass android -keypass android -alias preview -keyalg RSA -keysize 2048 -validity 4000 -dname 'CN=Local Game Preview')
 fi
 LABEL=八关试玩
 if [[ "${JH_LAB:-0}" = 1 ]]; then LABEL=本机测量; fi

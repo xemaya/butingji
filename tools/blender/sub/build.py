@@ -27,10 +27,10 @@ def pack():
         for j in range(1, len(f) - 1): n += np.cross(p[j] - p[0], p[j + 1] - p[0])
         l = np.linalg.norm(n); ar[i] = l / 2; nz[i] = n[2] / 2
     ni = I.max() + 1; A = np.bincount(I, ar, ni); Z = np.bincount(I, nz, ni) / np.maximum(A, 1e-12); first = np.full(ni, -1); first[I[::-1]] = np.arange(len(F))[::-1]; cl = np.full(ni, 4)
-    hot = {names.index(n) for n in names if n and (n.rstrip('0123456789') in ('bolt', 'spool', 'disc', 'fuse', 'can', 'crank', 'valve', 'drum', 'pane', 'lever', 'wheel', 'floodw'))}
+    hot = {names.index(n) for n in names if n and (n.rstrip('0123456789') in ('lid', 'spool', 'fuse', 'can', 'crank', 'valve', 'drum', 'pane', 'lever', 'wheel'))}
     for i in range(ni):
         f = first[i]; k = K[f]; m = MATS[M[f]]
-        if O[f] in hot: cl[i] = 6 if names[O[f]] == 'spool' else 5
+        if O[f] in hot: cl[i] = 5
         if k == 6: cl[i] = 2 if m not in ('yellow', 'inner') else 1
         if m in ('inner',): cl[i] = 0
         if m == 'ti' and k < 5: cl[i] = 2

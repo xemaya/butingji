@@ -122,6 +122,18 @@ def build():
     M['enamelw'] = paint('enamelw', (.72, .68, .56), (.62, .57, .45), .32, .5, prim=(.3, .28, .22), oil=.25, dirt=.6)
     M['exhp'] = exhaust('exhp', (-.3, 3.45, -.45), 1.35)
     M['exhc'] = exhaust('exhc', (-.2, 3.15, -1.42), 1.25)
+    # 热割枪的割嘴：烧过的紫铜，越靠近火口越黑，往后走一遍回火色
+    def burn(s, col, r, m, n1, n2):
+        v = s.n('ShaderNodeVectorMath', operation='DISTANCE'); s.put(v.inputs[0], s.P); v.inputs[1].default_value = (.034, .104, .050); d = s.f('DIVIDE', v.outputs['Value'], .30); d = s.add(d, s.mul(s.f('SUBTRACT', n1, .5), .35)); c = s.ramp(s.sat(d), [(0., (.050, .042, .040)), (.14, (.10, .085, .085)), (.30, (.10, .13, .30)), (.44, (.24, .10, .26)), (.60, (.52, .20, .09)), (.82, (.74, .36, .18)), (1., (.78, .36, .20))]); return s.mix(.92, col, c), s.add(r, s.mul(s.st(d, .35, .0), .28)), m
+    M['burnt'] = metal('burnt', (.78, .36, .20), (.58, .24, .12), .28, .14, 'smooth', .12, wear=.3, wc=(.92, .52, .34), wr=.15, dirt=.45, extra=burn, oil=.1)
+    # 冷风枪的霜：离喇叭口越近越厚，边上碎成一片片
+    def frosty(name, a, b, k0, k1, **o):
+        def ex(s, col, r, m, n1, n2):
+            x = s.xyz(s.P)[0]; g = s.voro(s.P, 26.); f = s.noise(s.P, 9., 6., .7, .8); k = s.st(x, k1, k0); k = s.add(k, s.mul(s.f('SUBTRACT', f, .5), 1.45)); k = s.add(k, s.mul(s.f('SUBTRACT', .35, g), .35)); k = s.st(k, .42, .62); w = s.mix(s.st(f, .38, .66), (.78, .91, .97), (.42, .67, .80)); w = s.mix(s.mul(s.st(n2, .52, .66), .6), w, (.26, .47, .60)); return s.mix(s.mul(k, .94), col, w), s.lerp(k, r, s.add(.52, s.mul(s.f('SUBTRACT', n2, .5), .3))), s.f('SUBTRACT', m, s.mul(k, .92), clamp=True)
+        return metal(name, a, b, .27, .13, 'cast', extra=ex, **o)
+    M['ice'] = frosty('ice', (.60, .605, .61), (.50, .505, .515), .40, 1.42, bs=.60, wear=.30, wc=(.80, .80, .79), wr=.12, dirt=.25, dc=(.10, .13, .15), dd=.05, oil=0, scr=.3, sc=1.6)
+    M['icebody'] = frosty('icebody', (.60, .605, .61), (.50, .505, .515), .84, 1.62, bs=.45, wear=.6, wc=(.80, .80, .79), wr=.12, dirt=.5, dc=(.040, .040, .040), dd=.05, oil=.2, scr=.6, sc=1.6)
+    M['snow'] = paint('snow', (.88, .92, .94), (.78, .85, .89), .34, .30, prim=(.5, .55, .56), oil=0, dirt=.25)
     s = B('wood'); g = s.noise(s.vscale(s.P, (1.6, 22., 22.)), 1., 5., .65, .8); f = s.noise(s.vscale(s.P, (5., 130., 130.)), 1., 2.); n1 = s.noise(s.P, 4., 4.); c = s.ramp(g, [(.28, (.085, .030, .010)), (.5, (.23, .092, .030)), (.72, (.37, .175, .062))]); c = s.mix(s.st(f, .58, .68, 0, .6), c, (.05, .018, .006)); c = s.mix(s.st(n1, .5, .72, 0, .55), c, (.05, .022, .010)); M['wood'] = s.done(c, 0., s.add(.30, s.mul(s.f('SUBTRACT', n1, .5), .4)), s.add(g, s.mul(f, .5)), .15, .004)
     s = B('mark'); n = s.noise(s.P, 30., 4.); M['mark'] = s.done(s.mix(s.st(n, .55, .75), (.85, .48, .02), (.45, .24, .02)), 0., .4)
     s = B('ink'); n = s.noise(s.P, 60., 3.); M['ink'] = s.done(s.mix(s.st(n, .5, .75), (.34, .020, .014), (.16, .05, .04)), 0., .42)

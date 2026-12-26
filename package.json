@@ -1,1 +1,8 @@
-{"private":true,"type":"module"}
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tools/*.test.mjs && python3 tools/check.py",
+    "start": "python3 tools/serve.py 8810"
+  }
+}

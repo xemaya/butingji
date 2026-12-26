@@ -47,7 +47,13 @@ def machine(m):
     A = R / 'assets' / i; files = [p for p in A.rglob('*') if p.is_file()]; say(bool(files), f"assets/{i}/ {'有' if files else '还没有'}模型和贴图", DRAFT)
     odd = [rel(p) for p in files if p.suffix in ('.glb', '.avif') or p.stat().st_size > 32 << 20]; say(not odd, '没有网页版载不了的格式' if not odd else '网页版载不了：' + '、'.join(odd))
     if (A / 'm').exists(): k = sum(p.stat().st_size for p in (A / 'm').rglob('*') if p.is_file()) / 1048576; say(k <= 8, f'手机档 {k:.1f} MB（8 MB 以内）')
-    for q, t in ((R / f'docs/{i}.md', '设计文档'), (R / f'tools/blender/{i}', '建模脚本')): say(q.exists(), f"{'有' if q.exists() else '缺'}{t} {rel(q)}", True)
+    note = R / f'docs/{i}.md'
+    say(note.exists(), f'设计文档 {rel(note)}', True)
+    # 每一关真正的模型入口。运行时按几何结构生成的机器没有独立贴图烘焙。
+    runtime = i in ('vault','cipher','loco','clock')
+    source = R / ('tools/blender/build.py' if i=='engine' else f'js/{i}/body.js' if runtime else f'tools/blender/{i}/build.py')
+    if i == 'v8': source = R/'tools/blender/v8/build.sh'
+    say(source.is_file(), f'{"运行时三维模型" if runtime else "建模入口"} {rel(source)}', DRAFT)
     if page.exists():
         s = code(page, m.get('act', ())); no = [k for k in ('load', 'ready', 'showend', 'done', 'next', 'exit') if not re.search(rf'''['"]{k}['"]''', s)]
         say(not no, '和主界面的消息齐全' if not no else '没找到这些消息：' + ' '.join(no), DRAFT); ok = 'title' in s and 'full-' in s; say(ok, ('支持' if ok else '还不支持') + ' #title 和 #full-0、#full-1'); ok = 'hud.js' in s and 'grip.js' in s; say(ok, '用了共用的操作界面和手势' if ok else '没用共用的 js/hud.js 和 js/grip.js')

@@ -263,24 +263,27 @@ def core():
     def K(p, x=0, y=0, z=0, **r): S(k, p.at(**r).at(cx + x, cy + y, z))
     K(lathe([(.53, -.42), (R, -.42), (R, Z - .10), (R + .03, Z - .10), (R + .03, Z - .02), (.50, Z - .02), (.50, Z - .08), (.53, Z - .10), (.53, -.42)], 80, 'cast')); K(ring(.50, .565, .02, 80, .004, 'cut'), z=Z - .025); K(cyl(.55, .06, 64, .01, 'cast'), z=-.47)
     K(lathe([(.53, -.42), (.53, Z - .10)][::-1], 80, 'dark')); K(bolts(R - .012, 16, .018, .018, Z - .02, off=.2))
-    # 阀座：上下两个套筒，中间腔体，四个阀口
-    for s, h in ((-1, .20), (1, .16)): K(axis(ring(.262, .40, h, 64, .012, 'brass'), 'y'), y=-.52 if s < 0 else .36)
-    K(axis(torus(.262, .012, 48, 8, 'rubber'), 'y'), y=-.315); K(axis(torus(.262, .012, 48, 8, 'rubber'), 'y'), y=.355)
-    for t in range(4): a = rad(45 + 90 * t); K(aim(join(ring(.055, .10, .10, 32, .01, 'steel'), bolts(.08, 6, .010, .010, .10, washer=False)), (0, 0, 0), (-math.cos(a), -math.sin(a), .25)), math.cos(a) * .44, math.sin(a) * .44, -.22)
-    for t in range(9): a = t / 9 * TAU; K(cyl(.022, .02, 12, .004, 'bolt'), math.cos(a) * .47, math.sin(a) * .47, -.40)
-    r = .26; sp = [(0, -.46), (.10, -.46), (.10, -.42), (.20, -.41), (.24, -.36), (r, -.33), (r, .24), (.245, .255), (.19, .26), (.19, .30), (.245, .305), (r, .32), (r, .38), (.24, .40), (.16, .41), (.11, .44), (.11, .52), (.09, .54), (0, .54)]
-    N('spool', (cx, cy, 0), k, axis(lathe(sp, 96, 'spool', split=.9), 'y'), axis(ring(.11, .15, .06, 6, .008, 'brass'), 'y').at(y=.44), *[axis(cyl(.012, .012, 10, .002, 'dark'), 'z').at(rx=0).at(math.sin(a) * .259, y_, math.cos(a) * .255) for a in (-1.0, 1.0) for y_ in (-.28, -.02, .20)])
-    # 分配盘：黄铜盘，四个斜孔，齿圈，中间拉手
-    teeth = []; n = 60
-    for i in range(n):
-        for u, q in ((-.30, .452), (-.14, .485), (.14, .485), (.30, .452)): a = (i + u) / n * TAU; teeth.append((math.cos(a) * q, math.sin(a) * q))
-    hs = [circle(math.cos(rad(45 + 90 * i)) * .29, math.sin(rad(45 + 90 * i)) * .29, .062, 24) for i in range(4)] + [circle(math.cos(rad(90 * i)) * .33, math.sin(rad(90 * i)) * .33, .028, 14) for i in range(4)]
-    N('disc', (cx, cy, Z - .19), k, plate(teeth, hs, .07, .005, 'brass'), cyl(.13, .05, 40, .01, 'steel').at(z=.03), bolts(.095, 5, .014, .012, .08), join(cyl(.022, .10, 14, .003, 'bright').at(-.13, 0, .03), cyl(.022, .10, 14, .003, 'bright').at(.13, 0, .03), axis(cyl(.024, .32, 16, .008, 'red').at(z=-.16), 'x').at(z=.135)), group='disc')
-    # 护板
-    ribs = [box(.42, .035, .03, .008, 2, 'yellow').at(x=.30, z=.05).at(rz=rad(90 * i)) for i in range(4)]; cv = join(cyl(R + .01, .05, 80, .014, 'yellow').at(z=-.01), *ribs, ring(.13, .17, .03, 48, .006, 'yellow').at(z=.035), sweep(spline([(.18, .10, .04), (.20, .10, .12), (.26, .06, .14), (.26, -.06, .14), (.20, -.10, .12), (.18, -.10, .04)], 6), .018, 10, 'red').at(x=.09), cyl(R - .06, .02, 64, .004, 'dark').at(z=-.03))
+    # 阀体：一块厚板，四个阀孔并排。每个孔上面一只竖着的油缸，下面一条回油管；孔口平时拧着盖子
+    q = L['spools']; X, y0, r, zf = q['x'], q['y'], q['r'], q['z']; hs = [circle(x, y0, r, 32) for x in X]
+    K(plate(circle(0, 0, .492, 80), hs, .12, .010, 'cast'), z=zf - .06); K(cyl(.495, .03, 64, .004, 'dark'), z=-.16); K(lathe([(.495, -.13), (.495, zf - .10)][::-1], 64, 'dark')); K(bolts(.462, 20, .013, .014, zf, off=.16))
+    for i, x in enumerate(X):
+        top = .33 if abs(x) < .2 else .20; lo = y0 + r + .045
+        K(ring(r, r + .024, .022, 40, .005, 'cut'), x, y0, zf - .002); K(lathe([(r, -.13), (r, zf - .01)][::-1], 32, 'steel'), x, y0)  # 孔口镶圈和孔壁
+        K(axis(join(cyl(.074, top - lo, 36, .012, 'enamel'), ring(.060, .088, .030, 36, .006, 'steel').at(z=-.004), ring(.060, .088, .030, 36, .006, 'steel').at(z=top - lo - .026), cyl(.050, .040, 6, .006, 'brass').at(z=top - lo), cyl(.026, .075, 16, .004, 'copper').at(z=top - lo)), 'y').at(y=lo), x, 0, zf + .045)
+        for s_ in (-1, 1): K(join(box(.030, .10, .034, .008, 2, 'cast'), bolt(.011, .010).at(z=.017)), x + s_ * .082, (lo + top) / 2, zf + .012)  # 油缸两边的压耳
+        K(axis(join(cyl(.036, .030, 6, .005, 'brass'), cyl(.022, .10, 14, .003, 'steel')), 'y').at(rx=math.pi), x, y0 - r - .030, zf + .030)
+        N(f'lid{i}', (cx + x, cy + y0, zf + .020), k, cyl(r + .020, .026, 44, .006, 'brass'), cyl(.054, .040, 6, .008, 'brass').at(z=.026), cyl(.020, .012, 20, .003, 'steel').at(z=.064), *[cyl(.007, .006, 8, .001, 'dark').at(math.cos(a) * .080, math.sin(a) * .080, .025) for a in [(j + .5) / 6 * TAU for j in range(6)]], group='disc')
+        DECALS.append(dict(t='label', k=k, s=[.058, .058], text=str(i + 1), style='plate', rz=0, n=[0, 0, 1], p=[cx + x, cy + y0 - r - .125, zf + .012]))
+    arc = lambda R_, a0, a1, z: [(math.cos(rad(a)) * R_, math.sin(rad(a)) * R_, z) for a in np.linspace(a0, a1, 15)]
+    K(sweep(arc(.425, 24, 156, zf + .045), .024, 14, 'copper')); K(sweep(arc(.425, 212, 328, zf + .030), .020, 14, 'steel')); K(join(cyl(.040, .05, 6, .006, 'brass'), cyl(.030, .06, 20, .004, 'steel')), 0, .425, zf + .02)
+    K(join(cyl(.036, .06, 24, .005, 'red'), cyl(.014, .075, 12, .003, 'bright')), 0, -.425, zf + .01)
+    # 一只阀芯，盖子拧开以后从孔里看得见，摆到哪个孔由程序定
+    sp = [(0, 0), (.040, 0), (.056, .012), (.056, .10), (.040, .11), (.040, .15), (.056, .16), (.056, .30), (.030, .31), (.030, .40), (0, .40)]; N('spool', (cx, cy, .02), k, axis(lathe(sp, 48, 'spool', split=.9), 'y'), axis(torus(.056, .006, 32, 6, 'rubber'), 'y').at(y=.055))
+    # 护板：总注油口在左上，四颗螺栓和放水手轮跟着护板走
+    ribs = [box(.42, .035, .03, .008, 2, 'yellow').at(x=.30, z=.05).at(rz=rad(90 * i)) for i in range(4)]; px, py, pz = L['port']; fx, fy, fz = L['flood']; cv = join(cyl(R + .01, .05, 80, .014, 'yellow').at(z=-.01), *ribs, ring(.13, .17, .03, 48, .006, 'yellow').at(z=.035), sweep(spline([(.18, .10, .04), (.20, .10, .12), (.26, .06, .14), (.26, -.06, .14), (.20, -.10, .12), (.18, -.10, .04)], 6), .018, 10, 'red').at(x=.09), cyl(R - .06, .02, 64, .004, 'dark').at(z=-.03))
+    cv.add(*[bolt(.058, .05, 'bright').at(math.cos(rad(b)) * L['boltR'], math.sin(rad(b)) * L['boltR'], .05) for b in L['bolts']], handwheel(.095, .014, 4, 'sea', .015).at(fx, fy, fz - Z), cyl(.028, .09, 14, .003, 'bright').at(fx, fy, fz - Z - .09))
+    cv.add(join(ring(.052, .092, .030, 40, .006, 'red'), cyl(.060, .040, 6, .007, 'brass'), cyl(.034, .070, 20, .005, 'brass'), cyl(.020, .092, 16, .005, 'bright'), torus(.027, .006, 24, 6, 'rubber').at(z=.072)).at(px, py, .040))
     N('cover', (cx - R, cy, Z), k, cv.at(x=R), join(*[box(.08, .12, .05, .01, 2, 'steel').at(-.01, y_, .02) for y_ in (-.18, .18)], axis(cyl(.02, .54, 14, .004, 'bright').at(z=-.27), 'y').at(-.03, 0, .035)), group='cover')
-    for i, b in enumerate(L['bolts']): a = rad(b); N(f'bolt{i}', (cx + math.cos(a) * L['boltR'], cy + math.sin(a) * L['boltR'], Z + .05), k, bolt(.058, .05, 'bright'), group='cover')
-    fx, fy, fz = L['flood']; N('floodw', (cx + fx, cy + fy, fz), k, handwheel(.095, .014, 4, 'sea', .015), group='cover'); S(k, cyl(.028, .12, 14, .003, 'bright').at(cx + fx, cy + fy, fz - .11))
     for i in range(4):  # 四根总管从阀体伸向四个舱
         a = rad(45 + 90 * i); q = C[(1, 0, 2, 3)[i]]['c']; m = ('air', 'orange', 'sea', 'sea')[i]; S(k, pipe([(cx + math.cos(a) * .50, cy + math.sin(a) * .50, -.52), (cx + math.cos(a) * .62, cy + math.sin(a) * .62, -1.02), (cx + (q[0] - cx) * .62, cy + (q[1] - cy) * .62, -1.22)], .07, m, .14, joints=(.3,)))
         S(k, pipe([(cx + math.cos(a + .35) * .55, cy + math.sin(a + .35) * .55, -.50), (cx + math.cos(a + .30) * .74, cy + math.sin(a + .30) * .74, -.96), (cx + (q[0] - cx) * .72, cy + (q[1] - cy) * .55, -1.18)], .032, 'steel', .1))

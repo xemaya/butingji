@@ -5,7 +5,9 @@
 #desk button:active,#drawer button:active{transform:translateY(2px);filter:brightness(1.14)}
 #app:not([data-s=title]) #desk,#app:not([data-s=title]) #drawer{opacity:0;visibility:hidden;pointer-events:none}
 #desk{pointer-events:none;transition:opacity .16s;z-index:3}
-#app[data-view=home] :is(.po .pn,#ui,#snd,#dots),#app:not([data-view=home]) #desk>:not(.desk-return),#app[data-view=home] .desk-return{display:none}
+/* 保留海报排版尺寸，主界面预排标题时才能量到真实的左边距。 */
+#app[data-view=home] .po .pn{visibility:hidden;opacity:0}
+#app[data-view=home] :is(#ui,#snd,#dots),#app:not([data-view=home]) #desk>:not(.desk-return),#app[data-view=home] .desk-return{display:none}
 #app[data-view=home] #desk{pointer-events:auto;background:linear-gradient(90deg,#081613f7 0,#071815da 26%,rgba(7,22,19,.78) 39%,rgba(5,20,16,.16) 58%,transparent 73%),linear-gradient(0deg,#04100eee, transparent 21%, transparent 88%,#07110d30);overflow:hidden}
 #app[data-view=home] #desk::before{content:"";position:absolute;inset:0;background-image:linear-gradient(#bafaea0a 1px,transparent 1px),linear-gradient(90deg,#bafaea09 1px,transparent 1px);background-size:calc(var(--D)*26) calc(var(--D)*26);mask-image:linear-gradient(90deg,#111,transparent 63%);-webkit-mask-image:linear-gradient(90deg,#111,transparent 63%)}
 .desk-copy{position:absolute;top:50%;transform:translateY(-50%);left:max(calc(var(--sl) + 16px),5vw);width:43.5vw;max-width:calc(var(--D)*365);font-size:var(--nav);display:flex;align-items:flex-start;flex-direction:column;z-index:1}

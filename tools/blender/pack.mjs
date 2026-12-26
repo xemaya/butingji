@@ -35,4 +35,5 @@ function build(atlases, file, small) {
   const streams = [E.encodeVertexBuffer(u8(cat(Uint16Array, P)), vo, 8), E.encodeVertexBuffer(E.encodeFilterOct(cat(Float32Array, N), vo, 8, 10), vo, 8), E.encodeVertexBuffer(u8(cat(Uint16Array, U)), vo, 4), E.encodeIndexBuffer(u8(cat(Uint32Array, I)), io, 4), E.encodeIndexBuffer(u8(cat(Uint32Array, L)), lo, 4)];
   const b = Buffer.concat(streams), j = JSON.stringify({ v: vo, i: io, l: lo, s: streams.map(x => x.length), prims, nodes, b: b.toString('base64') }); fs.writeFileSync(path.join(out, file), j); console.log(file, `顶点 ${vo} 面 ${io / 3} 低模 ${lo / 3} | ${streams.map(x => (x.length / 1e3 | 0) + 'k').join(' ')} | ${(j.length / 1e6).toFixed(2)} MB`);
 }
-for (const [t, s] of [['', 0], ['_s', 1]]) { build(['a', 'b', 'c'], `engine/mesh${t}.json`, s); build(['d'], `tools/mesh${t}.json`, s); }
+if (process.argv[2] === 'gear') { for (const [t, s] of [['', 0], ['_s', 1]]) build(['g'], `tools/gear${t}.json`, s); process.exit(); } // 新六件，见 kit6/game.py
+for (const [t, s] of [['', 0], ['_s', 1]]) { build(['a', 'b', 'c'], `engine/mesh${t}.json`, s); build(['d'], `tools/mesh${t}.json`, s); build(['e'], `tools/mesh6${t}.json`, s); }

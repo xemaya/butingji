@@ -2,6 +2,7 @@
 """Play fresh campaigns from an APK's packaged website. Only the synthetic hand comes from tools/test."""
 import sys
 import argparse
+import os
 import http.server
 import json
 import mimetypes
@@ -22,6 +23,7 @@ args.add_argument('--start',type=int, default=1)
 args.add_argument('--stop',type=int,default=8)
 args.add_argument('--side',type=int,choices=(-1,1),default=1)
 args.add_argument('--hard',action='store_true')
+args.add_argument('--slow',type=float,default=1,help='Scale simulated finger durations, 1 is normal')
 args.add_argument('--detour',action='store_true',help='Exit after the first win, try a later stage, verify resume after restart')
 args.add_argument('--smoke',action='store_true')
 a = args.parse_args()
@@ -67,11 +69,12 @@ thread=threading.Thread(target=http.serve_forever,daemon=True);thread.start()
 origin='http://127.0.0.1:'+str(http.server_port)
 report=[]
 def dump():
-    (a.out/'report.json').write_text(json.dumps({'build':a.apk.name,'sizes':[w,h],'stages':report,'errors':errors},ensure_ascii=False,indent=2))
+    (a.out/'report.json').write_text(json.dumps({'build':a.apk.name,'sizes':[w,h],'seed':a.seed,'side':a.side,'hard':a.hard,'slow':a.slow,'stages':report,'errors':errors},ensure_ascii=False,indent=2))
 
 try:
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(channel='chrome',headless=True,args=['--enable-unsafe-swiftshader','--disable-renderer-backgrounding'])
+        select={'executable_path':os.environ['TEST_CHROMIUM']} if os.getenv('TEST_CHROMIUM') else {'channel':'chrome'}
+        browser=pw.chromium.launch(**select,headless=True,args=['--enable-unsafe-swiftshader','--disable-renderer-backgrounding'])
         c=browser.new_context(viewport={'width':w,'height':h},has_touch=True,device_scale_factor=1)
         p=c.new_page()
         p.set_default_timeout(45000)
@@ -123,9 +126,9 @@ try:
             }""",arg=ix)
             shot(stage+'-open',650)
             game=next(f for f in p.frames if '/'+stage+'.html' in f.url)
-            r=game.evaluate("""async side=>{
+            r=game.evaluate("""async ({side,slow})=>{
                 const {Player}=await import('/tools/test/play.js');
-                const player = new Player(window,{side});
+                const player = new Player(window,{side,slow});
                 const a=await player.game(500);
                 const hud=JH.G.hud;
                 const stats=hud.log.run.summary(), end=hud.end, rect=end.getBoundingClientRect();
@@ -134,7 +137,7 @@ try:
                 const bad=player.look.bad;
                 player.free(true);
                 return {win:a.win,rank:a.rank,taps:a.taps,time:a.time,summary:stats,text:end.innerText,visible,bad};
-            }""",a.side)
+            }""",dict(side=a.side,slow=a.slow))
             print(stage,r['win'],r['rank'],r['summary'],r['bad'],errors[:2],flush=True)
             report.append({'id':stage,**r});dump()
             shot(stage+'-result')
@@ -197,6 +200,9 @@ try:
         shot('settings')
         print('Restart + scores + inventory + audio & vibration settings passed',flush=True)
         if errors:raise RuntimeError(errors[:4])
+        dump()
+        p.goto('about:blank',wait_until='commit')
+        c.close()
         browser.close()
 finally:
     dump();http.shutdown();http.server_close();z.close()
