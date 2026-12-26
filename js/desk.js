@@ -26,7 +26,7 @@ const options = [
   ['assist','工具提示','关闭后，标准模式只在首次和失误时提示'],
   ['motion','精简动效','减少切页与连修闪光'],
 ];
-export function makeDesk({app, get, save, rec, current, choose, start, film, tick, volume, logo}) {
+export function makeDesk({app, get, save, rec, storyIndex, current, choose, start, film, tick, volume, logo}) {
   const scene = document.createElement('div'), panel = document.createElement('section');
   scene.id = 'desk'; panel.id = 'drawer'; panel.hidden = true; panel.setAttribute('role','dialog'); panel.setAttribute('aria-modal','true');
   app.append(scene, panel);
@@ -59,8 +59,10 @@ export function makeDesk({app, get, save, rec, current, choose, start, film, tic
     const volumeBtn=ui('[data-action="volume"]');
     volumeBtn.innerHTML=svg(settings.sound()?'sound':'mute'); volumeBtn.setAttribute('aria-label','声音'); volumeBtn.setAttribute('aria-pressed',settings.sound());
     document.documentElement.classList.toggle('quiet',settings.motion());
-    ui('.desk-play span').textContent = won(list[k]) ? '再次挑战' : done || get('shift.active','')===m.id ? '继续故事' : '开始游戏';
+    ui('.desk-play span').textContent = won(list[k]) ? '再次挑战' : done || get('shift.attempt','')===m.id ? '继续故事' : '开始游戏';
     ui('.desk-grid small').textContent=pad(MACHINES.length);
+    scene.classList.toggle('completed',done===MACHINES.length);
+    ui('.station-id span').textContent=done===MACHINES.length?'交班完成':'夜班急诊';
     ui('.desk-caption').textContent = `${pad(k+1)}   /   ${m.name}`;
     ui('#casestrip').innerHTML = `<b>${pad(k+1)}</b><span>${c.title}</span><i></i><strong>${m.name}</strong>`;
   }
@@ -83,11 +85,15 @@ export function makeDesk({app, get, save, rec, current, choose, start, film, tic
         <aside><div>标准　<b>${grade(r.n)}</b><span>${r.n ? Number(r.n.score).toLocaleString() : '未完成'}</span></div>
         <div>严苛　<b>${grade(r.h)}</b><span>${r.h ? Number(r.h.score).toLocaleString() : '未完成'}</span></div>
         ${b('pick-'+chapter, m.name + svg('arrow'))}</aside></article>
-        <footer>${last?`上次用时 ${clock(last.time)}　　　精准 ${last.perfect} 次　　　换手连修 ${last.links} 次`:completed===8?'八枚铜圈连成 TAKE OVER。该你接班了。':'每关结束自动保存成绩和线索。'}</footer>`;
+        <footer>${completed===8?'T A K E　 O V E R　 ·　 八枚铜圈集齐，轮到你接班了。':last?`上次用时 ${clock(last.time)}　　　精准 ${last.perfect} 次　　　换手连修 ${last.links} 次`:'每关结束自动保存成绩和线索。'}</footer>`;
     } else if(what==='badges') {
       const badges=achievements(R);
       html=heading('个人成就',`已获得　${badges.filter(x=>x.done).length} / ${badges.length}`)+
        '<div class="badge-board">'+badges.map(x=>`<article class="${x.done?'awarded':''}">${svg(x.done?'medal':'check')}<div><h3>${x.name}</h3><p>${x.detail}</p></div><b>${x.value} / ${x.goal}</b><i style="--value:${100*x.value/x.goal}%"></i></article>`).join('')+'</div>';
+    } else if(what==='hard'){
+      html=heading('严苛模式','挑战规则')+
+         '<article class="hard-copy"><h3>机器不会等你。</h3><p>工具和故障不再高亮，多个故障会接连发生。<br>修理动作相同，留给你的时间更短。</p>'+
+         b('confirmHard','进入严苛'+svg('arrow'))+'</article>';
     } else {
       html=heading('设置','本机自动保存')+'<div class="desk-options">'+options.map(([key,name,info])=>
         `<button data-action="toggle-${key}" role="switch" aria-checked="${settings[key]()}"><span><b>${name}</b><small>${info}</small></span><i>${onoff(settings[key]())}</i></button>`
@@ -102,13 +108,14 @@ export function makeDesk({app, get, save, rec, current, choose, start, film, tic
     if (opener?.isConnected) opener.focus({preventScroll:true});
     opener=null;
   }
-  function home(){ if(sheet) close(); app.dataset.view=mode='home'; sync(); }
+  function home(){ if(sheet) close(); app.dataset.view=mode='home'; choose(storyIndex()); sync(); }
   function machine(i){ if(sheet) close(); app.dataset.view=mode='machine'; choose(i); sync(); }
   function backKey(){ if(sheet){ close(); return true; } if(mode==='machine'){home();return true;}return false; }
   function exec(e){
     const target=e.target.closest('[data-action]'); if(!target) return;
     e.stopPropagation();
     const [action,v]=target.dataset.action.split('-');
+    if(action==='confirmHard'){ save('hard.read',true);close();start(true);return; }
     if(action==='start'){start(false);return;}
     if(action==='film'){film();return;}
     if(action==='volume'){volume(settings.sound());sync();tick();return;}

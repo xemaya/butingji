@@ -8,12 +8,12 @@ export const PZ = [...L.comps.map(() => .485), .52], PR = [...L.comps.map(c => M
 export const U = { // 共用 uniform，全部着色器指向同一份
   uT: { value: 0 }, uSy: { value: new Float32Array(6).fill(-99) }, uTl: { value: 0 }, uLp: { value: new Float32Array(7).fill(1) }, uRd: { value: new Float32Array(7) }, uLq: { value: comps.map(c => new THREE.Vector3(c[0], c[1] + .7, .1)) }, uEx: { value: 1 }, uFl: { value: 0 },
   uHp: { value: new THREE.Vector3(0, 0, 9) }, uHd: { value: new THREE.Vector3(0, 0, -1) }, uHi: { value: 0 }, uHc: { value: new THREE.Vector2(.985, .93) }, uAp: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uAc: { value: [new THREE.Color(.62, .86, 1), new THREE.Color(1, .42, .1)] },
-  tCa: { value: null }, tWv: { value: null }, uCam: { value: new THREE.Vector3() }, uX: { value: 0 }, uHot: { value: 0 }, uFq: { value: new Float32Array(5).fill(1) }, // uFq：五盏泛光灯各自的亮度
+  tCa: { value: null }, tWv: { value: null }, uCam: { value: new THREE.Vector3() }, uFq: { value: new Float32Array(5).fill(1) }, // uFq：五盏泛光灯各自的亮度
 };
 export const COMMON = `
 #define NCOMP 6
 const vec4 CC[6]=vec4[6](${comps.map(c => `vec4(${c.map(f).join(',')})`).join(',')});
-uniform float uFq[5],uT,uSy[6],uTl,uLp[7],uRd[7],uEx,uFl,uHi,uX;uniform vec3 uLq[6],uHp,uHd,uCam;uniform vec2 uHc;uniform vec4 uAp[2];uniform vec3 uAc[2];uniform sampler2D tCa,tWv;
+uniform float uFq[5],uT,uSy[6],uTl,uLp[7],uRd[7],uEx,uFl,uHi;uniform vec3 uLq[6],uHp,uHd,uCam;uniform vec2 uHc;uniform vec4 uAp[2];uniform vec3 uAc[2];uniform sampler2D tCa,tWv;
 const vec3 LC=vec3(1.,.83,.60),RC=vec3(1.,.09,.035),XC=vec3(.42,.80,.92),HC=vec3(1.,.95,.86);
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 float h21(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}

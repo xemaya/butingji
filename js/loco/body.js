@@ -1,7 +1,9 @@
 // 三个动轮同相，连杆把曲柄销的圆周运动变成十字头的往复运动。
 // 材质按固定/活动部件分组焊接，锁栓、轮辐、管线不分别占绘制调用。
 import { THREE as T, V, TAU, at, box, cyl, lathe, tube, mg, grp, mesh, clamp, lerp, sm } from '../kit.js';
-import { Beads, Drops } from '../hand.js';
+import { Seams } from '../chain.js';
+import { shell as cut, inner, plate } from '../xray.js';
+import { makeRing } from '../ring.js';
 import { L, crankXY } from './layout.js';
 import { Valley } from './valley.js';
 
@@ -189,7 +191,7 @@ function chest(P,self) {
   const fault = (name, geo, m) => self[name] = add(geo, m.clone(), L[name]);
   const { add:put, bake } = builder(g);
   const cover = self.cover = grp(), c = builder(cover);
-  // 三道导汽管解开后露出五组活动分汽阀。
+  // 两道导汽管解开后露出五组活动分汽阀。
   c.add(P.bronze,...[-1,1].map(j=>X(.033,.865+j*.135,1.055,.124,5.611,22)));
   for(const x of [-2.63,-1.39,1.39,2.73]) {
     c.add(P.iron,R(x,.869,1.091,.123,.705,.189,.034));
@@ -224,55 +226,74 @@ function chest(P,self) {
   fault('Cart',mg([Z(0,0,-.044,.197,.223,24), Z(0,0,.102,.139,.105,8)]),P.brass);
   fault('Block',mg([-2,-1,0,1,2].map(k=>R(k*.129,0,0,.086,.366,.213,.022))),P.steel);
   fault('Cup',R(0,0,0,.366,.495,.147,.033),P.dull);
-  self.fill = add(R(0,.188,0,.229,.376,.035),P.brass,[L.Cup[0],L.Cup[1]-.188,L.Cup[2]+.085]);
+  self.fill = add(R(0,.188,0,.229,.376,.035),P.brass,[L.Cup[0],L.Cup[1]-.188,L.Cup[2]+.085]);self.fill.material=self.fill.material.clone();
   fault('Relief',mg([Z(0,0,0,.157,.184,8),O(0,0,.088,.146,.023,24)]),P.brass);
   fault('Nozzle',mg([Z(0,0,0,.203,.16,6),Z(0,0,.085,.12,.084,18)]),P.bronze);
   fault('Sand',mg([Z(0,0,.021,.142,.253,18),O(0,0,.156,.1,.024,22)]),P.iron);
   fault('Pin',mg([Z(0,0,0,.119,.071), Z(0,0,.057,.083,.051,6)]),P.brass);
-  const Pts = L.Seam.flatMap((q,j,A)=> j? Array.from({length:12},(_,i)=>V(...A[j-1]).lerp(V(...q),(i+1)/12)):[]);
-  const line = (r,m) => add(mg(Pts.map(p=>at(new T.SphereGeometry(r,8,6), p.x,p.y,p.z))),m);
-  self.Seam = line(.026,P.dark.clone());
-  self.drops=new Drops(g,12);
-  self.beads=new Beads(.038);
-  self.weld=self.beads.open(g,Pts.length);
-  self.points=Pts;
-  const ring = self.ring = grp(), j = builder(ring);
-  j.add(P.bronze,rim(.366,.221,.047,0,64));
-  j.add(P.brass,O(0,0,.044,.353,.014,48));
-  j.bake(false);
-  const etch = new T.TextureLoader().load('assets/crew/ring-v.svg'); etch.colorSpace=T.SRGBColorSpace;
-  const stamp = new T.Mesh(new T.PlaneGeometry(.75,.75),new T.MeshBasicMaterial({map:etch,alphaTest:.64,toneMapped:false}));
-  stamp.position.z=.058;
-  ring.add(stamp);g.add(ring);ring.visible=false;
+  self.seams=new Seams(g,{r:.032,max:192});
+  // 分汽阀在五只方窗后。工具只切开屏下的那一块；外壳材质先复制，不影响同材质的车架。
+  for(const o of [cover,self.Cart,self.Nut,self.bezel])o.traverse(q=>{
+    if(q.isMesh)q.material=cut(q.material.clone());
+  });
+  self.carrier=self.valves[0].clone();g.add(self.carrier);
+  ins.traverse(q=>{if(q.isMesh)q.material=inner(q.material.clone(),[.08,.15,.18]);});
+  const back=plate(6.6,1.22);back.position.set(0,L.boreY,1.055);ins.add(back);
+  const ring=self.ring=makeRing('V',.284);
+  ring.children[0].material.envMapIntensity=1.28;
+  ring.children[0].material.color.set(0xc7af92);
+  g.add(ring);
+  const shadow=self.shadowRing=ring.clone();
+  shadow.traverse(q=>{if(q.isMesh)q.material=inner(q.material.clone(),[.24,.095,.04]);});
+  ins.add(shadow);
+  self.strap=mesh(R(0,0,0,.681,.099,.067),inner(P.steel.clone()),false);
+  self.lock=mesh(Z(0,0,0,.134,.17,6),inner(P.brass.clone()),false);
+  ins.add(self.strap,self.lock);
+  self.slag=add(mg([R(0,0,0,.33,.27,.125,.05),Z(.121,-.08,.03,.106,.05,7),
+    R(-.113,.081,.043,.18,.116,.123,.03)]),P.dark.clone(),L.Grate);
 }
 export class Body {
   constructor(M) {
     this.root = grp();
-    const plateMap = new T.TextureLoader().load('assets/loco/plate.svg');
+    let loaded;
+    this.ready=new Promise(done=>{loaded=done;});
+    const plateMap = new T.TextureLoader().load('assets/loco/plate.svg',loaded,undefined,loaded);
     plateMap.colorSpace=T.SRGBColorSpace;plateMap.anisotropy=2;
     const plate = new T.Mesh(new T.PlaneGeometry(1.32,.54),new T.MeshStandardMaterial({map:plateMap,metalness:.31,roughness:.67,color:0x8b714c}));
     plate.position.set(-5.035,.59,1.162);this.root.add(plate);
     this.P = paint(M); boiler(this.P,this.root); cab(this.P,this.root); runningGear(this.P,this);
     chest(this.P,this); this.valley = new Valley(this.root); this.reset();
   }
-  seam(p){
-    const n=Math.floor(p*this.points.length);
-    if(n<this.weld.count)this.weld.count=n;
-    while(this.weld.count<n){
-      const v=this.points[this.weld.count];
-      this.beads.add(this.weld,v.x,v.y,v.z+.012);
-    }
+  oil(p,dirty=false){
+    this.fill.scale.y=clamp(p,.01,1);
+    this.fill.material.color.set(dirty?0x51351d:0xf3b548);
   }
-  oil(p) { this.fill.scale.y=clamp(p,.01,1); }
+  resetValve(){
+    this.pulled=false;this.carrier.visible=this.lock.visible=this.strap.visible=false;
+    this.ring.visible=this.shadowRing.visible=false;this.ring.scale.setScalar(1);
+    this.ring.rotation.set(0,0,0);this.strap.scale.x=1;this.lock.rotation.z=0;
+    for(const q of this.valves)q.visible=true;
+  }
+  window(on,probing){
+    const s=this.inside.visible=on && !!probing;
+    if(!s)return;
+    const f=probing;
+    this.shadowRing.visible=f.final&&f.st<3;
+    this.lock.visible=f.final&&f.st<=1;this.strap.visible=f.final&&f.st<=2;
+    this.lock.position.copy(f.pos);this.lock.position.z+=.211;
+    this.strap.position.copy(f.pos);this.strap.position.z+=.131;
+    this.shadowRing.position.copy(f.pos);this.shadowRing.position.z+=.07;
+    for(let i=0;i<this.valves.length;i++)this.valves[i].visible=i!==f.inner||!this.pulled;
+  }
   reset() {
     for(const k of ['Nut','Grate','Block','Cart','Relief','Nozzle','Sand','Pin','Cup']) {
       const o=this[k];o.position.set(...L[k]);o.material.emissive.setRGB(0,0,0);o.rotation.set(0,0,0);o.visible=true;
     }
-    this.Seam.material.emissive.setRGB(0,0,0);this.Seam.visible=false;this.seam(0);this.oil(1);
-    this.damper=0;this.drops.clear();this.cover.visible=true;this.inside.visible=false;this.ring.visible=false;
+    this.resetValve();this.seams.clear();this.oil(1);
+    this.damper=0;this.slag.visible=false;this.inside.visible=false;
   }
   frame(G,dt) {
-    this.drops.step(dt);this.beads.step(dt);
+    this.seams.step(dt);
     const turn=G.turn, [dx,dy]=crankXY(turn), x=L.wheels[1]+dx, y=L.axle+dy, span=Math.sqrt(L.rod**2-dy**2);
     for (const q of this.drivers) q.rotation.z = -turn * TAU;
     for (const q of this.pilots) q.rotation.z = -turn * TAU * L.radius / .53;
@@ -280,28 +301,23 @@ export class Body {
     this.rod.position.set(x,y,1.429);this.rod.rotation.z=Math.atan2(-dy,span);
     this.guide.position.set(x+span,L.axle,1.294);
     this.Pin.position.set(x,y,1.57);
-    const show=!!G.see;
-    this.inside.visible=show;this.cover.visible=!show;
-    this.bezel.visible=this.Cart.visible=this.Nut.visible=!show;
-    if (show) {
+    const hidden=G.faults.find(f=>f.x&&!f.done);
+    if(hidden){
       for(let i=0;i<this.valves.length;i++){
-        const odd=i===G.see.inner;
+        const odd=i===hidden.inner;
         const f=this.valves[i];f.rotation.z=odd?Math.sin(G.now*8)*.16:G.now*2.57;
-        f.position.y=L.boreY+(odd?.06*Math.cos(G.now*6):0);
+        f.position.y=L.boreY+(odd?.046*Math.cos(G.now*6):0);
       }
     }
     const ring=this.ring;
-    ring.visible=!!(show&&G.see.final||G.reveal);
-    if(show&&G.see.final){
-      ring.position.set(L.bores[G.see.inner],L.boreY,L.boreZ+.15);
-      ring.rotation.set(0,.33,.16);ring.scale.setScalar(1);
-    }
+    ring.visible=!!(hidden?.final&&hidden.st===3||G.reveal);
+    if(hidden?.final&&hidden.st===3&&!hidden.hd)ring.position.copy(hidden.hole());
     if(G.reveal){
       const v=G.reveal, k=sm(0,.66,v.t), out=v.finish==null?0:sm(0,.31,v.t-v.finish);
       const z=2.2;
       ring.position.copy(G.wld(G.w*.5,G.h*(.35-.8*out),z));
       ring.quaternion.copy(G.cam.quaternion);ring.rotateY(TAU*(1-k)-.34);ring.rotateX(.21*Math.sin(G.now*2));
-      ring.scale.setScalar(.12+.64*k);
+      ring.scale.setScalar(.12+.91*k);
     }
     if(this.damper>G.now)this.Grate.position.x=L.Grate[0]+.63*clamp((this.damper-G.now)*2);
     else if(this.damper){this.Grate.position.x=L.Grate[0];this.damper=0;}

@@ -1,18 +1,24 @@
 // 八台机器共用一段经历。只有打完一关才记入，浏览、重试和演示不会推进故事。
 export const CHAPTERS = {
-  engine: { code: 'T', title: '迟到的邮件', name: '阿岚', face: 'lan', meter: '高度', role: '邮航飞行员', hook: '雷雨里有架邮机，带着一只寄给你的旧箱子。', proof: '师傅的工具箱里，压着一张海图。', hint: '瞄准漏油处。灭火后先等缸壁降温，再焊。' },
+  engine: { code: 'T', title: '迟到的邮件', name: '阿岚', face: 'lan', meter: '高度', role: '邮航飞行员', hook: '雷雨里的邮机上，有一只寄给你的旧箱子。', proof: '师傅的工具箱里，压着一张海图。', hint: '先把风送到过热的一边。焊后趁红吹凉。' },
   sub:    { code: 'A', title: '海沟来电', name: '老周', face: 'zhou', meter: '余深', role: '潜航员', hook: '海图的尽头，老周捞起一只铁盒。深潜器却浮不起来了。', proof: '铁盒里只有账本的封皮，完整的账在鸦牌厂。', hint: '先抢回供电。水跨过黄线前，隔开进水舱。' },
-  v8:     { code: 'K', title: '最后五圈', name: '小野', face: 'ye', meter: '领先', role: '赛车手', hook: '鸦牌厂只请冠军入场。小野要赢下这场比赛。', proof: '小野带着冠军通行证进了厂，后车没跟进来。', hint: '弯里松油最划算。进直道前把手松开。' },
-  vault:  { code: 'E', title: '门外的人', name: '小野', face: 'ye', meter: '氧气', role: '赛车手', hook: '小野拿到了账本。有人从外面锁上了金库。', proof: '门开了。纸上只有一行行字母，送去找林姐。', hint: '玻璃在响就先停手。等震动退下再听。' },
-  cipher: { code: 'O', title: '天亮之前', name: '林姐', face: 'lin', meter: '余时', role: '报务员', hook: '林姐认得师傅的笔迹。天亮前，她得把滚筒修好。', proof: '账本最后一行只有四个字。末班，海港。', hint: '找亮灯的间隙，按住林姐再下手。' },
+  v8:     { code: 'K', title: '最后五圈', name: '小野', face: 'ye', meter: '领先', role: '赛车手', hook: '鸦牌厂只请冠军入场。小野要赢下这场比赛。', proof: '小野带着冠军通行证进了厂，铜圈证明师傅的车被动过手脚。', hint: '弯里点减速让水温回落，出弯立刻加速。' },
+  vault:  { code: 'E', title: '门外的人', name: '小野', face: 'ye', meter: '氧气', role: '赛车手', hook: '小野拿到了账本。有人从外面锁上了金库。', proof: '门开了。纸上只有一行行字母，送去找林姐。', hint: '震动逼近红线时点别抖，等回落再退栓。' },
+  cipher: { code: 'O', title: '天亮之前', name: '林姐', face: 'lin', meter: '余时', role: '报务员', hook: '林姐认得师傅的笔迹。天亮前，她得把滚筒修好。', proof: '账本最后一行只有四个字。末班，海港。', hint: '快转能追回时间，修不好时先点慢转。' },
   loco:   { code: 'V', title: '火线过桥', name: '石叔', face: 'shi', meter: '火距', role: '火车司机', hook: '通往海港的最后一班车，正被山火追上。', proof: '阀里藏着船名。阿岚去接船了，她缺一只准钟。', hint: '汽压快到红线时放汽，过坡顶再靠惯性滑行。' },
-  clock:  { code: 'E', title: '丢失的一拍', name: '阿岚', face: 'lan', meter: '礁距', role: '领航员', hook: '礁群里，两声滴答对不上。领航船正在偏离航道。', proof: '校时信号穿过晨雾。发射船上传来师傅的声音。', hint: '盯住摆轮换向。漏了一拍，等下一次回摆。' },
-  rocket: { code: 'R', title: '交班', name: '师傅', face: 'master', meter: '燃料', role: '急诊室创办人', hook: '三年没响过的频道接通了。师傅正在火箭上。', proof: '“以后急诊室归你。门口那盏灯，记得留给我。”', hint: '分清哪头冻住了。停泵之前先给喷管降温。' },
+  clock:  { code: 'E', title: '丢失的一拍', name: '阿岚', face: 'lan', meter: '礁距', role: '领航员', hook: '礁群里，两声滴答对不上。领航船正在偏离航道。', proof: '晨雾散了。发射船传来师傅的声音。', hint: '盯住摆轮换向。偏航时点稳舵，回正就放舵。' },
+  rocket: { code: 'R', title: '交班', name: '师傅', face: 'master', meter: '燃料', role: '急诊室创办人', hook: '三年没响过的频道接通了。师傅正在火箭上。', proof: '“以后急诊室归你。门口那盏灯，记得留给我。”', hint: '霜重就省油，喷管变红再降温。关火后先救点火口。' },
 };
-export const portrait = c => c.face === 'ye' ? 'assets/v8/ye-calm.webp' : `assets/crew/${c.face}.webp`;
+const FACES={lan:'engine/lan-calm',zhou:'sub/zhou-calm',ye:'v8/ye-calm',lin:'cipher/lin-calm',shi:'crew/shi',master:'rocket/story/shifu-calm'};
+export const portrait = c => 'assets/'+FACES[c.face]+'.webp';
 export const relic = id => CHAPTERS[id] ? `assets/crew/ring-${CHAPTERS[id].code.toLowerCase()}.svg` : '';
 export const pad = n => String(n).padStart(2, '0');
 export const clock = s => pad(Math.floor(s / 60)) + '′' + pad(Math.floor(s % 60)) + '″';
+export function storyTarget(rows,last) {
+  const missing=rows.findIndex(r=>!r.n && !r.h);
+  if(missing>=0)return missing;
+  return Math.max(0,rows.findIndex(r=>r.id===last));
+}
 const safe = v => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
 
 // 计时只用游戏本身的 dt。对话、选单和抢救间的演出不吃掉下一次换工具的机会。
@@ -23,24 +29,35 @@ export class Shift {
     this.last = this.bound = -1;
     this.tools = new Set();
     this.series = [];
-    this.pending = false;
+    this.pending = false; this.points = 0; this.steps = 0; this.crisis=0; this.turns=0;
   }
   tick(dt, d, engaged) {
     if (!(dt > 0) || !Number.isFinite(d.main)) return;
     this.time += dt;
     if (this.series.length === 0 || this.time >= this.nextSample) {
-      this.series.push(Math.round(d.main)); this.nextSample = this.time + .6;
+      this.series.push(Math.round(d.record ?? d.main)); this.nextSample = this.time + .6;
       if (this.series.length > 900) this.series.shift();
     }
     this.cool = Math.max(0, this.cool - dt);
     if (d.seeing || d.notes?.length || !d.cards?.length && !d.spots?.length && !engaged) return;
     this.active += dt;
+    if(d.low || d.drop || d.cards?.length>=2) this.crisis+=dt;
     if (this.window && !engaged) this.window = Math.max(0, this.window - dt);
   }
   wrong() { this.pending = false; this.bound = -1; this.window = this.chain = 0; this.misses++; }
   grab(tool) {
     this.bound = tool;
     this.pending = this.window > 0 && this.last >= 0 && tool !== this.last;
+  }
+  // 同一个故障中真正的换手也可接上。回退重做不能在同一处反复刷分。
+  transition(fault, tool, quality) {
+    if(tool<0 || !fault) return;
+    this.tools.add(tool); this.steps++;
+    if(quality<3) {this.pending=false;this.window=0;this.chain=0;return;}
+    if(this.pending && this.bound===tool && tool!==this.last && this.window>0) {
+      this.chain=Math.min(9,this.chain+1);
+    } else this.chain=1;
+    this.pending=false; this.last=tool; this.bound=-1; this.window=3.4;
   }
   rate(q, tool, combo) {
     if (tool < 0) tool = this.bound;
@@ -51,14 +68,14 @@ export class Shift {
     const link = q >= 3 && this.pending && this.bound === tool && tool !== this.last && this.window > 0;
     this.chain = link ? this.chain + 1 : q >= 3 ? 1 : 0;
     this.pending = false;
-    if (link) this.links++;
+    if (link) {this.links++;this.points+=Math.min(200,40*this.chain);}
     this.window = this.chain && tool >= 0 ? 3.4 : 0;
     this.last = tool;
     return link;
   }
   summary() {
     return { time: Math.round(this.time), perfect: this.perfect, total: this.total, combo: this.longest,
-      links: this.links, tools: this.tools.size, misses: this.misses };
+      links: this.links, tools: this.tools.size, misses: this.misses, bonus: this.points, crisis: Math.round(this.crisis), turns:this.turns };
   }
 }
 

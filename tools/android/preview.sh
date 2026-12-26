@@ -15,9 +15,16 @@ D=$(mktemp -d "$PWD/out/preview.XXXXXXXX")
 W="$D/assets/www"
 mkdir -p "$W" "$D/cls" "$D/gen"
 for f in "$ROOT"/*.html; do [[ "${f:t}" == view.html ]] || cp "$f" "$W/"; done
-cp -R "$ROOT"/{css,js,assets} "$W/"
+python3 stage.py "$W"
 cp -R three "$W/three"
-cat web/app.js web/measure.js > "$W/app.js"
+cp web/app.js "$W/app.js"
+if [[ "${JH_METRICS:-0}" = 1 || "${JH_LAB:-0}" = 1 ]]; then cat web/measure.js >> "$W/app.js"; fi
+if [[ "${JH_LAB:-0}" = 1 ]]; then
+  mkdir -p "$W/test"
+  cp "$ROOT"/tools/test/{look,thumb,play}.js "$W/test/"
+  cat web/bench.js >> "$W/app.js"
+  echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>设备回归</title><style>*{margin:0;border:0}main,iframe{position:fixed;inset:0;width:100%;height:100%;background:#0c1413;color:white}</style><main id="lab"></main>' > "$W/lab.html"
+fi
 python3 patch.py "$W"
 # Preview does not contact a remote server, even if a later HTML change adds a network reference.
 cp -R res "$D/"
@@ -35,7 +42,9 @@ KEY="${PREVIEW_KEY:-$PWD/preview.keystore}"
 if [[ ! -f "$KEY" ]]; then
   (umask 077; keytool -genkeypair -keystore "$KEY" -storepass android -keypass android -alias preview -keyalg RSA -keysize 2048 -validity 4000 -dname 'CN=Local Game Preview')
 fi
-APK="$PWD/out/机械急诊室-八关试玩-$NAME.apk"
+LABEL=八关试玩
+if [[ "${JH_LAB:-0}" = 1 ]]; then LABEL=本机测量; fi
+APK="$PWD/out/机械急诊室-$LABEL-$NAME.apk"
 "$BT/apksigner" sign --ks "$KEY" --ks-pass pass:android --key-pass pass:android --ks-key-alias preview --out "$APK" "$D/aligned.apk"
 "$BT/apksigner" verify "$APK"
 "$BT/aapt" dump badging "$APK" | grep -E '^(package|launchable-activity|application-label):'

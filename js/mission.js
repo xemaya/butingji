@@ -1,22 +1,62 @@
-// 一趟飞行：先坏什么、后坏什么。产出数字就等几秒，产出函数就等到它为真。助手只在关键时候说一句
+// 一趟飞行。生成器：产出数字就等几秒，产出函数就等到它为真
+// 写死的十五处按顺序来，每处都有来由；中间冒出来的由风吹哪边定（numbers 在 engine-sim.js，坏哪种在下面的 worse）
 import { mod } from './kit.js';
-import { A } from './audio.js';
+import { A } from './engine-audio.js';
 import { G } from './game.js';
-import { Plug, Union, Seam, Crack, Valve, Fire, Bolt, Door, Shard, Dry, Cap, Gate } from './faults.js';
-const over = f => () => f.done, clear = (...a) => () => (a.length ? a : G.faults).every(f => f.done), pick = (...a) => a[Math.floor(Math.random() * a.length)];
+import { WARN, side } from './engine-sim.js';
+import { LOWER } from './engine-parts.js';
+import { KIND, Rod, Core, Gears, Hoop, Crack, Gate } from './faults.js';
+
+const S = 'assets/story/', E = 'assets/engine/', pick = L => L[Math.floor(Math.random() * L.length)], ALL = [0, 1, 2, 3, 4, 5, 6, 7, 8], OF = { Flood: LOWER }, GAP = 56, MOST = 3;
+const count = n => G.count[n] || 0, half = s => ALL.filter(k => side(k) === s), over = f => () => f.done, clear = () => () => !G.open_().length, within = (sec, f) => { let t = 0; return d => (t += d) > sec || f(); };
+// 这种毛病能放在哪几个缸：同一种一场最多三次；一个缸一次只坏一处；离别的坏处够远，手指点得开；不和上回同一个缸
+const room = (n, L = OF[n] || ALL) => { const o = G.open_(), was = G.at[n], q = L.filter(k => !o.some(f => f.k === k)).map(k => [k, G.apart(k, n)]), a = q.filter(([, d]) => d >= GAP); return (a.length ? a : []).map(([k]) => k).filter((k, _, M) => M.length < 2 || k !== was); };
+export const make = (n, L) => { const R = room(n, L); if (!R.length) return null; const k = pick(R); G.count[n] = count(n) + 1; G.at[n] = k; G.last = n; return G.add(new KIND[n](k)); };
+const TOOL = { Union: 0, Wet: 5, Plug: 0, Fire: 3, Seam: 2, Flood: 5, Valve: 3 };
+// 冒出来的：吹着的那边进水，没风那边过了红线坏接头、窗缝、气门；一种满三次就换一种，也不和上一处用同一件工具起头
+export const worse = ev => { const s = G.sim; if (ev === 'fire') return make('Fire', half(s.lee)); if (ev === 'wet') return count('Wet') < MOST ? make('Wet', half(s.side)) : null; const L = ['Union', 'Seam', 'Valve'].filter(n => count(n) < MOST && room(n, half(s.lee)).length), M = L.filter(n => TOOL[n] !== TOOL[G.last]), q = M.length ? M : L; return q.length ? make(pick(q), half(s.lee)) : null; };
+export const CRY = { Union: '接头又松了！', Wet: '雨又打进来了！', Fire: '又烧起来了！', Seam: '窗缝又裂了！', Valve: '气门又粘住了！', Plug: '又一个火花塞！', Flood: '漏的油又流下来了！' };
+
 export function* mission() {
-  const e = G.e, H = G.hard; yield 6.6;
-  // 一、单缸熄火
-  G.strike(); yield .15; const a = G.add(new Plug(pick(1, 2, 7, 8))); yield 1.4; G.say('有个缸熄火了，换火花塞。', 'alert'); if (H) { yield 2; G.add(new Union(mod(a.k + 4, 9))); } yield clear(); yield 3.6;
-  // 二、降温没用，要找漏油
-  const k2 = pick(3, 6), b = G.add(new Union(k2)); e.cyls[k2].temp = Math.max(e.cyls[k2].temp, .72); yield 4.5; A.alarm(); G.say('油压在掉，有个接头在漏。', 'alert'); let t = 0; yield d => (t += d) > 13 || b.done; G.add(new Valve(mod(k2 + 5, 9), 0)); if (H) G.add(new Plug(mod(k2 + 2, 9))); yield 1; G.say('气门卡死了，跟着节奏敲开。', 'alert'); yield clear(); yield 2.2;
-  // 三、三处一起坏
-  G.strike(); const k3 = pick(0, 1, 8); e.cyls[k3].temp = 1.12; G.add(new Seam(k3)); G.add(new Fire(k3)); yield 1.2; G.say('先灭火，喷凉了才焊得上。', 'panic'); A.alarm(); yield 5; G.strike(); G.add(new Plug(mod(k3 + 3, 9))); yield 3; G.add(new Union(mod(k3 + 6, 9))); if (H) { yield 2; G.add(new Valve(mod(k3 + 5, 9), 1)); } yield 1; yield clear(); yield 2.6;
-  // 四、故障在内部
-  G.vib = 1; A.burst(); G.shake = 12; yield 1.2; G.lastBolt = null; G.boltN = 0; e.bolts.forEach((_, i) => G.add(new Bolt(i, true))); G.say('还在抖，故障在里面，拆前盖。', 'alert'); yield clear(); yield over(G.add(new Door(true))); yield .5; [new Shard(0), new Shard(1), new Dry(2), new Dry(0)].forEach(x => G.add(x)); yield 5; G.strike(); G.dark = 1; yield .7; G.add(new Valve(pick(2, 4, 6), 1)); yield clear(); G.dark = 0; A.zap(); yield 1.4;
-  // 五、停机的十几秒
-  G.say('曲轴裂了。拔掉铜帽，九个缸都会停。', 'panic'); A.alarm(); yield 3; yield over(G.add(new Cap())); yield .5; G.gearsIn = false; A.dead(); G.shake = 14; yield .9; G.go('crank', 1.3);
-  yield over(G.add(new Crack([[-.86, -.36], [-.62, -.30], [-.52, -.46], [-.24, -.34], [-.10, -.54], [.02, -.52]]))); yield over(G.add(new Crack([[.12, -.98], [.20, -.76], [.06, -.62], [.30, -.44], [.52, -.52], [.80, -.36]]))); G.vib = 0; yield .4; G.go('front', .9); G.tween(e, 'gearOut', .44, .9); yield .9; const g = G.add(new Gate()); G.say('对准正时，把齿轮组敲回去。', 'alert'); yield over(g); yield .25; G.gearsIn = true; e.cyls.forEach(q => q.temp = Math.min(q.temp, .5)); G.flash = .7; A.burst(); G.shake = 16; G.rps = 1.3; yield 2.4;
-  // 六、翻山
-  G.say('山脊到了，快把前盖装回去！', 'alert'); yield over(G.add(new Door(false))); yield .3; G.lastBolt = null; G.boltN = 0; e.bolts.forEach((_, i) => G.add(new Bolt(i, false))); yield 4; const k6 = pick(3, 5); G.strike(); e.cyls[k6].temp = 1.1; G.add(new Fire(k6)); G.add(new Union(k6)); if (H) G.add(new Plug(mod(k6 + 4, 9))); yield clear(); yield 1; G.win();
+  const H = G.hard, s = G.sim, e = G.e, T = G.ui.told, first = k => !H && !T[k], say = (t, m = 'panic') => G.yell(t, m), mate = (t, m = 'alert') => { if (!H) G.say(t, m); }, teach = (k, t) => { if (!first(k)) return false; mate(t); G.ui.tell(k); return true; };
+  const next = function* (n, L) { if (!H && count(n) >= MOST) return null; let t = 0; yield d => G.open_().length < G.cap && (room(n, L).length || (t += d) > 5); return make(n, L) || make(n); };
+  const lull = function* (sec, n = 1) { yield within(H ? 6 : 40, () => G.open_().length < n); yield sec; };
+
+  // 一、单缸。第一次先接电话，再试一次换边
+  G.hush = true; s.breed = false; G.cap = 1;
+  if (!T.open) {
+    G.shy = true; [S + 'door', E + 'crate', E + 'label'].forEach(u => { new Image().src = u + '.webp'; }); G.hud.call([
+      { who: 'mate', text: '师傅失踪三年了。', mood: 'calm', img: S + 'door.webp' }, { who: 'partner', text: '急诊室吗？有只箱子寄给你。', mood: 'calm', img: E + 'crate.webp' }, { who: 'mate', text: '箱子上是师傅的字！', mood: 'panic', img: E + 'label.webp' },
+      { who: 'partner', text: '昨天刚大修，缸却一个个熄火！', mood: 'alert', on: () => { G.sput = 6; } }, { who: 'partner', text: '前面是山，停了就过不去！', mood: 'panic', on: () => { G.sput = -1; G.strike(); G.ridge = 1; } }], () => { G.sput = -1; G.ridge = 0; }); G.ui.tell('open'); yield .1; G.shy = false;
+  } else { yield .9; say('前面是山，看你的了！', 'alert'); yield 1.2; }
+  if (first('wind')) {
+    const a1 = s.alt; G.shy = true; /* 教完以前键先收着，免得玩家自己点了又被叫去反着点 */ yield .4; say('雨太大，只能侧着飞！', 'alert'); s.T[1] = .62; yield 1.8; mate('风只吹一边，另一边会烫。'); yield 1.2; G.rush = .06; yield within(5, () => s.T[1] > WARN + .01); G.rush = 0; G.shy = false; const a0 = s.alt;
+    G.hud.lesson({ text: '点吹右边', done: () => s.side === 1 && s.T[1] < .68 && s.alt < a0 - 15, after: '右边凉了，高度掉了。点吹左边' }); yield () => !G.hud.les; G.ui.tell('wind'); G.tween(s, 'alt', a1, .7); yield .9; G.low = s.alt;
+  }
+  make('Union', [2]); if (!teach('fix', '点扳手，再点漏油的地方。')) say('昨天没拧紧！'); yield clear(); yield 2;
+  make('Wet', half(s.side)); if (!teach('blow', '用气压枪，往前推。')) say('雨打进来了！'); yield clear(); yield 2;
+  { const f = make('Plug', [6]); say('新换的火花塞炸了！'); if (first('plug')) { yield 1.6; if (!f.done) mate('先拧下来，再换新的。'); yield () => f.st > 0 || f.done; if (!f.done && !G.got) mate('用抓钳夹新的。'); G.ui.tell('plug'); } yield clear(); yield 2.2; }
+
+  // 二、没风那边着火
+  G.hush = false; s.breed = true; { const l = s.lee; make('Fire', half(l)); say('没风那边烧起来了！'); if (first('fire')) { yield 1.6; teach('fire', '用液氮枪，按住灭火。'); } yield clear(); yield 1.4; }
+  G.cap = H ? 3 : 2; yield* next('Seam'); say('窗缝烧裂了！'); if (first('seam')) { yield 1.8; teach('seam', '沿着缝焊，焊完吹凉。'); } yield H ? 4 : 8; yield* next('Union'); yield 3; if (H) yield* next('Plug'); yield* lull(3);
+
+  // 三、漏的油流到最底下
+  { const f = yield* next('Flood'); if (f) G.whoosh(f.k), say('漏的油流到底下了！'); } yield H ? 3 : 6; if (yield* next('Valve')) say('气门粘住了！'); if (first('ice')) { yield 1.8; teach('ice', '冻住再敲，三下就开。'); } yield H ? 3 : 7; yield* next('Wet', half(s.side)); yield* lull(4); yield within(25, clear()); yield 1.5;
+
+  // 四、找不出毛病：九个缸都好好的，还是掉
+  yield clear(); G.hush = true; { let k; do k = pick(ALL); while (k === G.rodk); G.rodk = k; const r = G.add(new Rod(k, Math.random() < .5 ? 0 : 1)); yield .6; say('九个缸都在响，还是没劲！'); yield over(r); yield .5; mate('推杆是软铁，有人换过零件！', 'panic'); yield 3; }
+
+  // 五、雷暴正中：最多三处一起
+  G.hush = false; G.cap = H ? 4 : 3; G.strike(); say('雷暴中间了，抓稳！'); yield 1.4; if (H || G.time < 185) { if (yield* next('Plug')) yield 1.2, say('又一个火花塞！'); yield H ? 3 : 5; } // 手慢的人到这里已经三分多钟了，后面少修一两处
+  yield* next('Seam'); G.strike(); yield H ? 3 : 6; if (H || G.time < 190) { yield* next('Flood'); yield H ? 3 : 6; } if (H || G.time < 225) yield* next('Valve'); if (H) { yield 3; yield* next('Seam'); yield 3; yield* next('Valve'); } yield* lull(3); yield within(30, clear());
+
+  // 六、停机
+  yield clear(); G.hush = true; yield 1; G.strike(); A.burst(); G.shake = 12; const c = G.add(new Core()); yield .7; say('还在抖，哪儿还裂着？'); yield over(c); yield .5; say('曲轴裂了？那得停下来焊！'); G.go('open', 1); yield .5; yield* G.lid(true); yield .3;
+  const g = G.add(new Gears()); mate('一抽，九个缸全停。'); yield 2; if (!g.done && !G.cur) say('准备好了就抽，我撑着！', 'alert'); yield over(g); yield 1.3; say('我往下冲，让风把桨吹转！'); G.go('crank', 1.2); yield 1.1;
+  G.calm = true; G.strike(); const h = G.add(new Hoop()), n0 = G.now, ok = over(h); yield () => { if (G.calm && !h.done && !G.held && G.now - n0 > 14) { G.calm = false; say('快夹出来，要撞山了！', 'panic'); } return ok(); }; yield () => !G.rv; G.calm = false; // 最多静十四秒，之后照样往下掉
+  yield over(G.add(new Crack(c.i))); yield .35; G.go('open', .8); G.tween(e, 'gearOut', .44, .8); yield .8; const w = G.add(new Gate()); mate('黄点到顶上就敲。'); yield over(w); yield .2; G.revive(); yield .8; say('九个缸都回来了！', 'joy'); yield* G.lid(false); G.go('all', 1); yield 1.8;
+
+  // 七、翻山
+  G.hush = false; G.strike(); { const l = s.lee; make('Fire', half(l)); yield 1; say('山脊到了，再给我一口气！'); } yield H ? 2.5 : 4; if (H || G.time < 270) yield* next('Union'); yield clear(); G.hush = true; yield 1.2; G.win();
 }

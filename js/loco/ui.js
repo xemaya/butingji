@@ -3,10 +3,11 @@ import { TAU, clamp, lerp } from '../kit.js';
 import { Hud, link, store } from '../hud.js';
 import { S as A } from './audio.js';
 import { START, SLOPE } from './sim.js';
-import { TOOLS } from './tools.js';
+import { TOOLS, GR, PU } from './tools.js';
+import { shots, draw, tip, marks } from '../chain.js';
 import { G } from './game.js';
-import { grip, size } from './bite.js';
-const W=118,H=60,R=(f,s)=>Math.max(22,size(f)*s.k*1.22+5);
+import { grip } from './bite.js';
+const W=118,H=60;
 
 export const home=link('loco',{
   start(hard,best){UI.best=best||0;UI.go(hard);},
@@ -20,7 +21,7 @@ export const UI={
     G.hud=new Hud({
       app:document.getElementById('app'),cv:document.getElementById('gl'),grip,
       tools:TOOLS.map((t,i)=>({name:t.name,icon:icons[i]})),unit:'米',mini:[W,H],host:G.host,
-      partner:{name:'石叔',text:'放汽',face:'assets/crew/shi.webp'},
+      parts:GR,partner:{name:'石叔',flip:['蓄汽','放汽'],face:'assets/crew/shi.webp'},
     });
     A.mute=G.hud.mute;
     for(const t of ['pointerup','touchend','click','keydown']) addEventListener(t,()=>{
@@ -46,7 +47,7 @@ export const UI={
       const {rank,score}=G.res;A.stamp();
       const saves=store.get('best.loco',{}),k=G.hard?'h':'n',o=saves[k]||{},order='CBAS';
       const high=home.inside?this.best:o.score||0;
-      G.hud.win({rank,score,best:high>0&&score>high,find:G.found?'assets/crew/ring-v.svg':undefined});
+      G.hud.win({rank,score,note:G.res.note,best:high>0&&score>high,find:G.found?'assets/crew/ring-v.svg':undefined});
       this.best=Math.max(this.best,score);
       if(!home.inside&&!window.JH_BOT){
         saves[k]={rank:order.indexOf(o.rank)>order.indexOf(rank)?o.rank:rank,score:Math.max(high,score)};
@@ -57,32 +58,37 @@ export const UI={
     if(this.told.end)finish();
     else G.hud.call([
       {text:'过桥了。火甩在对岸了！',mood:'joy'},
-      {text:'阿岚来电，船要进礁区。',who:'mate'},
-      {text:'她说航海钟慢了一拍。',who:'mate',mood:'alert'},
+      {text:'我是阿岚。船上的钟不对！',name:'阿岚',face:'assets/crew/lan.webp',mood:'alert'},
     ],()=>{this.tell('end');finish();});
   },
   frame(dt){
-    if(G.state!=='play'){G.hud.frame(dt,{});return;}
-    const s=G.sim,bit=grip.t,top=G.first(),see=G.dark;
-    const F=G.faults.filter(f=>!f.hid&&!f.done&&(!G.cur||G.cur===f));
-    const spots=see||bit?[]:F.map(f=>{
-      const a=G.scr(f.mid?f.mid():f.a());
-      return {t:f,x:a.x,y:a.y,r:G.cur?R(f,a):22,top:f===top};
+    if(G.over){G.hud.frame(dt,{});return;}
+    const s=G.sim,bit=grip.t,top=G.first(),off=!!G.reveal;
+    const F=G.faults.filter(f=>!f.blind&&!f.done&&(!G.cur||G.cur===f));
+    const spots=off||bit?[]:F.filter(f=>G.fog.of(f)<.60).map(f=>{
+      // 看全车点裂缝的中点；推近才显出焊割枪的起点。
+      const a=G.scr(!G.cur&&f.mid?f.mid():f.a());
+      return {t:f,x:a.x,y:a.y,r:G.cur?marks.R(a,f):22,top:f===top};
     });
-    const tip=bit&&!bit.done&&G.tool===bit.need()?{
-      key:bit.constructor.name+bit.st,text:bit.text,way:bit.by==='trace'?this.along(bit):bit.way||0,
-    }:null;
+    const requested=s.dump?(s.crest<=0&&!s.release):s.release?s.press<.53:s.press>=s.red;
+    const loose=G.offer,scan=G.scan,aid=shots.look(!off&&G.port);
     G.hud.frame(dt,{
-      main:s.v,rate:s.rate,bar:s.ratio,low:s.ratio<.24,mini:g=>this.mini(g),
-      look:!!G.hid&&!see,seeing:see,ask:G.see?'哪只阀没转？':'',
-      act:!see&&s.stage>=4?{v:s.press,line:s.red,on:s.release,stuck:s.empty?'已经放空了！':''}:null,
-      cards:see?[]:G.faults.map(f=>({text:f.label,w:G.gain(f),t:f})),spots,tip,
-      draw:pen=>{
-        if(bit&&!bit.done&&G.fl>=1&&!see){const q=G.scr(bit.a());bit.draw(pen,q,R(bit,q));}
+      main:s.v,rate:shots.still?0:s.rate,bar:s.ratio,low:s.ratio<.24,
+      drop:!shots.still&&s.rate<-5.65,mini:g=>this.mini(g),
+      act:off?null:{busy:s.dump&&s.crest<=0&&s.release?'放空中':'',v:s.press,line:s.red,on:s.release,want:requested,stuck:s.empty?'已经放空了！':''},
+      part:loose&&!off?{icon:'assets/loco/valve.svg',name:'阀芯',t:loose.t,held:!!G.got}:null,
+      cards:off?[]:G.faults.filter(f=>!f.done).map(f=>({text:f.label,w:G.gain(f),t:f})),
+      spots,tip:tip(bit),shots:shots.pips(),aid,
+      fog:G.fog.look(F),hunt:scan&&scan.x.on?scan.x.look:null,
+      draw:p=>{
+        if(scan?.x.on)scan.x.draw(p);
+        const local=G.faults.find(f=>f.x?.found&&f.x.win);if(local)local.x.frame(p);
+        if(aid&&G.tool===PU&&!bit&&!shots.still&&!G.air)shots.draw(p);
+        if(!G.scanning)G.fog.mark(p,F);
+        if(!off&&!G.leave)draw(p,bit);
       },
     });
   },
-  along(f){const a=G.scr(f.a()),b=G.scr(f.at(f.i+8));return Math.atan2(b.y-a.y,b.x-a.x);},
   mini(g){
     const s=G.sim;
     const line=(pts,w,c)=>{
@@ -105,6 +111,15 @@ export const UI={
     g.fillStyle='#ff6741';
     const tx=Math.min(x-9,fx);g.beginPath();g.moveTo(tx-4,fy-7);g.lineTo(tx+5,fy);g.lineTo(tx-5,fy+1);g.fill();
     dot(x,y,7,'#11242a');dot(x,y,5,'#faf8e2');
+    // 排汽一圈四拍，漏汽时第三拍缺席。关掉声音也能看到最低点那一下。
+    const missed=G.faults.some(f=>f.jet&&!f.done);
+    const stage=Math.floor(G.turn*4)%4;
+    for(let j=0;j<4;j++){
+      const beat=(j+1)%4,off=missed&&beat===3,hot=stage===beat&&!s.empty;
+      const x=11+j*8;
+      g.fillStyle=off?'#d15d3c':hot?(j===0?'#ffe394':'#e9f2ee'):'#54706c';
+      g.fillRect(x,off?15:hot?7:11,4,off?2:hot?10:6);
+    }
     const color=s.press>=s.red?'#ff6445':s.press<.27?'#a0cbd8':'#f1c779';
     g.fillStyle='#ece8da';g.font='bold 12px sans-serif';g.fillText('汽压',6,53);
     line([[37,49],[109,49]],5,'#39484b');line([[37,49],[37+72*s.press,49]],5,color);

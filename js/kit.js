@@ -47,7 +47,7 @@ export function materials() {
 
 // ---- 烘焙好的模型和贴图 ----
 // 模型是 tools/blender 生成的 .json：meshopt 压缩后转 base64，每个零件一份顶点加若干摆放矩阵。贴图先上小图，大图后台再换
-export const phone = matchMedia('(hover:none) and (pointer:coarse)').matches;
+export const phone = (!!globalThis.APP || matchMedia('(hover:none) and (pointer:coarse)').matches);
 async function bytes(url, on) { const r = await fetch(url); if (!r.ok) throw Error(`${url} ${r.status}`); if (!r.body || !on) { const b = await r.arrayBuffer(); on && on(b.byteLength); return new Uint8Array(b); } const L = [], d = r.body.getReader(); let n = 0; for (;;) { const { done, value } = await d.read(); if (done) break; L.push(value); n += value.length; on(value.length); } const o = new Uint8Array(n); n = 0; for (const x of L) { o.set(x, n); n += x.length; } return o; }
 export async function loadMesh(url, on) {
   const j = JSON.parse(new TextDecoder().decode(await bytes(url, on))); await MeshoptDecoder.ready; const s = atob(j.b), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i); let k = 0; const cut = n => b.subarray(k, k += n), D = MeshoptDecoder, P = new Uint8Array(j.v * 8), N = new Uint8Array(j.v * 8), U = new Uint8Array(j.v * 4), I = new Uint8Array(j.i * 4), L = new Uint8Array(j.l * 4);

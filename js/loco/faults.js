@@ -1,168 +1,203 @@
-// 手势仍由 Grip 处理。汽压、漏汽、再燃和敲击窗口都由同一份车况决定。
+// 机车专属的是动轮相位、锅炉的代价和哪一处先露出来。工具和手势交给 chain。
 import { V, TAU, clamp, mod } from '../kit.js';
+import { Fault, Hot, Weld, WELD, CHILL, qt } from '../chain.js';
+import { Xray } from '../xray.js';
 import { S as A } from './audio.js';
 import { L, crankXY } from './layout.js';
-import { toolFor } from './tools.js';
+import { IW, GR, TO, LN, XR, PU } from './tools.js';
 import { G } from './game.js';
 
-class Fault {
-  constructor(by,label,load,secs,o={}) {
-    Object.assign(this,{by,label,load,secs,p:0,st:0,t:0,used:0,bad:0,done:false,jet:0},o);
+const turn=(n=1.6)=>({k:IW,m:'turn',n,h:'顺时针画圈'});
+const frost={k:LN,m:'hold',v:.72,h:'按住，冻脆'};
+const scan={k:XR,m:'scan',h:''};
+const pull={k:GR,m:'pull',d:87,way:0,h:'向外拉'};
+const tap={k:IW,m:'tap',n:3,h:'圈缩到底时敲'};
+const bite=k=>G.body[k];
+const glow=(f,p=.68)=>{
+  if(!f.done)f.part()?.material.emissive.setRGB((p+.22*Math.sin(G.now*8))*(1-f.p*.65),.058,.004);
+};
+const clear=f=>f.part()?.material.emissive.setRGB(0,0,0);
+
+class Part extends Fault {
+  constructor(name,label,load,steps,opt={}){
+    super({id:name,label,load,steps,pos:V(...L[name]),jet:0,...opt});
   }
-  a(){ return V(...L[this.constructor.name]); }
-  get part(){ return G.body[this.constructor.name]; }
-  need(){ return toolFor(this.by); }
-  get dragCost(){ return this.load*(1-.61*this.p)*(this.fire&&this.t>10?1.8:1); }
-  upd(dt){
-    this.t+=dt;
-    if(G.held===this)this.used+=dt;
-    if(!this.hid) this.part.material.emissive.setRGB(.68+.29*Math.sin(G.now*8),.068,.004).multiplyScalar(1-this.p*.74);
-  }
-  finish(q){
-    if(this.done)return;
-    this.done=true;this.part.material.emissive.setRGB(0,0,0);A.seat();
-    G.rate(clamp(q-this.bad,1,4),this.a(),this);
-  }
-  slip(text){this.bad=Math.min(2,this.bad+1);A.slip();G.note(text,this.a());}
-  draw(pen,s,r){pen.mark(s.x,s.y,r,true);if(this.p>0)pen.gauge(s.x,s.y,r,this.p);}
+  part(){return bite(this.id);}
+  upd(dt){super.upd(dt);glow(this);}
+  gone(){clear(this);}
 }
 
-export class Nut extends Fault {
-  constructor(){super('turn','汽管松了',1.83,2.9,{text:'顺时针画圈',way:1,turns:1.8,jet:.105});}
-  look(x,y){const s=G.scr(this.a());return Math.atan2(y-s.y,x-s.x);}
-  down(x,y){this.ang=this.look(x,y);A.click();}
-  move(x,y){
-    const b=this.look(x,y),d=mod(b-this.ang+Math.PI,TAU)-Math.PI,was=this.p;this.ang=b;
-    this.p=clamp(this.p+d*this.way/TAU/this.turns);this.part.rotation.z-=TAU*(this.p-was)*this.way*this.turns;
-    if(Math.floor(this.p*21)!==Math.floor(was*21))A.click();
-    if(d*this.way<-.14&&was===0&&!(this.warn>0)){this.warn=1;G.note(this.text,this.a());}
-    if(this.p>=1)this.finish(this.used<3.5?4:this.used<6?3:2);
-  }
-  draw(pen,s,r){super.draw(pen,s,r);if(!G.hud.grip.touch)pen.turn(s.x,s.y,r,this.way);}
-}
-export class Relief extends Nut {
-  constructor(){super();Object.assign(this,{label:'安全阀咬死',text:'逆时针松开',way:-1,turns:1.3,jet:0,load:1.28});}
-  finish(q){if(this.done)return;G.sim.press=Math.max(.28,G.sim.press-.17);super.finish(q);}
-}
-export class Nozzle extends Nut {
-  constructor(){super();Object.assign(this,{by:'hold',label:'缸盖烫红',text:'按住喷凉',load:2.28,secs:5.2,turns:1.25,jet:.089});}
-  down(x,y){if(this.st)super.down(x,y);}
-  move(x,y){if(this.st)super.move(x,y);}
-  hold(dt){
-    if(this.st)return;
-    this.p=clamp(this.p+dt*.65);
-    if(this.p>=1) {
-      G.drop(.32); G.hud.grip.wait=false;
-      Object.assign(this,{by:'turn',st:1,text:'换扳手，顺时针拧',label:'缸盖松了',p:0,used:0});
-      G.hud.flash(this.need(),'ask'); G.note('换扳手',this.a()); A.clink();
-    }
-  }
-  draw(pen,s,r){if(!this.st)Fault.prototype.draw.call(this,pen,s,r);else super.draw(pen,s,r);}
+export class Nut extends Part {
+  constructor(){super('Nut','汽管松了',1.65,[turn(1.75)],{jet:.1});}
 }
 
-// 两次看穿，先找停转的阀，再找被鸦牌铜圈绊住的阀。装回时按相反方向操作。
-export class Cart extends Fault {
-  constructor(final=false){
-    super('drag',final?'主阀顶死':'烟囱冒白汽',final?1.36:2.14,5.6,{
-      jet:final?0:.067, final,hid:true,inner:Math.floor(Math.random()*5),off:null,
-    });
-  }
-  get text(){ return this.st?'拖回阀座':this.final?'拔出铜圈':'拔出阀芯'; }
-  get way(){ return this.st?Math.atan2(-this.off.y,-this.off.x):0; }
-  open(){this.hid=false;this.label=this.final?'铜圈卡在阀里':'分汽阀卡死';}
-  down(){A.grab();}
-  put(){
-    const g=G.hud.grip,s=G.scr(this.a());
-    if(!this.done)this.part.position.copy(G.wld(s.x+g.dx,s.y+g.dy,s.d-(g.dx||g.dy?.25:0)));
-  }
-  move(){
-    const g=G.hud.grip,far=Math.hypot(g.dx,g.dy);
-    this.p=this.st?.5+.5*clamp(1-far/96):clamp(far/96)*.5;this.put();
-    if(!this.st&&far>96){this.st=1;this.off={x:g.dx,y:g.dy};A.pull();}
-    else if(this.st&&far<29){this.part.position.copy(this.a());this.finish(this.used<3?4:this.used<5?3:2);}
-  }
-  gone(){if(!this.done&&!this.st)this.part.position.copy(this.a());}
-  draw(pen,s,r){super.draw(pen,s,r);if(!G.hud.grip.touch)pen.arrow(s.x,s.y,r,this.way);}
-}
-export class Grate extends Fault {
-  constructor(){super('drag','炉渣堵风门',1.63,2.4,{text:'拉开风门',way:0});}
-  down(){ A.grab(); }
-  put(){this.part.position.x=L.Grate[0]+this.p*.63;}
-  move(){
-    this.p=clamp((G.hud.grip.dx+.07*Math.abs(G.hud.grip.dy))/85);this.put();
-    if(this.p>=1){this.part.position.copy(this.a());this.finish(this.used<1.2?4:3);G.body.damper=G.now+.82;}
-  }
-  gone(){this.part.position.copy(this.a());}
-  draw(pen,s,r){super.draw(pen,s,r);if(!G.hud.grip.touch)pen.arrow(s.x,s.y,r,this.way);}
+export class Block extends Part {
+  constructor(){super('Block','轴箱起火',1.55,[{k:LN,m:'hold',v:.48,hot:true,h:'按住，喷灭火'}],{fire:true});}
+  hold(gd,x,y,dt){super.hold(gd,x,y,dt*(G.sim.release?1.46:1));}
+  upd(dt){super.upd(dt);if(G.held!==this&&!this.done)this.p=Math.max(0,this.p-.07*dt);}
 }
 
-export class Seam extends Fault {
+export class Cup extends Part {
   constructor(){
-    super('trace','汽室裂开',2.31,5.8,{text:'沿着裂缝慢慢拖',i:0,dn:0,dev:0,jet:.17});
-    this.L=L.Seam.flatMap((q,j,S)=>j?Array.from({length:20},(_,n)=>V(...S[j-1]).lerp(V(...q),(n+1)/20)):[V(...q)]);
+    super('Cup','轴瓦缺油',1.45,[
+      {k:PU,m:'pump',dir:1,oil:'old',h:'往回拉，吸脏油'},
+      {k:PU,m:'pump',dir:-1,oil:'new',h:'往前推，打新油'},
+    ]);
   }
-  start(){this.part.visible=true;G.body.seam(0);}
-  at(i){return this.L[clamp(Math.floor(i),0,this.L.length-1)].clone();}
-  a(){return this.at(this.i);}
-  mid(){return this.at(0).lerp(this.at(60),.5);}
-  down(){G.weld=this;A.zap();}
-  up(){G.weld=null;}
-  hold(dt,x,y){
-    const far=i=>{const s=G.scr(this.at(i));return Math.hypot(s.x-x,s.y-y);},off=far(this.i);
-    if(off>112){G.drop(.4);this.slip('太快');return;}
-    let to=this.i;
-    for(let j=Math.floor(this.i)+1;j<Math.min(this.L.length,Math.floor(this.i)+14);j++)if(far(j)<far(to))to=j;
-    this.dn+=dt;this.dev+=off*dt;this.i=Math.min(this.L.length-1,this.i+clamp(to-this.i,0,18*dt));
-    this.p=this.i/(this.L.length-1);G.body.seam(this.p);
-    if(this.p>.99){
-      const m=this.dev/this.dn;this.finish(m<22?4:m<34?3:2);this.part.visible=false;G.body.seam(1);
-    }
-  }
-  draw(pen){
-    const P=[G.scr(this.a())];
-    for(let j=Math.floor(this.i)+3;j<this.L.length-1;j+=3)P.push(G.scr(this.L[j]));
-    P.push(G.scr(this.at(60)));pen.path(P,true,G.weld===this);
-  }
-}
-export class Block extends Fault {
-  constructor(){super('hold','轴箱起火',1.64,3.5,{text:'按住，喷到火灭',fire:true});}
-  hold(dt){
-    const vent=G.sim.release;
-    this.p=clamp(this.p+dt*(vent?.81:.46));
-    if(this.p>=1)this.finish(this.t<7.3?4:this.t<12?3:2);
-  }
-  upd(dt){super.upd(dt);if(G.held!==this)this.p=Math.max(0,this.p-dt*.073);}
-}
-export class Cup extends Fault {
-  constructor(){super('fill','轴瓦缺油',1.66,3.6,{text:'按住，到线松手',line:.72+Math.random()*.09});}
-  start(){G.body.oil(0);}
-  hold(dt){this.p+=dt*.56;G.body.oil(this.p);if(this.p>1){this.slip('溢出');this.finish(2);}}
-  up(){const e=Math.abs(this.p-this.line);if(!this.done&&e<.18)this.finish(e<.048?4:e<.09?3:2);}
-  draw(pen,s,r){pen.mark(s.x,s.y,r,true);pen.level(s.x-Math.min(127,r+55),s.y,this.p,this.line);}
+  born(){G.body.oil(.72,true);}
+  left(i){if(!i){G.body.oil(0);this.label='补新油';}}
+  on(){G.body.oil(this.st?this.p:.72*(1-this.p),!this.st);}
+  gone(){super.gone();G.body.oil(1);}
 }
 
-export class Pin extends Fault {
-  constructor(restart=false){
-    super('tap',restart?'动轮缺拍':'连杆销松了',1.94,5.6,{
-      text:'销到底时敲三下',n:0,err:0,restart,last:-Infinity,
-    });
+// 冻脆的炉渣只在浅蓝色的时间窗里能敲碎，错过了保留已打断的部分。
+export class Grate extends Hot {
+  constructor(){
+    super({label:'炉渣堵风门',load:1.20,pos:V(...L.Grate),secs:G.hard?6:8.8,late:'又热了',steps:[
+      frost,{k:IW,m:'tap',n:2,h:'趁冷敲两下'},pull,
+    ]});
   }
-  // 曲柄在 +x 轴起步，顺时针到四分之一圈时正好在最低点。
-  a(){const [x,y]=crankXY(G.turn);return V(L.Pin[0]+x,L.Pin[1]+y,L.Pin[2]);}
+  part(){return G.body.slag;}
+  born(){this.part().visible=true;this.put(null);}
+  put(p){this.part().position.copy(p||this.hole());}
+  tint(){
+    const cold=this.prep?this.heat:this.warm?this.hot/this.secs:0;
+    this.part().material.emissive.setRGB(.39*(1-cold),.056+cold*.59,.006+cold*.95);
+    this.part().rotation.z=this.out*.82;
+  }
+  left(i){
+    super.left(i);
+    this.label=i===0?'炉渣冻脆':'夹出炉渣';
+    if(i===1)G.fx.spark(this.hole(),12,2,[1.1,3.8,6]);
+  }
+  cooled(){this.label='炉渣堵风门';}
+  gone(){this.part().visible=false;G.body.damper=G.now+.82;}
+  draw(o){if(this.s.m==='tap')o.p.hot=undefined;super.draw(o);}
+}
+
+export class Relief extends Hot {
+  constructor(){
+    super({label:'安全阀咬死',load:1.17,pos:V(...L.Relief),secs:G.hard?6.3:9.2,steps:[
+      {k:TO,m:'hold',v:.69,fire:true,h:'按住，加热',or:{...turn(6.6),dir:-1,h:'逆时针硬拧',t:[5,8,12]}},
+      {...turn(1.36),dir:-1,h:'趁热逆时针拧'},
+    ]});
+  }
+  part(){return G.body.Relief;}
+  tint(){
+    const v=this.warm?this.hot/this.secs:this.heat;
+    this.part().material.emissive.setRGB(.11+v*2.7,.024+v*.25,.005);
+    this.label=this.warm?'趁热拧开':'安全阀咬死';
+  }
+  strain(){G.fx.spark(this.hole(),3,1);}
+  gone(){
+    clear(this);
+    if(this.done||this.st>=1)G.sim.press=Math.max(.27,G.sim.press-.16);
+  }
+}
+
+export class Nozzle extends Part {
+  constructor(){super('Nozzle','缸盖烫红',1.72,[CHILL,turn(1.3)],{jet:.088});}
+  left(i){if(i===0)this.label='拧紧缸盖';}
+  upd(dt){
+    super.upd(dt);if(this.done)return;
+    const v=this.st?0:1-this.p;
+    this.part().material.emissive.setRGB(.04+v*1.65,.024+v*.09,.23*(1-v));
+  }
+}
+export class Seam extends Weld {
+  constructor(){
+    super({label:'汽室裂开',load:1.81,jet:.16,steps:[WELD,CHILL]},L.Seam.map(q=>V(...q)),0,.021);
+  }
+  born(){G.body.seams.clear();this.split();}
+  upd(dt){super.upd(dt);this.label=this.red?'焊道发红':'汽室裂开';}
+}
+
+export class Pin extends Part {
+  constructor(restart=false){
+    super('Pin',restart?'动轮缺拍':'连杆销松了',1.73,[{...tap,h:'销到底时敲三下'}],
+      {err:0,last:-Infinity,hit:0,restart,fix:5.6});
+  }
+  // 顺时针一圈的四分之一处，摇柄在最低点。镜头对着销，咬住以后目标不漂。
+  hole(){const [x,y]=crankXY(G.turn);return V(L.Pin[0]+x,L.Pin[1]+y,L.Pin[2]);}
   phase(){return mod(G.turn-.25,1);}
   late(){const f=this.phase();return(f>.5?f-1:f)/G.pace();}
   down(){
-    const dt=this.late(),e=Math.abs(dt),lap=Math.round(G.turn-.25);G.swing=1;
-    if(lap===this.last||e>(G.hard?.165:.227)){this.slip(lap===this.last?'等下一拍':dt<0?'早了':'晚了');return false;}
-    this.last=lap;this.n++;this.err+=e;this.p=this.n/3;A.clang(e<.1?1:.67);
+    const dt=this.late(),e=Math.abs(dt),lap=Math.round(G.turn-.25);
+    this.touched=1;
+    if(lap===this.last||e>(G.hard?.165:.227)){
+      this.bad=Math.min(2,this.bad+.55);A.slip();
+      G.note(lap===this.last?'等下一拍':dt<0?'早了':'晚了',this.hole(),1);
+      return false;
+    }
+    this.last=lap;this.err+=e;this.p=++this.hit/3;
+    G.knock(this);A.clang(e<.10?.93:.54);
     if(this.restart)G.sim.press=clamp(G.sim.press+.13);
-    if(this.n>=3)this.finish(this.err/3<.093?4:this.err/3<.137?3:2);
+    if(this.hit>=3)this.next(this.err/3<.093?4:this.err/3<.137?3:2);
     return false;
   }
-  draw(pen,s,r){pen.mark(s.x,s.y,r,true);pen.beat(s.x,s.y,r,1-this.phase(),this.n,3,Math.abs(this.late())<.12);}
+  draw(o){
+    const p=o.at(this),r=o.mark(p,this);
+    o.p.beat(p.x,p.y,r,1-this.phase(),this.hit,3,Math.abs(this.late())<.12);
+  }
 }
 export class Sand extends Pin {
-  constructor(){super();Object.assign(this,{label:'沙管堵了',text:'圈缩到底时敲',load:1.65});}
-  a(){return V(...L.Sand);}
+  constructor(){super();this.label='沙管堵了';this.id='Sand';this.load=1.28;this.steps=[tap];}
+  hole(){return V(...L.Sand);}
 }
-export const FAULTS=[Nut,Pin,Block,Cup,Grate,Seam,Cart,Sand,Relief,Nozzle];
+
+export const bore=i=>V(L.bores[i],L.boreY,L.boreZ+.085);
+// 摆动却转不起来的分汽阀，在两个不同现场分别需要替换阀芯和取出铜圈。
+class Hidden extends Fault {
+  constructor(final,steps){
+    const which=Math.floor(Math.random()*L.bores.length),pos=bore(which);
+    super({label:final?'主阀顶死':'烟囱冒白汽',pos,blind:1,final,inner:which,steps,
+      load:final?1.08:1.49,jet:final?0:.068});
+    this.x=new Xray(this,{
+      a:bore(0),b:bore(4),pos,view:'all',kind:'steam',half:.60,keep:.55,near:.51,
+      ready:()=>!G.cur&&!G.reveal,
+      hint:'拿探针扫过锅炉。',hint2:'停在不转的阀上。',
+      beat:v=>A.nz(.069,1750+1570*v,1.6,.066+.31*v,850),
+    });
+  }
+  upd(dt){
+    if(this.x.upd(dt)){
+      this.blind=0;G.hud.cancel();this.next(qt(this.x.tw,[6,10,16]));
+      G.aim(this);G.used++;G.miss+=this.x.miss;
+    }
+    if(this.done){this.dead=this.x.o<=0;return;}
+    super.upd(dt);
+  }
+  gone(){this.x.shut=1;G.body.resetValve();}
+}
+export class Cart extends Hidden {
+  constructor(){
+    super(false,[scan,pull,{k:GR,m:'fit',want:'valve',h:'对准阀座推回'}]);
+    this.off=V(.59,.02,.12);
+  }
+  left(i){
+    if(i===0){this.label='拔出阀芯';G.yell('换阀芯！','alert');}
+    if(i===1){this.label='装入阀芯';G.body.pulled=true;G.body.carrier.visible=false;}
+  }
+  put(p){
+    const o=G.body.carrier;
+    if(!p){o.visible=false;G.body.pulled=this.st===2;return;}
+    G.body.pulled=true; o.visible=true; o.position.copy(p);
+  }
+}
+export class Core extends Hidden {
+  constructor(){
+    super(true,[scan,{...turn(1.3),dir:-1,h:'逆时针松扣'},
+      {k:TO,m:'trace',v:21,fire:true,h:'割断锁片'},pull]);
+    const p=this.pos;this.ws=2;
+    this.cutline([p.clone().add(V(-.31,-.02,.154)),p.clone().add(V(.00,.09,.154)),p.clone().add(V(.31,-.02,.154))],.017);
+  }
+  part(){return G.body.lock;}
+  a(){return this.st===this.ws?this.at(this.i):this.hole();}
+  left(i){
+    if(i===0){this.label='松开锁扣';G.yell('里面有个铜圈！','alert');}
+    if(i===1){this.label='切断锁片';G.body.lock.visible=false;}
+    if(i===2){this.label='夹出铜圈';G.body.strap.visible=false;G.fx.spark(this.hole(),12,2.6);}
+  }
+  put(p){G.body.ring.position.copy(p||this.hole());}
+  on(){if(this.st===this.ws)G.body.strap.scale.x=Math.max(.035,1-this.p);}
+}

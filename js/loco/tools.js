@@ -1,6 +1,2 @@
-// 机车沿用重型六件套。普通和精细模型走同一套接线。
-import { TOOLS as HEAVY } from '../tools.js';
-import { BY } from '../grip.js';
-export { buildTools, loadTools } from '../tools.js';
-export const TOOLS = HEAVY.map((t, i) => ({ ...t, by: BY[i] }));
-export const toolFor = by => BY.indexOf(by);
+// 六件共用工具只换任务，石叔的机车不另配一套。
+export { GEAR as TOOLS, IW, GR, TO, LN, XR, PU, buildGear, gearIcons, loadGear } from '../gear.js';

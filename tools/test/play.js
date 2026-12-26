@@ -26,18 +26,19 @@ export class Player {
   }
   spot() { const S = (this.look.d.spots || []).filter(s => this.clear(s)); return S.find(s => s.top) || S[0]; } // 最亮的那个圈；在画面外、被界面盖住的点不到
   clear(p) { return this.w.document.elementFromPoint(p.x, p.y) === this.hud.cv; }
+  asked() { let k = -1, n = 0; this.hud.tools.forEach((b, i) => { if (i !== this.hud.tool && b.classList.contains('ask') && b.task > n) { n = b.task; k = i; } }); return k; } // 哪件工具在闪：叫人换上它。快进时前面闪过的还没灭，认最后闪的那件（task 是 hud.flash 记下的定时器，越晚越大）
   need(t) { return [].concat(this.hud.host.need(t))[0]; } fits(t) { return this.need(t) === this.hud.tool; } // 能用的不止一件时，该用的排第一
 
   // ---- 咬住以后：拇指停在屏幕一侧，不碰零件。每次起手的位置都换一换 ----
   home() { const h = this.hud, e = [.10, .16, .13, .20][this.hm = ((this.hm ?? -1) + 1) % 4], y = [.62, .56, .68][this.hm % 3]; return { x: h.W * (this.thumb.side > 0 ? 1 - e : e), y: h.H * y }; }
   async work(t) {
-    const h = this.hud, L = this.look, T = this.thumb, tip = () => L.d.tip ? L.d.tip.key : '', k0 = tip(), same = () => h.on && L.t === t && !t.done && this.fits(t) && tip() === k0, c = this.home(), v = 1 / this.slow; L.pen = {}; await this.step(2); if (!same()) return; const m = L.mode, way = (L.d.tip && L.d.tip.way) || 0;
-    if (m === 'turn') { const d = (L.pen.turn && L.pen.turn[3]) || way || 1; let a = -1, x = 0, y = 0; T.down(c.x + Math.cos(a) * 36, c.y + Math.sin(a) * 36); for (let i = 0; i < 900 && same(); i++) { a += d * DT * TAU * 1.6 * v; x += (er(20) - x) * .1; y += (er(20) - y) * .1; T.move(c.x + Math.cos(a) * 36 + x, c.y + Math.sin(a) * 36 + y); await this.step(); } }
-    else if (m === 'drag') { const a = L.pen.arrow ? L.pen.arrow[3] : way, l = 150, n = Math.ceil(l / (420 * v) / DT), x = c.x - Math.cos(a) * l / 2, y = c.y - Math.sin(a) * l / 2; T.down(x, y); for (let i = 1; i <= n && same(); i++) { T.move(x + Math.cos(a) * l * i / n + er(4), y + Math.sin(a) * l * i / n + er(4)); await this.step(); } }
+    const h = this.hud, L = this.look, T = this.thumb, tip = () => L.d.tip ? L.d.tip.key : '', k0 = tip(), same = () => h.on && L.t === t && !t.done && this.fits(t) && tip() === k0 && !this.near(), c = this.home(), v = 1 / this.slow; L.pen = {}; await this.step(2); if (!same()) return; const m = L.mode, way = (L.d.tip && L.d.tip.way) || 0;
+    if (m === 'turn') { const d = (L.pen.turn && L.pen.turn[3]) || way || 1; let a = -1, x = 0, y = 0; T.down(c.x + Math.cos(a) * 36, c.y + Math.sin(a) * 36); for (let i = 0; i < 900 && same(); i++) { a += d * DT * TAU * (this.rev ? this.rev(t) : 1.6) * v; x += (er(20) - x) * .1; y += (er(20) - y) * .1; T.move(c.x + Math.cos(a) * 36 + x, c.y + Math.sin(a) * 36 + y); await this.step(); } }
+    else if (m === 'drag' || m === 'pump') { const a = L.pen.arrow ? L.pen.arrow[3] : way, l = 150, n = Math.ceil(l / (420 * v) / DT), x = c.x - Math.cos(a) * l / 2, y = c.y - Math.sin(a) * l / 2; T.down(x, y); for (let i = 1; i <= n && same(); i++) { T.move(x + Math.cos(a) * l * i / n + er(4), y + Math.sin(a) * l * i / n + er(4)); await this.step(); } }
     else if (m === 'trace') await this.trace(same, c, v);
     else if (m === 'tap') await this.beat(same, c);
     else { T.down(c.x, c.y); const e = er(.04 * this.slow); for (let i = 0; i < 720 && same(); i++) { const q = L.pen.level; if (q && q[2] >= q[3] + e) break; await this.step(); } }
-    T.up(); await this.step(m === 'drag' ? 18 : 3);
+    T.up(); await this.step(m === 'drag' ? 18 : m === 'pump' ? 6 : 3);
   }
   async trace(same, c, v) { // 看着亮点往虚线前面一点的地方推，像用触控板
     const { hud: h, look: L, thumb: T } = this, g = () => { const k = h.grip.spec.gain; return (typeof k === 'function' ? k() : k) || 1; }; let { x, y } = c, idle = 0; T.down(x, y);
@@ -47,35 +48,58 @@ export class Player {
       const dx = (to.x - q.x) / g(), dy = (to.y - q.y) / g(), l = hyp(dx, dy) || 1, k = Math.min(1, 120 * v * DT / l); x += dx * k + er(1.5); y += dy * k + er(1.5); if (x < 8 || y < 8 || x > h.W - 8 || y > h.H - 8) return; T.move(x, y); await this.step(); // 快到屏幕边就抬手，换个地方接着推
     }
   }
-  async beat(same, c) { // 圈缩到底时点一下，早一点晚一点都有。机器自己画的节拍（比如转圈的点）没有圈，看它变红
-    const L = this.look, pen = this.hud.pen, late = er(.10 * this.slow); let q0 = null, r = 1, was = true; for (let i = 0; i < 400 && same(); i++) {
+  async beat(same, c) { // 圈缩到底时点一下，早一点晚一点都有。没有圈也不变红的（敲碎），直接一下一下敲。机器自己画的节拍（比如转圈的点）没有圈，看它变红
+    const L = this.look, pen = this.hud.pen, late = er(.10 * this.slow); let q0 = null, r = 1, was = true; await this.step(2); const free = !L.pen.beat && pen.hot === undefined; for (let i = 0; i < 400 && same() && !free; i++) {
       L.pen.beat = null; await this.step(); const b = L.pen.beat; if (!b) { if (pen.hot && !was) { await this.sec(.10 + late / 2); break; } was = pen.hot; continue; }
       const q = b[3]; if (q0 != null && q < q0) r = (q0 - q) / DT; if (q / r < Math.max(0, late) + .017 || q0 != null && q > q0 + .5) { if (late < 0) await this.sec(-late); break; } q0 = q;
     }
-    if (!same()) return; this.thumb.down(c.x, c.y); await this.step(4);
+    if (!same()) return; this.thumb.down(c.x, c.y); await this.step(4); if (free) { this.thumb.up(); await this.sec(.18 * this.slow); }
   }
 
   // ---- 现场的人、来电、看穿 ----
-  // 该让就让：来电点一下下一句；第一次教学照着字按住、松手；头像红了、手上又没活，就按住等它退；“看穿”亮了就点，看一会儿，挑出不对劲的那个
+  // 该让就让：来电点一下下一句；第一次教学照着字按住、松手；头像红了、手上又没活，就按住等它退（两档对称的写 act.even，红了就换到另一档，不用换回来）；“看穿”亮了就点，看一会儿，挑出不对劲的那个
   async story() {
-    const h = this.hud; if (h.calling) { await this.sec(.9 * this.slow); if (h.calling) await this.tap(h.W * .5, h.H * .5); return true; } if (h.les && !h.held) { await this.sec(.6 * this.slow); await this.press(() => !h.les || h.les.st === 1); return true; }
+    const h = this.hud; if (await this.rising()) return true; if (h.one && !h.calling && !h.paused && h.host.live()) { await this.sec(.8 * this.slow); const o = h.one, b = o && this.look.rect(h.e.pal.querySelector('.ring')); if (b) { await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); if (h.one === o && h.host.live()) this.look.worst('左下角那个词点了没反应'); } return true; } if (h.calling) { await this.sec(.9 * this.slow); if (h.calling) await this.tap(h.W * .5, h.H * .5); return true; } if (h.les && h.P.flip) { await this.sec(.7 * this.slow); const l = h.les; if (l && (!h.held || l.st === 1)) await this.flip(); return true; } if (h.les && !h.held) { await this.sec(.6 * this.slow); await this.press(() => !h.les || h.les.st === 1); return true; }
+    if (this.look.d.hunt) { await this.hunt(); return true; } const fog = this.look.d.fog; if (fog && !this.look.t && h.host.ready() && !this.spot() && fog.at.some(p => p.v > .6)) { await this.wipe(fog, fog.at.find(p => p.v > .6)); return true; }
+    const aid = this.look.d.aid, hot = this.look.d.act; if (aid && aid.n && !this.look.t && h.host.ready() && !this.aided && (this.look.d.cards || []).length > 1 && hot && hot.v > (hot.rise ? hot.line * .5 : .82) && this.clear(aid)) { this.aided = 1; await this.shoot(aid); return true; }
+    if (h.P && h.P.flip && !h.held && !h.stuck && h.e.pal.classList.contains('ask')) { await this.sec(.3 * this.slow); await this.flip(); return true; } // 键闪了：手上这处正被带得拿不稳，换到后一档再接着修，修完再换回来
+    { const a = this.look.d.act; if (h.P && h.P.flip && a && a.want && !a.stuck && !h.stuck) { await this.sec(.4 * this.slow); const b = this.look.d.act; if (b && b.want && !b.stuck) await this.flip(); return true; } } // 机器说得清什么时候该换档的，在 act 里给 want：画面上已经看得出来该换了
     if (this.look.d.seeing) { await this.sec(2 * this.slow); const o = h.host.odd && h.host.odd(); if (o && this.look.d.seeing) await this.tap(o.x + er(20), o.y + er(20)); await this.sec(.5); return true; } if (this.look.t) return false;
-    const a = this.look.d.act; if (a && a.line != null && a.v >= a.line && !a.stuck) { await this.sec(.3 * this.slow); await this.press(() => { const b = this.look.d.act; return !b || b.stuck || b.v < b.line - .20; }); return true; }
+    const a = this.look.d.act; if (h.P && h.P.flip) { if (a && a.want == null && !a.stuck && !a.rise && (h.held && !a.even ? a.v < a.line - .30 : a.v >= a.line)) { await this.sec(.3 * this.slow); await this.flip(); return true; } } else if (a && a.line != null && a.v >= a.line && !a.stuck) { await this.sec(.3 * this.slow); await this.press(() => { const b = this.look.d.act; return !b || b.stuck || b.v < b.line - .20; }); return true; }
     if (this.look.d.look) { await this.sec(.6 * this.slow); const b = this.look.rect(h.e.eye); await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); if (!this.look.d.seeing) await this.sec(.3); if (!this.look.d.seeing) this.look.worst('点了看穿没反应'); return true; } return false;
   }
+  // 圈跟着手上的活涨、按下那一档也让它涨的机器（act 里给 rise）：涨到线的六成就停手，换到不涨的那一档，等它退下去；退到四分之一再换回来。拿探针找东西时一直用不涨的那一档
+  async rising() {
+    const h = this.hud, a = this.look.d.act; if (!a || !a.rise || h.calling || h.les || a.stuck || !h.on) return false; if (a.v > a.line * .62) this.hot = true; else if (a.v < a.line * .38) this.hot = false;
+    if (h.held && (this.hot || this.look.d.hunt)) { await this.sec(.3 * this.slow); await this.flip(); return true; } if (this.hot) { await this.step(6); return true; } if (!h.held && a.v < a.line * .25 && !this.look.d.hunt) { await this.sec(.3 * this.slow); await this.flip(); return true; } return false;
+  }
+  // rev(t) 一秒画几圈，平常 1.6；快慢有讲究的机器（画快会冲）由子类给
+  near() { const a = this.look.d.act; return !!(a && a.rise && a.v > a.line * .74); } // 快到线了，手上先停
+  async flip() { const h = this.hud, b = this.look.rect(h.e.pal.querySelector('.ring')), was = h.held; await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); if (h.held === was && !h.stuck && h.host.live()) this.look.worst('点左下角的键没反应'); } // 点一下换一档；键正锁着、这局刚结束，都不算没反应
+  async grab() { const h = this.hud, b = this.look.rect(h.e.part.querySelector('.plate')); await this.sec(.4 * this.slow); await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); if (!h.got && h.pt && h.host.live()) this.look.worst('点了新零件没拿到'); }
+  // 坏在哪没有圈，要拿探针找：机器在这一帧的数据里给 hunt { a b 能滑的一段的两头, ox oy 看的地方离手指多远, see 窗里看得见的坏处在哪（没有就是空）, deaf 窗关着 }。一头滑到另一头，看见了就回去停住。竖着找的 kind 是 up；在一块面上找的多给 path 一行一行该经过的点、hand(点) 屏要在那儿时手指放哪
+  async hunt() {
+    const T = this.thumb, q = () => this.look.d.hunt, at = k => { const l = q(); return l && { x: l.a.x + (l.b.x - l.a.x) * k - l.ox, y: l.a.y + (l.b.y - l.a.y) * k - l.oy + 6 }; }, to = async (g, v, f) => { for (let i = 0; i < 600; i++) { const p = g(); if (!p) return; const dx = p.x - T.x, dy = p.y - T.y, d = hyp(dx, dy), s = Math.min(1, v * DT / (d || 1)); T.move(T.x + dx * s, T.y + dy * s); await this.step(); if (d < 3 || f && f()) return; } }; await this.sec(.5 * this.slow); const t0 = this.time; let way = 1, i = 0; const end = () => { const l = q(); return l && (l.path ? l.hand(l.path[i]) : at(way ? 1.02 : -.02)); }; let p = q() && q().path ? end() : at(-.02); if (!p) return; T.down(p.x, p.y); await this.sec(.3);
+    while (q() && this.time - t0 < 60) { let c = null, n = 0; await to(end, 170 / this.slow, () => { const l = q(); if (l && l.see) c = { ...l.see }; return c && (n += DT) > .24 * this.slow; }); if (!q()) break; if (!c) { const l = q(), n = l.path ? l.path.length : 0; if (!n || i + (way || -1) < 0 || i + (way || -1) >= n) way = 1 - way; if (n) i += way || -1; continue; } const e = er(10); await to(() => { const l = q(); if (!l) return null; if (l.path) { const h = l.hand(c); return { x: h.x + e, y: h.y }; } return l.kind === 'up' ? { x: T.x, y: c.y - l.oy + e } : { x: c.x - l.ox + e, y: T.y }; }, 260 / this.slow); let w = 0; while (q() && !q().deaf && w++ < 100) { T.move(T.x + er(1.5), T.y + er(1.5)); await this.step(); } await this.until(() => !q() || !q().deaf, 2); }
+    T.up(); await this.step(2); if (q()) this.look.worst('拿着探针找不到坏处');
+  }
+  // 续命针：机器给 aid { n 还剩几支, t 注油口, x y }。换上能打的那件，点注油口，剩下的和修东西一样。一局试一次
+  async shoot(p) { const h = this.hud, k = this.need(p.t); await this.sec(.4 * this.slow); if (h.tool !== k) await this.tool(k); await this.until(() => h.host.ready(), 1); const q = this.look.d.aid; if (!q || h.on && this.look.t) return; await this.tap(q.x + er(16), q.y + er(16)); await this.sec(.35); if (this.look.t !== q.t && this.look.d.aid) this.look.worst('点了注油口没反应'); }
+  // 蒸汽盖住了坏处：拿 fog.tool 那件。给了 way（往哪边，屏幕角度）就在一边往那边拉一下，没给就在上面划一下，还没散再划一下
+  async wipe(d, p) { const T = this.thumb, k = d.tool; await this.sec(.4 * this.slow); if (this.hud.tool !== k) await this.tool(k); for (const s of [1, -1]) { const g = this.look.d.fog; if (s < 0 && !(g && g.at.some(q => hyp(q.x - p.x, q.y - p.y) < 20 && q.v > .3))) break; if (d.way != null) { const c = this.home(), X = Math.cos(d.way), Y = Math.sin(d.way); T.down(c.x - X * 75, c.y - Y * 75); for (let i = 1; i <= 22; i++) { T.move(c.x + X * (i * 7 - 75), c.y + Y * (i * 7 - 75)); await this.step(); } await this.step(4); T.up(); await this.sec(.3); continue; } T.down(p.x - 60, p.y - 14 * s); for (let i = 1; i <= 18; i++) { T.move(p.x - 60 + i * 7, p.y - 14 * s + i * 1.6 * s); await this.step(); } await this.sec(.36); T.up(); await this.step(2); } const f = this.look.d.fog; if (f && f.at.some(q => hyp(q.x - p.x, q.y - p.y) < 20 && q.v > .6)) this.look.worst('在蒸汽上划了，没清掉'); }
   async press(end) { const b = this.look.rect(this.hud.e.pal.querySelector('.ring')); this.taps++; this.thumb.down((b.l + b.r) / 2, (b.t + b.b) / 2); await this.step(2); if (!this.hud.held) this.look.worst('按住头像没反应'); await this.until(end, 9); await this.sec(.15 * this.slow); this.thumb.up(); await this.step(2); }
 
   // ---- 一处故障、一整局 ----
   async fix(s) { // 点工具，点坏处，修到松开为止。返回修好没有
-    const h = this.hud, L = this.look, t = s.t, sw = this.slow; if (!L.t) { const k = this.need(t); if (h.tool !== k) { await this.sec(.5 * sw); await this.tool(k); } await this.sec(.5 * sw); await this.until(() => h.host.ready(), 2); const q = (L.d.spots || []).find(q => q.t === t); if (!q || !this.clear(q)) return false; await this.tap(q.x + er(22), q.y + er(22)); await this.sec(.35); }
+    const h = this.hud, L = this.look, t = s.t, sw = this.slow; if (!L.t) { const k = this.need(t); if (h.tool !== k) { await this.sec(.5 * sw); await this.tool(k); } if (h.pt && h.pt.t === t && !h.got && h.tool === h.o.parts) await this.grab(); await this.sec(.5 * sw); await this.until(() => h.host.ready(), 2); const q = (L.d.spots || []).find(q => q.t === t); if (!q || !this.clear(q)) return false; await this.tap(q.x + er(22), q.y + er(22)); await this.sec(.35); }
     const b = L.t; if (!b) return false; if (!this.fits(b)) { await this.sec(.5 * sw); await this.tool(this.need(b)); return true; } // 这处换了一步，要换工具
-    const r = L.rec(b), t0 = this.time; while (h.on && L.t === b && !b.done && this.fits(b)) { await this.work(b); if (this.time - t0 > 40) { r.stuck++; await this.blank(); return false; } } r.n += b.done ? 1 : 0; await this.step(6); return true;
+    const r = L.rec(b), t0 = this.time; while (h.on && L.t === b && !b.done && this.fits(b) && !this.near()) { await this.work(b); if (this.time - t0 > 40) { r.stuck++; await this.blank(); return false; } } r.n += b.done ? 1 : 0; await this.step(6); return true;
   }
   async game(stop = 400) { // 从现在打到出结算。返回结果
     const h = this.hud, L = this.look, end = h.end, t0 = this.time, tap0 = this.taps; let none = 0, miss = 0; while ((h.on || h.calling) && this.time - t0 < stop) { if (await this.story()) continue;
       if (L.t && !L.t.done) { await this.fix({ t: L.t }); continue; } const s = h.host.ready() ? this.spot() : null; if (s) { none = 0; const ok = await this.fix(s); miss = ok ? 0 : miss + 1; if (miss > 5) { L.worst('点了坏处没反应', 1, L.kind(s.t)); await this.blank(); miss = 0; } continue; }
       await this.step(6); if (!(L.d.cards || []).length || !h.host.ready() || L.t) { none = 0; continue; } // 有故障牌，却没有点得到的圈：先点牌，再不行就点空白退回去
-      none++; if (none === 6 || none === 40) await this.card(); else if (none === 16 || none === 24 || none === 32) await this.blank(); else if (none > 56) { L.worst('有故障牌，却找不到地方点', 1, L.d.cards[0].text); none = 0; }
+      none++; if (none === 6 || none === 40) { await this.card(); const k = this.asked(); if (k >= 0 && !this.spot()) { await this.sec(.4 * this.slow); await this.tool(k); await this.sec(.9); none = 0; } } else if (none === 16 || none === 24 || none === 32) await this.blank(); else if (none > 56) { L.worst('有故障牌，却找不到地方点', 1, L.d.cards[0].text); none = 0; }
     }
     const time = this.time - t0; await this.until(() => end.classList.contains('on') || h.calling, 12); while (h.calling) await this.story(); await this.until(() => end.classList.contains('on'), 12); const win = end.classList.contains('win'); return { win, rank: end.querySelector('.h-rank').textContent, note: end.querySelector('p').textContent, time: Math.round(time), taps: this.taps - tap0, end: end.classList.contains('on') };
   }

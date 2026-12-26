@@ -25,13 +25,14 @@ export class Debrief {
     this.ready();
   }
   ready() {
-    this.run=new Shift(); this.seen=new Set(); this.hint=null; this.lastTool=-1;
+    this.run=new Shift(); this.lastAct=undefined; this.seen=new Set(); this.hint=null; this.lastTool=-1;
     this.assist=this.store.get('assist',true); this.stats.replaceChildren();
     this.reduced=this.store.get('motion',matchMedia('(prefers-reduced-motion:reduce)').matches);
     this.h.root.classList.toggle('reduced',this.reduced);
     this.h.root.classList.remove('h-link','h-window');
     this.h.root.style.removeProperty('--chain');
   }
+  moveToNext(fault,step,tool,q) {this.run.transition(fault,tool,q);}
   hit(t,k) { this.run.grab(k); this.seen.add(k); }
   wrong(k) { if(k>=0) this.run.wrong(); this.hintTime=9; }
   suggest(t,k) {
@@ -43,6 +44,10 @@ export class Debrief {
   tick(dt,d) {
     const h=this.h, r=this.run;
     if(!h.on || h.paused || h.calling || h.frozen || !Number.isFinite(d.main))return;
+    if(this.lastAct!==d.act?.on){
+      if(this.lastAct!==undefined && d.act?.on!==undefined) r.turns++;
+      this.lastAct=d.act?.on;
+    }
     const busy=!!h.grip.t;
     r.tick(dt,d,busy);
     if(!busy && this.hint && h.host.ready()) this.hintTime+=dt;
@@ -59,7 +64,7 @@ export class Debrief {
     if(!r.rate(q,tool,combo))return WORD[q]+(combo>1?' ×'+combo:'');
     r.cool=.42; h.root.classList.add('h-link');
     h.buzz([9,34,16]);
-    return '连修 ×'+r.chain;
+    return '连修 +'+Math.min(200,40*r.chain);
   }
   show(win,score,rank){
     const {h,stats,id,run:r,chapter:c,store}=this;
@@ -72,7 +77,7 @@ export class Debrief {
     }
     const graph=line(r.series);
     stats.innerHTML=`<section class="run-data"><header><strong>${c.title}</strong><b>${clock(data.time)}</b></header>
-      <div class="quality"><span>精准 <b>${data.perfect}</b>/${data.total}</span><span>最高连击 <b>${data.combo}</b></span><span>连修 <b>${data.links}</b></span></div>
+      <div class="quality"><span>精准 <b>${data.perfect}</b> 次</span><span>最高连击 <b>${data.combo}</b></span><span>连修 <b>${data.links}</b> 次</span></div>
       ${graph?`<div class="curve">${graph}<span>${c.meter}最低<br><b>${low}</b></span></div>`:''}
     </section><div class="run-msg">${win ? c.proof : c.hint}</div>`;
   }

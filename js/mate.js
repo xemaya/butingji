@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // 触屏设备算手机
-const lite = typeof matchMedia === 'function' && matchMedia('(hover:none) and (pointer:coarse)').matches;
+const lite = typeof matchMedia === 'function' && (!!globalThis.APP || matchMedia('(hover:none) and (pointer:coarse)').matches);
 const TAU = Math.PI * 2, DEG = Math.PI / 180;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k, near = (r, dt) => 1 - Math.exp(-dt * r);
 // 自己的随机数，不碰 Math.random，免得影响游戏那边可复现的测试

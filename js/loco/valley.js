@@ -133,12 +133,12 @@ export class Valley {
     const atBridge=G.state==='play'&&s.stage===6?s.since:G.show?.active&&G.show.t>34?G.show.t-34:0;
     this.bridge.visible=atBridge>0;this.bridge.position.x=Math.max(0,46-atBridge*8)-((G.turn*2*Math.PI*L.radius)%7.2);
     this.stack([4.28,2.48,0],G.state==='lost'?.44:.88,t*.54,-5.31,2.42,2.12);
-    const leak=G.faults.find(f=>f.jet&&!f.done&&!f.hid);
+    const leak=G.faults.find(f=>f.jet&&!f.done&&!f.blind);
     this.cloud(leak?leak.a().toArray():[0,0,0],leak?(.96-.79*leak.p)*(G.cur?.5:1):0,t*1.62,-.84,1.32,1.035);
     this.whistle([.68,1.72,1.0],s.release||G.show?.steam?1:s.burst>0?s.burst*.45:0,t*1.4,-1.48,2.08,1.43);
     const hot=G.faults.find(f=>f.fire);
     this.flash(hot?hot.a().toArray():[0,0,0],hot?(.78-.71*hot.p):0,t*2.8,-.47,.92,1.11);
-    this.spray(G.spray&&G.held?G.held.a().toArray():[0,0,0],G.spray?.84:0,t*2.86,-.28,.36,.76);
+    this.spray(G.spray===3&&G.held?G.held.a().toArray():[0,0,0],G.spray===3?.84:0,t*2.86,-.28,.36,.76);
     if(G.cur&&G.state==='play'){
       this.work.position.copy(G.cur.a()).add(V(.39,.33,.48));
       this.work.intensity=G.weld?1.28+.43*Math.cos(t*50):G.spray?.64:G.swing>.1?.67:.16;

@@ -1,188 +1,479 @@
-// 每个故障只关心共用 Grip 送来的虚拟指针。画面、声音和判定读同一根摆轴的相位。
+// 航海钟。手势、递件、冷热窗口与局部探测使用共享模块。钟芯专属的只有回摆落点。
 import { V, TAU, clamp, mod } from '../kit.js';
+import { Fault, Hot, Weld, WELD, CHILL, qt } from '../chain.js';
+import { Xray } from '../xray.js';
+import { IW, GR, TO, LN, XR, PU } from './tools.js';
 import { S as A } from './audio.js';
 import { L } from './layout.js';
 import { G } from './game.js';
-import { toolFor } from './tools.js';
 
-class Fault {
-  constructor(key, by, label, load, drift, secs) {
-    Object.assign(this,{key,by,label,load,drift,secs,p:0,t:0,st:0,used:0,bad:0,done:false});
-  }
-  a() { return V(...L[this.key]); }
-  get part() { return G.body[this.key]; }
-  need(){ return toolFor(this.by); }
-  upd(dt) {
-    this.t+=dt;if(G.held===this)this.used+=dt;
-    if(this.hid)return;
-    const heat=(G.cur===this||!G.cur&&G.first()===this?1:.46)*(1-this.p*.75);
-    this.part.visible=true;
-    this.part.material.emissive.setRGB(.50+.24*Math.cos(G.turn*TAU),.053,.005).multiplyScalar(heat);
-  }
-  finish(q) {
-    if(this.done)return;
-    this.done=true;this.p=1;
-    this.part.material.emissive.set(0);
-    if(this.by==='trace'||this.by==='hold'||this.slot!=null)this.part.visible=false;
-    const grade=clamp(q-this.bad,1,4);
-    A.seat();G.sim.repair(grade);G.rate(grade,this.a());
-  }
-  slip(text) {
-    this.bad=Math.min(2,this.bad+1);
-    A.slip();G.note(text,this.a());
-  }
-  draw(pen,s,r) {
-    pen.mark(s.x,s.y,r,true);if(this.p>0)pen.gauge(s.x,s.y,r,this.p);
-  }
+const TURN = { k: IW, m: 'turn', n: 1.65, h: '顺时针画圈' };
+const SUCK = { k: PU, m: 'pump', dir: 1, oil: 'old', h: '↘' };
+const COLD = { k: LN, m: 'hold', v: 0.68, h: '按住，冻脆' };
+const HIT = { k: IW, m: 'tap', n: 3, h: '听高声，圈合时点' };
+const SCAN = { k: XR, m: 'scan', h: '' };
+const xyz = p => V(...p);
+const job = (key, label, load, drift, steps) => ({ key, label, load, drift, steps, pos: L[key] ? xyz(L[key]) : null });
+
+// 红锈、霜壳和油槽填充都会告诉玩家下一步应该拿什么。
+function tint(obj, heat) {
+  obj.material.emissive.setRGB(1.15, 0.127, 0.018).multiplyScalar(heat);
 }
-
+function smoke(p, dt) {
+  if (Math.random() < dt * 6) G.fx.steam(p, 1, { a: 0.21, s0: 0.04, s1: 0.32, life: 0.63, vy: 0.44 });
+}
 export class Nut extends Fault {
-  constructor(reverse=false) {
-    super(reverse?'Stop':'Nut','turn',reverse?'右轴咬死':'左轴松了',1.3,reverse?-.059:.048,3);
-    this.way=reverse?-1:1;this.text=reverse?'逆时针松开':'顺时针画圈';
+  constructor() {
+    super(job('Nut', '左轴松了', 1.18, 0.044, [TURN]));
   }
-  down(x,y){this.ang=this.look(x,y);A.click();}
-  look(x,y){const s=G.scr(this.a());return Math.atan2(y-s.y,x-s.x);}
-  move(x,y) {
-    const b=this.look(x,y),d=mod(b-this.ang+Math.PI,TAU)-Math.PI,old=this.p;this.ang=b;
-    this.p=clamp(this.p+d*this.way/TAU/1.75);
-    if(this.p>old)this.part.rotation.z-=d;
-    if(Math.floor(this.p*24)!==Math.floor(old*24))A.click();
-    if(this.p>=1)this.finish(this.used<2.1?4:this.used<3.6?3:2);
+  part() {
+    return G.body.Nut;
   }
-  draw(pen,s,r){super.draw(pen,s,r);if(!G.hud.grip.touch)pen.turn(s.x,s.y,r,this.way);}
-}
-export class Stop extends Nut {constructor(){super(true);}}
-// 最后主动给停住的发条蓄力。起子带动发条钥匙，发条跟着一格一格收紧。
-export class Prime extends Nut {
-  constructor(){super();this.key='Prime';this.label='给钟上弦';this.text='顺时针上满弦';this.load=2.82;this.drift=-.057;}
-  move(x,y){super.move(x,y);G.wind=this.p;}
+  born() {
+    tint(this.part(), 0.52);
+  }
+  gone() {
+    tint(this.part(), 0);
+  }
+  on() {
+    tint(this.part(), 0.52 * (1 - this.p));
+  }
 }
 
-// 更换发条钥匙需一去一回。抽出异物或铜圈，一次够了。
+export class Stop extends Hot {
+  constructor() {
+    super({
+      ...job('Stop', '右轴咬死', 1.51, -0.05, [
+        {
+          k: TO,
+          m: 'hold',
+          v: 0.57,
+          fire: 1,
+          h: '按住，烧红',
+          or: { k: IW, m: 'turn', n: 9.6, dir: -1, h: '逆时针硬拧', t: [5, 9, 13] },
+        },
+        { k: IW, m: 'turn', dir: -1, n: 1.7, h: '趁热，逆时针转' },
+      ]),
+      secs: 6.5,
+    });
+  }
+  part() {
+    return G.body.Stop;
+  }
+  tint() {
+    tint(this.part(), 0.15 + (this.warm ? this.hot / this.secs : this.heat) * 1.42);
+  }
+  born() {
+    this.tint();
+  }
+  gone() {
+    tint(this.part(), 0);
+  }
+  strain() {
+    G.hud.buzz(17);
+  }
+  cooled() {
+    A.nz(0.14, 2700, 0.75, 0.3, 1040);
+  }
+}
+
 export class Cart extends Fault {
-  constructor(key='Cart',label='发条断了',load=2.2,drift=-.075) {
-    super(key,'drag',label,load,drift,3.4);
-    this.replace=key==='Cart';
+  constructor() {
+    super({
+      ...job('Cart', '发条轴断了', 1.89, -0.059, [
+        { k: GR, m: 'pull', d: 84, h: '拖出断轴' },
+        { k: GR, m: 'fit', want: 'arbor', h: '拖回轴心' },
+        TURN,
+      ]),
+      off: V(0.42, 0.23, 0.07),
+    });
   }
-  get text(){return this.st?'把新轴推回去':'往右拖出来';}
-  get way(){return this.st?Math.PI:0;}
-  down(){A.grab();}
-  put() {
-    const g=G.hud.grip, s=G.scr(this.a());
-    if(!this.done)this.part.position.copy(G.wld(s.x+g.dx,s.y+g.dy,s.d-(g.dx||g.dy?.08:0)));
+  part() {
+    return G.body.Cart;
   }
-  move() {
-    const g=G.hud.grip,far=Math.hypot(g.dx,g.dy);
-    this.p=this.st?.5:clamp(far/93)*(this.replace?.5:1);this.put();
-    if(!this.st&&far>=93) {
-      A.pull();
-      if(this.replace){this.st=1;this.off={x:g.dx,y:g.dy};}
-      else {this.part.position.copy(this.a());this.finish(this.used<1.5?4:3);}
-    } else if(this.st&&far<35){this.part.position.copy(this.a());this.finish(this.used<2?4:this.used<4?3:2);}
+  born() {
+    tint(this.part(), 0.51);
   }
-  gone(){if(!this.done)this.part.position.copy(this.a());}
-  draw(pen,s,r){super.draw(pen,s,r);if(!G.hud.grip.touch)pen.arrow(s.x,s.y,r,this.way);}
-}
-export class Jam extends Cart {
-  constructor(slot){super('Jam','钟慢了半拍',2.4,-.094);this.slot=slot;this.hid=true;}
-  a(){return V(...L.clutch[this.slot]).add(V(0,0,.16));}
-}
-export class Ring extends Jam {
-  constructor(slot){super(slot);this.key='Ring';this.label='听见两声答';this.drift=.09;this.load=3.4;}
-}
-
-export class Seam extends Fault {
-  constructor(side=false){
-    super(side?'Flux':'Seam','trace',side?'外圈带磁':'游丝相吸',1.92,side?-.064:.079,5);
-    this.text='沿线退磁，别急';this.i=0;this.dn=0;this.dev=0;
-    this.L=L[this.key].flatMap((q,j,S)=>j?Array.from({length:20},(_,n)=>V(...S[j-1]).lerp(V(...q),(n+1)/20)):[V(...q)]);
+  put(p) {
+    const a = this.part();
+    a.visible = this.st !== 1 || !!p;
+    a.position.copy(p || this.pos);
   }
-  at(i){return this.L[clamp(Math.floor(i),0,this.L.length-1)].clone();}
-  a(){return this.at(this.i);}
-  mid(){return this.at(0).lerp(this.at(60),.5);}
-  down(){G.weld=this;A.zap();}
-  up(){G.weld=null;}
-  hold(dt,x,y) {
-    const far=i=>{const s=G.scr(this.at(i));return Math.hypot(s.x-x,s.y-y);};
-    const off=far(this.i);
-    if(off>104){G.drop(.36);this.slip('慢一点');return;}
-    let to=this.i;
-    for(let j=this.i;j<Math.min(this.L.length,this.i+14);j++)if(far(j)<far(to))to=j;
-    this.dn+=dt;this.dev+=off*dt;
-    this.i=Math.min(this.L.length-1,this.i+clamp(to-this.i,0,dt*23));
-    this.p=this.i/(this.L.length-1);G.body.seam(this.p,this.key);
-    if(this.p>.988){const m=this.dev/this.dn;this.finish(m<27?4:m<48?3:2);}
-  }
-  draw(pen){
-    const P=[G.scr(this.a())];for(let j=Math.ceil(this.i)+2;j<this.L.length;j+=3)P.push(G.scr(this.L[j]));
-    P.push(G.scr(this.L[this.L.length-1]));pen.path(P,true,G.weld===this);
-  }
-}
-export class Flux extends Seam{constructor(){super(true);}}
-
-// 擒纵张口时盐晶才会吹跑。按住保底，对着两次排气按更快。
-export class Block extends Fault {
-  constructor(left=false){super(left?'Dust':'Block','hold',left?'发条受潮':'轴承积盐',1.46,left?-.044:.052,3.5);this.text='按住，趁开口吹';}
-  hold(dt) {
-    const open=Math.cos(G.turn*TAU)>.04;
-    this.p=clamp(this.p+dt*(open?.71:.22));
-    this.part.scale.setScalar(1-this.p*.86);
-    if(this.p>=1)this.finish(this.used<2.15?4:this.used<3.2?3:2);
-  }
-  upd(dt){super.upd(dt);this.part.rotation.z+=dt*(G.held===this?2:.16);}
-}
-export class Dust extends Block {constructor(){super(true);}}
-
-export class Cup extends Fault {
-  constructor(){super('Cup','fill','右轴缺油',1.28,-.058,3);this.text='按住，到线松手';this.line=.72;}
-  upd(dt) {super.upd(dt);this.line=.72+Math.sin(G.turn*TAU)*(G.sim.assisted?.009:.048);G.body.oil(this.p);}
-  hold(dt){this.p+=dt*.466; if(this.p>=1){this.slip('油满了');this.finish(3);}}
-  up(){const e=Math.abs(this.p-this.line);if(!this.done&&e<.185)this.finish(e<.055?4:e<.11?3:2);}
-  draw(pen,s,r){pen.mark(s.x,s.y,r,true);pen.level(s.x-r-51,s.y,this.p,this.line);}
-}
-
-export class Pin extends Fault {
-  constructor(counter=false){
-    super('Pin','tap',counter?'摆轮抢拍':'摆轮落后',2.20,counter?.084:-.065,5.0);
-    this.n=0;this.err=0;this.lastSlot=-99;this.lock=-99;this.target=counter?.5:0;
-    this.text=counter?'听低声，圈合时点':'听高声，圈合时点';
-  }
-  phase(){return mod(G.turn-this.target,1);}
-  late(){const f=this.phase();return (f>.5?f-1:f)/G.pace();}
-  hit(q) {
-    this.n++;this.p=this.n/3;this.err+=4-q;
-    A.clang(q===4?1:.7);
-    if(this.n===3)this.finish(this.err<=1?4:this.err===2?3:2);
-  }
-  down(){
-    // 一个回摆只认一次；敲早了会有短促空响，下个回摆仍可救。
-    const slot=Math.round(G.turn-this.target)+this.target;
-    if(G.turn<this.lock||slot===this.lastSlot)return false;
-    this.lastSlot=slot;
-    const late=this.late(),q=G.sim.tap(late);G.swing=1;
-    if(q===0){G.combo=0;this.lock=G.turn+.26;this.slip(G.sim.rattle?'等下拍':late<0?'早了':'晚了');return false;}
-    this.lock=G.turn+.48;this.hit(q);return false;
-  }
-  draw(pen,s,r) {
-    pen.mark(s.x,s.y,r,true);
-    pen.beat(s.x,s.y,r,1-this.phase(),this.n,3,Math.abs(this.late())<(G.sim.assisted?.146:.105));
-  }
-}
-export class Counter extends Pin {constructor(){super(true);}}
-export class Finish extends Pin {
-  constructor(){
-    super();this.key='Finish';this.label='接回三拍';this.load=3.15;this.text='一高一低，再一高';
-  }
-  // 先找整拍，然后把中间那一下补回来。错过仍可从同一相位接上。
-  hit(q) {
-    super.hit(q);
-    if(!this.done) {
-      this.lock=G.turn+.18;
-      this.target=this.n===1?.5:0;
-      this.text=this.n===1?'下一拍，低声':'最后一拍，高声';
+  left(i) {
+    if (i === 0) {
+      this.part().visible = false;
+      tint(this.part(), 0);
+    }
+    if (i === 1) {
+      this.part().visible = true;
+      this.part().position.copy(this.pos);
+      A.click();
     }
   }
+  gone() {
+    const a = this.part();
+    a.visible = true;
+    a.position.copy(this.pos);
+    tint(a, 0);
+  }
+}
+export class Cup extends Fault {
+  constructor() {
+    super(job('Cup', '右轴缺油', 1.53, -0.05, [CHILL, SUCK, { k: PU, m: 'pump', dir: -1, oil: 'new', h: '↖' }]));
+  }
+  part() {
+    return G.body.Cup;
+  }
+  born() {
+    tint(this.part(), 1);
+    G.body.oil(1, true);
+  }
+  on() {
+    if (!this.st) tint(this.part(), 1 - this.p);
+    else G.body.oil(this.st === 1 ? 1 - this.p : this.p, this.st === 1);
+  }
+  upd(dt) {
+    super.upd(dt);
+    if (!this.st) smoke(this.pos, dt);
+  }
+  gone() {
+    G.body.oil(1);
+    tint(this.part(), 0);
+  }
+}
+export class Dust extends Fault {
+  constructor() {
+    super(job('Dust', '发条进水', 1.22, -0.041, [{ ...SUCK, oil: 'air' }]));
+  }
+  born() {
+    G.body.Dust.visible = true;
+    G.body.Dust.scale.setScalar(1);
+  }
+  on() {
+    G.body.Dust.scale.setScalar(Math.max(0.02, 1 - this.p));
+  }
+  gone() {
+    G.body.Dust.visible = false;
+  }
 }
 
-export const FAULTS=[Nut,Pin,Dust,Cup,Cart,Block,Jam,Seam,Stop,Counter,Flux,Ring,Prime,Finish];
+// 三次冲击只接受回摆时刻。第一声高，半圈后低。快速重复触碰同一齿只判第一次。
+// 高低高的最后一对需要相连。错过最后一下时由低声重接，不扣之前抢回的船距。
+class Beat extends Fault {
+  constructor(o, low = false) {
+    super(o);
+    this.n = 0;
+    this.err = 0;
+    this.lastSlot = -99;
+    this.lock = -99;
+    this.target = low ? 0.5 : 0;
+    this.furthest = 0;
+    this.until = Infinity;
+  }
+  phase() {
+    return mod(G.turn - this.target, 1);
+  }
+  late() {
+    const f = this.phase();
+    return (f > 0.5 ? f - 1 : f) / G.pace();
+  }
+  down(x, y) {
+    if (this.s.m !== 'tap') return super.down(x, y);
+    this.touched = 1;
+    this.idle = 0;
+    const slot = Math.round(G.turn - this.target) + this.target;
+    if (G.turn < this.lock || slot === this.lastSlot) return false;
+    this.lastSlot = slot;
+    const late = this.late(),
+      grade = G.sim.tap(late, this.n >= this.furthest);
+    G.kick = 1;
+    G.spin += 0.8;
+    if (!grade) {
+      G.combo = 0;
+      this.lock = G.turn + 0.24;
+      this.bad = Math.min(2, this.bad + 1);
+      A.slip();
+      G.note(G.sim.rattle ? '等下拍' : late < 0 ? '早了' : '晚了', this.hole(), 1);
+      return false;
+    }
+    const count = this.s.n;
+    this.n++;
+    this.p = this.n / count;
+    this.err += 4 - grade;
+    this.furthest = Math.max(this.furthest, this.n);
+    G.hud.buzz(grade === 4 ? 24 : 14);
+    G.fx.spark(this.hole(), 6, 1.8, [2.4, 1.5, 0.51]);
+    A.strike(grade);
+    this.lock = G.turn + 0.46;
+    this.chip?.(this.n);
+    if (this.n >= count) this.next(this.err <= 1 ? 4 : this.err === 2 ? 3 : 2);
+    else if (this.key === 'Prime') {
+      this.lock = G.turn + 0.18;
+      this.target = this.n === 1 ? 0.5 : 0;
+      if (this.n === 2) this.until = slot + 0.75;
+    }
+    return false;
+  }
+  draw(o) {
+    if (this.s.m !== 'tap') return super.draw(o);
+    const s = o.at(this),
+      r = clamp(o.R(s, this), 22, Math.min(46, G.h * 0.122));
+    o.p.mark(s.x, s.y, r, true, o.was(this));
+    o.p.beat(s.x, s.y, r, 1 - this.phase(), this.n, this.s.n, Math.abs(this.late()) < (G.sim.assisted ? 0.146 : 0.105));
+  }
+}
+export class Pin extends Beat {
+  constructor(low = false) {
+    super(job('Pin', low ? '摆轮抢拍' : '摆轮落后', 1.95, low ? 0.073 : -0.064, [low ? { ...HIT, h: '听低声，圈合时点' } : HIT]), low);
+  }
+  born() {
+    tint(G.body.Pin, 0.49);
+  }
+  gone() {
+    tint(G.body.Pin, 0);
+  }
+}
+export class Counter extends Pin {
+  constructor() {
+    super(true);
+  }
+}
+
+export class Prime extends Beat {
+  constructor() {
+    super(
+      job('Prime', '给钟上弦', 2.21, -0.053, [
+        { ...TURN, h: '顺时针上弦' },
+        { ...HIT, h: '高、低、高' },
+      ])
+    );
+  }
+  part() {
+    return G.body.Prime;
+  }
+  on() {
+    G.wind = this.p;
+  }
+  left(i) {
+    if (i !== 0) return;
+    G.silent = false;
+    G.sim.turn = G.turn = Math.ceil(G.turn) + 0.24;
+    G.leg = 6;
+    G.sim.waveHit(-0.82);
+    this.label = '接回三拍';
+    G.yell('高、低、高！', 'panic');
+  }
+  upd(dt) {
+    super.upd(dt);
+    if (!this.done && this.n === 2 && G.turn > this.until) {
+      this.n = 1;
+      this.p = 1 / 3;
+      this.target = 0.5;
+      this.bad = Math.min(2, this.bad + 1);
+      G.note('连点低、高', this.a());
+    }
+  }
+  hint() {
+    return this.st ? [IW, this.n === 1 ? '接低声' : this.n === 2 ? '马上接高声' : '高、低、高'] : super.hint();
+  }
+}
+export class Block extends Beat {
+  constructor() {
+    super(job('Block', '轴承积盐', 1.51, 0.054, [COLD, { ...HIT, h: '高声时敲碎' }]));
+  }
+  born() {
+    const o = G.body.Block;
+    o.visible = true;
+    o.scale.setScalar(1);
+    o.material.color.set(0xb29771);
+  }
+  on() {
+    G.body.Block.material.color.setRGB(0.46 + 0.48 * this.p, 0.35 + 0.56 * this.p, 0.23 + 0.77 * this.p);
+  }
+  left(i) {
+    if (!i) A.ice?.();
+  }
+  chip(n) {
+    G.body.Block.scale.setScalar(1 - n * 0.29);
+  }
+  gone() {
+    G.body.Block.visible = false;
+  }
+}
+
+// 卡簧冻硬后还得等摆轮松开。先在宽松的半拍上夹稳，抬手前卡簧不会反弹。
+export class Catch extends Fault {
+  constructor() {
+    super(job('Catch', '卡簧压住了', 1.75, -0.059, [COLD, { k: GR, m: 'pull', d: 82, h: '高声时夹出' }]));
+  }
+  born() {
+    G.body.Catch.visible = true;
+    this.put(null);
+    this.on();
+  }
+  get loose() {
+    return Math.cos(G.turn * TAU) > -0.18;
+  }
+  get free() {
+    return this.caught || this.loose;
+  }
+  down(x, y) {
+    if (this.st) this.caught = this.loose;
+    return super.down(x, y);
+  }
+  up() {
+    this.caught = false;
+    super.up();
+  }
+  on() {
+    const o = G.body.Catch;
+    o.material.color.setRGB(0.48 + 0.35 * this.p, 0.21 + 0.61 * this.p, 0.06 + 0.91 * this.p);
+  }
+  put(p) {
+    G.body.Catch.position.copy(p || this.hole());
+  }
+  upd(dt) {
+    super.upd(dt);
+    if (!this.done && this.st) G.body.Catch.material.emissive.setRGB(...(this.free ? [0.05, 0.36, 0.48] : [0.64, 0.026, 0.003]));
+  }
+  gone() {
+    const o = G.body.Catch;
+    o.visible = false;
+    tint(o, 0);
+  }
+}
+export class Seam extends Weld {
+  constructor() {
+    super({ key: 'Seam', label: '桥片裂开', load: 1.83, drift: 0.066, steps: [WELD, CHILL] }, L.Seam.map(xyz));
+  }
+  born() {
+    this.split();
+    this.site = this.hole();
+  }
+}
+export class Flux extends Weld {
+  constructor() {
+    super({ key: 'Flux', label: '油封漏了', load: 1.95, drift: -0.058, steps: [SUCK, WELD, CHILL] }, L.Flux.map(xyz), 1);
+  }
+  born() {
+    this.site = this.hole();
+    G.body.spill.visible = true;
+    G.body.spill.scale.setScalar(1);
+  }
+  on(j) {
+    if (!this.st) G.body.spill.scale.setScalar(Math.max(0.04, 1 - this.p));
+    else super.on(j);
+  }
+  left(i) {
+    if (!i) {
+      G.body.spill.visible = false;
+      this.split();
+    }
+    super.left(i);
+  }
+  gone() {
+    G.body.spill.visible = false;
+    super.gone();
+  }
+}
+
+// 两次都要在遮住的机芯里找。探针有一个可移动的小窗，定位后在同一镜头接着修。
+const clutch = i => xyz(L.clutch[i]).add(V(0, 0, 0.16));
+class Clutch extends Beat {
+  constructor(slot, ring = false) {
+    const pos = clutch(slot);
+    super({
+      key: ring ? 'Ring' : 'Jam',
+      slot,
+      pos,
+      blind: 1,
+      label: ring ? '听见两声答' : '钟慢了半拍',
+      load: ring ? 2.87 : 1.83,
+      drift: ring ? 0.079 : -0.074,
+      steps: ring
+        ? [
+            SCAN,
+            { ...TURN, n: 1.28, dir: -1, h: '逆时针开桥' },
+            { k: TO, m: 'trace', v: 17, fire: 1, h: '沿线切断销子' },
+            { k: GR, m: 'pull', d: 83, h: '夹出铜圈' },
+          ]
+        : [SCAN, COLD, { ...HIT, n: 2, h: '高声敲掉卡齿' }],
+    });
+    this.x = new Xray(this, {
+      kind: this.key,
+      a: clutch(0),
+      b: clutch(3),
+      pos,
+      half: 0.39,
+      keep: 0.454,
+      hint: '用X光探针照齿轮。',
+      hint2: ring ? '停在倒转的轮上。' : '停在不动的轮上。',
+      beat: v => A.nz(0.042, 2150 + 1180 * v, 2, 0.06 + v * 0.36, 1250),
+    });
+    if (ring)
+      this.cutline(
+        [V(-0.172, 0.094, 0.052), V(-0.021, 0.132, 0.052), V(0.165, 0.083, 0.052)].map(q => q.add(pos)),
+        0.0135
+      );
+  }
+  born() {
+    G.body.cover(this, true);
+  }
+  a() {
+    return this.st === 2 && this.key === 'Ring' ? this.at(this.i) : this.hole();
+  }
+  part() {
+    return G.body.latch;
+  }
+  upd(dt) {
+    if (this.x.upd(dt)) {
+      this.blind = 0;
+      this.label = this.key === 'Ring' ? '拆开检修桥' : '齿缝卡住';
+      this.next(qt(this.x.tw, [5, 9, 15]));
+      G.aim(this);
+    }
+    if (this.done) {
+      this.t += dt;
+      if (this.x.o <= 0) this.dead = true;
+      return;
+    }
+    super.upd(dt);
+  }
+  gone() {
+    this.x.shut = true;
+    if (this.key === 'Ring' && this.done && G.state === 'play') G.reveal();
+    G.body.cover(this, false);
+  }
+}
+export class Jam extends Clutch {
+  on() {
+    G.body.Jam.material.color.setRGB(0.54 + 0.41 * this.p, 0.09 + 0.74 * this.p, 0.055 + 0.91 * this.p);
+  }
+  chip(n) {
+    G.body.Jam.scale.setScalar(1 - n * 0.44);
+  }
+}
+export class Ring extends Clutch {
+  constructor(slot) {
+    super(slot, true);
+  }
+  put(p) {
+    G.body.Ring.position.copy(p || this.pos);
+  }
+  left(i) {
+    if (i === 1) {
+      G.body.latch.visible = false;
+      G.body.pinBar.visible = true;
+      G.body.Ring.visible = true;
+      A.clink();
+    }
+    if (i === 2) {
+      G.body.pinBar.visible = false;
+      G.fx.spark(this.pos, 10, 1.64);
+      A.clink();
+    }
+  }
+  on() {
+    if (this.st === 2) G.body.pinBar.scale.x = Math.max(0.01, 1 - this.p);
+  }
+}

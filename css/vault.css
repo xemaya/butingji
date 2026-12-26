@@ -5,3 +5,5 @@ body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif
 #boot{position:absolute;inset:0;z-index:9;display:grid;place-content:center;text-align:center;padding:20px;background:#0c1413;transition:opacity .4s,visibility 0s .4s}#boot.ok{opacity:0;visibility:hidden;pointer-events:none}
 /* 左上的数是里面还剩多少气，前面写明白 */
 .h-num::before{content:'气';font-size:.95em;margin-right:7px;color:#e9b23c}
+/* 很矮的屏幕上，咬住以后提示、小机器人的话、头像挤在左边一列：话留着，小机器人的身子先收起来，不和头像叠；提示在右边时往上让一点，不碰小野的两行话 */
+@media (max-height:329px){.hud.tip .h-mate:not(.by) .h-face{display:none}.hud.left .h-tip{top:calc(84px + var(--st))}}

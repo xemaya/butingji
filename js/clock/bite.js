@@ -1,43 +1,76 @@
-// 工具咬在零件上；换手不会清掉进度。
-import { V, clamp } from '../kit.js';
-import { Grip, BY, MODE } from '../grip.js';
+// 工作台的推近范围、接触点与握持方向。工具只缩进中心工位，不跟着零件的回摆漂移。
+import { V, clamp, lerp } from '../kit.js';
+import { IW, GR, TO } from './tools.js';
+import { Grip } from '../grip.js';
 import { G } from './game.js';
 
-// r 取景半径、p 工作点、s 工具缩放
-const T = {
-  Nut:[.64,.15,.46], Stop:[.64,.15,.46],
-  Cart:[.70,.17,.44], Prime:[.73,.18,.45], Jam:[.57,.12,.38], Ring:[.57,.12,.38],
-  Seam:[1.01,.06,.49], Flux:[.86,.06,.43],
-  Block:[.77,.27,.49], Dust:[.77,.27,.49], Cup:[.69,.173,.45],
-  Pin:[.94,.178,.51], Finish:[.94,.178,.51],
+// 视野半宽、接触半径、工具比例
+const TABLE = {
+  Nut: [0.65, 0.15, 0.42],
+  Stop: [0.65, 0.15, 0.42],
+  Pin: [0.95, 0.17, 0.49],
+  Catch: [0.8, 0.16, 0.43],
+  Prime: [0.81, 0.18, 0.45],
+  Cart: [0.75, 0.16, 0.4],
+  Cup: [0.68, 0.15, 0.39],
+  Dust: [0.83, 0.25, 0.42],
+  Block: [0.86, 0.19, 0.43],
+  Jam: [0.62, 0.112, 0.32],
+  Ring: [0.62, 0.108, 0.32],
+  Seam: [0.72, 0.052, 0.44],
+  Flux: [0.8, 0.083, 0.44],
+  Shot: [0.68, 0.124, 0.39],
 };
-export const size=f=>T[f.key][1];
+const dimensions = f => TABLE[f.aid ? 'Shot' : f.key];
+export const size = f => dimensions(f)[1];
 export function close(f) {
-  const h=G.hud.box.bite,r=T[f.key][0],p=f.mid?f.mid():f.a();
-  const angle=f.by==='tap'?V(.06,.15,1):f.by==='drag'?V(.045,.1,1):V(0,.04,1);
-  return G.fit(h,p,r,r,angle);
+  const r = dimensions(f)[0],
+    center = f.site || f.hole();
+  return G.fit(G.hud.box.bite, center, r, r, f.x ? V(0, 0, 1) : V(0.03, 0.09, 1));
 }
-export function spec(f){
-  const mode=MODE[BY.indexOf(f.by)];
-  if(mode==='trace')return {mode,gain:()=>clamp(G.h/341,.95,2.4),base:()=>G.scr(f.at(0))};
-  if(mode==='drag')return {mode,gain:1.29,max:128,from:f.st?()=>f.off:null};
-  return {mode};
+export function flat(f, v) {
+  const k = G.h / (2 * Math.tan(Math.PI / 10) * close(f).d);
+  return { x: k * v.x, y: -k * v.y };
 }
-export const grip=new Grip({
-  at:f=>G.scr(f.a()),press:(f,x,y)=>G.press(f,x,y),drag:(f,x,y)=>G.drag(f,x,y),
-  place:(f,x,y)=>{G.vp={x,y};},lift:f=>G.lift(f),notch:()=>G.hud.buzz(6),
+export const PUMP = 0.42;
+export const grip = new Grip({
+  at: f => G.scr(grip.mode === 'drag' ? f.hole() : f.a()),
+  press: (f, x, y) => G.press(f, x, y),
+  drag: (f, x, y) => G.drag(f, x, y),
+  place: (f, x, y) => {
+    G.vp = { x, y };
+  },
+  lift: f => G.lift(f),
+  notch: () => {
+    G.hud.buzz(6);
+    if (grip.mode === 'pump') G.suck(grip.k);
+  },
+  stroke: (f, k, dk) => {
+    if (G.held === f && !f.done) f.stroke(k, dk);
+  },
 });
-export function pose(f){
-  const q={v:f.a(),s:T[f.key][2],a:.38,tilt:.22};
-  if(f.by==='turn'){q.a=-grip.ang;q.tilt=.09;}
-  if(f.by==='drag')q.v=f.part.position.clone();
-  if(f.by==='trace'){
-    q.a=1.21;
-    if(G.weld===f){
-      const s=G.scr(q.v),x=G.vp.x-s.x,y=G.vp.y-s.y,k=Math.min(1,40/(Math.hypot(x,y)||1));
-      q.v=G.wld(s.x+x*k,s.y+y*k,s.d);
-    }
+export function pose(f, k) {
+  const a = -[0.42, 0.48, 0.3, 0.42, 0.1, PUMP][k],
+    tilt = [0.92, 0.2, 0.12, 0.42, 0.1, 0.3][k];
+  const p = G.scr(f.a());
+  if (k === GR && G.held === f) {
+    const q = G.scr(f.hole()),
+      weight = f.s.k2 || 1;
+    p.x = lerp(q.x, G.vp.x, weight);
+    p.y = lerp(q.y, G.vp.y, weight);
+    p.d = q.d - 0.16;
   }
-  q.v.add(V(0,0,f.by==='tap'?.04:.062));
-  return q;
+  if (k === TO && G.weld === f && f.s.m === 'trace') {
+    const dx = G.vp.x - p.x,
+      dy = G.vp.y - p.y;
+    const gain = Math.min(1, 38 / (Math.hypot(dx, dy) || 1));
+    p.x += gain * dx;
+    p.y += gain * dy;
+  }
+  if (k === IW && f.s.m === 'tap') {
+    p.x += Math.cos(a) * G.kick * 24;
+    p.y -= Math.sin(a) * G.kick * 24;
+  }
+  const mag = dimensions(f)[2];
+  return { p, a, tilt, s: clamp(mag, 56 / p.k, 128 / p.k) };
 }

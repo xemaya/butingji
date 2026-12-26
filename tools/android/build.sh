@@ -15,7 +15,7 @@ CODE=$(date +%y%j%H%M) NAME=0.1.$(date +%m%d.%H%M)   # 每次打包版本号都�
 rm -rf out; mkdir -p out/apk/assets/www out/cls out/gen; W=out/apk/assets/www
 
 for f in $ROOT/*.html; do [ "${f:t}" = view.html ] || cp $f $W/; done
-cp -R $ROOT/css $ROOT/js $ROOT/assets $W/; cp -R three $W/three; cp web/app.js $W/
+python3 stage.py "$W"; cp -R three $W/three; cp web/app.js $W/
 find $W -name .DS_Store -delete
 python3 patch.py $W
 

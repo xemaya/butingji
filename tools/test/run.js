@@ -18,6 +18,7 @@ const page = (id, size, hard = 0) => open(`../../${id}.html?phone#full-${hard}`,
 function sight(p) { // 整局里量到的界面问题
   const B = Object.entries(p.look.bad); say('没有重叠、裁字、出屏，坏处不被压', !B.length, B.map(([k, o]) => `${k}${o.where ? `（${o.where}）` : ''} ${o.n} 次`).join('；') || `量了 ${p.look.n} 次`); const K = Object.entries(p.look.kinds), top = k => K.reduce((a, [n, r]) => r[k] > a[1] ? [n, r[k]] : a, ['', 0]);
   for (const [k, t] of [['hand', '零件没被手挡住'], ['tip', '提示没被手挡住'], ['ui', '零件没被界面挡住']]) { if (k !== 'ui' && p.hud.H >= 600) continue; const [n, v] = top(k); say(t, v < .005, v < .005 ? '0%' : `${n} ${pc(v)}${k === 'ui' ? '，' + p.look.kinds[n].at : ''}`); }
+  if (p.look.eyes && p.hud.H < 600) { const E = Object.entries(p.look.eyes).map(([k, e]) => [k + '（' + e.how + '）', e.z / e.n, e.w / e.n]), bad = E.filter(e => e[1] > .1 || e[2] > .2); say('X光屏没被手挡住', !bad.length, (bad.length ? bad : E).map(e => `${e[0]} 坏处 ${pc(e[1])}、整屏 ${pc(e[2])}`).join('；')); }
 }
 async function game(id, size, o) {
   const w = await page(id, size); if (!w) { say('打得开', false, errs[0] || '四十秒没准备好'); return []; } const K = [];
@@ -57,13 +58,18 @@ async function flow(id, size, o) { // 从外壳页一路点进去
   group = `${id} ${size.join('×')} 从主界面进出`; now(group); const keep = { ...localStorage }; try {
     const w = await open('../../index.html?phone', size, c => c.frames[0] && c.frames[0].HOME); if (!w) { say('主界面打得开', false, errs[0] || ''); return; } say('主界面打得开', true); const home = w.frames[0], H = home.HOME, el = q => home.document.querySelector(q); let seen = null; pump(home); watch(home);
     const till = (f, ms) => wait(() => { const c = el('iframe')?.contentWindow; if (c && c.document !== seen && c.location.href !== 'about:blank') { seen = c.document; pump(c); watch(c); } return f(c); }, ms); // 机器页一开始载入就接上
-    const i = MACHINES.findIndex(m => m.id === id); if (H.s.cur !== i) H.to(i); say('滑得到这一台', !!(await till(() => H.s.cur === i && H.s.aim === i, 8000)), MACHINES[i].name);
+    say('开场走完，出主界面', !!(await till(() => !el('#boot-desk'), 12000)) && H.desk.mode === 'home');
+    el('.desk-grid').click();
+    const i = MACHINES.findIndex(m => m.id === id);
+    el('[data-action="pick-'+i+'"]').click();
+    say('点选关，看得到机器', H.s.state==='title' && H.desk.mode==='machine');
+    say('滑得到这一台', !!(await till(() => H.s.cur === i && H.s.aim === i, 8000)), MACHINES[i].name);
     for (const again of [0, 1]) {
       await till(() => false, 500); el('#go').click(); const m = await till(c => H.s.state === 'play' && c && c.JH && c.JH.G.hud.on && c); say(again ? '退出以后再进来' : '点开始进得去', !!m); if (!m) return; const p = new Player(m, o);
-      if (!again) { const r = await p.game(); say('打完，出结算', r.win, `评级 ${r.rank}，${r.time} 秒`); const E = p.hud.end.querySelectorAll('button'); say('有“下一台、再来、退出”', [...E].every(b => p.look.seen(b))); E[2].click(); } else { p.hud.pause(true); await p.step(2); p.hud.pz.querySelectorAll('button')[2].click(); } p.free();
+      if (!again) { const r = await p.game(); say('打完，出结算', r.win, `评级 ${r.rank}，${r.time} 秒`); const E = p.hud.end.querySelectorAll('button'), last = E[0].classList.contains('gone'); say(last ? '有“再来、退出”，没有下一台' : '有“下一台、再来、退出”', [...E].every(b => last && b === E[0] || p.look.seen(b))); E[2].click(); } else { p.hud.pause(true); await p.step(2); p.hud.pz.querySelectorAll('button')[2].click(); } p.free();
       say(again ? '修到一半退出，回主界面' : '退出，回主界面', !!(await till(() => H.s.state === 'title', 5000))); if (!again) say('评级盖在名字旁边', !!el('.po.on .bd')); await till(() => false, 1200);
     } noErr();
-  } finally { localStorage.clear(); for (const k in keep) localStorage.setItem(k, keep[k]); } // 测试打出来的成绩不留下
+  } finally { for (const k of Object.keys(localStorage)) if(k.startsWith('butingji.') && !(k in keep))localStorage.removeItem(k); for (const k in keep) if(k.startsWith('butingji.'))localStorage.setItem(k, keep[k]); } // 测试打出来的成绩不留下
 }
 
 async function run(q) {

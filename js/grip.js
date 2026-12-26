@@ -14,6 +14,8 @@
 //             trace 描线：像触控板，按下从落点起，走 gain 倍；松手就停
 //             hold  按住：虚拟指针一直对着零件
 //             tap   敲：点任何地方都算
+//             pump  活塞：顺着手柄的方向拉或推。spec.dir 1 是往回拉（吸），-1 是往前推（打）；spec.axis 返回屏幕上手柄朝哪边 { x, y }，长度 1；
+//                   spec.travel 手指走多少像素算一整下，不写是 120。有阻力，再快也要三分之一秒。松手停在原处，再按接着来
 // spec.gain   数字，或返回数字的函数；机器放大缩小以后手指要走的距离不变，就靠它
 // spec.from   drag 起手时零件已经离开原位多少 { x, y }（像素）
 // spec.max    drag 最多离开原位多远（像素），拖过头也不会越拖越远
@@ -26,13 +28,14 @@
 //   place(t, x, y)              只是把虚拟指针摆在这里（手指停着或抬着，镜头在动）
 //   lift(t)                     虚拟指针抬起
 //   notch(t)                    画圈每转过一格，拿来震动
+//   stroke(t, k, dk)            活塞走到哪了，0 到 1；只有用到 pump 的机器要给
 //
 // 工具按手势认。每台机器有自己的工具表，每件写明用哪种手势（by），排第几、叫什么、长什么样都随意：
 //   export const TOOLS = [{ name: '套筒', by: 'turn' }, { name: '胶枪', by: 'trace' }, …四到六件];
-//   by     turn 画圈  drag 拖  trace 描线  hold 按住到完  fill 按到刻度线  tap 踩点敲
+//   by     turn 画圈  drag 拖  trace 描线  hold 按住到完  fill 按到刻度线  tap 踩点敲  pump 拉推活塞  scan 滑着找
 //   没写 by 的按它排第几算，顺序就是上面这六种：第一件画圈，第二件拖……前两台机器就是这样
 // ways(TOOLS) 换成手势编号 [0, 2, …]，js/hand.js 和 js/feel.js 用它；MODE[编号] 是对应的 spec.mode
-export const BY = ['turn', 'drag', 'trace', 'hold', 'fill', 'tap'], MODE = ['turn', 'drag', 'trace', 'hold', 'hold', 'tap'];
+export const BY = ['turn', 'drag', 'trace', 'hold', 'fill', 'tap', 'fire', 'pump', 'scan'], MODE = ['turn', 'drag', 'trace', 'hold', 'hold', 'tap', 'trace', 'pump', 'drag']; // 6 是烧，工具表里写 fire 就行，不用写 by
 export const ways = T => T.map((t, i) => { const k = t.by ? BY.indexOf(t.by) : i; if (k < 0) throw new Error(`${t.name}：没有 ${t.by} 这种手势`); return k; });
 
 const TAU = Math.PI * 2, hyp = Math.hypot, wrap = a => a - TAU * Math.round(a / TAU), val = v => typeof v === 'function' ? v() : v ?? 1;
@@ -40,13 +43,13 @@ export const SLACK = 6, STEP = 6, REACH = 70; // 手指动几像素才算动；�
 const SPIN = TAU * 2.6; // 画圈最快一秒两圈半，手抖出来的小圈不能当成飞快地拧
 
 export class Grip {
-  constructor(host) { this.h = host; this.t = null; this.spec = null; this.v = null; this.touch = false; this.n = 0; this.ang = 0; this.dx = this.dy = 0; this.clear(); }
+  constructor(host) { this.h = host; this.t = null; this.spec = null; this.v = null; this.touch = false; this.n = 0; this.ang = 0; this.dx = this.dy = this.k = 0; this.clear(); }
   clear() { this.wait = false; this.cool = 0; this.q = 1; this.notch = 0; this.dx = this.dy = 0; }
   get mode() { return this.t ? this.spec.mode : null; }
   get on() { return !!this.v; } // 虚拟指针正按着
 
   take(t, spec) {
-    if (this.v && this.t) { this.v = null; this.h.lift(this.t); } this.t = t; this.spec = spec; this.clear(); this.n = 0; const f = val(spec.from); if (spec.from) { this.dx = f.x; this.dy = f.y; }
+    if (this.v && this.t) { this.v = null; this.h.lift(this.t); } this.t = t; this.spec = spec; this.clear(); this.n = 0; this.k = this.kw = 0; const f = val(spec.from); if (spec.from) { this.dx = f.x; this.dy = f.y; }
     this.wait = this.touch; this.mv = 0; this.tt = 0; // 手指一直按着（一处接一处地拧）：画圈不用重新起头，其余的动一动或按稳了再开始
   }
   free() { const t = this.t, v = this.v; this.t = this.v = null; this.clear(); if (t && v) this.h.lift(t); }
@@ -68,16 +71,18 @@ export class Grip {
       const l = hyp(x - this.hx, y - this.hy); if (l < STEP) return; const a = Math.atan2(y - this.hy, x - this.hx); this.hx = x; this.hy = y; let d = this.ha == null ? 0 : wrap(a - this.ha); this.ha = a; if (Math.abs(d) > 2.1) return; /* 原路折回，不是转 */ d = Math.max(-this.q, Math.min(this.q, d)); this.q -= Math.abs(d); if (!d) return;
       if (!this.v) this.start(); const k = Math.ceil(Math.abs(d) / .8); for (let i = 0; i < k && this.v; i++) { this.ang = wrap(this.ang + d / k); this.feed(); } if (this.t && (this.notch += Math.abs(d)) > TAU / 12) { this.notch = 0; this.h.notch && this.h.notch(this.t); } return;
     }
+    if (m === 'pump') { const a = this.spec.axis ? this.spec.axis() : { x: 1, y: 0 }, d = (dx * a.x + dy * a.y) * (this.spec.dir || 1); this.kw = Math.max(this.k, Math.min(1, this.kw + d / (this.spec.travel || 120))); if (!this.v && this.mv >= SLACK && d > 0) this.start(); return; }
     if (m === 'tap' || m === 'hold') return; if (this.mv < SLACK && !this.v) return; if (!this.v) this.start(); if (!this.v) return;
     const t = this.t, n = m === 'drag' ? Math.ceil(hyp(dx, dy) * g / 16) || 1 : 1, M = val(this.spec.max ?? 0); // 拖：甩得再快也一小步一小步走，不会从要对准的地方跳过去
     for (let i = 0; i < n && this.v && this.t === t; i++) { this.dx += dx * g / n; this.dy += dy * g / n; const l = hyp(this.dx, this.dy); if (M && l > M) { this.dx *= M / l; this.dy *= M / l; } this.feed(); }
   }
-  up() { const tap = this.mv < 10 && this.tt < .35; this.touch = false; this.wait = false; if (this.t && this.v && (this.spec.mode === 'hold' || this.spec.mode === 'trace')) { const t = this.t; this.v = null; this.h.lift(t); } return tap; } // 画圈和拖：抬手只是停下，进度和位置都留着
+  up() { const tap = this.mv < 10 && this.tt < .35; this.touch = false; this.wait = false; if (this.t && this.v && (this.spec.mode === 'hold' || this.spec.mode === 'trace' || this.spec.mode === 'pump')) { const t = this.t; this.v = null; this.h.lift(t); } return tap; } // 画圈和拖：抬手只是停下，进度和位置都留着
 
   step(dt) {
     this.tt += dt; this.q = Math.min(1.2, this.q + SPIN * dt); if (!this.t) return; const m = this.spec.mode;
     if (this.cool > 0) { if ((this.cool -= dt) <= 0) { this.cool = 0; if (this.touch && m === 'trace') this.start(); } return; }
     if (this.wait && this.touch && m === 'hold' && this.tt > .2) this.start(); // 点零件的那一下没有抬手：按稳了就开始
+    if (m === 'pump') { if (!this.v) { this.kw = this.k; return; } const o = this.k; this.k = Math.min(this.kw, this.k + dt * 3); if (this.k > o) { const t = this.t; if ((this.notch += this.k - o) > .125) { this.notch = 0; this.h.notch && this.h.notch(t); } this.h.stroke && this.h.stroke(t, this.k, this.k - o); if (this.t !== t || !this.v) return; } }
     if (!this.v) return; this.v = this.spot(); if (m === 'hold' && this.touch) this.h.drag(this.t, this.v.x, this.v.y); else this.h.place(this.t, this.v.x, this.v.y);
   }
 }

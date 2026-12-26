@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Shift, achievements, capture, CHAPTERS } from '../js/shift.js';
+import { Shift, storyTarget, achievements, capture, CHAPTERS } from '../js/shift.js';
 
 function good(run, tool, q=4) { run.grab(tool); return run.rate(q, tool, 2); }
 test('一次合格换工具算一次连修，同工具不算，演出和操作时间不吃换手窗口', () => {
@@ -42,3 +42,25 @@ test('保留旧成绩，容忍损坏的局部记录，严格区分成就累计�
   assert.equal(achievements(Object.keys(CHAPTERS).map(()=>({h:{rank:'S'}}))).at(-1).done,true);
 });
 test('八关线索按章顺序拼合',()=>assert.equal(Object.values(CHAPTERS).map(x=>x.code).join(''),'TAKEOVER'));
+
+test('多步故障的换手奖励只在完成时结算，最后一步超窗失去连修',()=>{
+  const r=new Shift(),f={};
+  r.grab(2);r.transition(f,2,4);r.tick(1.8,{main:200,cards:[{}]},false);
+  r.grab(3);r.tick(2,{main:198,cards:[{}]},true);
+  assert.equal(r.rate(4,3,1),true);
+  assert.equal(r.points,80);
+  r.transition(f,3,4);r.tick(3.6,{main:180,cards:[{}]},false);
+  assert.equal(good(r,1),false);assert.equal(r.points,80);
+});
+
+test('查看或跳玩后段不能覆盖故事进度，全部完成后才回到上次通关的机器',()=>{
+  const list=Object.keys(CHAPTERS).map(id=>({id}));
+  assert.equal(storyTarget(list,'clock'),0);
+  list[0].n={rank:'S'};list[5].n={rank:'B'};
+  assert.equal(storyTarget(list,'loco'),1);
+  list[1].h={rank:'A'};
+  assert.equal(storyTarget(list,'sub'),2);
+  list.forEach(r=>{r.n={rank:'A'};});
+  assert.equal(storyTarget(list,'rocket'),7);
+  assert.equal(storyTarget(list,'old'),0);
+});

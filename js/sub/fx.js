@@ -15,7 +15,7 @@ else if(k.x<2.5){a=smoothstep(1.,0.,abs(u.x))*smoothstep(1.,0.,abs(u.y))*c.a;add
 else if(k.x<3.5){a=smoothstep(1.,.75,r)*c.a;q=q*(.35+.5*smoothstep(.5,1.,r)+.35*u.y)+q*pow(max(0.,1.-length(u-vec2(-.3,.4))*2.6),2.)*3.;}
 else if(k.x<4.5){a=exp(-r*r*4.)*c.a*(1.-r);add=1.;}
 else{vec2 f=u;float y=f.y*.5+.5;f.x+=(vn(vec2(f.y*1.8-uT*5.+k.z*40.,k.z*9.))-.5)*1.1*y;float w=mix(.62,.05,pow(y,.8))*smoothstep(0.,.16,y);float n=vn(vec2(f.x*3.+k.z*20.,f.y*2.6-uT*6.5))*.7+vn(vec2(f.x*7.,f.y*6.-uT*11.))*.3;float d=smoothstep(w,w*.15,abs(f.x)+(n-.45)*.42*y);if(d<=0.)discard;a=d*c.a*smoothstep(1.,.55,y+n*.25);q=mix(vec3(2.6,.42,.05),mix(vec3(4.2,1.9,.35),vec3(5.2,4.0,2.0),smoothstep(.6,1.,d)*(1.-y)),smoothstep(.15,.8,d));add=.85;}
-a*=1.-.75*uX;oC=vec4(q*a,a*(1.-add));}` });
+oC=vec4(q*a,a*(1.-add));}` });
     this.m = new THREE.Mesh(g, m); this.m.frustumCulled = false; this.m.renderOrder = 6; view.ps.add(this.m);
   }
   add(o) { if (this.a.length >= MAX) this.a.shift(); this.a.push(Object.assign({ ty: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: .1, s1: .4, life: 1, t: 0, r: rnd(TAU), c: [1, 1, 1], a: 1, g: 0, dr: 0, w: 0, el: 3, sd: rnd(), li: 0, k: -1, bu: 0 }, o)); }

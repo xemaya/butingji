@@ -95,3 +95,9 @@
 #app[data-view=machine] #dots .n{white-space:nowrap}
 #app[data-view=machine] #desk .desk-return{top:max(calc(var(--st) + 10px),calc(14 * var(--u)));right:max(calc(var(--sr) + 72px),calc(var(--sr) + 70 * var(--u)))}
 #app.mv #desk{pointer-events:none}
+.d-hard .hard-copy{align-self:center;width:min(80vw,calc(530 * var(--D)));margin:auto;border-left:5px solid var(--signal);padding:1em 0 1em 2em;font-size:clamp(14px,4.5vh,20px)}
+#drawer .hard-copy h3{font-size:1.6em;letter-spacing:.06em}
+#drawer .hard-copy p{font-size:1em;margin:.6em 0 1em;color:#d2dcce;line-height:1.6}
+#drawer .hard-copy button{padding:.67em 1.4em;background:#ff7951;color:#131815;border-radius:3px}
+#desk.completed .station-id i{background:#f2be60;box-shadow:0 0 .85em #e9ac4f}
+.case-paper p{text-wrap:balance}

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320">
+  <defs>
+    <linearGradient id="felt" x2="0.8" y2="1">
+      <stop stop-color="#344540"/><stop offset=".6" stop-color="#1d2c29"/><stop offset="1" stop-color="#0a1413"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0.25" x2="0.9" y1="0" y2="1">
+      <stop stop-color="#783e2e"/><stop offset=".24" stop-color="#f2b273"/><stop offset=".4" stop-color="#ffdcaa"/>
+      <stop offset=".55" stop-color="#9a5331"/><stop offset=".78" stop-color="#e4a267"/><stop offset="1" stop-color="#663725"/>
+    </linearGradient>
+    <radialGradient id="lamp" cx="40%" cy="39%" r=".77">
+      <stop stop-color="#ffdc93" stop-opacity=".19"/><stop offset="1" stop-color="#000" stop-opacity=".3"/>
+    </radialGradient>
+    <g id="seal">
+      <path d="M-64 0a64 64 0 1 0 128 0a64 64 0 1 0-128 0M-24 0a24 24 0 1 1 48 0a24 24 0 1 1-48 0" fill="#110b06" fill-rule="evenodd" transform="translate(4 8)"/>
+      <path d="M-64 0a64 64 0 1 0 128 0a64 64 0 1 0-128 0M-24 0a24 24 0 1 1 48 0a24 24 0 1 1-48 0" fill="url(#face)" stroke="#eaba90" stroke-width="1.6" fill-rule="evenodd"/>
+      <circle r="59.5" fill="none" stroke="#68301c" stroke-width="1.5"/>
+      <circle r="57.5" fill="none" stroke="#fff3c5" opacity=".7"/>
+      <circle r="26" fill="none" stroke="#68301c" stroke-width="2"/>
+      <path d="M-19 -47l10 1 2-3 7 1 9 5 13 2-6 2 4 5-16-4 2 5-11-5-4-6z" fill="#4c2419"/>
+      <path d="M-36-22a44 44 0 0 0 2 48M36-22a44 44 0 0 1-2 48" stroke="#61301f" stroke-width="2" stroke-dasharray="2 5" fill="none"/>
+    </g>
+  </defs>
+  <rect width="640" height="320" fill="url(#felt)"/>
+  <path d="M0 30h640M0 38h640M0 282h640M0 290h640" stroke="#8b7961" stroke-width="2" opacity=".5"/>
+  <path d="M0 84H640M0 240H640" stroke="#b8a26e" stroke-width="1.5" stroke-dasharray="8 7" opacity=".39"/>
+  <rect width="640" height="320" fill="url(#lamp)"/>
+  <g font-family="Georgia,serif" text-anchor="middle" fill="#3a1a0f" font-size="33" font-weight="bold">
+    <g transform="translate(96 156) rotate(-8)"><use href="#seal"/><text y="52">T</text></g>
+    <g transform="translate(246 165) rotate(7)"><use href="#seal"/><text y="52">A</text></g>
+    <g transform="translate(395 153) rotate(-4)"><use href="#seal"/><text y="52">K</text></g>
+    <g transform="translate(543 163) rotate(6)"><use href="#seal"/><text y="52">E</text></g>
+  </g>
+  <g fill="#e2c99a" font-family="monospace" font-size="17" letter-spacing="6" text-anchor="middle">
+    <text x="96" y="263">01</text><text x="246" y="263">02</text><text x="395" y="263">03</text><text x="543" y="263">04</text>
+  </g>
+</svg>

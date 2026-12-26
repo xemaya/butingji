@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320">
+  <defs>
+    <linearGradient id="cloth" x2=".8" y2="1"><stop stop-color="#424e44"/><stop offset="1" stop-color="#112523"/></linearGradient>
+    <linearGradient id="paper" x2="1" y2=".6"><stop stop-color="#f5d9a9"/><stop offset=".5" stop-color="#f5e5b4"/><stop offset="1" stop-color="#ddb87c"/></linearGradient>
+    <pattern id="grain" width="9" height="9" patternUnits="userSpaceOnUse">
+      <path d="M0 3L3 0M0 9L9 0M6 9L9 6" stroke="#9e7d47" fill="none" stroke-width=".65"/>
+    </pattern>
+  </defs>
+  <rect width="640" height="320" fill="url(#cloth)"/>
+  <path d="M12 30H628V298H12z" fill="#0a0a09" opacity=".47"/>
+  <g transform="translate(0 -4) rotate(-1 320 160)">
+    <path id="ticket" d="M18 29h605v117a15 15 0 0 0 0 30v117H18V176a15 15 0 0 0 0-30z" fill="url(#paper)"/>
+    <use href="#ticket" fill="url(#grain)" opacity=".36"/>
+    <path d="M43 47h556v226H43z" stroke="#1d3730" stroke-width="4" fill="none"/>
+    <path d="M49 54h544v212H49z" stroke="#1d3730" stroke-width="1.5" fill="none"/>
+    <path d="M459 35V292" stroke="#765034" stroke-dasharray="8 7" stroke-width="3"/>
+    <g fill="#182e2a" font-family="serif" font-weight="bold">
+      <text x="68" y="91" font-size="22" letter-spacing="5">铁道联运　单程</text>
+      <text x="61" y="179" font-size="80" letter-spacing="16">海港</text>
+      <text x="260" y="175" font-size="58" letter-spacing="3">PORT</text>
+      <path d="M63 199H428v52H63z"/><text x="76" y="235" fill="#f2d9a2" font-size="30" letter-spacing="6">终到　海港码头</text>
+    </g>
+    <g transform="rotate(6 521 160)" stroke="#973826" fill="none">
+      <rect x="479" y="73" width="89" height="176" rx="9" stroke-width="6"/>
+      <rect x="486" y="80" width="75" height="162" rx="4" stroke-width="2"/>
+      <text x="524" y="127" text-anchor="middle" font-family="serif" fill="#953024" stroke="none" font-size="44" font-weight="bold">
+        <tspan x="524">末</tspan><tspan x="524" dy="50">班</tspan><tspan x="524" dy="49">车</tspan>
+      </text>
+    </g>
+    <text x="293" y="92" font-family="monospace" font-size="21" letter-spacing="1" fill="#983d32">№ 14–0137</text>
+  </g>
+</svg>

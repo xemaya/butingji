@@ -4,6 +4,7 @@
 //   这里发过去  start{hard, best 这一档以前的最高分}  show  stop  mute{on}
 import { MACHINES as L } from './machines.js';
 import { makeDesk } from './desk.js';
+import { storyTarget } from './shift.js';
 import { mark } from './title.js';
 import { ignition } from './ignition.js';
 const loading = ignition();
@@ -31,7 +32,9 @@ function rec(m) { if (recs[m.id]) return recs[m.id]; const r = {}; for (const k 
 const top = (a, b) => a ? { score: Math.max(a.score, b.score), rank: K.indexOf(a.rank) > K.indexOf(b.rank) ? a.rank : b.rank } : { score: b.score, rank: b.rank };
 function save(m, hard, r) { const q = rec(m), s = SEG(hard), was = q[s]; q[s] = top(was, r); store.set(keys(m)[0], q); return !was || was.rank !== q[s].rank ? s : ''; } // 章换了才再盖一次
 const seals = (m, fresh) => { const r = rec(m); return r.n || r.h ? `<div class="bd" role="img" aria-label="${[r.n && '标准 ' + r.n.rank, r.h && '严苛 ' + r.h.rank].filter(Boolean).join('，')}">${['n', 'h'].map(s => r[s] ? `<b class="${s}${fresh === s ? ' new' : ''}">${r[s].rank}</b>` : '').join('')}</div>` : ''; };
-// 下一台：先修没修过的，都修过了就补成绩最差的
+// 进度从有效成绩还原。选关、试看、失手不替玩家跳过未过的关。
+function storyIndex(){ return storyTarget(L.map(m => ({id:m.id,...rec(m)})), store.get('shift.last','')); }
+// 下一台按故事顺序优先选没过的，打完八台后再补成绩。
 function nextOf(i, h) {
   const s = SEG(h), n = L.length, R = L.map((m, k) => k).filter(k => k !== i).sort((a, b) => (a - i + n) % n - (b - i + n) % n), v = k => { const r = rec(L[k])[s]; return r ? K.indexOf(r.rank) * 1e7 + r.score : -1; };
   return R.length ? R.reduce((a, k) => v(k) < v(a) ? k : a) : i;
@@ -43,7 +46,7 @@ const P = L.map(m => {
   const e = document.createElement('section'); e.className = 'po'; e.style.setProperty('--c', m.color); e.innerHTML = `<div class="st"><img alt="" draggable="false"></div><div class="pn"><i class="sl"></i><div class="tx"><small>${TITLE}</small><h1 aria-label="${m.name}"></h1><p>${m.line}</p></div></div>`; deck.append(e);
   const q = { m, e, st: e.querySelector('.st'), img: e.querySelector('img'), tx: e.querySelector('.tx'), h: e.querySelector('h1'), two: null }; q.img.addEventListener('load', () => q.img.classList.add('ok')); q.img.addEventListener('error', () => { q.img.removeAttribute('src'); }); return q;
 });
-let W = 1, H = 1, U = 1, SL = 1, cur = Math.max(0, L.findIndex(m => m.id === store.get('shift.active', store.get('machine', '')))), aim = cur, pr = null, state = 'title', live = null, want = null, fresh = '', mate = null, timer = 0;
+let W = 1, H = 1, U = 1, SL = 1, cur = storyIndex(), aim = cur, pr = null, state = 'title', live = null, want = null, fresh = '', mate = null, timer = 0;
 // 名字撑满色板：一行放得下就一行，六个字起排两行
 function fit() {
   const w = app.clientWidth, h = app.clientHeight; if (!w || !h) return; W = w; H = h; U = Math.min(W / 764, H / 353); SL = H * TAN; const ex = H - 353 * U, y = ex / 2 + 174 * U, room = rim(y) - P[0].tx.offsetLeft - 9 * U;
@@ -132,7 +135,7 @@ const cancel = () => { if (want) { want = null; prog(); } };
 function ask(w) { P[cur].bad = false; want = w; if (pr && !(drag && drag.on)) { prog(); return; } fire(); }
 function fire() { // 要开始或要演示：没载入就载入，载好了就走
   if (!want || pr) return; if (!live) load(); if (!live || !live.ready) return prog(); const w = want, m = L[cur]; want = null; prog(); P[cur].e.classList.add('out'); state = app.dataset.s = w.k === 'show' ? 'show' : 'play';
-  if (w.k === 'show') return post({ type: 'show' }); store.set('shift.active',m.id); const r = rec(m)[SEG(w.hard)]; post({ type: 'start', hard: w.hard, best: r ? r.score : 0 }); live.f.contentWindow.focus();
+  if (w.k === 'show') return post({ type: 'show' }); store.set('shift.attempt',m.id); const r = rec(m)[SEG(w.hard)]; post({ type: 'start', hard: w.hard, best: r ? r.score : 0 }); live.f.contentWindow.focus();
 }
 function start(hard) { if(state!=='title'||desk?.overlay) return; S.wake(); if (want && want.k === 'start' && want.hard === hard) return cancel(); S.clunk(); buzz(12); shell.land(); ask({ k: 'start', hard }); } // 等的时候再点一次就是不等了
 function film() { if(state!=='title'||desk?.overlay) return; S.wake(); S.tick(); nudge(); ask({ k: 'show' }); }
@@ -144,21 +147,21 @@ addEventListener('message', e => {
   else if (d.type === 'ready') { if (me.ready) return; me.ready = true; clearTimeout(me.w); me.f.classList.add('ok'); requestAnimationFrame(()=>loading.ready()); prog(); if (want) setTimeout(() => live === me && fire(), calm ? 0 : 300); } // 先淡进来，再滑开
   else if (d.type === 'showend') { if (state === 'show') back(); }
   else if (state !== 'play') return;
-  else if (d.type === 'done') { if (good(d)) { fresh = save(m, !!d.hard, { rank: d.rank, score: Math.max(0, Math.round(d.score)) }) || fresh; store.set('shift.active',L[nextOf(cur,!!d.hard)].id); } seal(P[me.i]); }
+  else if (d.type === 'done') { if (good(d)) { fresh = save(m, !!d.hard, { rank: d.rank, score: Math.max(0, Math.round(d.score)) }) || fresh; store.set('shift.active',L[storyIndex()].id); } seal(P[me.i]); }
   else if (d.type === 'exit') {
     back();
-    const i=L.findIndex(q=>q.id===store.get('shift.active',''));
+    const i=storyIndex();
     if(desk.mode==='home' && i>=0 && i!==cur) to(i);
   }
   else if (d.type === 'next') { const h = !!d.hard, i = nextOf(cur, h); fresh = ''; if (i === cur) return back(); state = app.dataset.s = 'title'; window.focus(); document.activeElement && document.activeElement.blur(); to(i); want = { k: 'start', hard: h }; prog(); }
 });
 
 // ---------------- 按钮、助手、开机 ----------------
-go.addEventListener('click', () => start(false)); hardB.addEventListener('click', () => start(true));
+go.addEventListener('click', () => start(false)); hardB.addEventListener('click', () => {if (!store.get('hard.read',false) && !rec(L[aim]).h) { cancel(); desk.show('hard'); } else start(true);});
 function mute(v, quiet) { S.mute = v; if (!quiet) store.set('mute', v); const b = el('snd'); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.500 9.500z"/><path d="${v ? 'M16 9.500l5 5M21 9.500l-5 5' : 'M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11'}"/></svg>`; b.setAttribute('aria-pressed', !v); if (live && !quiet) post({ type: 'mute', on: v }); }
 el('snd').addEventListener('click', () => { mute(!S.mute); S.tick(); }); mute(S.mute, true);
 el('mate').addEventListener('click', () => { S.chirp(); buzz(8); mate && mate.cheer(1.7); });
-desk=makeDesk({app,get:store.get,save:store.set,rec,current:()=>aim,choose:i=>{if(i!==aim)to(i);},start,film,tick:()=>S.tick(),volume:v=>mute(v),logo:mark()});
+desk=makeDesk({app,get:store.get,save:store.set,rec,storyIndex,current:()=>aim,choose:i=>{if(i!==aim)to(i);},start,film,tick:()=>S.tick(),volume:v=>mute(v),logo:mark()});
 P[cur].e.classList.add('on'); fit(); near(cur); dots(); arm(true); addEventListener('resize', fit); shell.watch(() => fit()); document.fonts && document.fonts.ready.then(fit);
 setTimeout(() => import('./mate.js').then(M => { mate = M.mountMate(el('mate')); }).catch(e => console.warn('助手没画出来', e)), 60); // 助手要等 three，先让海报出来
 window.HOME = { to, start, film, stop, desk, get s() { return { cur, aim, state, live: live && { i: live.i, p: live.p, ready: live.ready }, want, frames: document.querySelectorAll('iframe').length }; } };

@@ -91,6 +91,11 @@ public class Main extends Activity {
     web.setOnApplyWindowInsetsListener((v, i) -> { cut(i); return i; });
     setContentView(web);
     full();
+    boolean lab = preview && getIntent().getBooleanExtra("sampleGameFrames", false);
+    if (lab) {
+      try (InputStream ignored = getAssets().open("www/lab.html")) { web.loadUrl("https://" + HOST + "/lab.html?bench"); return; }
+      catch (IOException ignored) { /* No test runner in the playable build. */ }
+    }
     web.loadUrl(HOME);
   }
 

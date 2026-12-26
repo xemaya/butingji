@@ -8,14 +8,6 @@ const rs = .34, rp = .32, rr = .98, ro = .66;
 
 export function heatColor(t, c) { const a = sm(.55, 1, t), b = sm(.95, 1.5, t); return c.setRGB(a * .42 + b * .95, a * a * .035 + b * .16, b * .012); }
 
-// 看穿：所有外壳换成只有边缘发亮的冰蓝材质，坏掉的零件换成实心橙色
-const XV = `varying vec3 n,v,w;void main(){vec4 p=vec4(position,1.);vec3 k=normal;
-#ifdef USE_INSTANCING
-p=instanceMatrix*p;k=mat3(instanceMatrix)*k;
-#endif
-w=(modelMatrix*p).xyz;p=modelViewMatrix*p;v=-p.xyz;n=normalMatrix*k;gl_Position=projectionMatrix*p;}`;
-const XM = (hot, t) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: !hot, blending: THREE.AdditiveBlending, uniforms: { t }, vertexShader: XV, fragmentShader: hot ? 'varying vec3 n,v,w;uniform float t;void main(){float f=1.-abs(dot(normalize(n),normalize(v)));gl_FragColor=vec4(vec3(1.5,.30,.05)*(.45+f)*(.8+.35*sin(t*7.)),1.);}' : 'varying vec3 n,v,w;uniform float t;void main(){float f=pow(1.-abs(dot(normalize(n),normalize(v))),3.2),r=length(w.xy)-mod(t*4.5,7.);gl_FragColor=vec4(vec3(.16,.50,.56)*(f*.115+.0035+exp(-r*r*9.)*.055),1.);}' });
-
 // 缸里的火：上亮下暗，边上卷着火舌，根部带点蓝
 const FV = 'varying vec3 p,n,v;void main(){p=position;n=normalMatrix*normal;vec4 q=modelViewMatrix*vec4(position,1.);v=-q.xyz;gl_Position=projectionMatrix*q;}';
 const FF = `varying vec3 p,n,v;uniform vec3 color;uniform float t,g;float h(vec2 q){q=fract(q*vec2(123.34,456.21));q+=dot(q,q+45.32);return fract(q.x*q.y);}float s(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -30,11 +22,8 @@ export class Engine {
   static async sharpen(big = !phone && (navigator.deviceMemory || 8) >= 8) { // 气缸和曲轴齿轮近景要看，电脑上再换一档 4096
     if (!A || A.done) return; A.done = true; if (!phone) await loadMesh('assets/engine/mesh.json').then(m => { A.m = m; for (const k in A.g) { const [n, keep] = A.k[k]; nodeGeo(m, n, keep, A.g[k]); } }).catch(() => { }); const go = (k, t, L) => A[k].put(t, null, L).catch(() => { }); for (const k of ['a', 'c', 'b']) for (const x of ['nrm', 'base', 'orm']) { if (phone && k === 'b' && x !== 'base') continue; await go(k, phone ? '_m' : '', [x]); } A.hi = 1; if (big) for (const k of ['a', 'c']) for (const x of ['base', 'nrm']) await go(k, '_x', [x]);
   }
+  static get kit() { return A; } // 图集，engine-parts.js 做探针屏里的曲轴要用
   static again() { const L = ['a', 'b', 'c'].map(k => A[k].again()); return Promise.all(L); } // 显存被收走以后重新上传
-  xray(on, parts = []) {
-    if (!!on === !!this.xr) return; this.xr = !!on; if (!this.xt) { this.xt = { value: 0 }; this.xc = XM(false, this.xt); this.xh = XM(true, this.xt); } const hot = new Set(); parts.forEach(p => p && p.traverse(o => hot.add(o)));
-    this.root.traverse(o => { if (!o.isMesh || o.userData.keep) return; if (on) { o.userData.m0 = o.material; o.material = hot.has(o) ? this.xh : this.xc; } else if (o.userData.m0) { o.material = o.userData.m0; o.userData.m0 = null; } });
-  }
   geo(n, keep, tag = '') { const k = n + tag; A.k[k] = [n, keep]; return A.g[k] || (A.g[k] = nodeGeo(A.m, n, keep)); }
   constructor() {
     if (!A) throw Error('先 await Engine.load()'); const M = this.M = materials(), root = this.root = new THREE.Group(); this.ang = 0; this.cyls = []; this.open = 0; this.gearOut = 0; this.v = []; this.ft = { value: 0 };
@@ -78,7 +67,7 @@ export class Engine {
     const a = this.ang, f = TAU / 4 - a, px = Math.cos(f) * RC, py = Math.sin(f) * RC, L0 = ROD + KN, d0 = py + Math.sqrt(L0 * L0 - px * px), rho = Math.atan2(d0 - py, -px) - TAU / 4; this.crank.rotation.z = -a; this.hub.position.set(px, py, 0); this.hub.rotation.z = rho;
     for (let k = 0; k < N; k++) {
       const t = th(k), ux = Math.cos(t), uy = Math.sin(t), kx = px + KN * Math.cos(t + rho), ky = py + KN * Math.sin(t + rho), s = kx * ux + ky * uy, q = -kx * uy + ky * ux, d = s + Math.sqrt(ROD * ROD - q * q), r = this.rods[k], c = this.cyls[k]; r.position.set(kx, ky, 0); r.rotation.z = Math.atan2(uy * d - ky, ux * d - kx) - TAU / 4; c.piston.position.y = d; c.d = d;
-      const ph = c.ph = mod((a - fireAt(k)) / TAU, 2), lf = [ph > .5 && ph < 1 ? Math.sin((ph - .5) * TAU) : 0, ph > 1 && ph < 1.5 ? Math.sin((ph - 1) * TAU) : 0]; for (let i = 0; i < 2; i++) { const v = c.stuck === i ? .35 + .08 * Math.sin(a * 23) : lf[i], x = i ? 1 : -1, y = 1 - v * .36; c.lift[i] = v; c.rock[i].rotation.z = x * v * .34; c.push[i].position.y = 2.82 + v * .058; c.spring[i].scale.y = y; c.spring[i].position.y = 3.687 * (1 - y); }
+      const ph = c.ph = mod((a - fireAt(k)) / TAU, 2), lf = [ph > .5 && ph < 1 ? Math.sin((ph - .5) * TAU) : 0, ph > 1 && ph < 1.5 ? Math.sin((ph - 1) * TAU) : 0]; for (let i = 0; i < 2; i++) { const v = c.stuck === i ? .35 + .08 * Math.sin(a * 23) : lf[i], x = i ? 1 : -1, y = 1 - v * .36; c.lift[i] = v; c.rock[i].rotation.z = x * v * .34; c.spring[i].scale.y = y; c.spring[i].position.y = 3.687 * (1 - y); }
     }
     const wc = a * rs / (rs + rr); this.sun.rotation.z = -a; this.carrier.rotation.z = -wc; this.planets.forEach(p => p.rotation.z = p.userData.p0 + wc * (rr / rp)); this.carA = -wc; this.propMat.uniforms.a.value = -a * 1.0; this.screw.rotation.z = -a;
     // 盖板像舱门一样向左打开；齿轮组往外抽，停在右边
@@ -86,15 +75,15 @@ export class Engine {
   }
   // 点火闪光和发热；work(k) 表示这个缸能不能点着
   glow(dt, work) {
-    if (this.xr) return; this.ft.value = (this.ft.value + dt) % 60;
+    this.ft.value = (this.ft.value + dt) % 60;
     for (const c of this.cyls) { const on = work(c.k), p = c.ph, e = on && p < .55 ? Math.exp(-p * 7.5) : 0; c.flash = Math.max(e, 0); const gap = Math.max(.02, 3.34 - c.d - .24); c.fire.visible = e > .004; c.fire.scale.set(1, gap, 1); c.fire.material.uniforms.g.value = gap; const q = Math.pow(e, 1.7); c.fire.material.color.setRGB(q * 6.5, q * (.9 + 1.1 * e), q * .36 * e); heatColor(c.temp, c.mat.u.uHeat.value); c.mat.u.uFrost.value = c.frost || 0; c.mat.u.uFlash.value = c.I[1] = q; c.I[2] = c.d; c.g.position.set(rndS(c.shake), rndS(c.shake), 0); if (this.out) { c.g.position.addScaledVector(c.u, this.out); c.fire.visible = false; } }
   }
   // 每帧渲染前调一次。九份一样的零件合成一次绘制（细模一次、粗模一次），看不见的不画；手机上隔远了或者在画面边上的用粗模。H 是画面有多少像素高
   herd(cam, H) {
-    const h0 = this.hd || (this.hd = this.flock()), base = this.xr ? this.xc : null; this.root.updateMatrixWorld(); cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const F = cam.projectionMatrix.elements[5] * H * .5, ax = Math.min(1, cam.aspect * 1.4);
+    const h0 = this.hd || (this.hd = this.flock()); this.root.updateMatrixWorld(); cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const F = cam.projectionMatrix.elements[5] * H * .5, ax = Math.min(1, cam.aspect * 1.4);
     const far = (e = .42) => { if (!phone) return false; const d = bs.center.distanceTo(cam.position); bs.center.project(cam); return F / Math.max(.5, d) * (Math.max(Math.abs(bs.center.x) * ax, Math.abs(bs.center.y)) > e ? e * .6 : 1) < 120; }, put = o => bs.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
     for (const h of h0.H) {
-      const n = [0, 0]; for (const o of h.L) { let on = o.material === (base || h.mat); for (let q = o; on && q && q !== this.root; q = q.parent) on = q.visible; o.layers.mask = on ? 0 : 1; if (!on) { if (o.userData.pt) { put(o); o.userData.far = far(); } continue; } put(o); bs.radius += .5; if (!fr.intersectsSphere(bs)) continue; const i = h.m[1] && far() ? 1 : 0, m = h.m[i]; o.matrixWorld.toArray(m.instanceMatrix.array, n[i] * 16); if (o.userData.I) m.instanceColor.array.set(o.userData.I, n[i] * 3); n[i]++; }
+      const n = [0, 0]; for (const o of h.L) { let on = o.material === h.mat; for (let q = o; on && q && q !== this.root; q = q.parent) on = q.visible; o.layers.mask = on ? 0 : 1; if (!on) { if (o.userData.pt) { put(o); o.userData.far = far(); } continue; } put(o); bs.radius += .5; if (!fr.intersectsSphere(bs)) continue; const i = h.m[1] && far() ? 1 : 0, m = h.m[i]; o.matrixWorld.toArray(m.instanceMatrix.array, n[i] * 16); if (o.userData.I) m.instanceColor.array.set(o.userData.I, n[i] * 3); n[i]++; }
       h.m.forEach((m, i) => { m.count = n[i]; m.visible = n[i] > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; });
     }
     for (const o of h0.S) { put(o); o.userData.far = far(o.userData.body ? .30 : .6); }
@@ -102,8 +91,8 @@ export class Engine {
   flock() {
     const by = new Map(), S = [], H = []; this.root.traverse(o => { if (!o.isMesh || o.userData.keep || !(o.geometry.userData.hi || o.geometry === this.gG)) return; const k = o.geometry.uuid; by.has(k) ? by.get(k).push(o) : by.set(k, [o]); });
     for (const L of by.values()) {
-      const g = L[0].geometry, pl = g === A.g.plug1, M = o => o.userData.m0 || o.material, mat = pl ? this.M.ceramic : M(L[0]); if (L.length < 3 || (!pl && L.some(o => M(o) !== mat))) { S.push(...L); continue; }
-      if (!g.boundingSphere) g.computeBoundingSphere(); const two = g.userData.hi, mk = i => { const q = new THREE.InstancedMesh(g, mat, L.length); q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(L.length * 3), 3); if (two) { lod(q); q.userData.far = !!i; } q.castShadow = L[0].castShadow; q.receiveShadow = L[0].receiveShadow; q.renderOrder = L[0].renderOrder; q.frustumCulled = q.matrixWorldAutoUpdate = false; this.root.add(q); if (this.xr) { q.userData.m0 = mat; q.material = this.xc; } return q; };
+      const g = L[0].geometry, pl = g === A.g.plug1, M = o => o.material, mat = pl ? this.M.ceramic : M(L[0]); if (L.length < 3 || (!pl && L.some(o => M(o) !== mat))) { S.push(...L); continue; }
+      if (!g.boundingSphere) g.computeBoundingSphere(); const two = g.userData.hi, mk = i => { const q = new THREE.InstancedMesh(g, mat, L.length); q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(L.length * 3), 3); if (two) { lod(q); q.userData.far = !!i; } q.castShadow = L[0].castShadow; q.receiveShadow = L[0].receiveShadow; q.renderOrder = L[0].renderOrder; q.frustumCulled = q.matrixWorldAutoUpdate = false; this.root.add(q); return q; };
       if (two) L.forEach(o => o.userData.pt = 1); H.push({ g, mat, L, m: two && phone ? [mk(0), mk(1)] : [mk(0)] });
     } return { H, S };
   }

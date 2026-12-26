@@ -1,49 +1,63 @@
-// 一场的流程。生成器：产出数字就等几秒，产出函数就等到它为真
-import { rnd } from '../kit.js';
+// 一场的流程，八段。生成器：产出数字就等几秒，产出函数就等到它为真
+// 船被人动过手脚，抛不掉压载铁，一直往下沉。前六段都在跟水抢，第七段四个舱一起涨，关门也不管用，第八段往上走
 import { S as A } from './audio.js';
-import { G, NAME } from './game.js';
-import { ELEC, GAS, MOTOR, PUMP } from './sim.js';
-import { Flange, Rift, Pane, Valve, Chip, Fuse, Cell, Can, Bearing, Bolt, Cover, Main, Flood, Cap, Crack, Seat } from './faults.js';
+import { G } from './game.js';
+import { ELEC, GAS, MOTOR, PUMP, CREW } from './sim.js';
+import { Flange, Rift, Pane, Fuse, Cell, Rope, Mud, Bearing, Can, Wall, Foam, Core } from './faults.js';
 
-const MAKE = { Fuse: why => new Fuse(why), Cell: () => new Cell() };
-export const make = (n, w) => MAKE[n](w); // 连锁生出来的故障
-const over = f => () => f.done, clear = () => () => !G.open_().length, pick = (...a) => a[Math.floor(Math.random() * a.length)];
-const within = (sec, f) => { let t = 0; return d => (t += d) > sec || f(); }; // 等到条件成立，最多等 sec 秒
+const KIND = { Flange, Rift, Pane, Fuse, Cell, Rope, Mud, Bearing, Can, Wall, Foam, Core }, HOME = { Fuse: ELEC, Cell: ELEC, Can: GAS, Wall: GAS, Bearing: MOTOR, Rope: PUMP, Mud: PUMP }, IMG = 'assets/sub/';
+const count = n => G.count[n] || 0, busy = k => G.open_().some(f => f.k === k); // 一个舱同时只坏一处，亮圈不挤在一起
+export const add = (n, k) => { G.count[n] = count(n) + 1; return G.add(new KIND[n](k)); };
+const within = (sec, f) => { let t = 0; return d => (t += d) > sec || f(); }, clear = () => !G.open_().length;
+
+// 不关门的代价：水没过设备线几秒，或者从门洞冲进来的水够多，那个舱的设备就坏。这些是多出来的，不顶替后面该来的。标准一局最多三处，手上有空位才来
+const HARM = [['Fuse', '水泡了接线盒，灯灭了！'], ['Can', '水淹了吸收罐！'], ['Bearing', '轴承泡了水，推不动了！'], ['Mud', '泥糊住滤网，泵没劲了！']];
+export function harm(k) {
+  const [n, t] = HARM[k]; if (G.hush || G.rise || count(n) > 2 || !G.hard && G.harmN > 2 || G.open_().some(f => f instanceof KIND[n])) { G.sim.spare(k); return; } if (G.open_().length >= G.cap || busy(k)) return;
+  G.harmN++; G.sim.spare(k); add(n); G.jolt(5); A.flood(); G.yell(t, 'panic');
+}
 
 export function* mission() {
-  const H = G.hard, s = G.sim, ok = k => !s.sealed[k], N = !H && !G.ui.best.n, tip = (t, m = 'alert') => { if (!H) G.say(t, m); }; yield N ? 2 : 5.6; // tip：教怎么做的话，严苛不说
-  if (N) { tip('左上角到零，船壳就压溃。'); yield 3.6; } // 第一次玩：先认表，再只坏一处
+  const H = G.hard, s = G.sim, T = G.ui.told, one = !H && !G.ui.best.n, say = (t, m = 'panic') => G.yell(t, m), mate = (t, m = 'alert') => { if (!H) G.say(t, m); };
+  const put = function* (n, wait = 0, k = HOME[n] ?? -1) { if (wait) yield wait; yield () => G.open_().length < (one && G.act < 3 ? 1 : G.cap) && !(k >= 0 && busy(k)); return add(n, k); }; // 满了就等修好一处再来。第一次玩，前两段一处一处来
+  const lull = function* (sec = 2.5) { yield clear; G.act++; yield sec; }; G.act = 1;
 
-  const room = () => H || G.open_().length < 3; // 标准里同时最多坏三处，手指点不过来
+  // 来电。第一次才放，重玩直接开始
+  if (!T.open) {
+    s.d += 60; G.hud.call([{ who: 'mate', text: '师傅的海图，就标着这里。', mood: 'calm', img: IMG + 'chart.webp' }, { who: 'partner', text: '铁盒捞到了，在机械臂上。', mood: 'calm' }, { who: 'partner', text: '压载铁甩不掉，船一直在沉。', mood: 'alert', on: () => { G.tween(s, 'd', s.d - 60, 3); A.groan(1); } }, { who: 'partner', text: '下水前，有个生面孔修过它。', mood: 'alert', img: IMG + 'photo.webp' }, { who: 'partner', text: '再沉一千二百米就压溃，快修！', mood: 'panic' }], () => { });
+    G.ui.tell('open'); yield .1; s.d = 1200;
+  } else yield 1.2;
 
-  // 一、一处漏水
-  const k1 = pick(MOTOR, GAS); G.jolt(.5); yield .3; G.add(new Flange(k1)); yield 1; if (N) tip('先点亮着的工具，再点亮圈。');
-  if (H) { yield 2.5; G.add(new Chip()); } yield clear(); yield .5; if (N) { yield within(6, () => s.lv[k1] < .04); yield 1.6; } else yield 3;
+  // 一、推进舱接头漏。第一次先教关门、开门：看着水漫过门槛，关上，再打开
+  s.lv[MOTOR] = .30; const f1 = add('Flange', MOTOR); A.burst();
+  if (!H && !T.door) {
+    G.still_ = f1.blind = true; /* 先学开门、关门，学完才让点漏的地方 */ G.tween(s.lv, MOTOR, .60, 1.4); yield .5; mate('水过黄线，就漫到隔壁。'); yield 2.6;
+    s.shutT = 0; G.hud.lesson({ text: '点关门', done: () => s.shutT > 3.4, after: '点开门' }); yield () => s.shut; yield .5; say('水关住了，泵也抽不到。', 'alert'); yield () => !G.hud.les && !s.shut; G.ui.tell('door'); yield 1.4; G.still_ = f1.blind = false; for (let k = 0; k < 4; k++) { s.wetT[k] = s.wash[k] = 0; } // 教学里漫过去的不算数
+  } else yield .6;
+  if (!H && !T.fix && !f1.done) { mate('先点扳手，再点漏的接头。'); G.ui.tell('fix'); } yield* lull(H ? 2 : 3);
 
-  // 二、上漏下淹，泵又停了
-  G.jolt(.9); G.add(new Rift(ELEC)); yield 1.2; if (N) tip('水过了黄线，会漫到隔壁。', 'panic'); A.alarm(); yield within(H ? 5 : N ? 16 : 9, clear()); // 第一次玩，裂缝先单独修完，再叠上第二处
-  G.add(new Valve()); if (H) { yield 4.6; G.add(new Flange(GAS)); } yield clear(); yield 2.6;
+  // 二、擦到岩壁，配电舱裂了；堵上以后，泡过水的接线盒烧了保险
+  yield* put('Rift', 0, ELEC); say('擦到岩壁了，配电舱裂了！'); A.alarm(); yield 1.9; if (!s.shut && !T.rift) { mate('裂了！先关门！', 'panic'); G.ui.tell('rift'); }
+  if (H) yield* put('Mud', 2); yield 1; if (!count('Fuse')) { yield* put('Fuse'); say('接线盒进水了！'); } yield* lull();
 
-  // 三、灯灭了，病根在别处
-  const b = G.add(new Bearing()); yield 3; yield within(H ? 5 : 8, clear()); if (H) G.add(new Can()); else if (b.done) yield 1.5; if (!H) G.add(new Can());
-  if (H) { yield 6.4; G.add(new Cell()); }
-  let told = 0; yield () => { if (!told && !b.done && G.faults.some(f => f instanceof Fuse && !f.done)) { told = 1; tip('先修推进舱，不然保险还会断。'); } return clear()(); }; yield 2.6;
+  // 三、泵吸进一截拖网绳，气舱又漏一处：泵抽不动，开门没好处，关着等，可气有限
+  yield* put('Rope'); say('泵吸进一截拖网绳！'); yield* put('Flange', 4, GAS); if (H) yield* put('Can', 3); else if (G.time < 75 && !count('Mud')) { yield* put('Mud', 2); say('绳子带进来的泥，糊住滤网了！', 'alert'); } yield* lull();
 
-  // 四、救还是封
-  G.jolt(1.6); const v = pick(...[MOTOR, GAS, ...(H ? [ELEC] : [])].filter(ok), ...(ok(MOTOR) || ok(GAS) ? [] : [ELEC])); G.stage = 1; G.victim = v; G.add(new Rift(v)); yield .8; A.alarm(); yield H ? 1.5 : 3; G.jolt(.6); G.add(new Rift(v, true)); yield H ? 2 : 3; G.add(new Flange(v, true)); yield .6;
-  tip(`救不过来，就把${NAME[v]}封掉。`, 'panic'); yield H ? 3 : 6; yield room; G.add(new Flange(PUMP, true)); if (H) { yield 5.5; G.add(new Bearing()); yield 4; G.add(new Chip(1)); } yield clear(); G.stage = 0; yield .6; { const z = s.sealed.findIndex(Boolean); if (z >= 0) tip(`拿扳手拧手轮，能打开${NAME[z]}。`); } yield 3;
+  // 四、电机轴承进了海水；气舱的内层裂了，外面看不见
+  yield* put('Bearing'); say('轴承进水了！'); if (!H) yield clear; yield 1.5;
+  yield* put('Wall'); say('没看见漏，气跑哪去了？', 'alert'); if (H) yield* put('Rope', 4); yield* lull();
 
-  // 五、水从哪来
-  G.seep = .009; A.groan(1.2); yield 4.5; tip('都没漏，水从中间的主阀来。'); yield 2; G.coreOpen = true; G.lastBolt = null; G.boltN = 0; for (let i = 0; i < 4; i++) G.add(new Bolt(i, true));
-  yield clear(); const cv = G.add(new Cover(true)); yield over(cv); yield .5; if (H) { G.add(new Flange(pick(GAS, MOTOR))); } G.add(new Fuse('trip')); yield 1.6; yield clear(); yield .8;
-  tip(ok(ELEC) ? '阀芯裂了，先拉总闸断电。' : '阀芯裂了，先放水压平。', 'panic'); A.alarm(); yield 3;
-  if (ok(ELEC)) yield over(G.add(new Main(true))); else G.m.lever = 1;
-  G.main = true; G.core = true; A.blackout(); G.shake = 12; yield .8; G.go('core', 1.1); yield .5; const fl = G.add(new Flood()); tip('放水，里外压平才拔得开。', 'panic'); yield over(fl); yield .3; yield over(G.add(new Cap())); yield .55; G.go('spool', 1.2); yield .8;
-  yield over(G.add(new Crack([[-.20, .16], [-.12, .11], [-.15, .03], [-.02, .05], [.05, -.02], [.17, .02]]))); yield over(G.add(new Crack([[.19, -.10], [.09, -.13], [.11, -.21], [-.03, -.18], [-.09, -.27], [-.19, -.24]]))); G.seep = 0; yield .3; G.m.spool = 1; yield over(G.add(new Seat())); yield .3;
-  G.go('core', .8); G.tween(G.m, 'out', 0, .8); yield .8; if (ok(ELEC)) { G.go(ELEC, .9); yield .7; yield over(G.add(new Main(false))); } else { G.go('all', .9); G.tween(G.m, 'lever', 0, .3); }
-  G.main = false; G.core = false; G.tween(G.m, 'cw', 0, 1.6); A.lamp(true); G.flash = .35; G.boat.wake && G.boat.wake(); G.jolt(.3); yield .7; G.go('all', 1.1); yield .5; G.rise = true; G.tween(G.m, 'iron', 1, 3.4); A.release(); G.shake = 14; yield 4;
+  // 五、又撞一次：气舱裂，泵舱漏，泡过水的电池起火
+  yield* put('Rift', 0, GAS); say('又撞上了，气舱裂了！'); A.alarm(); yield* put('Flange', 4, PUMP); yield* put('Cell', 4); say('电池泡过水了！'); if (H) yield* put('Bearing', 4); yield* lull();
 
-  // 六、上浮
-  yield over(G.add(new Cover(false))); yield .3; G.lastBolt = null; G.boltN = 0; for (let i = 0; i < 4; i++) G.add(new Bolt(i, false)); yield 4;
-  G.jolt(1.1); for (let i = 0; i < 3; i++) G.add(new Pane(i)); if (H && ok(GAS)) G.add(new Can()); if (H) { G.add(new Rift(pick(...[GAS, MOTOR, ELEC].filter(ok)) ?? PUMP)); G.add(new Valve()); } yield 1; tip('载人球不能封，先保这里。', 'panic'); A.alarm(); if (!H && ok(GAS)) { yield room; G.add(new Can()); } yield clear(); yield 2; G.win();
+  // 六、一块浮力块进了水；吸收罐用满了。走得慢的人不来浮力块
+  if (H || G.time < 170) { yield* put('Foam'); yield .5; say('扶不正了！'); if (H) { yield* put('Fuse', 4); yield* put('Mud', 3); } yield clear; yield 1.5; }
+  yield* put('Can'); say('换不动气了！', 'alert'); yield* lull();
+
+  // 七、变故：四个舱一起涨，关门也不管用。主阀里顶着一只铜圈；拆盖以前先把气换够
+  G.hush = true; const c = add('Core'); A.alarm(); yield .8; say('没看见漏，水是哪来的？'); yield () => c.st > 0; if (s.shut || s.air > .4) { yield 2.2; if (c.st < 2) mate('先开门透气，再拆阀盖。'); } yield () => c.done; yield () => !G.rv;
+  yield .5; A.seat(); yield .35; G.rise = true; A.release(); G.shake = 16; G.tween(G.m, 'iron', 1, 1.8); yield 1; G.black = false; G.flash = .25; G.tween(G.m, 'lever', 0, .3); yield .5; G.tween(G.m, 'open', 0, .8); say('浮起来了！修完渗水就能出海。','joy'); G.hush = false; G.act++; for (let k = 0; k <= CREW; k++) s.spare(k); yield 3;
+
+  // 八、往上走，压差变小：观察窗的压圈松了，推进舱的旧伤又裂开
+  if (!H) yield within(12, () => s.lv[CREW] < .30); yield* put('Pane', 0, CREW); say('玻璃边上在渗水！'); if (H || G.time < 230) { yield* put('Rift', 5, MOTOR); say('推进舱的旧伤裂了！'); } if (H) yield* put('Can', 3); else if (G.time < 200) yield* put('Flange', 2, ELEC); yield clear; say('不漏了。看，天亮了！','joy'); yield 3.5; G.win();
 }

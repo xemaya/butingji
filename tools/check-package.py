@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Play fresh campaigns from an APK's packaged website. Only the synthetic hand comes from tools/test."""
+import sys
+import argparse
+import http.server
+import json
+import mimetypes
+from pathlib import Path
+import threading
+import time
+from urllib.parse import unquote, urlsplit
+import zipfile
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent
+args = argparse.ArgumentParser()
+args.add_argument('apk',type=Path)
+args.add_argument('--out',required=True,type=Path)
+args.add_argument('--size',default='764x353')
+args.add_argument('--seed',type=int,default=20261227)
+args.add_argument('--start',type=int, default=1)
+args.add_argument('--stop',type=int,default=8)
+args.add_argument('--side',type=int,choices=(-1,1),default=1)
+args.add_argument('--hard',action='store_true')
+args.add_argument('--smoke',action='store_true')
+a = args.parse_args()
+a.out.mkdir(parents=True,exist_ok=True)
+w,h=map(int,a.size.split('x'))
+errors=[]
+z=zipfile.ZipFile(a.apk)
+files=z.namelist()
+if any(n.endswith(('.keystore','.pem','.jks')) for n in files):raise ValueError('unexpected package entry')
+names=['engine','sub','v8','vault','cipher','loco','clock','rocket']
+for name in names:
+    assert 'assets/www/'+name+'.html' in files, name
+assert not z.testzip()
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        path=unquote(urlsplit(self.path).path).lstrip('/')
+        mime=mimetypes.guess_type(path)[0] or 'application/octet-stream'
+        if path.startswith('tools/test/') and path.rsplit('/',1)[1] in {'play.js','look.js','thumb.js'}:
+            data=(ROOT/'test'/path.rsplit('/',1)[1]).read_bytes()
+        elif 'assets/www/'+path in files:
+            data=z.read('assets/www/'+path)
+        elif path=='favicon.ico':
+            self.send_response(204);self.end_headers();return
+        else:
+            errors.append('Missing '+path)
+            self.send_error(404);return
+        self.send_response(200)
+        self.send_header('Content-Type',mime)
+        self.send_header('Content-Length',str(len(data)))
+        self.end_headers()
+        try:self.wfile.write(data)
+        except (ConnectionResetError,BrokenPipeError):pass
+    def log_message(self,*v):pass
+
+class Server(http.server.ThreadingHTTPServer):
+    request_queue_size=64
+    def handle_error(self,request,client_address):
+        if not isinstance(sys.exc_info()[1], (BrokenPipeError,ConnectionResetError)): super().handle_error(request,client_address)
+
+http=Server(('127.0.0.1',0),Handler)
+thread=threading.Thread(target=http.serve_forever,daemon=True);thread.start()
+origin='http://127.0.0.1:'+str(http.server_port)
+report=[]
+def dump():
+    (a.out/'report.json').write_text(json.dumps({'build':a.apk.name,'sizes':[w,h],'stages':report,'errors':errors},ensure_ascii=False,indent=2))
+
+try:
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(channel='chrome',headless=True,args=['--enable-unsafe-swiftshader','--disable-renderer-backgrounding'])
+        c=browser.new_context(viewport={'width':w,'height':h},has_touch=True,device_scale_factor=1)
+        p=c.new_page()
+        p.set_default_timeout(45000)
+        p.on('pageerror',lambda e:errors.append(str(e.stack or e)[:800]))
+        p.on('request',lambda r:errors.append('External '+r.url) if not r.url.startswith((origin+'/','data:','blob:')) else None)
+        if a.seed: c.add_init_script(f"{{ let n={a.seed}; Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296); }}")
+        def shot(name,ms=350):
+            p.wait_for_timeout(ms)
+            p.screenshot(path=str(a.out/(name+'.png')))
+        def waitMenu():
+            p.wait_for_function('frames[0]?.HOME?.s.live?.ready && !frames[0].document.getElementById("boot-desk")')
+            return p.frames[1]
+        p.goto(origin+'/index.html?phone',wait_until='domcontentloaded')
+        desk=waitMenu()
+        shot('title')
+        desk.locator('.desk-grid').tap()
+        shot('stages')
+        assert desk.locator('.desk-card').count()==8
+        if a.smoke:
+            for i,name in enumerate(names):
+                if i: desk.locator('#dots .n').tap()
+                desk.locator('[data-action="pick-'+str(i)+'"]').tap()
+                desk.wait_for_function('(i)=>HOME.s.live?.i===i && HOME.s.live?.ready',arg=i)
+                shot('select-'+name,600)
+                print(name,'ready',flush=True)
+                dump()
+            if errors:raise RuntimeError(errors[:3])
+            sys.exit(0)
+        desk.locator('[data-action="pick-'+str(a.start-1)+'"]').tap()
+        desk.wait_for_function('(i)=>HOME.s.live?.i===i && HOME.s.live?.ready',arg=a.start-1)
+        desk.locator('#hard' if a.hard else '#go').tap()
+        for ix in range(a.start-1,a.stop):
+            stage=names[ix]
+            print('playing',stage,flush=True)
+            p.wait_for_function("""i=>{
+                const m=frames[0], game=m.frames[0]?.JH?.G;
+                return m.HOME.s.cur===i && m.HOME.s.state==='play' && game?.hud?.on;
+            }""",arg=ix)
+            shot(stage+'-open',650)
+            game=next(f for f in p.frames if '/'+stage+'.html' in f.url)
+            r=game.evaluate("""async side=>{
+                const {Player}=await import('/tools/test/play.js');
+                const player = new Player(window,{side});
+                const a=await player.game(500);
+                const hud=JH.G.hud;
+                const stats=hud.log.run.summary(), end=hud.end, rect=end.getBoundingClientRect();
+                const buttons=Array.from(end.querySelectorAll('button:not(.gone)'));
+                const visible=buttons.every(e=>{const b=e.getBoundingClientRect();return b.top>=0 && b.bottom<=innerHeight+1 && b.left>=0 && b.right<=innerWidth+1});
+                const bad=player.look.bad;
+                player.free(true);
+                return {win:a.win,rank:a.rank,taps:a.taps,time:a.time,summary:stats,text:end.innerText,visible,bad};
+            }""",a.side)
+            print(stage,r['win'],r['rank'],r['summary'],r['bad'],errors[:2],flush=True)
+            report.append({'id':stage,**r});dump()
+            shot(stage+'-result')
+            if not r['win'] or not r['visible']:raise RuntimeError(stage+' result: '+r['text'])
+            if r['bad']:errors.append([stage,r['bad']])
+            if ix==a.stop-1:
+                game.locator('.h-page.win .h-row button').last.tap()
+                break
+            game.locator('.h-next').tap()
+        desk.wait_for_function("HOME.s.state==='title'")
+        p.reload(wait_until='domcontentloaded')
+        desk=waitMenu();shot('after-reload')
+        desk.locator('[data-action="case"]').tap()
+        shot('journal')
+        assert desk.locator('.rings img').count()==a.stop-a.start+1,'lost progress after restart'
+        p.evaluate("APP.back()")
+        desk.locator('[data-action="badges"]').tap()
+        shot('achievements')
+        assert desk.locator('.awarded').count()>=1
+        p.evaluate("APP.back()")
+        desk.locator('[data-action="options"]').tap()
+        desk.locator('[data-action="toggle-sound"]').tap()
+        desk.locator('[data-action="toggle-buzz"]').tap()
+        p.reload(wait_until='domcontentloaded');desk=waitMenu()
+        desk.locator('[data-action="options"]').tap()
+        for opt in ['sound','buzz']:
+            assert desk.locator('[data-action="toggle-'+opt+'"]').get_attribute('aria-checked')=='false'
+        shot('settings')
+        print('Restart + scores + inventory + audio & vibration settings passed',flush=True)
+        if errors:raise RuntimeError(errors[:4])
+        browser.close()
+finally:
+    dump();http.shutdown();http.server_close();z.close()

@@ -1,35 +1,45 @@
-// 一场的流程。生成器：产出数字就等几秒，产出函数就等到它为真。快慢跟着火箭走：飞到哪一段，出哪一段的事
+// 开场、教学和喊话。哪一段出哪件事在 flight.js，这里只管说什么、教什么
+
 import { S as A } from './audio.js';
-import { G } from './game.js';
+import L from './layout.js';
+
 import { TUNE } from './sim.js';
-import { Flange, Frost, Seam, Tube, Shake, Clog, Press, Rotor } from './faults.js';
+import { G } from './game.js';
+const S = 'assets/rocket/story/', PIC = { photo: 'assets/story/door.webp', city: S + 'city.webp', key: S + 'igniter.webp', fire: S + 'burn.webp' };
 
-const clear = () => () => !G.open_().length, pick = (...a) => a[Math.floor(Math.random() * a.length)], over = f => () => f.done || f.dead, within = (sec, f) => { let t = 0; return d => (t += d) > sec || f(); }; // 等到条件成立，最多等 sec 秒
-// 空档里随便坏一处：和上一处不同，离正坏着的够远
-const any = () => { const L = [() => new Flange('K'), () => new Flange('H'), () => new Tube('a'), () => new Tube('b'), () => new Shake(), () => new Clog(), () => new Press(), () => new Seam(pick(0, 2))].map(f => f()).filter(f => f.constructor.name !== G.lastF && G.can(f)); return pick(...L); };
+// 来电五句，第一次才放；再教一遍降温和省油：先看着喷喉红过线，点降温，看红退下去、燃料往下跳、阀上起霜，再点回来
+export function* opening() {
+  const H = G.hard, T = G.ui.told, s = G.sim, first = !H && !T.gas; G.shy = first;
+  if (!T.open) {
+    G.hud.call([{ who: 'partner', text: '校时收到了。我在火箭上。', mood: 'calm', img: PIC.photo }, { who: 'partner', text: '鸦牌要让火箭坠进城里！', mood: 'alert', img: PIC.city }, { who: 'partner', text: '我拆了点火器上的遥控。', mood: 'calm', img: PIC.key }, { who: 'partner', text: '火一灭，谁也点不着了。', mood: 'panic', img: PIC.fire }, { who: 'partner', text: '徒弟，你修。我管降温。', mood: 'alert', img: PIC.fire }], () => { });
+    G.ui.tell('open'); yield .1;
+  } else { yield .9; G.yell('火别灭，看你的了！'); }
+  yield 1;
+  if (first) {
+    G.say('省油飞得远，喷管会越来越红。', 'alert'); const T0 = s.T.slice(); let k = 0; yield d => { k += d / 3; [.70, .87, .74].forEach((v, i) => { s.T[i] = T0[i] + (v - T0[i]) * Math.min(1, k); }); return k >= 1.1; };
+    const f0 = s.fuel; G.hud.lesson({ text: '点降温', done: () => s.hot < .66 && s.fuel < f0 - 5, after: '油掉得快，阀也结冰。点省油' }); yield () => !G.hud.les; G.ui.tell('gas'); G.shy = false; yield 1.2;
+  }
+}
 
-export function* mission() {
-  const H = G.hard, s = G.sim, N = !H && !G.ui.best.n, tip = (t, m = 'alert') => { if (!H) G.say(t, m); }, add = f => (G.lastF = f.constructor.name, G.add(f)), put = function* (mk, sec = 12) { let f = mk(); yield within(sec, () => G.can(f)); return G.can(f) ? add(f) : null; };
-  const freeze = (k, v, as) => { s.ice[k] = Math.max(s.ice[k], v); G.as[k] = as || null; }; // 哪个阀先冻上、第一眼看到的是什么症状
-  const fill = function* (v) { while (s.v < v) { yield within(H ? 3 : 3.5, () => s.v >= v); if (s.v >= v - .01) break; const f = any(); if (f) add(f); yield H ? within(4, clear()) : clear(); } };
-  yield 2; G.say('点火器坏了，关了就点不着。'); yield 3.4; if (N) { tip('左上角到零，就到不了轨道。'); yield 3.4; }
-
-  // 一、一处接头。第一次玩，前半分钟只坏一处
-  G.jolt(.5); yield .3; add(new Flange(pick('K', 'H'))); yield 1; if (N) tip('先点亮着的工具，再点亮圈。'); if (H) { yield 2.5; add(new Clog()); } yield clear(); yield N ? 2.5 : 2; if (N) { add(new Clog()); yield clear(); yield within(8, () => G.time > 30); }
-
-  // 二、冷的一头开始长冰
-  s.frost = 1; const k = pick(0, 1); freeze(k, .43); yield within(6, () => G.has(Frost)); yield .8; if (N) { tip('冰长满了，阀就冻死。'); yield clear(); yield 1.5; } else yield H ? 1.5 : 3;
-  yield* put(() => new Tube(pick('a', 'b'))); yield .8; if (N) tip('管断了，这一段壁很快就红。', 'panic'); if (H) { yield 3; yield* put(() => new Shake()); } yield clear(); yield* fill(.16);
-
-  // 三、壁反复裂，病根在冷却阀的冰
-  freeze(2, .62, '喷管发红'); s.T[1] = Math.max(s.T[1], .5); yield 1.2; const c = yield* put(() => new Seam(1)); let told = 0; yield H ? 3 : 7; yield* put(() => new Press()); yield () => { if (!told && c && c.done && s.T[1] > .6 && G.has(Frost) && s.ice[2] > .4) { told = 1; tip('壁还在红，先化冷却阀的冰。'); } return clear()(); }; yield* fill(.34);
-
-  // 四、推力在掉，像漏燃料，其实是阀冻住了；再加一处抖动和断管，引出加冷
-  freeze(pick(0, 1), .60, '推力在掉'); G.jolt(1); yield 2; yield* put(() => new Shake()); yield H ? 2 : 5; yield* put(() => new Tube('b')); G.cool1 = 1; yield 2; tip('壁太红就点加冷，费燃料。', 'panic'); yield clear(); yield 1.5; yield* put(() => new Clog()); if (H) { yield 2; yield* put(() => new Flange('K')); } yield clear(); yield* fill(.52);
-
-  // 五、断叶的泵：停不停、什么时候停，自己定
-  const r = new Rotor(pick(0, 1)); yield within(40, () => G.can(r)); if (G.can(r)) add(r); else r.dead = true; freeze(2, .40); A.alarm(); yield 1; tip('停泵修，冷却减半，先看壁温。', 'panic'); yield H ? 5 : 9; if (H) { yield* put(() => new Tube(pick('a', 'b'))); yield 4; freeze(2, .55); } else yield within(14, over(r)); yield* put(() => new Flange(pick('K', 'H'))); yield clear(); yield* fill(.74);
-
-  // 六、最后一段，什么都来，修不完也能冲进去
-  G.say('快到了，撑住。', 'alert'); freeze(pick(0, 1), .55); freeze(2, .44); G.jolt(1.4); yield* put(() => new Flange(pick('K', 'H'))); yield H ? 2 : 5; yield* put(() => new Shake()); yield H ? 3 : 6; yield* put(() => new Tube(pick('a', 'b'))); if (H) { yield 4; yield* put(() => new Press()); } yield within(H ? 10 : 25, clear()); yield 2; yield* fill(9);
+// 到了哪件事，谁说什么
+const say = (t, m = 'alert') => { if (!G.hard) G.say(t, m); }, yell = (t, m = 'panic') => G.yell(t, m), pn = () => { const f = G.has('Pump'); return L.pname[f ? f.z : 0]; };
+export function on(k) {
+  const T = G.ui.told, first = n => !G.hard && !T[n] && (G.ui.tell(n), true);
+  if (k === 'leak') { yell('起飞震松了接头！'); if (first('fix')) G.later(2.6, () => { if (G.has('Leak') && !G.cur) say('点扳手，再点亮圈。'); }); }
+  else if (k === 'ice') { yell('推力在掉！'); if (first('ice')) G.later(2.6, () => { const f = G.has('Ice'); if (f && !f.p) say('用火烤，别烤太久。'); }); }
+  else if (k === 'pump') { yell(pn() + '在抖，外面看不出来！'); if (first('probe')) G.later(2.6, () => { if (!G.close && G.has('Pump')) { say('拿X光探针，在泵上找一找。'); G.hud.flash(4, 'ask'); } }); }
+  else if (k === 'tube') yell('是那半片打断的！');
+  else if (k === 'block') { yell('管里堵了！'); A.choke(); G.jolt(.8); if (!G.hard) G.later(2.6, () => { say('液氮枪能先压住红的。'); if (first('cold')) G.hud.flash(3, 'ask'); }); }
+  else if (k === 'clear') { yell('通了！又能降温了。', 'joy'); A.valve(true); }
+  else if (k === 'seam') yell('刚才烧太红了！');
+  else if (k === 'tilt') { const key = () => G.hud.once('关火', () => G.shut()); G.jolt(1.2); A.alarm(); if (first('tilt') || G.hard && !T.tilt) { G.ui.tell('tilt'); G.later(.7, () => { if (G.state !== 'play') return; G.cancel(); G.hud.call([{ who: 'partner', text: '火偏了！那半片卡在点火口！', mood: 'panic' }, { who: 'partner', text: '要拿出来，就得先关火。', mood: 'alert' }, { who: 'partner', text: '再用你的焊割枪点着。', mood: 'alert' }], key); }); } else { yell('得关火，把那半片拿出来！'); G.later(.5, key); } }
+  else if (k === 'lit') yell('着了！往上走！', 'joy');
+  else if (k === 'jam') yell('停火那会儿冻上的！');
+  else if (k === 'leak2') yell('点火震松了接头！');
+  else if (k === 'tube2') yell('快到了，撑住！');
+}
+// 跟着换档来的坏处，师傅按来由喊：m 是随机来的那时候在哪一档
+export function cry(f, m) {
+  if (G.sayT < 1.2 && m !== 'jam') return; const n = f.constructor.name, z = f.z;
+  if (m === 'jam') yell(L.vname[z] + '阀打不开了！'); else if (n === 'Ice') yell(L.vname[z] + '推力在掉！', 'alert'); else if (n === 'Seam') yell(`太红了，${L.zname[z]}裂了！`); else if (n === 'Hole') { yell(G.sim.burns >= TUNE.burns - 1 ? '再烧穿一次，喷管就没了！' : L.zname[z] + '烧穿了，拿钢板盖上！'); A.alarm(); } else if (n === 'Tube') yell('烧得太红了！'); else if (n === 'Leak') yell('接头冻得缩了！'); else if (n === 'Press') yell('油少了，压不上去！');
 }
