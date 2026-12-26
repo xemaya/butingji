@@ -1,0 +1,7 @@
+:root{--bone:#ece8d6;--deep:#0c1413}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--deep);overflow:hidden;overscroll-behavior:none}
+body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;color:var(--bone);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+#app{position:fixed;inset:0;overflow:hidden;touch-action:none}#gl{position:absolute;inset:0;width:100%;height:100%;display:block}[hidden]{display:none!important}
+#app.lost .hud{opacity:0;transition:opacity .5s}#app.gone .h-page{visibility:hidden}
+#gone,#boot{position:absolute;inset:0;z-index:9;display:grid;place-content:center;justify-items:center;text-align:center;padding:20px;transition:opacity .4s,visibility 0s .4s}#gone{background:rgba(8,13,12,.86);opacity:0;visibility:hidden}#app.gone #gone{opacity:1;visibility:visible}#gone button{font:inherit;color:#101816;background:var(--bone);border:0;border-radius:4px;padding:13px 24px;cursor:pointer}
+#boot{background:var(--deep)}#boot.ok{opacity:0;visibility:hidden}
