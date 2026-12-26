@@ -31,7 +31,7 @@ export function* mission() {
   } else { yield .9; say('前面是山，看你的了！', 'alert'); yield 1.2; }
   if (first('wind')) {
     const a1 = s.alt; G.shy = true; /* 教完以前键先收着，免得玩家自己点了又被叫去反着点 */ yield .4; say('雨太大，只能侧着飞！', 'alert'); s.T[1] = .62; yield 1.8; mate('风只吹一边，另一边会烫。'); yield 1.2; G.rush = .06; yield within(5, () => s.T[1] > WARN + .01); G.rush = 0; G.shy = false; const a0 = s.alt;
-    G.hud.lesson({ text: '点吹右边', done: () => s.side === 1 && s.T[1] < .68 && s.alt < a0 - 15, after: '右边凉了，高度掉了。点吹左边' }); yield () => !G.hud.les; G.ui.tell('wind'); G.tween(s, 'alt', a1, .7); yield .9; G.low = s.alt;
+    G.hud.lesson({ text: '点吹右边。修理时也能换边', done: () => s.side === 1 && s.T[1] < .68 && s.alt < a0 - 15, after: '右边凉了，高度掉了。点吹左边' }); yield () => !G.hud.les; G.ui.tell('wind'); G.tween(s, 'alt', a1, .7); yield .9; G.low = s.alt;
   }
   make('Union', [2]); if (!teach('fix', '点扳手，再点漏油的地方。')) say('昨天没拧紧！'); yield clear(); yield 2;
   make('Wet', half(s.side)); if (!teach('blow', '用气压枪，往前推。')) say('雨打进来了！'); yield clear(); yield 2;

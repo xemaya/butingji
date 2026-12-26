@@ -7,7 +7,7 @@ import { WARN, side } from './engine-sim.js';
 import { GEAR, GR, PU } from './gear.js';
 import { shots, marks as O, draw, tip, spin, heat } from './chain.js';
 import { A } from './engine-audio.js';
-import { Buzz, feel } from './feel.js';
+import { feel } from './feel.js';
 import { grip } from './engine-bite.js';
 const el = id => document.getElementById(id), M = 84, BONE = '#fff4d2', RED = '#ff5a3a', K = 'CBAS', NAME = { plug: '火花塞', rod: '推杆' }, FACE = 'assets/engine/lan-'; // M 点火环的边长
 export const home = link('engine', { start: (h, best) => { UI.old = best; UI.want(h ? 'h' : 'n'); }, mute: v => UI.hud ? UI.hud.setMute(v) : store.set('mute', !!v), show: () => UI.want('show'), stop: () => { UI.next = null; if (G.show) G.show.stop(); } });
@@ -32,7 +32,7 @@ export const UI = {
   stage() { return { l: G.w * .475, r: G.w * .985, t: G.h * .17, b: G.h * .965 }; }, // 标题画面：右边 46% 到 100%
 
   frame(dt) {
-    const hud = this.hud; Buzz.on = hud.buz; if (G.state !== 'play') { hud.frame(dt, {}); return; } const s = G.sim, dark = G.dark, f = G.cur, near = !!f, see = dark || G.over ? [] : G.shown_(), top = dark ? null : G.lead(), bit = grip.t, k = G.offer, sc = G.scan;
+    const hud = this.hud; if (G.state !== 'play') { hud.frame(dt, {}); return; } const s = G.sim, dark = G.dark, f = G.cur, near = !!f, see = dark || G.over ? [] : G.shown_(), top = dark ? null : G.lead(), bit = grip.t, k = G.offer, sc = G.scan;
     const spots = see.filter(x => (x !== f || !bit) && G.fog.of(x) < .6).map(x => { const p = O.at(x); return { t: x, x: p.x, y: p.y, r: G.view === 'all' && !near ? 20 : O.R(p, x), top: x === top }; }), aid = shots.look(!dark && !G.over && G.view === 'all' && !!G.aid); // 油雾盖住的坏处不画圈，照样点得中
     if (bit && hud.H < 330 && !hud.pals) hud.sayT = 0; // 矮屏放不下两块：咬住以后有提示牌，小机器人那句先收起来
     hud.frame(dt, {

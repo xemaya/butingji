@@ -110,7 +110,7 @@ export class Hud {
   // ================= 点按规则 =================
   // 1 点工具只是拿起来。咬着东西时换工具：松开，镜头不动，等下一次点
   pick(k) {
-    const H = this.host; if (!this.live() || H.looking && H.looking()) return; if (k === this.tool) { H.repick && H.repick(k); return; } if (this.grip.t) H.loose(true); if (this.got && k !== this.o.parts) H.give(); this.tool = k; this.buzz(8); H.picked && H.picked(k);
+    const H = this.host; if (!this.live() || H.looking && H.looking()) return; if (k === this.tool) { H.repick && H.repick(k); return; } if (this.grip.t) H.loose(true); if (this.got && k !== this.o.parts) H.give(); this.tool = k; if (H.picked) H.picked(k); else this.buzz(8);
   }
   // 2 点坏处：工具对就咬住；不对，手里这件弹一下，该用的那件闪一下
   hit(t) {
@@ -279,6 +279,8 @@ export class Hud {
     }
     const E = this.e, b = E.pal, L = this.les, c = (k, on) => this.set('pal' + k, !!on, v => b.classList.toggle(k, v)), v = a ? clamp(a.v || 0) : 0, hot = a && a.line != null && v >= a.line; this.stuck = a && a.stuck || !a; if (this.stuck && this.held) this.hold(false);
     this.set('palv', Math.round(v * 100), x => b.style.setProperty('--v', x / 100)); this.set('pall', a && a.line != null ? a.line : 1, x => b.style.setProperty('--l', x)); c('hot', hot && !this.held && !this.one); c('stuck', a && a.stuck && !this.one); c('idle', !a && !this.one); c('gone', seeing);
+    // 船回正或汽压回落时，用两个小箭头提示换回。不要在放空、卡死或严苛档误导玩家。
+    c('return-now', !this.hard && !this.stuck && !this.one && !busy && this.held && a?.returnCue && a.want);
     // 教学里点了减速，先收起字和暗幕，看清两个数怎么变，再出下一句
     if (L && L.st === 0 && this.held && L.done()) { L.st = 1; this.buzz(24); } if (L && L.st === 1 && !this.held) this.les = null; const M = this.les, see = M && this.P.flip && this.held && !M.st; this.set('les', M ? 1 + M.st : 0, x => { this.root.classList.toggle('les', !!x); this.root.classList.toggle('les2', x > 1); }); this.set('veil', !!M && !see, x => E.veil.classList.toggle('off', !x)); this.set('lest', M ? M.st ? M.after || '松手' : M.text : '', x => { if (x) E.veil.textContent = x; });
   }

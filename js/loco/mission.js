@@ -10,7 +10,7 @@ export function* mission(){
   stage(1);yield 1.2;
   if(!G.hard&&!G.ui.told.flip){
     s.press=.84;
-    G.hud.lesson({text:'点放汽，降压会减速',done:()=>s.press<.51,after:'点蓄汽，找回车速'});
+    G.hud.lesson({text:'左手点放汽，右手可以接着修',done:()=>s.press<.51,after:'车慢了。看到箭头，点蓄汽'});
     yield ()=>!G.hud.les;
     G.ui.tell('flip'); yield .63;
   }

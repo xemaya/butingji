@@ -30,7 +30,7 @@ export function* mission() {
   if (!hard && !G.ui.told.course) {
     s.delta = 0.84;
     yield 0.85;
-    G.hud.lesson({ text: '点稳舵，船会回正', done: () => s.err < 0.15, after: '久了会偏。点放舵' });
+    G.hud.lesson({ text: '左手点稳舵，右手可以接着修', done: () => s.err < 0.15, after: '船回正了。看到箭头，点放舵' });
     yield () => !G.hud.les;
     G.ui.tell('course');
   }

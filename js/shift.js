@@ -5,8 +5,8 @@ export const CHAPTERS = {
   v8:     { code: 'K', title: '最后五圈', name: '小野', face: 'ye', meter: '领先', role: '赛车手', hook: '鸦牌厂只请冠军入场。小野要赢下这场比赛。', proof: '小野带着冠军通行证进了厂，铜圈证明师傅的车被动过手脚。', hint: '弯里点减速让水温回落，出弯立刻加速。' },
   vault:  { code: 'E', title: '门外的人', name: '小野', face: 'ye', meter: '氧气', role: '赛车手', hook: '小野拿到了账本。有人从外面锁上了金库。', proof: '门开了。纸上只有一行行字母，送去找林姐。', hint: '震动逼近红线时点别抖，等回落再退栓。' },
   cipher: { code: 'O', title: '天亮之前', name: '林姐', face: 'lin', meter: '余时', role: '报务员', hook: '林姐认得师傅的笔迹。天亮前，她得把滚筒修好。', proof: '账本最后一行只有四个字。末班，海港。', hint: '快转能追回时间，修不好时先点慢转。' },
-  loco:   { code: 'V', title: '火线过桥', name: '石叔', face: 'shi', meter: '火距', role: '火车司机', hook: '通往海港的最后一班车，正被山火追上。', proof: '阀里藏着船名。阿岚去接船了，她缺一只准钟。', hint: '汽压快到红线时放汽，过坡顶再靠惯性滑行。' },
-  clock:  { code: 'E', title: '丢失的一拍', name: '阿岚', face: 'lan', meter: '礁距', role: '领航员', hook: '礁群里，两声滴答对不上。领航船正在偏离航道。', proof: '晨雾散了。发射船传来师傅的声音。', hint: '盯住摆轮换向。偏航时点稳舵，回正就放舵。' },
+  loco:   { code: 'V', title: '火线过桥', name: '石叔', face: 'shi', meter: '火距', role: '火车司机', hook: '通往海港的最后一班车，正被山火追上。', proof: '阀里藏着船名。阿岚去接船了，她缺一只准钟。', hint: '一手修，一手放汽。过坡顶再放空滑行。' },
+  clock:  { code: 'E', title: '丢失的一拍', name: '阿岚', face: 'lan', meter: '礁距', role: '领航员', hook: '礁群里，两声滴答对不上。领航船正在偏离航道。', proof: '晨雾散了。发射船传来师傅的声音。', hint: '一手跟着摆轮敲，一手稳舵。回正就放舵。' },
   rocket: { code: 'R', title: '交班', name: '师傅', face: 'master', meter: '燃料', role: '急诊室创办人', hook: '三年没响过的频道接通了。师傅正在火箭上。', proof: '“以后急诊室归你。门口那盏灯，记得留给我。”', hint: '霜重就省油，喷管变红再降温。关火后先救点火口。' },
 };
 const FACES={lan:'engine/lan-calm',zhou:'sub/zhou-calm',ye:'v8/ye-calm',lin:'cipher/lin-calm',shi:'crew/shi',master:'rocket/story/shifu-calm'};

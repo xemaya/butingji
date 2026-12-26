@@ -137,7 +137,7 @@ export const UI = {
       low: s.v < START * 0.24 || (G.finale && s.v < START * 0.39),
       drop: s.over,
       mini: g => this.mini(g),
-      act: G.steer && !G.rv ? { v: s.err, line: WARN, on: s.pressed, want } : null,
+      act: G.steer && !G.rv ? { v: s.err, line: WARN, on: s.pressed, want, returnCue: true } : null,
       cards: G.rv ? [] : G.faults.filter(f => !f.done).map(f => ({ text: f.label, w: G.gain(f), t: f })),
       spots: bit
         ? []

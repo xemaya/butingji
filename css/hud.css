@@ -47,6 +47,11 @@
 .h-pal img{width:100%;height:100%;border-radius:50%;object-fit:cover;background:#33474a;box-shadow:0 0 0 2px rgba(10,16,15,.9);pointer-events:none;display:block}.h-pal .ring i{position:absolute;inset:0;transform:rotate(calc(var(--l,1)*1turn))}.h-pal .ring i::before{content:"";position:absolute;left:50%;top:-3px;width:4px;height:12px;margin-left:-2px;border-radius:2px;background:var(--bone);box-shadow:0 0 0 1.5px #101816}
 .h-pal b{position:absolute;left:50%;bottom:0;transform:translateX(-50%);padding:3px 11px 4px;border-radius:5px;background:var(--bone);color:var(--ink);font-weight:900;font-size:16px;line-height:1.15;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,.45)}
 .h-pal.hot{--c:var(--red)}.h-pal.hot .ring{animation:h-hop .5s infinite alternate ease-in-out}.h-pal.hot b{background:var(--red);color:#fff}@keyframes h-hop{to{transform:translateY(-6px)}}.h-pal.on{--c:var(--ice)}.h-pal.on .ring{transform:scale(.92);animation:none}.h-pal.on b{background:var(--ice)}.h-pal.stuck img,.h-pal.idle img{filter:grayscale(.8) brightness(.75)}.h-pal.stuck b{background:#7d8683;color:#1a211f;text-decoration:line-through}.h-pal.idle b{opacity:0}.h-pal.once b{background:var(--red);color:#fff}.h-pal.no{animation:h-no .42s}.h-pal.gone{opacity:0;pointer-events:none!important}
+/* 小三角只标记换回时机。保留头像位置、触控区和环上的读数。 */
+.h-pal.on.return-now b{background:#ffdc80;color:#221e14;box-shadow:0 0 0 2px #192121,0 0 11px #ffbe5866}
+.h-pal.on.return-now b::before,.h-pal.on.return-now b::after{content:"";position:absolute;top:50%;margin-top:-5px;border:5px solid transparent;pointer-events:none}
+.h-pal.on.return-now b::before{right:100%;border-left:7px solid #ffdc80;filter:drop-shadow(0 1px 1px #131410)}
+.h-pal.on.return-now b::after{left:100%;border-right:7px solid #ffdc80;filter:drop-shadow(0 1px 1px #131410)}
 .h-say{position:absolute;left:calc(18px + var(--sl));bottom:calc(112px + var(--sb)*.6);width:max-content;max-width:178px;margin:0;padding:7px 11px 8px;border-radius:4px;background:var(--bone);color:var(--ink);font-size:15px;line-height:1.36;text-wrap:pretty;box-shadow:0 5px 14px rgba(0,0,0,.4);z-index:4}.h-say.panic{background:var(--red);color:#fff}.h-say:not(.off){animation:h-in .2s}
 .left .h-pal{left:auto;right:calc(18px + var(--sr))}.left .h-say{left:auto;right:calc(18px + var(--sr))}
 /* 第一次教：别处都压暗，只剩这个人 */

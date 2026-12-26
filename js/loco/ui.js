@@ -75,7 +75,7 @@ export const UI={
     G.hud.frame(dt,{
       main:s.v,rate:shots.still?0:s.rate,bar:s.ratio,low:s.ratio<.24,
       drop:!shots.still&&s.rate<-5.65,mini:g=>this.mini(g),
-      act:off?null:{busy:s.dump&&s.crest<=0&&s.release?'放空中':'',v:s.press,line:s.red,on:s.release,want:requested,stuck:s.empty?'已经放空了！':''},
+      act:off?null:{busy:s.dump&&s.crest<=0&&s.release?'放空中':'',v:s.press,line:s.red,on:s.release,want:requested,returnCue:true,stuck:s.empty?'已经放空了！':''},
       part:loose&&!off?{icon:'assets/loco/valve.svg',name:'阀芯',t:loose.t,held:!!G.got}:null,
       cards:off?[]:G.faults.filter(f=>!f.done).map(f=>({text:f.label,w:G.gain(f),t:f})),
       spots,tip:tip(bit),shots:shots.pips(),aid,

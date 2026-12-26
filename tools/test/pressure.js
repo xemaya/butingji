@@ -73,12 +73,48 @@ async function observe(opts) {
   const rawFlip=p.flip.bind(p);
   let requests=0,shiftsByHand=0;
   p.flip=async function(){
+    if(opts.dual && !h.les && !h.one && (opts.visible || !p.look.d.act?.want)) return;
     const before=!!h.held, legitimate=live()&&!h.les&&!h.one&&!h.stuck;
     if(legitimate)requests++;
     const result=await rawFlip();
     if(legitimate&&!!h.held!==before)shiftsByHand++;
     return result;
   };
+  // The other thumb can heed a crew warning during a drag or while deciding.
+  // It uses the visible ring's hit box and an independent pointer. No direct calls to the simulation.
+  let reaction=0,overlaps=0,dualTaps=0,finger=null;
+  function crew(dt){
+    const act=p.look.d.act;
+    if(finger) {
+      if((finger.wait-=dt)>0)return;
+      finger.node.dispatchEvent(new PointerEvent('pointerup',{...finger.event,buttons:0}));
+      finger=null;
+      return;
+    }
+    const clues=h.e.pal.classList;
+    const sign=opts.visible ? clues.contains('hot') || clues.contains('return-now') : act?.want;
+    if(!live()||h.one||h.stuck||h.palBusy||!sign||act?.stuck||h.pid!=null){
+      reaction=0;
+      return;
+    }
+    // Use the same 400 ms (800 ms for half speed) reaction as Player.story().
+    if((reaction+=dt)<.4*slow)return;
+    reaction=0;
+    const rect=h.e.pal.querySelector('.ring').getBoundingClientRect();
+    const clientX=rect.x+rect.width/2,clientY=rect.y+rect.height/2;
+    const node=document.elementFromPoint(clientX,clientY);
+    if(!node||!h.e.pal.contains(node)){p.look.worst('搭档按钮被遮住');return;}
+    const event={pointerId:8,pointerType:'touch',isPrimary:!p.thumb.on,button:0,buttons:1,
+      bubbles:true,cancelable:true,clientX,clientY};
+    const before=!!h.held,held=h.grip.t;
+    node.dispatchEvent(new PointerEvent('pointerdown',event));
+    finger={node,event,wait:.065};dualTaps++;requests++;
+    if(before!==!!h.held)shiftsByHand++;
+    if(p.thumb.on) {
+      overlaps++;
+      if(held&&h.grip.t!==held)p.look.worst('指挥搭档时工具脱手');
+    }
+  }
   const rate=G.rate,act=h.host.act;
   G.rate=function(q,...args){const f=this.cur;const evt={at:N(t),q,part:f?.constructor?.name||'?',meter:N(read()),power:N(metric()),tick:frame};
     const r=rate.call(this,q,...args);evt.after=N(read());events.push(evt);return r;};
@@ -167,7 +203,7 @@ async function observe(opts) {
     }
   };
   const orig=JH.frame;
-  JH.frame=(dt,draw)=>{const v=orig(dt,draw);observe(dt);return v};
+  JH.frame=(dt,draw)=>{const v=orig(dt,draw);observe(dt);if(opts.dual)crew(dt);return v};
   const res=await p.game(530);
   JH.frame=orig;G.rate=rate;h.host.act=act;p.free(true);
   if(!traces.length)throw Error('empty trace '+JSON.stringify([{G:G.state,h:h.on},res]));
@@ -184,7 +220,7 @@ async function observe(opts) {
     clock:{scuffs:s.scuffs,correct:s.correct,miss:s.misses,saved:N(s.rescued)},
     rocket:{offTime:N(offTime),minOff:N(minOff),burns:s.burns,flips:s.flips,progress:N(s.v),surge:N(s.surgeTime),firstPush:!!s.firstPush}
   }[id];
-  return {rank:res.win?res.rank:'-',win:res.win,end:res.end,why:res.win?'':res.note,raw:N(raw),active:N(t),first:N(firstTask),last:N(lastTask),reportedTime:N(G.time),
+  return {...(opts.dual?{dualTaps,overlaps}:{}),rank:res.win?res.rank:'-',win:res.win,end:res.end,why:res.win?'':res.note,raw:N(raw),active:N(t),first:N(firstTask),last:N(lastTask),reportedTime:N(G.time),
     start:N(start),firstLive:N(activeStart),min:N(min),minAt:N(minAt),max:N(max),lastLive:N(nextEnd),postResult:N(final),curve:quarter,peak,multi:N(multi),low:N(low),firstLow:N(firstLow),drop:N(drop),high:N(high),redOrCue:N(relief),aux:N(navRisk),peakSide:N(maxSecondary),
     wipes:fogOps.length,suction:fogOps.filter(x=>x[7]>x[2]).length,grip:N(gripped),empty:N(idle),longestGap:N(maxGap),longestClear:N(softGap),gaps:blocks.filter(b=>b[1]>3.5), repairs:events.length,positive:delta.filter(x=>x>.05).length,window:delta.length,net1:N(delta.reduce((a,b)=>a+b,0)/Math.max(1,delta.length)),
     partPowerDown:usable.filter(e=>e.power1<e.power-.02).length,

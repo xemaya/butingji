@@ -16,13 +16,24 @@ import { ways } from './grip.js';
 const WR = 0, PL = 1, WD = 2, CO = 3, OI = 4, HM = 5, FI = 6, HOLD = { weld: WD, spray: CO, oil: OI };
 // 震动，单位毫秒：震、停、震。按手势编号排。画圈每格轻轻一下，敲重一下，失手两下
 const PAT = { pick: 8, tick: [7, 0, 0, 0, 5, 0, 0, 6, 0], touch: [10, 14, [7, 26, 9], 6, 8, 42, [5, 18, 18], 9, 6], done: [24, 26, 20, 18, 18, 60, [16, 36, 10], [12, 22, 28], 24], miss: [24, 60, 24] }, PRI = { tick: 0, pick: 1, touch: 1, done: 2, miss: 3 };
-export const Buzz = {
-  can: 'vibrate' in navigator && matchMedia('(hover:none) and (pointer:coarse)').matches, on: true, till: 0, pri: 0,
-  // 同一时间只留最要紧的一个：失手的两下不会被后面掉高度的一下冲掉
-  play(p, pri = 1) { if (!this.on || !this.can || !p) return; const t = performance.now(), a = navigator.userActivation; if (t < this.till && pri < this.pri || a && !a.hasBeenActive) return; try { navigator.vibrate(p); } catch (e) { return; } this.pri = pri; this.till = t + (Array.isArray(p) ? p.reduce((x, y) => x + y, 0) : p) + 40; },
-  tool(ph, k = 0) { const p = PAT[ph]; this.play(ph === 'miss' || ph === 'pick' ? p : p[k], PRI[ph]); },
-};
 export function feel(G, A, o = {}) {
+  // 震动跟着这台机器当前的开关走，暂停里改动后下一次手势立即生效。
+  const Buzz = {
+    can: 'vibrate' in navigator && matchMedia('(hover:none) and (pointer:coarse)').matches,
+    till: 0, pri: 0,
+    play(p, pri = 1) {
+      if (!G.hud?.buz || !this.can || !p) return;
+      const t = performance.now(), a = navigator.userActivation;
+      if (t < this.till && pri < this.pri || a && !a.hasBeenActive) return;
+      try { navigator.vibrate(p); } catch { return; }
+      this.pri = pri;
+      this.till = t + (Array.isArray(p) ? p.reduce((x,y) => x+y, 0) : p) + 40;
+    },
+    tool(ph, k = 0) {
+      const p = PAT[ph];
+      this.play(ph === 'miss' || ph === 'pick' ? p : p[k], PRI[ph]);
+    }
+  };
   const by = o.table && ways(o.table).map((k, i) => o.table[i].fire === true ? FI : k), ask = o.table && o.table.map(t => t.fire === 'ask'), cur = () => by ? ask[G.tool] && G.fire ? FI : by[G.tool] ?? -1 : G.tool, live = () => G.state === 'play', was = {}, turn = f => { const w = o.way ? o.way(f) : 1; return w < 0 ? 1 - f.p : f.p; };
   let act = '', h0 = null, end = null, got = false, last = G.tool, far = 0, run = 0, dev = 0, dn = 0, hot = 0, lit = '';
   // 接过来的函数返回真，表示这一声已经换掉，原来的不用再响

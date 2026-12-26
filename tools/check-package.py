@@ -26,6 +26,8 @@ args.add_argument('--hard',action='store_true')
 args.add_argument('--slow',type=float,default=1,help='Scale simulated finger durations, 1 is normal')
 args.add_argument('--detour',action='store_true',help='Exit after the first win, try a later stage, verify resume after restart')
 args.add_argument('--smoke',action='store_true')
+args.add_argument('--feedback',action='store_true',help='Verify the vibration requests emitted by tool selections in every stage')
+args.add_argument('--lessons',action='store_true',help='Check the crew timing cues in the three introductory lessons')
 a = args.parse_args()
 a.out.mkdir(parents=True,exist_ok=True)
 w,h=map(int,a.size.split('x'))
@@ -97,6 +99,96 @@ try:
             return p.frames[1]
         p.goto(origin+'/index.html?phone',wait_until='domcontentloaded')
         desk=waitMenu()
+        if a.lessons:
+            c.add_init_script('window.JH_HOLD=window.JH_BOT=true;')
+            for stage in ('engine','loco','clock'):
+                p.goto(origin+'/'+stage+'.html?phone#full-0',wait_until='domcontentloaded')
+                p.wait_for_function('window.JH?.G?.hud?.on && JH.G.state==="play"')
+                p.evaluate("""async ()=>{
+                    const {Player}=await import('/tools/test/play.js');
+                    const sim=new Player(window);
+                    for(let i=0;i<500&&!sim.hud.les;i++){
+                        await sim.step(4);
+                        if(sim.hud.calling)await sim.story();
+                    }
+                    sim.free(true);
+                    JH.frame(1/60,true);
+                }""")
+                details=[]
+                for step in (0,1):
+                    if step:
+                        p.evaluate("""()=>{
+                            const {r,G,frame}=JH, draw=r.render;
+                            r.render=()=>{};
+                            try{for(let i=0;i<600&&G.hud.les?.st===0;i++)frame(1/60,true);}
+                            finally{r.render=draw;}
+                            frame(1/60,true);
+                        }""")
+                    shot(stage+'-lesson-'+str(step),200)
+                    d=p.evaluate("""()=>{
+                        const h=JH.G.hud,range=document.createRange();
+                        range.selectNodeContents(h.e.veil);
+                        const a=range.getBoundingClientRect(), b=h.e.pal.getBoundingClientRect();
+                        return {step:h.les?.st,text:h.e.veil.textContent,label:h.e.pal.innerText,
+                            cue:h.e.pal.classList.contains('return-now'),
+                            fits:a.width>0&&a.left>=b.right&&a.right<=innerWidth&&a.top>0&&a.bottom<=innerHeight};
+                    }""")
+                    print(stage,d,flush=True)
+                    details.append(d)
+                    if d.get('step')!=step or not d['fits'] or d['cue']!=(stage!='engine' and step==1):
+                        errors.append([stage,d])
+                    p.locator('.h-pal .ring').tap()
+                    p.evaluate('JH.frame(1/60,true)')
+                assert p.evaluate('!JH.G.hud.les && !JH.G.hud.e.pal.classList.contains("return-now")')
+                report.append({'id':stage,'steps':details})
+                dump()
+            if errors:raise RuntimeError(errors[:3])
+            sys.exit(0)
+        if a.feedback:
+            desk.locator('[data-action="options"]').tap()
+            desk.locator('[data-action="toggle-buzz"]').tap()
+            assert desk.locator('[data-action="toggle-buzz"]').get_attribute('aria-checked')=='false'
+            c.add_init_script('window.JH_HOLD=window.JH_BOT=true;')
+            for stage in names[a.start-1:a.stop]:
+                p.goto(origin+'/'+stage+'.html?phone#full-0',wait_until='domcontentloaded')
+                p.wait_for_function('window.JH?.G?.hud?.on && JH.G.state==="play"')
+                # Give the page a real user activation. The recorder below prevents actual vibration.
+                p.keyboard.press('Shift')
+                r=p.evaluate("""async ()=>{
+                    const {Player}=await import('/tools/test/play.js');
+                    const player=new Player(window), h=player.hud, log=[];
+                    navigator.vibrate=pattern=>{log.push(pattern);return true};
+                    for(let i=0;i<200;i++) {
+                        await player.step(6);
+                        if(await player.story())continue;
+                        if(h.live() && player.spot() && !h.les && !h.calling)break;
+                    }
+                    const disabledAtStart=!h.buz, requests=[], picked=[];
+                    for(const k of [0,1,2,3,4,5]) {
+                        if(k===2||k===4){
+                            h.pause(true);
+                            h.pz.querySelector('.buz').click();
+                            h.pause(false);
+                        }
+                        log.length=0;
+                        await player.tool(k);
+                        picked.push(h.tool);
+                        requests.push(log.filter(x=>x===8).length);
+                        if(!h.buz && log.length) requests[requests.length-1]=log.length;
+                    }
+                    const result={disabledAtStart,picked,requests,disabledAtEnd:!h.buz,
+                        active:navigator.userActivation.hasBeenActive,coarse:matchMedia('(pointer:coarse)').matches};
+                    player.free(true);
+                    return result;
+                }""")
+                print(stage,r,flush=True)
+                report.append({'id':stage,**r})
+                if (not all(r[k] for k in ('disabledAtStart','disabledAtEnd','active','coarse')) or
+                    r['picked']!=list(range(6)) or r['requests']!=[0,0,1,1,0,0]): errors.append([stage,r])
+                dump()
+            if errors:raise RuntimeError(errors[:2])
+            print('Each tool switch made one request when enabled and none when disabled')
+            sys.exit(0)
         shot('title')
         desk.locator('.desk-grid').tap()
         shot('stages')
@@ -203,6 +295,7 @@ try:
         dump()
         p.goto('about:blank',wait_until='commit')
         c.close()
-        browser.close()
+        # The Playwright context manager owns browser and driver shutdown. The isolated
+        # browser context above has already flushed writes and released the game's resources.
 finally:
     dump();http.shutdown();http.server_close();z.close()
