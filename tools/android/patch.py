@@ -3,7 +3,7 @@ import re, sys, pathlib
 W = pathlib.Path(sys.argv[1]); CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/'
 for f in sorted(W.glob('*.html')):
     s = f.read_text(); assert s.count('</title>') == 1, f'{f.name} 要有一个 </title>'
-    s = s.replace(CDN + 'build/three.module.min.js', './three/three.module.min.js').replace(CDN + 'examples/jsm/', './three/jsm/')
+    s = s.replace('./tools/android/three/', './three/').replace(CDN + 'build/three.module.min.js', './three/three.module.min.js').replace(CDN + 'examples/jsm/', './three/jsm/')
     s = re.sub(r'<link rel="stylesheet" href="(https://fonts\.googleapis\.com/[^"]+)">', r'<link rel="stylesheet" href="\1" media="print" onload="this.media=' + "'all'" + r'">', s)
     f.write_text(s.replace('</title>', '</title>\n<script src="./app.js"></script>'))
 code = [p for p in W.rglob('*') if p.suffix in ('.html', '.js', '.css') and W / 'three' not in p.parents]
