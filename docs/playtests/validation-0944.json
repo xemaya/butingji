@@ -1,0 +1,1110 @@
+{
+ "release": "0.2.1227.0944",
+ "code": "d903a5a74ce3f33c52e3250473f5e59ca0d9ef79",
+ "application": "game.jijiu.eight",
+ "versionCode": 263610944,
+ "sha256": "bb72c67fd93ce8bbb17e0f255778255982a0a1749966e50f816570bb7ac3b757",
+ "byteLength": 14254186,
+ "permission": "android.permission.VIBRATE",
+ "physicalDeviceTested": false,
+ "emulator": {
+  "api": 35,
+  "screen": [
+   1528,
+   706
+  ],
+  "updateFrom": "0.2.1227.0925",
+  "readback": "bb72c67fd93ce8bbb17e0f255778255982a0a1749966e50f816570bb7ac3b757",
+  "settings": {
+   "buzz": false,
+   "reducedMotion": true
+  },
+  "level": "fan",
+  "repair": "Impeller",
+  "input": "ADB",
+  "videoSha256": "fed01e2c6bb946f2187eb9910577e97fa28d206a5ec18f70b4a0895a426dde5b"
+ },
+ "apkTests": {
+  "mobile": {
+   "sizes": [
+    764,
+    353
+   ],
+   "seed": 17525,
+   "side": 1,
+   "hard": false,
+   "slow": 1,
+   "results": [
+    {
+     "id": "engine",
+     "rank": "A",
+     "time": 179,
+     "taps": 98,
+     "win": true
+    },
+    {
+     "id": "sub",
+     "rank": "S",
+     "time": 172,
+     "taps": 87,
+     "win": true
+    },
+    {
+     "id": "v8",
+     "rank": "S",
+     "time": 205,
+     "taps": 124,
+     "win": true
+    },
+    {
+     "id": "tbm",
+     "rank": "S",
+     "time": 146,
+     "taps": 89,
+     "win": true
+    },
+    {
+     "id": "fan",
+     "rank": "S",
+     "time": 128,
+     "taps": 75,
+     "win": true
+    },
+    {
+     "id": "loco",
+     "rank": "S",
+     "time": 165,
+     "taps": 87,
+     "win": true
+    },
+    {
+     "id": "clock",
+     "rank": "S",
+     "time": 176,
+     "taps": 88,
+     "win": true
+    },
+    {
+     "id": "rocket",
+     "rank": "A",
+     "time": 202,
+     "taps": 111,
+     "win": true
+    }
+   ]
+  },
+  "short": {
+   "sizes": [
+    750,
+    270
+   ],
+   "seed": 17526,
+   "side": -1,
+   "hard": false,
+   "slow": 1,
+   "results": [
+    {
+     "id": "engine",
+     "rank": "A",
+     "time": 198,
+     "taps": 107,
+     "win": true
+    },
+    {
+     "id": "sub",
+     "rank": "S",
+     "time": 170,
+     "taps": 87,
+     "win": true
+    },
+    {
+     "id": "v8",
+     "rank": "S",
+     "time": 211,
+     "taps": 113,
+     "win": true
+    },
+    {
+     "id": "tbm",
+     "rank": "S",
+     "time": 145,
+     "taps": 89,
+     "win": true
+    },
+    {
+     "id": "fan",
+     "rank": "S",
+     "time": 128,
+     "taps": 75,
+     "win": true
+    },
+    {
+     "id": "loco",
+     "rank": "S",
+     "time": 168,
+     "taps": 89,
+     "win": true
+    },
+    {
+     "id": "clock",
+     "rank": "S",
+     "time": 176,
+     "taps": 88,
+     "win": true
+    },
+    {
+     "id": "rocket",
+     "rank": "S",
+     "time": 202,
+     "taps": 106,
+     "win": true
+    }
+   ]
+  },
+  "narrow": {
+   "sizes": [
+    650,
+    390
+   ],
+   "seed": 17527,
+   "side": -1,
+   "hard": false,
+   "slow": 1,
+   "results": [
+    {
+     "id": "engine",
+     "rank": "A",
+     "time": 188,
+     "taps": 102,
+     "win": true
+    },
+    {
+     "id": "sub",
+     "rank": "S",
+     "time": 171,
+     "taps": 87,
+     "win": true
+    },
+    {
+     "id": "v8",
+     "rank": "S",
+     "time": 220,
+     "taps": 127,
+     "win": true
+    },
+    {
+     "id": "tbm",
+     "rank": "S",
+     "time": 146,
+     "taps": 89,
+     "win": true
+    },
+    {
+     "id": "fan",
+     "rank": "S",
+     "time": 132,
+     "taps": 75,
+     "win": true
+    },
+    {
+     "id": "loco",
+     "rank": "S",
+     "time": 171,
+     "taps": 87,
+     "win": true
+    },
+    {
+     "id": "clock",
+     "rank": "S",
+     "time": 178,
+     "taps": 88,
+     "win": true
+    },
+    {
+     "id": "rocket",
+     "rank": "S",
+     "time": 204,
+     "taps": 110,
+     "win": true
+    }
+   ]
+  },
+  "wide": {
+   "sizes": [
+    844,
+    390
+   ],
+   "seed": 17528,
+   "side": 1,
+   "hard": false,
+   "slow": 1,
+   "results": [
+    {
+     "id": "engine",
+     "rank": "A",
+     "time": 186,
+     "taps": 103,
+     "win": true
+    },
+    {
+     "id": "sub",
+     "rank": "S",
+     "time": 171,
+     "taps": 87,
+     "win": true
+    },
+    {
+     "id": "v8",
+     "rank": "A",
+     "time": 198,
+     "taps": 122,
+     "win": true
+    },
+    {
+     "id": "tbm",
+     "rank": "S",
+     "time": 146,
+     "taps": 89,
+     "win": true
+    },
+    {
+     "id": "fan",
+     "rank": "S",
+     "time": 127,
+     "taps": 75,
+     "win": true
+    },
+    {
+     "id": "loco",
+     "rank": "S",
+     "time": 164,
+     "taps": 87,
+     "win": true
+    },
+    {
+     "id": "clock",
+     "rank": "S",
+     "time": 177,
+     "taps": 88,
+     "win": true
+    },
+    {
+     "id": "rocket",
+     "rank": "S",
+     "time": 197,
+     "taps": 102,
+     "win": true
+    }
+   ]
+  },
+  "desktop": {
+   "sizes": [
+    1360,
+    800
+   ],
+   "seed": 17529,
+   "side": 1,
+   "hard": false,
+   "slow": 1,
+   "results": [
+    {
+     "id": "engine",
+     "rank": "A",
+     "time": 204,
+     "taps": 103,
+     "win": true
+    },
+    {
+     "id": "sub",
+     "rank": "S",
+     "time": 187,
+     "taps": 87,
+     "win": true
+    },
+    {
+     "id": "v8",
+     "rank": "A",
+     "time": 209,
+     "taps": 113,
+     "win": true
+    },
+    {
+     "id": "tbm",
+     "rank": "S",
+     "time": 154,
+     "taps": 89,
+     "win": true
+    },
+    {
+     "id": "fan",
+     "rank": "S",
+     "time": 137,
+     "taps": 77,
+     "win": true
+    },
+    {
+     "id": "loco",
+     "rank": "S",
+     "time": 168,
+     "taps": 87,
+     "win": true
+    },
+    {
+     "id": "clock",
+     "rank": "S",
+     "time": 180,
+     "taps": 88,
+     "win": true
+    },
+    {
+     "id": "rocket",
+     "rank": "A",
+     "time": 206,
+     "taps": 109,
+     "win": true
+    }
+   ]
+  },
+  "hard": {
+   "sizes": [
+    764,
+    353
+   ],
+   "seed": 14082,
+   "side": 1,
+   "hard": true,
+   "slow": 0.85,
+   "results": [
+    {
+     "id": "engine",
+     "rank": "B",
+     "time": 178,
+     "taps": 111,
+     "win": true
+    },
+    {
+     "id": "sub",
+     "rank": "S",
+     "time": 181,
+     "taps": 110,
+     "win": true
+    },
+    {
+     "id": "v8",
+     "rank": "A",
+     "time": 215,
+     "taps": 149,
+     "win": true
+    },
+    {
+     "id": "tbm",
+     "rank": "B",
+     "time": 144,
+     "taps": 92,
+     "win": true
+    },
+    {
+     "id": "fan",
+     "rank": "S",
+     "time": 125,
+     "taps": 78,
+     "win": true
+    },
+    {
+     "id": "loco",
+     "rank": "A",
+     "time": 161,
+     "taps": 88,
+     "win": true
+    },
+    {
+     "id": "clock",
+     "rank": "S",
+     "time": 165,
+     "taps": 89,
+     "win": true
+    },
+    {
+     "id": "rocket",
+     "rank": "S",
+     "time": 201,
+     "taps": 110,
+     "win": true
+    }
+   ]
+  },
+  "detour": {
+   "sizes": [
+    904,
+    407
+   ],
+   "seed": 20261227,
+   "side": 1,
+   "hard": false,
+   "slow": 1,
+   "results": [
+    {
+     "id": "engine",
+     "rank": "A",
+     "time": 184,
+     "taps": 101,
+     "win": true
+    },
+    {
+     "id": "sub",
+     "rank": "S",
+     "time": 173,
+     "taps": 87,
+     "win": true
+    }
+   ]
+  },
+  "intro": {
+   "sizes": [
+    750,
+    270
+   ],
+   "seed": 20261227,
+   "side": 1,
+   "hard": false,
+   "slow": 1,
+   "results": [
+    {
+     "id": "engine",
+     "steps": [
+      {
+       "step": 0,
+       "text": "右边过热，点「吹右边」",
+       "label": "吹右边",
+       "cue": false,
+       "fits": true
+      },
+      {
+       "step": 1,
+       "text": "换边会掉高度。点「吹左边」",
+       "label": "吹左边",
+       "cue": false,
+       "fits": true
+      }
+     ]
+    },
+    {
+     "id": "sub",
+     "steps": [
+      {
+       "step": 0,
+       "text": "水要漫过去了。点「关门」挡水",
+       "label": "关门",
+       "cue": false,
+       "fits": true
+      },
+      {
+       "step": 1,
+       "text": "关久会憋气。点「开门」抽水换气",
+       "label": "开门",
+       "cue": false,
+       "fits": true
+      }
+     ]
+    },
+    {
+     "id": "v8",
+     "steps": [
+      {
+       "step": 0,
+       "text": "水温红了，点「减速」降温",
+       "label": "减速",
+       "cue": false,
+       "fits": true
+      },
+      {
+       "step": 1,
+       "text": "他追上来了。点「加速」",
+       "label": "加速",
+       "cue": false,
+       "fits": true
+      }
+     ]
+    },
+    {
+     "id": "tbm",
+     "steps": [
+      {
+       "step": 0,
+       "text": "指针高，点排土",
+       "label": "排土",
+       "cue": false,
+       "fits": true
+      },
+      {
+       "step": 1,
+       "text": "指针低，点推进",
+       "label": "推进",
+       "cue": true,
+       "fits": true
+      }
+     ]
+    },
+    {
+     "id": "fan",
+     "steps": [
+      {
+       "step": 0,
+       "text": "引擎太热。点「减速」降温",
+       "label": "减速",
+       "cue": false,
+       "fits": true
+      },
+      {
+       "step": 1,
+       "text": "速度低会失速。点「加速」",
+       "label": "加速",
+       "cue": true,
+       "fits": true
+      }
+     ]
+    },
+    {
+     "id": "loco",
+     "steps": [
+      {
+       "step": 0,
+       "text": "汽压太高，点「放汽」降压",
+       "label": "放汽",
+       "cue": false,
+       "fits": true
+      },
+      {
+       "step": 1,
+       "text": "车慢了，点「蓄汽」提速",
+       "label": "蓄汽",
+       "cue": true,
+       "fits": true
+      }
+     ]
+    },
+    {
+     "id": "clock",
+     "steps": [
+      {
+       "direction": -1,
+       "released": true
+      },
+      {
+       "direction": 1,
+       "released": true
+      }
+     ]
+    },
+    {
+     "id": "rocket",
+     "steps": [
+      {
+       "step": 0,
+       "text": "喷管发红，点「降温」",
+       "label": "降温",
+       "cue": false,
+       "fits": true
+      },
+      {
+       "step": 1,
+       "text": "阀门结霜了，点「省油」",
+       "label": "省油",
+       "cue": false,
+       "fits": true
+      }
+     ]
+    }
+   ]
+  },
+  "vibration": {
+   "sizes": [
+    764,
+    353
+   ],
+   "seed": 20261227,
+   "side": 1,
+   "hard": false,
+   "slow": 1,
+   "results": [
+    {
+     "id": "engine",
+     "disabledAtStart": true,
+     "picked": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "requests": [
+      0,
+      0,
+      1,
+      1,
+      0,
+      0
+     ],
+     "disabledAtEnd": true,
+     "active": true,
+     "coarse": true
+    },
+    {
+     "id": "sub",
+     "disabledAtStart": true,
+     "picked": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "requests": [
+      0,
+      0,
+      1,
+      1,
+      0,
+      0
+     ],
+     "disabledAtEnd": true,
+     "active": true,
+     "coarse": true
+    },
+    {
+     "id": "v8",
+     "disabledAtStart": true,
+     "picked": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "requests": [
+      0,
+      0,
+      1,
+      1,
+      0,
+      0
+     ],
+     "disabledAtEnd": true,
+     "active": true,
+     "coarse": true
+    },
+    {
+     "id": "tbm",
+     "disabledAtStart": true,
+     "picked": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "requests": [
+      0,
+      0,
+      1,
+      1,
+      0,
+      0
+     ],
+     "disabledAtEnd": true,
+     "active": true,
+     "coarse": true
+    },
+    {
+     "id": "fan",
+     "disabledAtStart": true,
+     "picked": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "requests": [
+      0,
+      0,
+      1,
+      1,
+      0,
+      0
+     ],
+     "disabledAtEnd": true,
+     "active": true,
+     "coarse": true
+    },
+    {
+     "id": "loco",
+     "disabledAtStart": true,
+     "picked": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "requests": [
+      0,
+      0,
+      1,
+      1,
+      0,
+      0
+     ],
+     "disabledAtEnd": true,
+     "active": true,
+     "coarse": true
+    },
+    {
+     "id": "clock",
+     "disabledAtStart": true,
+     "picked": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "requests": [
+      0,
+      0,
+      1,
+      1,
+      0,
+      0
+     ],
+     "disabledAtEnd": true,
+     "active": true,
+     "coarse": true
+    },
+    {
+     "id": "rocket",
+     "disabledAtStart": true,
+     "picked": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "requests": [
+      0,
+      0,
+      1,
+      1,
+      0,
+      0
+     ],
+     "disabledAtEnd": true,
+     "active": true,
+     "coarse": true
+    }
+   ]
+  }
+ },
+ "chrome": "159.0.8154.113",
+ "time": "2026-12-27T09:45:17.260548+08:00",
+ "pressure": {
+  "engine": {
+   "wins": 8,
+   "activeMedianSeconds": 194.34,
+   "repairs": [
+    21,
+    24
+   ],
+   "scanCount": 16,
+   "peakConcurrent": 3
+  },
+  "sub": {
+   "wins": 8,
+   "activeMedianSeconds": 172.7,
+   "repairs": [
+    17,
+    17
+   ],
+   "scanCount": 24,
+   "peakConcurrent": 2
+  },
+  "v8": {
+   "wins": 8,
+   "activeMedianSeconds": 212.48,
+   "repairs": [
+    22,
+    24
+   ],
+   "scanCount": 16,
+   "peakConcurrent": 3
+  },
+  "tbm": {
+   "wins": 8,
+   "activeMedianSeconds": 166.93,
+   "repairs": [
+    22,
+    22
+   ],
+   "scanCount": 16,
+   "peakConcurrent": 3
+  },
+  "fan": {
+   "wins": 8,
+   "activeMedianSeconds": 144.98,
+   "repairs": [
+    17,
+    17
+   ],
+   "scanCount": 16,
+   "peakConcurrent": 3
+  },
+  "loco": {
+   "wins": 8,
+   "activeMedianSeconds": 187.63,
+   "repairs": [
+    21,
+    21
+   ],
+   "scanCount": 16,
+   "peakConcurrent": 3
+  },
+  "clock": {
+   "wins": 8,
+   "activeMedianSeconds": 195.33,
+   "repairs": [
+    22,
+    22
+   ],
+   "scanCount": 16,
+   "peakConcurrent": 3
+  },
+  "rocket": {
+   "wins": 8,
+   "activeMedianSeconds": 185.41,
+   "repairs": [
+    17,
+    19
+   ],
+   "scanCount": 16,
+   "peakConcurrent": 3
+  }
+ },
+ "handoff": {
+  "cases": 128,
+  "received": 128,
+  "insetCases": 48,
+  "minGapCssPx": 20,
+  "pauseMisfires": 0,
+  "perMachine": {
+   "engine": 16,
+   "sub": 16,
+   "v8": 16,
+   "tbm": 16,
+   "fan": 16,
+   "loco": 16,
+   "clock": 16,
+   "rocket": 16
+  }
+ },
+ "safeArea": {
+  "cases": 144,
+  "bad": 0,
+  "minHelmGapCssPx": 12
+ },
+ "helm": {
+  "764x353": {
+   "trustedPair": true,
+   "turnProgress": 0.2623646900840052
+  },
+  "750x270": {
+   "trustedPair": true,
+   "turnProgress": 0.2623646900840052
+  },
+  "650x390": {
+   "trustedPair": true,
+   "turnProgress": 0.26236419869937755
+  },
+  "844x390": {
+   "trustedPair": true,
+   "turnProgress": 0.2623646801712946
+  },
+  "1360x800": {
+   "trustedPair": true,
+   "turnProgress": 0.2623652320049599
+  }
+ },
+ "practice": {
+  "764x353": {
+   "oldCompletionsKept": 6,
+   "story": 4,
+   "motions": [
+    "turn",
+    "drag",
+    "fit",
+    "trace",
+    "heat",
+    "hold",
+    "scan",
+    "pull",
+    "push"
+   ],
+   "pauseStatePreserved": true
+  },
+  "750x270": {
+   "oldCompletionsKept": 6,
+   "story": 4,
+   "motions": [
+    "turn",
+    "drag",
+    "fit",
+    "trace",
+    "heat",
+    "hold",
+    "scan",
+    "pull",
+    "push"
+   ],
+   "pauseStatePreserved": true
+  },
+  "650x390": {
+   "oldCompletionsKept": 6,
+   "story": 4,
+   "motions": [
+    "turn",
+    "drag",
+    "fit",
+    "trace",
+    "heat",
+    "hold",
+    "scan",
+    "pull",
+    "push"
+   ],
+   "pauseStatePreserved": true
+  },
+  "844x390": {
+   "oldCompletionsKept": 6,
+   "story": 4,
+   "motions": [
+    "turn",
+    "drag",
+    "fit",
+    "trace",
+    "heat",
+    "hold",
+    "scan",
+    "pull",
+    "push"
+   ],
+   "pauseStatePreserved": true
+  },
+  "1360x800": {
+   "oldCompletionsKept": 6,
+   "story": 4,
+   "motions": [
+    "turn",
+    "drag",
+    "fit",
+    "trace",
+    "heat",
+    "hold",
+    "scan",
+    "pull",
+    "push"
+   ],
+   "pauseStatePreserved": true
+  }
+ },
+ "scope": {
+  "scope-full": {
+   "size": "764x353",
+   "slow": 1,
+   "cleared": 8,
+   "total": 8,
+   "incorrectCues": 0,
+   "losses": {}
+  },
+  "scope-short": {
+   "size": "750x270",
+   "slow": 1,
+   "cleared": 8,
+   "total": 8,
+   "incorrectCues": 0,
+   "losses": {}
+  },
+  "scope-hard": {
+   "size": "750x270",
+   "slow": 1,
+   "cleared": 6,
+   "total": 8,
+   "incorrectCues": 0,
+   "losses": {
+    "v8": "被渡鸦超过了\n没来得及修：轴承干磨",
+    "tbm": "地面塌了，隧道被埋住了"
+   }
+  },
+  "scope-hard-fast": {
+   "size": "750x270",
+   "slow": 0.85,
+   "cleared": 8,
+   "total": 8,
+   "incorrectCues": 0,
+   "losses": {}
+  }
+ },
+ "touch": {
+  "engine": {
+   "fullRounds": 10,
+   "testGroups": 21,
+   "sha256": "a40160336a88b0941b61cd380eeccfe5bdb0af7de6ce3114471a7f9ee33f3baf"
+  },
+  "sub": {
+   "fullRounds": 10,
+   "testGroups": 21,
+   "sha256": "bca72404e46eb35f5f7f6c272a06b4c8a9a96c4a377eb44389087c84622c3315"
+  },
+  "v8": {
+   "fullRounds": 10,
+   "testGroups": 21,
+   "sha256": "efcc34a51f236f6981cc24217da9ce7acb1a88dfef61b60e3a9364bcd30782c4"
+  },
+  "tbm": {
+   "fullRounds": 10,
+   "testGroups": 21,
+   "sha256": "b376fff3270ad5c920c763e6db47f8395497be1dee85b91b6e42aed65d9d89c9"
+  },
+  "fan": {
+   "fullRounds": 10,
+   "testGroups": 21,
+   "sha256": "e119eb5d216326e5f5545f14d2125be0938a6f8d43fe08747ef9c15580d125f7"
+  },
+  "loco": {
+   "fullRounds": 10,
+   "testGroups": 21,
+   "sha256": "6a4e5b6c0bb4c78f717bc8159ff5957690aecfcfe141cf4edffaab7edb460fa9"
+  },
+  "clock": {
+   "fullRounds": 10,
+   "testGroups": 21,
+   "sha256": "2a49835c24b8c7e42429273c453de5db2e8a52a8ba22a42acecb990af8e1614a"
+  },
+  "rocket": {
+   "fullRounds": 10,
+   "testGroups": 21,
+   "sha256": "e10da8841005f0fdf871c20fed94fb42c948ec03fdb0f7553d298c993547cfb3"
+  }
+ },
+ "unitTests": {
+  "pass": 22,
+  "fail": 0
+ }
+}
