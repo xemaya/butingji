@@ -46,20 +46,55 @@ export class Props{
   }
   door(p,m,bolt,{bay,walls}){
     const leaf=this.leaf=grp(),a=new SetOf(p);
-    a.add(0x7fa39c,cube(1.56,2.12,.14),.78,0,0);a.add(0x4e716c,cube(1.30,1.86,.05),.78,0,.08);
-    for(const y of [-.42,.42])a.add(Y,cube(1.36,.1,.06),.78,y,.11);
-    for(let i=0;i<5;i++)a.add(i%2?B:Y,cube(.2,.12,.03),.3+i*.24,1.0,.09);
-    // 门上的小窗透着灯，看得见里面挤着两顶黄帽
-    a.add(0xb9fff6,cube(.62,.26,.03),1.0,.40,.11,'e');
-    for(let i=0;i<2;i++){a.add(0x12262a,cube(.13,.13,.03),.88+i*.24,.32,.13);a.add(Y,cube(.16,.05,.04),.88+i*.24,.41,.13);}
-    a.add(0xff7a3a,cube(.5,.06,.05),.78,1.09,.08,'e');
+    // 四周压条、锁栓座和双道密封。紧固件留在边框，不和三处活动门栓抢注意力。
+    a.add(0x2d3e3e,cube(1.56,2.12,.099),.78,0,0);
+    a.add(0x7d8983,cube(1.44,2.028,.033),.78,0,.052,'s');
+    a.add(0x17333c,cube(1.366,1.987,.045),.78,0,.059);
+    a.add(0x38635f,cube(1.34,1.936,.058),.78,0,.065);
+    for(const j of [-1,1]){
+      const x=.78+j*.737;
+      a.add(0x718a80,cube(.074,2.08,.129),x,0,.047,'s');
+      for(let i=0;i<9;i++){
+        a.add(B,face(.025,.024,10),x,.96-i*.24,.117);
+        a.add(A,face(.017,.029,6),x,.96-i*.24,.127,'s');
+      }
+      for(const s of [-1,1]){
+        a.add(0x0d2227,cube(.033,.79,.015),.78+j*.592,s*.49,.103);
+        a.add(0x879b91,cube(.009,.79,.012),.78+j*.569,s*.49,.108);
+        a.add(0xadb4ae,cyl(.079,.266,18),.028,s*.513,.047,'s');
+        a.add(C,cyl(.089,.05,18),.028,s*.473,.047);
+      }
+      for(const y of [-.37,.385]){
+        a.add(0x223739,cube(.481,.079,.039),.78+j*.401,y,.115);
+        a.add(0xbd8a33,cube(.465,.041,.054),.78+j*.406,y,.127);
+      }
+      a.add(B,cube(1.371,.088,.063),.78,j*.965,.099);
+      for(let i=0;i<14;i++)a.add(i%2?0x152024:Y,cube(.086,.058,.028),.187+i*.091,j*.966,.14,'p',0,0,-.38);
+    }
+    for(const [x,y] of [[.48,.76],[1.10,.02],[.48,-.74]]){
+      a.add(0x15292c,cube(.759,.266,.044),x,y,.106);
+      a.add(0x576360,cube(.738,.185,.078),x,y,.114,'s');
+      a.add(B,face(.185,.033,36),x,y,.132);
+      for(const k of [-1,1]){
+        a.add(0x7e948d,cube(.059,.236,.09),x+k*.308,y,.142,'s');
+        a.add(Y,cube(.035,.192,.075),x+k*.308,y,.156);
+      }
+    }
+    // 工业防爆观察窗，竖向护栏后有两盏独立的绿色指示灯。
+    a.add(B,cube(.606,.258,.048),.778,.393,.119);
+    a.add(0x738d8b,cube(.559,.21,.045),.778,.393,.137,'s');
+    a.add(0x092325,cube(.51,.174,.044),.778,.393,.143);
+    for(const k of [-1,1])a.add(0x8de1da,cube(.195,.115,.026),.778+k*.12,.393,.155,'e');
+    for(let i=0;i<7;i++)a.add(C,cube(.015,.19,.044),.555+i*.074,.397,.17,'s');
+    for(const y of [-.81,-.756,-.702,-.648])a.add(0x1d2c2b,cube(.33,.022,.031),1.142,y,.101);
+    a.add(0xfc983c,cube(.48,.045,.046),.78,1.067,.123,'e');
     leaf.add(a.finish(false));leaf.position.set(-.78,0,.46);bay.add(leaf);
     this.bay=bay;this.walls=walls;
     // 三道门栓错开放，矮屏上也点得准
     this.spots=[[-.3,.76],[.32,.02],[-.3,-.74]];
     this.bars=this.spots.map(([x,y])=>{
-      const o=bolt(m.steel,x,y,.66,.15,6),bar=mesh(new THREE.BoxGeometry(.78,.15,.09),o.material);
-      bar.position.z=-.07;o.add(bar);o.userData.at=V(x,y,.66);bay.add(o);return o;
+      const o=bolt(m.steel,x,y,.66,.15,6),bar=mesh(new THREE.BoxGeometry(.754,.112,.052),o.material);
+      bar.position.z=-.009;o.add(bar);o.userData.at=V(x,y,.66);bay.add(o);return o;
     });
   }
   // 门栓在世界里的位置，给镜头和手势用
@@ -98,7 +133,11 @@ export class Props{
     if(this.ep===3){
       const w=this.walls,show=live;
       this.bay.visible=show;
-      if(show)w.forEach((o,j)=>{o.position.set((j?1.65:-1.5),-.3,.1);o.rotation.z=j?.22:-.13;});
+      if(show)w.forEach((o,j)=>{
+        // 开门后碎石向两侧滑落，露出舱内的两组呼吸器。
+        o.position.set((j?1.8:-1.77)+(j?1:-1)*this.swing*.34,-.24-.33*this.swing,.046);
+        o.rotation.z=j?.22:-.13;
+      });
       this.swing=clamp(this.swing+dt*(s.progress>=1&&game.state!=='lost'?.9:-3));
       const q=this.swing;this.leaf.rotation.y=-2.0*q*q*(3-2*q);
       this.bars.forEach(o=>{if(q>0)o.visible=false;});

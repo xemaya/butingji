@@ -114,7 +114,7 @@ export class Seam extends Weld {
 
 export class Pin extends Part {
   constructor(restart=false){
-    super('Pin',restart?'动轮缺拍':'连杆销松了',1.73,[{...tap,h:'销到底时敲三下'}],
+    super('Pin',restart?'动轮缺拍':'连杆销松了',1.73,[{...tap,h:'每圈合拢敲一次，共三次'}],
       {beat:true,err:0,last:-Infinity,hit:0,restart,fix:5.6});
   }
   // 顺时针一圈的四分之一处，摇柄在最低点。镜头对着销，咬住以后目标不漂。
@@ -217,7 +217,7 @@ export class Bell extends Part {
 export class Brake extends Part {
   constructor(check=false){
     const fill={k:PU,m:'pump',dir:-1,oil:'air',h:'向前推，打足气'};
-    super('Brake',check?'风缸补气':'风缸积水',1.22,check?[fill]:[
+    super('Brake',check?'刹车缺气':'刹车积水',1.22,check?[fill]:[
       {k:PU,m:'pump',dir:1,oil:'old',h:'往回拉，抽积水'},fill,
     ],{check});
     this.before=G.sim.route.air;
@@ -227,7 +227,7 @@ export class Brake extends Part {
     d.air=this.check?this.before+(1-this.before)*this.p:this.st?this.p:this.before*(1-this.p);
   }
   left(i){
-    if(!this.check&&!i)this.label='给风缸打气';
+    if(!this.check&&!i)this.label='给刹车打气';
     else G.sim.route.air=1;
   }
 }

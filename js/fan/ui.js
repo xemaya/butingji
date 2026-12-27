@@ -60,7 +60,7 @@ export const UI={
     });
     const loose=G.offer,scan=G.scan,aid=shots.look(!off&&G.port);
     G.hud.frame(dt,{
-      instruction:G.rule?.guide || (s.index&&!s.ease?'点减速，等黄叶进圈':s.breakout&&s.ease?'配重就位，点加速冲出去':''),
+      instruction:G.rule?.guide || (s.index&&!s.ease?'点减速，等黄叶进圈':s.breakout&&s.ease?'航线已清，点加速冲出去':''),
       main:s.v,progress:G.progress??s.progress,objective:G.objective??(s.index?'校平扇叶':s.breakout?'冲出风暴':undefined),rate:shots.still?0:s.rate,bar:s.ratio,low:s.ratio<.24,
       drop:!shots.still&&s.rate<-2.3,mini:g=>this.mini(g),
       act:{v:s.heat,line:RED,index:s.index,on:s.ease,want:!off&&s.want,advice:G.advice,returnCue:true},

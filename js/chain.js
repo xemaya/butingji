@@ -249,7 +249,7 @@ export function givePart() { if (!G.got) return; G.got = null; A.click(.6); }
 //   打完    镜头退回去以后 shots.again()：还有就换新的一支
 //   界面    hud.frame({ shots: shots.pips(), aid: shots.look(看得见注油口吗) })；draw 里 shots.draw(p)
 export class Shot extends Fault {
-  constructor(pos, o) { super({ aid: 1, label: '', pos, steps: [{ k: PU, m: 'pump', dir: -1, oil: 'new', h: '打一针，停 5 秒' }], ...o }); }
+  constructor(pos, o) { super({ aid: 1, label: '', pos, steps: [{ k: PU, m: 'pump', dir: -1, oil: 'new', h: '往左上推，故障暂停 5 秒' }], ...o }); }
   next() { this.done = true; G.held = null; shots.hit(); }
 }
 export const HALT = 5; // 一支停住几秒
@@ -312,7 +312,7 @@ export function tip(bit) {
   if(!bit && h?.[0]!==chosen && f.steps?.[f.st]?.k===chosen) h=[chosen,f.steps[f.st].h];
   if(!h||!h[1])return null;
   const m=grip.mode;
-  const text=h[1]==='↘' ? '向右下拉，吸走' : h[1]==='↖' ? '向左上推，打入' :
+  const text=!bit && f.beat && G.hud.log?.id==='clock' ? '圈合拢时点圈心' : h[1]==='↘' ? '向右下拉，吸走' : h[1]==='↖' ? '向左上推，打入' :
     f.force && bit ? (m==='tap'?'硬敲较慢':m==='turn'?'硬拧较慢':h[1]) : h[1];
   const direction=m==='turn'?spin(f):m==='drag'||m==='pump'?way(f):m==='trace'?along(f):0;
   return {key:prefix+text,text,tool,target:f,waiting:false,arm:bit?null:{t:f,...G.scr(f.a())},way:direction};

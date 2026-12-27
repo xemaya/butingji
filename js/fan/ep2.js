@@ -5,15 +5,18 @@ import { grip } from './bite.js';
 import { Rule, RED, cap, clear, add, rush } from './rule.js';
 import { sm } from '../kit.js';
 import { Lock, Lip, Jam, Seal, Gate, Impeller, Burn, Duct } from './faults.js';
-const HIT=1.5, TAIL=2.2, PAIR=2.9, SLIP=new Set(['turn','tap','pull','fit']);
+// TAIL 风过后几秒内能接顺风，PUSH 接上以后推几秒
+const HIT=1.5, TAIL=3.2, PUSH=1, PAIR=2.6, DRAG=.82, SLIP=new Set(['turn','tap','pull','fit']);
 
 export class Wake extends Rule {
   constructor(G,s){
     super(G,s);
     // t 是离下一道风还有几秒，负的就是正在吹、刚吹过
-    Object.assign(this,{on:false,t:9,gap:6.6,warn:G.hard?2.3:2.9,q:[],dir:1,hold:0,sum:0,state:'calm',n:0,caught:0,slipT:0,lean:0,
-      goal:'甩开它们',tip:'影子一到就减速'});
+    Object.assign(this,{on:false,t:9,gap:4.6,push:0,warn:G.hard?2.3:2.9,q:[],dir:1,hold:0,sum:0,state:'calm',n:0,caught:0,slipT:0,lean:0,
+      goal:'甩开它们',tip:'影子一到就减速',eager:false});
     s.heat=.42;
+    // 一开场就被掀掉一截：头一道顺风借到的是真的
+    s.v=s.low=G.hard?96:88;
   }
   turn(){
     const s=this.s,t=this.state;
@@ -25,12 +28,14 @@ export class Wake extends Rule {
   rate(r,load,dt){
     const s=this.s;
     if(this.state==='hit'){
-      const v=(s.ease?.5:this.G.hard?21:16)*(this.soft||1);
+      const v=(s.ease?.5:this.G.hard?21:9)*(this.soft||1);
       this.lose('wake',v*dt);return r-v;
     }
     // 只有刚才真的稳住了，才攒得到这股顺风
-    if(this.state==='tail'&&!s.ease)return r+8.5*this.hold;
-    return super.rate(r,load,dt)-.15;
+    if(this.state==='tail'&&!s.ease&&this.push>0){this.push-=dt;return r+9*this.hold;}
+    // 乱流里一直在掉，只有借到顺风才补得回来
+    const d=this.on?this.G.hard?.4:DRAG:.15;this.lose('wake',d*dt);
+    return super.rate(r,load,dt)-d;
   }
   // 稳住机身以后，喷、焊、抽都照做；敲、拧、夹要等风过。没减速就什么都拿不稳。
   block(f){return this.state==='hit'&&f.s.m!=='scan'&&(!this.s.ease||SLIP.has(f.s.m))?'打滑':'';}
@@ -41,13 +46,19 @@ export class Wake extends Rule {
   turnSide(){this.n++;this.dir=this.n%2?1:-1;this.soft=this.n===1?.6:1;}
   phase(dt){
     if(!this.on)return;
-    const was=this.state;this.t-=dt;
+    // 活干完了就别干等：后面那道风自己赶上来
+    const was=this.state;const idle=this.eager&&clear();
+    this.t-=dt*(!idle?1:was==='calm'?3:this.s.ease?was==='warn'?3:was==='hit'?1.6:1:1);
     const t=this.t;
     if(t<=-HIT&&this.q.length){this.t+=HIT+this.q.shift();this.t=Math.min(this.t,this.warn);this.pair=true;this.judge(false);this.turnSide();this.state='warn';A.whoosh();return;}
     this.state=t>this.warn?'calm':t>0?'warn':t>-HIT?'hit':t>-HIT-TAIL?'tail':'calm';
     if(this.state==='warn'&&was!=='warn'){A.whoosh();A.radio();this.pair=this.q.length>0;}
     if(this.state==='hit'){
-      if(was!=='hit'){A.squall();this.hold=this.sum=0;this.G.hud.buzz(this.s.ease?18:[40,30,60]);}
+      if(was!=='hit'){
+        A.squall();this.hold=this.sum=0;this.G.hud.buzz(this.s.ease?18:[40,30,60]);
+        // 没减速就被掀：手里的工具当场脱开，手空出来去减速
+        const f=grip.t;if(f&&!f.done&&this.block(f)&&!this.s.ease){this.slipT=.7;this.G.note('掀开了',f.a(),1);this.G.slip();this.G.free();}
+      }
       this.sum+=dt;if(this.s.ease)this.hold+=dt;
     }
     if(was==='hit'&&this.state==='tail')this.judge(true);
@@ -55,6 +66,7 @@ export class Wake extends Rule {
   }
   judge(last){
     this.hold=this.sum?cap(this.hold/this.sum):0;const ok=this.hold>.6;
+    this.push=PUSH;
     if(ok)this.caught++;else{this.G.miss++;this.G.combo=0;}
     if(!last)return;
     if(!this.G.hard||!ok)this.G.yell(ok?'风过了！加速，借它！':'被掀了！影子到就减速！',ok?'joy':'panic');
@@ -103,7 +115,7 @@ export class Wake extends Rule {
         if(i<this.q.length)t+=HIT+this.q[i];
       }
     }
-    ink.text(g,w==='hit'?(s.ease?'稳住了':'正被掀！'):w==='tail'?(s.ease?'顺风！快加速':'顺风 +'+Math.round(8*this.hold)):w==='warn'?(s.ease?'影子到，稳住':'影子到，减速'):'平稳',6,38,w==='tail'?'#9cf4dc':w==='calm'?'#a9c0c8':'#ffb08f',11);
+    ink.text(g,w==='hit'?(s.ease?'稳住了':'正被掀！'):w==='tail'?(s.ease?'顺风！快加速':this.push>0?'顺风 +'+Math.round(9*this.hold):'平稳'):w==='warn'?(s.ease?'影子到，稳住':'影子到，减速'):'平稳',6,38,w==='tail'?'#9cf4dc':w==='calm'?'#a9c0c8':'#ffb08f',11);
   }
 }
 
@@ -114,7 +126,7 @@ export function* wind(){
     r.send(r.warn+.01);r.phase(.02);
     G.yell('影子到了，风就到！','alert');yield 1.1;
     G.hud.lesson({text:'影子扫来，尾流就到。点「减速」稳住',done:()=>r.state==='tail',after:'风过了！点「加速」借这股风'});
-    yield ()=>!G.hud.les;G.ui.tell('wake');r.t=-HIT-.1;r.hold=1;
+    yield ()=>!G.hud.les;G.ui.tell('wake');r.t=-HIT-.1;r.hold=1;r.push=PUSH;
   }else r.send(r.warn+1);
   yield 1.6;
   add(new Lock());yield clear;
@@ -122,27 +134,27 @@ export function* wind(){
   yield .8;
 
   // 成对来：第一道过了不能急着加速
-  r.gap=5.2;yield ()=>r.state==='calm'&&r.t>r.warn;
+  r.gap=3.5;yield ()=>r.state==='calm'&&r.t>r.warn;
   r.send(r.warn+.6,2);G.yell('后面来了两架！小心影子！','panic');
   yield 1.2;add(new Gate());yield clear;
   yield .6;add(new Burn(),'喷口窜火');G.yell('风里也能喷！别闲着！','alert');yield .5;add(new Impeller());yield clear;
   yield .6;
 
   // 间隔变短，左右交替
-  r.gap=3.9;A.squall();s.rattle=.5;G.yell('它们越飞越密了！','panic');
+  r.gap=2.4;A.squall();s.rattle=.5;G.yell('它们越飞越密了！','panic');
   yield .9;add(new Lip(),'电缆缠住进气口');yield 1.3;add(new Seal());yield clear;
   yield .5;s.rattle=0;
 
   // 三架一起压上来。借最后一道顺风冲
   yield ()=>r.state==='calm';
-  r.trio=true;r.gap=3;
+  r.trio=true;r.gap=1.6;r.eager=true;
   for(let last=0;;last=1){
-    r.send(r.warn+.8,last?1:3);G.yell(last?'又来一架！减速等它过！':'三架一起来！减速，边等边修！','panic');
+    r.send(last?r.warn:r.warn+.6,last?1:3);G.yell(last?'又来一架！减速等它过！':'三架一起来！减速，边等边修！','panic');
     if(!last){yield 1;add(new Duct());yield 1.6;add(new Burn(),'喷口窜火');}
     yield ()=>r.state==='tail';
-    if(!clear()){yield clear;yield ()=>r.state==='calm';continue;}
+    if(!clear()){yield clear;continue;}
     if(r.hold<=.6){yield 1.6;G.yell('没借上，再等一道！','alert');yield ()=>r.state==='calm';continue;}
-    let left=TAIL+1.2;
+    let left=3.4;
     yield d=>(left-=d)<=0||!s.ease;
     if(!s.ease)break;
     G.yell('晚了！风一过就加速！','alert');yield ()=>r.state==='calm';

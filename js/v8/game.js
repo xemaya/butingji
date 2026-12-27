@@ -195,7 +195,7 @@ export const G = {
     if (this.held && this.held.hold && grip.touch) this.held.hold(gd, this.vp.x, this.vp.y, dt);
     this.think(gd);
     const c = s.next < 0; if (c && !this.inb && !this.hard && !s.slow && s.T > .66 && this.ease() && this.bends < 3 && this.sayT > 2.5 && !this.calm && !this.hush) { this.bends++; this.yell('进弯了，减速不亏！'); } this.inb = c; // 弯里减速丢得最少，前几次提醒一声
-    if (!this.hard && !this.ui.told.shot && this.doses === SHOTS && this.sayT > 2.5 && !this.hush && !this.calm && !grip.t && this.view === 'all' && !this.cur && (s.T > .92 || this.open_().length > 1 && s.vs < -2.5 && s.d < 60)) { this.ui.tell('shot'); this.say('撑不住就打一针。', 'alert'); this.hud.flash(PU, 'ask'); } // 头一回快撑不住的时候，指一下总注油口
+    if (!this.hard && !this.ui.told.shot && this.doses === SHOTS && this.sayT > 2.5 && !this.hush && !this.calm && !grip.t && this.view === 'all' && !this.cur && (s.T > .92 || this.open_().length > 1 && s.vs < -2.5 && s.d < 60)) { this.ui.tell('shot'); this.say(this.raceId===3?'气压枪能补机油。':'气压枪能缓冲五秒，不会提速。','alert'); this.hud.flash(PU, 'ask'); } // 头一回快撑不住的时候，指一下总注油口
     if (!this.hard && !this.ui.told.part && !this.got && !grip.t && this.sayT > 1.2 && this.offer && (this.cur ? this.cur.want : 1)) { this.ui.tell('part'); this.say('用抓钳点助手递来的新件。', 'alert'); } // 第一次递件时提醒玩家看右上方。
     if (s.d > 0 && s.d < 15 && !this.warned && s.vs < -2 && s.t > 10 && this.sayT > 3 && !s.stopped) {
       this.warned = 1; this.yell('渡鸦贴上来了！', 'panic');
@@ -230,9 +230,11 @@ export const G = {
     const highlight = s.broken ? '水温快到红线时，入弯提前减速' : !won && s.boils ? '保护断油 '+s.boils+' 次，入弯提前减速' :
       s.race.pit && s.serviced ? '牵引 '+s.pitTime.toFixed(1)+' 秒　'+(s.towIn.d>=0?'+':'')+Math.round(s.towIn.d)+' → '+(s.release.d>=0?'+':'')+Math.round(s.release.d)+' 米' :
       !won && s.limitedFor > 1 ? '散热受阻，限功率 '+s.limitedFor.toFixed(1)+' 秒' :
+      !won && s.retreat>=8 && s.lossLabel ? s.lossLabel+'时丢过距离，最大回落 '+Math.round(s.retreat)+' 米' :
       !won && s.coastTime>=6 ? '低温直道收油 '+Math.round(s.coastTime)+' 秒，出弯早点加速' :
       won && s.minimum < -3 ? '从落后 ' + Math.round(-s.minimum) + ' 米追回' :
       won && last ? '带伤冲线 · ' + last.label :
+      !won && this.raceId===3 ? '左弯前先减速，直道再补油和加速' :
       s.fastest ? '最快单圈 ' + s.fastest.toFixed(2) + ' 秒' : '开锅 ' + s.boils + ' 次';
     this.res = { won, rank, delta, reason: won ? '' : reason, highlight, time:s.t,
       maxSpeed:Math.round(s.maxSpeed*3.6), score:won ? Math.round(delta*10) : 0,
@@ -279,7 +281,7 @@ export const G = {
     live: () => G.state === 'play' && !G.over && !G.paused, ready: () => G.ct >= .6 && !(G.endT > 0) && !G.dark, find: (x, y) => G.airy ? null : G.find(x, y), need: f => f.need(), wrong: (f, k) => k < 0 || G.bounce(f), near: f => G.cur === f,
     close(f) { G.aim(f); }, // 只推近，不咬
     bite(f) { G.aim(f); /* 手里夹的是别处要的零件，先还回去 */ if (f.want && G.got !== f.want) { G.got = null; return; } G.bite(f); }, loose(stay) { if (!stay) { G.go(G.view); return; } grip.free(); G.held = G.weld = null; G.relay = false; }, take: takePart, give: givePart,
-    home() { if (G.dark) return; if (G.close) return; if (G.view === 'head') { G.go(G.cur ? 'head' : 'all'); } else if (G.cur) G.go('all'); }, see(f) { if (G.dark) return; if (f.blind) { if (G.tool === XR) G.go(f.view); else { A.click(.6); G.hud.flash(XR, 'ask'); } return; } if (!grip.t && G.host.ready()) G.aim(f); },
+    home() { if (G.dark) return; if (G.close) return; if (G.view === 'head') { G.go(G.cur ? 'head' : 'all'); } else if (G.cur) G.go('all'); }, see(f) { if (G.dark) return; if (f.blind) { if (G.tool === XR) G.go(f.view); else { A.click(.6); G.hud.flash(XR, 'ask'); } return; } if (G.hud.canInspect(f)) G.aim(f); },
     at(x, y) { if (G.close) return true; if (G.airy) { const t = G.find(x, y); if (t) { G.hud.hit(t); return true; } } if (G.view !== 'all' || G.cur || !G.headOpen) return false; const c = G.scr(BK(0, 0, L.deck, 0)); if (Math.abs(x - c.x) < c.k * 2.2 && Math.abs(y - c.y) < c.k * .8) { G.go('head'); return true; } return false; }, // 缸盖开着时，点那一排就靠近
     orbit(dx, dy) { if (G.cur || G.air || G.airy || G.close) return; G.az = clamp(G.az - dx / G.w * 2, -.5, .5); G.el = clamp(G.el - dy / G.h * 1.2, -.25, .35); }, dial() { G.host.home(); }, act(on) { if (on === G.sim.slow || on && !G.ease()) return; A.pedal(on ? 0 : 1); G.sim.set(on); G.plan = null;
       if (!on && !G.sim.stopped && (G.sim.exitSoon || G.sim.t-G.outOfBend < 1.25) && G.sim.T<.69 && !G.sim.cut) {

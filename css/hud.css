@@ -217,3 +217,12 @@
 .h-page .h-reminder small{max-width:min(87vw,630px);text-align:center;line-height:1.36;text-wrap:balance}
 .h-page[aria-label="暂停"]{background:rgba(4,12,11,.82);backdrop-filter:blur(5px)}
 @media(max-height:310px){.h-page[aria-label="暂停"] .h-row button{height:42px}}
+
+/* 救援针只在注油口咬合后给出退出键，避开上方小图及右下工具区。 */
+.hud .h-withdraw{position:absolute;right:calc(14px + var(--sr));top:calc(81px + var(--st));min-width:86px;min-height:44px;padding:7px 11px;font-size:14px;font-weight:800;color:#fae2b8;background:linear-gradient(#263e40,#142729);border:1px solid #d1b77f;border-radius:7px;box-shadow:inset 0 1px 0 #fff3,0 3px 7px #05101396;z-index:4}
+.hud .h-withdraw:active{background:#634c2c}
+.hud .h-withdraw[hidden]{display:none!important;pointer-events:none!important}
+
+.h-cut-skip{position:absolute;top:calc(10px + var(--st,0px));right:calc(14px + var(--sr,0px));background:#0e171bc7;border:1px solid #d9c89777;color:#ffe7bf;padding:8px 15px;min-height:44px;font:inherit;font-size:15px;font-weight:700;border-radius:7px;z-index:3;touch-action:manipulation;cursor:pointer}
+/* 探针顶到屏幕上沿时，留出探头和黄框的位置。抬手即恢复原来的故障牌。 */
+.hud.probe-held .h-cards, .hud.probe-held .h-cards * {visibility:hidden;pointer-events:none}

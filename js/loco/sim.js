@@ -2,6 +2,8 @@
 // dt 是游戏内秒，v 以米计。所有数值都是关卡参数，不对应真实机车。
 import { Dispatch } from './dispatch.js';
 export const START=520, RED=.80, SLOPE=5.8;
+// 桥上火每秒扑近多少、满汽时车每秒能甩开多少，单位米。
+const CHASE=11.6,PULL=10.8;
 const cap=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 export class Sim {
   constructor(hard=false,ep=4) {
@@ -43,7 +45,8 @@ export class Sim {
   }
   // 爆管会损失车距。只有主动放汽才能卸下最后一场的主阀锁。
   blow() {
-    ++this.boils; this.burst=1.3; this.press=.44; this.boost=0;
+    ++this.boils; this.burst=this.stage===6&&this.ep===4?4.2:1.3; // 桥上泄了汽，要好几秒才重新拉得动
+    this.press=.44; this.boost=0;
     this.hurt(this.ep<4?(this.hard?37:31):(this.hard?92:86));
   }
   fireUp() { this.empty=false; this.press=.28; }
@@ -55,6 +58,7 @@ export class Sim {
   approach(dt,load,leak){
     const d=this.route,work=!!d.job;
     if(this.release)this.ventTime+=dt;
+    this.chase=0; // 弯里超速被追近的那部分，要算进左上角的速率，玩家才知道为什么掉
     if(work)d.step(this,dt);
     else {
       const heat=this.ep===2?.018:this.ep===3?.015:.014;
@@ -65,15 +69,25 @@ export class Sim {
       const rpm=cap(.43+.45*this.traction-.024*load-(this.release?.128:0)-.08*this.burst,.31,.93);
       this.rpm+=(rpm-this.rpm)*(1-Math.exp(-dt*2.2));
     }
-    const slow=work?Math.max(0,.88-this.rpm)*1.38:(1-this.traction)*2.44+(this.release?1.16:0);
+    // 旧线弯里开得越慢，火越近；后面的弯更窄，火也贴得更紧。
+    const lag=d.job==='bend'?[4.4,5.2,6][d.turns]*(this.hard?.6:1):1.38;
+    const slow=work?Math.max(0,.88-this.rpm)*lag:(1-this.traction)*2.44+(this.release?1.16:0);
     const gust=7.04*Math.min(1,this.gust/dt);
     this.gust=Math.max(0,this.gust-dt);
-    const severity=this.hard?[0,1.22,1.17,1.035][this.ep]:[0,.739,.694,.638][this.ep];
+    const severity=this.hard?[0,1.22,.98,1.035][this.ep]:[0,.739,.694,.638][this.ep];
     const cost=(.98+Math.min(5.4,load)+slow+.72*this.burst+(work?.36:0))*severity;
-    this.rate=this.boost*1.26-cost-gust;
+    this.rate=this.boost*1.26-cost-gust-this.chase;
     this.boost*=Math.exp(-1.25*dt);
     this.v=cap(this.v+dt*this.rate,0,this.start);
     this.low=Math.min(this.low,this.v);
+  }
+  // 桥面窄，风顺着桥灌，火一直往车尾扑。车跑多快只看汽压有没有真正送到动轮：
+  // 压力高、没漏汽、坏处少，就甩得开；放汽、漏汽、拖着故障，就被追上。
+  get pull(){ return cap((this.press-.20)/.50)*(1-.68*this.steamLoss)*(this.release?.55:1)*(this.burst>0?.2:1); }
+  bridge(load){
+    // 离得远时火顺着整段桥面卷过来，贴到车尾后只能一节一节烧，所以落后的人仍有机会，但不会停。
+    const reach=.70+.62*this.ratio;
+    return PULL*this.pull-CHASE*reach*(this.hard?1.1:1)-(this.hard?.62:.50)*Math.min(6.2,load);
   }
   step(dt, load, leak) {
     this.elapsed+=dt;this.since+=dt;this.burst=Math.max(0,this.burst-dt);
@@ -83,8 +97,9 @@ export class Sim {
     if(this.empty) this.coast+=dt;
     else {
       const vent=this.release?(this.dump?.362:.324*cap((this.press-.13)/.41)+.031):0, k=this.hard?1.15:1;
-      const heat=this.lastSpan!=null?.059:hill?.031:this.dump?(climb?.018:.074):run?.016:.012;
-      const stabilizer=this.stage<4?.22*(.50-this.press):0;
+      const heat=this.lastSpan!=null?.062:hill?.031:this.dump?(climb?.018:.074):run?.042:.012;
+      // 桥上炉膛烧得最旺，放过了头也回得来，只是那几秒火会扑近。
+      const stabilizer=this.stage<4?.22*(.50-this.press):run?.15*Math.max(0,.62-this.press):0;
       this.press=cap(this.press+dt*(heat*k+stabilizer-leak-vent));
       if(this.release) this.ventTime+=dt;
       if(this.press>=RED) this.risk+=dt;
@@ -95,22 +110,24 @@ export class Sim {
     // 换好零件或焊住裂缝后立即停止漏损，已经缩短的火距仍要靠自己追回。
     if (leak<.001 || this.empty) this.leaking=0;
     else this.leaking=cap(this.leaking+dt*(this.release ? -.75 : cap(leak/.018,0,1.45)),0,32);
-    const traction=this.traction, high=this.press>.94, hard=this.hard?.758:.376;
+    const traction=this.traction, high=this.press>.94, hard=this.hard?.86:.54;
     // 动轮跟着牵引力加减速，断汽后保留惯性。太久不接回去就会越滑越慢。
     const rpm=this.empty?Math.max(.30,.77-.018*this.coast):cap(.47+.35*traction-.026*load-(this.release?.08:0)-.09*this.burst,.33,.92);
     this.rpm+=(rpm-this.rpm)*(1-Math.exp(-dt*1.8));
     const gas=this.empty?Math.min(6,.9+.17*this.coast)+.52*this.early:(1-traction)*(hill||climb?5.4:3.8);
     const force=this.release?(hill||climb?4.25:2.85):0;
     const cost=(.81+Math.min(6.2,load)+gas+force+.97*this.burst+(high?1.05:0)+(hill?.72:0))*hard;
+    // 满载起步慢，头两段火一直咬着车尾，修得快才拉得开。
+    const wind=this.stage<3?this.hard?1.7:1.5:0;
     const gust=dt>0?9.1*Math.min(1,this.gust/dt):0;
     this.gust=Math.max(0,this.gust-dt);
-    this.rate=this.boost*1.26-cost-gust-4.65*this.steamLoss;
+    this.rate=this.boost*1.26+(run?this.bridge(load):-cost-wind-gust-4.65*this.steamLoss);
     // 末节车厢也必须离开桥面。坡后低压只能空转，放着汽等时间不算通过。
     if(this.lastSpan!=null){
       const grip=cap((this.press-.266)/.248);
-      this.lastSpan=Math.max(0,this.lastSpan-dt*6.6*grip);
+      // 汽越足过得越快。贴着红线最快，过线就爆管。
+      this.lastSpan=Math.max(0,this.lastSpan-dt*(1.1*grip+2.3*this.pull));
       this.rpm+=(.95*grip-this.rpm)*(1-Math.exp(-dt*4));
-      this.rate-=(1-grip)*6.1;
     }
     this.boost*=Math.exp(-1.25*dt);
     this.v=cap(this.v+dt*this.rate,0,START);

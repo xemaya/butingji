@@ -65,17 +65,33 @@ function spill(g,k,t,w,h){
     if(i/26>n*1.15)continue;
     const y=low?u*u*h*.86-6:h*(1.02-u*(1-u)*4*(.22+.30*q)*(.6+.5*n));
     const cx=low?x+4*Math.sin(i):x+(u-.5)*34*(i%2?1:-1);
-    g.globalAlpha=low?.95*(1-u*.5):.95;
-    g.fillStyle=low?['#c79a62','#a37a4c','#e0b980'][i%3]:['#6d4a2a','#8a6038','#543820'][i%3];
-    g.beginPath();
-    if(low){g.moveTo(cx-r,y);g.lineTo(cx-r*.2,y-r);g.lineTo(cx+r,y-r*.3);g.lineTo(cx+r*.5,y+r*.9);g.closePath();}
-    else g.ellipse(cx,y,r*1.15,r*1.6,.3*(i%3),0,TAU);
-    g.fill();g.strokeStyle='rgba(12,10,8,.6)';g.lineWidth=1;g.stroke();
+    // 水汽夹着泥浆甩出成细长水滴；掉土时是带断层面的碎石。
+    g.save();g.globalAlpha=(low?.88:.82)*(1-.62*u);
+    g.translate(cx,y);g.rotate(low?i*.48+u*4.6:(i%2?1:-1)*.35*(1-u*2));
+    const size=r*.70;
+    if(low){
+      g.fillStyle=['#85664f','#8c735c','#b09776'][i%3];
+      g.beginPath();g.moveTo(-size,0);g.lineTo(-.36*size,-size);g.lineTo(size,-size*.43);g.lineTo(size*.52,size);g.lineTo(-.52*size,.52*size);g.closePath();g.fill();
+      g.beginPath();g.moveTo(-size,0);g.lineTo(-.36*size,-size);g.lineTo(size,-.43*size);g.lineTo(size*.1,-.14*size);g.fillStyle='#ddc296b0';g.fill();
+    }else{
+      const v=1+Math.abs(2*u-1)*1.5,a=size*.76;
+      const water=g.createRadialGradient(-a*.32,-a*.26,0,0,0,a*1.21);
+      water.addColorStop(0,'#efd7b0');water.addColorStop(.33,'#986c43');water.addColorStop(1,'#392618');
+      g.scale(1,v);g.fillStyle=water;g.beginPath();g.ellipse(0,0,a,a*1.23,0,0,TAU);g.fill();
+      g.fillStyle='#dcbe927e';g.fillRect(-a*.15,-2.72*a,.93,a);
+    }
+    g.restore();
   }
   g.restore();
   if(!G.hard&&n>.45){
-    const M=G.marks.chart,L=G.hud.left,y=low?L?h*.40:Math.max(h*.36,M?M[3]+13:0):h*(L?.6:.7); // 左手修时喊话在右边，字让到左边
-    word(g,low?'▼ 头顶掉土':'▲ 脚下冒泥',w*(L?.32:.865),y,15,low?'#ffd79a':'#ffab74');
+    // 托盘推到约 78% 处；提示移到左侧，宁可换行也不能盖住辨别假表的唯一证据。
+    const M=G.marks.chart,H=G.hud,left=H.left||H.giving||H.pt&&!H.got;
+    const preferred=left?w*.29:w*.865;
+    const y=low?left?h*.38:Math.max(h*.36,M?M[3]+13:0):h*(left?.57:.66);
+    const blocks=[M,...G.marks.words].filter(Boolean);
+    const loc=[[preferred,y],[w*.28,h*.49],[w*.59,h*.33],[w*.25,h*.62]];
+    const [xx,yy]=loc.find(([x,y])=>!blocks.some(b=>hit([x-52,y-13,x+52,y+13],b)))||loc[0];
+    word(g,low?'▼ 头顶掉土':'▲ 脚下冒泥',xx,yy,15,low?'#ffd79a':'#ffab74');
   }
 }
 // 渡鸦给的图：纸上写的一行，刀盘咬出来的盖一个红章
@@ -100,7 +116,7 @@ function chart(g,w,t){
 function spin(g,w,h){
   // 假表那段不写字，只让空转的弧自己转起来
   const s=G.sim,q=G.scr(G.body.hub),v=s.rpm,loose=s.lie&&G.body.sign<-.3,mad=loose||s.light>0&&!s.park,dull=s.light<0&&!s.park;
-  const r=clamp(q.k*1.15,20,54),a=mod(G.turn*TAU/6*2.2,TAU),c=mad?'#7fd8ff':dull?'#ff6b3c':'#e9e2c8';
+  const r=clamp(q.k*1.15,20,54),a=mod(G.turn*TAU/6*2.2,TAU),c=loose?'#f1c48e':mad?'#7fd8ff':dull?'#ff6b3c':'#e9e2c8';
   g.save();g.lineCap='round';g.globalAlpha=mad||dull?1:.4;
   for(let i=0;i<(mad?4:2);i++){const b=a+i*TAU/(mad?4:2);g.beginPath();g.arc(q.x,q.y,r,b,b+.35+.5*clamp(v-.5));g.lineWidth=mad?5:3.5;g.strokeStyle=c;g.stroke();}
   g.restore();
@@ -117,7 +133,7 @@ function legs(g){
     if(on){
       const y=q.y+3*Math.sin(G.now*7);
       for(let i=0;i<2;i++){g.beginPath();g.moveTo(q.x-13,y-12+i*9);g.lineTo(q.x,y-3+i*9);g.lineTo(q.x+13,y-12+i*9);g.lineJoin='round';g.lineCap='round';g.lineWidth=8;g.strokeStyle='#2a0d06';g.stroke();g.lineWidth=4.5;g.strokeStyle='#ff5a34';g.stroke();}
-    }else if(free)text(g,'卸了载',q.x,q.y+4,14,'#8ff0c8');
+    }else if(free)text(g,'这侧能修',q.x,q.y+4,14,'#8ff0c8');
   }
 }
 export function overlay(pen){

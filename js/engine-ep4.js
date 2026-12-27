@@ -6,6 +6,7 @@ import { Ep, make } from './engine-ep.js';
 import { Core, Crack } from './faults.js';
 import { GR, TO, IW, XR } from './gear.js';
 import { Wedge, Balance, OpenGear, Relight, disposePart } from './engine-crank.js';
+import { loadAirfield } from './engine-airfield.js';
 import { Valley } from './engine-valley.js';
 
 const clear=()=>!G.faults.length && !G.cur && !G.rv;
@@ -21,10 +22,11 @@ export class Ep4 extends Ep {
   good=[230,140];
   tune={start:520,top:560,low:0,heat:[.024,.028],flip:[10,15],drain:[.87,1.05],brink:0,dead:[26,29]};
   look={rain:.42,warm:.30,wind:.20};
-  found=[{who:'partner',text:'铁楔上有个缺角的鸦印。留着它！',mood:'alert'}];
+  found=[{who:'partner',text:'钢楔上有个缺角的鸦印。留着它！',mood:'alert'}];
   completed=0;grades=[];stops=0;lostWork=0;returning=false;phaseTime=0;
   start(){
     super.start();
+    loadAirfield();
     G.hush=true;G.sim.breed=false;
     this.set('approach','堵住裂缝',.01);
     this.sinking='太低了，先稳住高度！';
@@ -38,33 +40,41 @@ export class Ep4 extends Ep {
     if(this.film)return false;
     const c=G.e.cyls[k];return !c.out && c.stuck==null;
   }
+  get repairSeconds(){
+    // 终修需要 0.76 秒合齿，加六个点火节拍和切换工具的时间。
+    // 提前收工时，给合盖、重新着火和脱离下沉留出高度。
+    const hard=G.hard, drop=hard?29:26;
+    const spark=.76*drop+(1.25+5*(hard?.68:.8)+3)*(hard?7:5);
+    const reserve=this.completed===3 ? spark+16 : (hard?64:54);
+    return Math.max(0,Math.floor((G.alt-reserve)/drop));
+  }
   get reminder(){
     if(this.film) {
       return ({
-        lights:'跑道断电了，村民正在举灯。等灯笼排成两列。',
-        approach:'落地白线到机轮下，左下角变绿时点停机。早了或晚了都能复飞。',
-        miss:'复飞时等下一对灯笼。机轮压线时再停机。',
-        taxi:'飞机正在滑行。停稳后，村医会提灯来接药。',
-        parcel:this.film.given?'村医已经收到药了。':'选机械抓钳，从药箱拖到提灯的双手，再松开。黑手套要扣药。',
+        lights:'跑道断电了，等两侧的应急灯亮起。',
+        approach:'等跑道上的白线亮绿灯，再点「着陆」。错过就复飞。',
+        miss:'等飞机重新对准跑道。白线变绿再点「着陆」。',
+        taxi:'飞机正在滑行，药箱将被送往分拣台。',
+        parcel:this.film.given?'村医已经收到药了。':'选机械抓钳，把药箱拖进带有十字标记的诊所窗口。避开渡鸦扣押口。',
         proof:'钢楔和停航令上的鸦印缺了同一个角。'
       })[this.film.phase];
     }
     if(this.phase==='probe')return '选 X 光探针，按住扫过前盖，发现裂纹就停住。';
-    if(G.rv)return '记住钢楔上缺角的鸦印。看完特写，再推回齿轮。';
-    if(this.phase==='reseat')return '阿岚正在推回齿轮，等九个缸重新点火。';
-    if(this.phase==='inside')return this.instruction || (G.alt<=230?
-      '高度已经很低了，点推回去。已经修完的部分会保留。':
-      '先看剩余秒数。点推回去可爬高，没完成的这一步下次重做。');
+    if(G.rv)return '记住钢楔上缺角的鸦印。等看清缺口，再点「点火爬升」。';
+    if(this.phase==='reseat')return '齿轮正在归位。等发动机重新点火。';
+    if(this.phase==='inside')return this.instruction || (this.repairSeconds<=3?
+      '点「点火爬升」保住高度。已完成的维修会保留。':
+      '先看剩余秒数。点「点火爬升」能拉高飞机。没做完的这一步下次重做。');
     if(this.phase==='rise'&&!G.open_().length)return '正在爬高。等高度接近 500 米再抽齿轮。';
     if(this.phase==='pull')return '准备好后，选抓钳把齿轮向外拖出来。发动机一停就掉高度。';
-    if(this.phase==='spark')return '换冲击扳手，每次合圈只敲一下。点亮六缸就能重新飞起来。';
+    if(this.phase==='spark')return '换冲击扳手。等圈合拢敲一下，敲中六次就能起飞。';
     if(this.phase==='settled')return '曲轴修好了，正在找跑道。';
     return '';
   }
   meter(){
     if(this.film)return this.film.meter();
     const height=G.alt;
-    return {v:height,bar:height/G.sim.U.top,low:height<this.warn,drop:!G.gearsIn||G.sim.lag>0};
+    return {v:height,bar:height/G.sim.U.top,low:!this.stop&&height<this.warn,drop:!this.stop&&(!G.gearsIn||G.sim.lag>0)};
   }
   // 开盖等候和回推爬升有不同代价。救援针只让劣化暂停，抽出齿轮没有额外升力。
   env(e){
@@ -81,10 +91,10 @@ export class Ep4 extends Ep {
       e.base=-(G.hard?7:5);s.bank=0;return;
     }
     if(this.phase==='rise'){
-      e.base=G.all_().length?-3-Math.max(0,this.phaseTime-11)*.32:31;
+      e.base=G.all_().length?-3-Math.max(0,this.phaseTime-11)*.32:47;
     }else if(this.phase==='pull') {
       e.wait=false;
-      e.base=this.phaseTime<14?31:-Math.min(26,3+(this.phaseTime-14)*.72);
+      e.base=this.phaseTime<10?39:-Math.min(26,3+(this.phaseTime-10)*.72);
     }else if(this.phase==='settled'){
       e.base=14;
     }else{
@@ -103,25 +113,25 @@ export class Ep4 extends Ep {
       if(this.phaseTime>15)G.goal='快抽齿轮';
       this.instruction=!ready && !G.hard && !G.cur && this.phaseTime<10?'等高度够了再抽':'';
     }
-    if(this.phase==='inside' && G.alt<=230 && !this.urgent && G.hud.one){
-      this.urgent=true;G.warned=1;A.alarm();G.hud.buzz([20,50,30]);G.yell('高度不够，快推回去！','panic');
+    if(this.phase==='inside' && this.repairSeconds<=3 && !this.urgent && G.hud.one && !this.stop && !this.returning && this.completed<4){
+      this.urgent=true;G.warned=1;A.alarm();G.hud.buzz([20,50,30]);G.yell('高度不够了！点「点火爬升」','panic');
     }
     if(this.phase==='spark'&&this.pulse){
       G.goal='点火 '+this.pulse.hit+'/6';
       G.progress=.62+.19*this.pulse.hit/6;
     }
     if(this.phase==='rise'&&G.alt>=375)G.warned=0;
-    if(this.phase==='inside' && this.urgent)G.goal='推回去爬高';
+    if(this.phase==='inside' && this.urgent && this.completed<4)G.goal='快点火爬升';
     const count=this.completed;
     if(this.phase==='inside'&&!this.urgent)G.goal='已修 '+count+'/4';
   }
   draw(p){
     if(this.film){this.film.draw(p.g);return;}
-    if(this.phase!=='inside'||!G.hud.one||G.hud.calling||G.rv||this.returning)return;
+    if(this.phase!=='inside'||this.completed===4||!G.hud.one||G.hud.calling||G.rv||this.returning)return;
     const b=G.hud.box.solid[5],g=p.g;
-    const secs=Math.ceil(Math.max(0,G.alt-(G.hard?39:30))/(G.hard?29:26));
+    const secs=this.repairSeconds;
     if(G.hud.pals&&G.hud.sayT>0&&!G.hud.left)return;
-    plaque(g,Math.max(b.l+52,(b.l+b.r)/2),b.t-18,'还可修 '+secs+' 秒',secs<=7?'#ff8365':amber);
+    plaque(g,Math.max(b.l+52,(b.l+b.r)/2),b.t-18,this.urgent?'立即点火爬升':this.stop?'等你点火':'可再修 '+secs+' 秒',secs<=3?'#ff8365':amber);
   }
   mini(g) {
     const W=G.hud.o.mini[0],C=W/2,P=this.pulse;
@@ -151,23 +161,25 @@ export class Ep4 extends Ep {
     yield 1;
     const seam=make('Seam',[2]);
     this.yell('先堵窗缝，里面在喷火！','alert',()=>!seam.done);
-    if(this.first('parcelWeld')){this.tell('parcelWeld');yield .75;yield* this.hand(seam,TO,'沿缝焊住，再涂液氮。');}
+    if(this.first('parcelWeld')){this.tell('parcelWeld');yield .75;yield* this.hand(seam,TO,'焊住裂缝，再用液氮来回喷。');}
     yield clear;
     G.progress=.07;
     if(!G.hard && !s.flips && !this.told.postWind) {
       this.tell('postWind');
       s.T[s.lee]=.88;
       const side=s.lee;
-      h.lesson({text:side?'右侧发烫，点吹右边':'左侧发烫，点吹左边',done:()=>s.side===side&&s.T[side]<.62,
-        after:side?'右边降温了，吹回左边':'左边降温了，吹回右边'});
-      yield ()=>!h.les;
+      // 一次按键就放行。降温和下一处抢修同步，不等玩家再切回原档。
+      yield* this.key(side?'右侧发烫，点「冷却右侧」':'左侧发烫，点「冷却左侧」');
+      yield ()=>s.side===side||!h.les;
+      h.les=null;
+      yield .45;
     }
     const fire=make('Fire',[s.lee?3:7]);
     this.yell('火窜到隔壁了！','alert',()=>!fire.done);
     yield clear;yield .7;
     this.set('probe',G.hard?'查曲轴':'探针查曲轴',.13);G.strike();G.mile=4;
     G.add(new Core(0));
-    this.mate('九个缸都在响，拿探针查前盖。','alert',()=>!!G.scan);
+    this.mate('九缸都亮了，拿探针查前盖。','alert',()=>!!G.scan);
     if(!G.hard)h.flash(XR,'ask');
     yield clear;
     G.yell('曲轴裂了，得把齿轮抽出来！','panic');
@@ -184,14 +196,14 @@ export class Ep4 extends Ep {
     yield ()=>this.gear.done;
     this.stops++;this.urgent=false;this.returning=false;
     G.sim.bank=0;G.warned=0;G.hud.sayT=0;
-    this.sinking='要撞山了，快推回去！';
+    this.warn=1;this.sinking='要撞山了，快点火爬升！';
     G.failText='停机太久，没能拉起机头';
     this.set('inside','打开曲轴箱',.21+.1*this.completed);
     yield .7;G.go('crank',.62);yield .5;
     this.allowReturn();
   }
   allowReturn(){
-    G.hud.once('推回去',()=>{
+    G.hud.once('点火爬升',()=>{
       if(G.rv||G.hud.calling){this.allowReturn();return;}
       this.returning=true;
       // 从用户主动按键起立即收回工具。放弃的这一步不计分。
@@ -215,7 +227,7 @@ export class Ep4 extends Ep {
       f.label=['拔出钢楔','焊左侧裂缝','焊右侧裂缝','拧紧平衡块'][i];
       this.task=f;G.progress=.22+i*.1;
       if(i===0)this.mate('抓钳夹住钢楔，往外拔。','alert',()=>!f.done);
-      else this.mate('高度不够就推回去。修好的能保留。','alert',()=>G.alt>230&&!f.done);
+      else this.mate('点火爬升，保留已修好的部分。','alert',()=>this.repairSeconds>3&&!f.done);
       yield ()=>f.done||this.returning;
       if(!f.done){this.abandon(f);break;}
       this.grades.push(f.qs.at(-1)||2);
@@ -225,8 +237,8 @@ export class Ep4 extends Ep {
       if(i===0){
         this.restoreSeal();
         if(!this.returning){
-          this.instruction='点推回去，让裂缝转到正面';
-          G.yell('再转半圈才能看清。点推回去！','alert');
+          this.instruction='点火爬升，下次修背面裂缝';
+          G.yell('钢楔已拔出，点「点火爬升」。','alert');
           if(this.first('returnGear')){this.tell('returnGear');this.stop=true;}
         }
         yield ()=>this.returning;
@@ -240,7 +252,7 @@ export class Ep4 extends Ep {
   }
   *climb(){
     const e=G.e;
-    this.sinking='快把机头拉起来！';
+    this.warn=108;this.sinking='快把机头拉起来！';
     this.set('reseat','正在点火',.22+.10*this.completed);
     G.cancel();G.shy=true;G.go('open',.55);G.tween(e,'gearOut',0,1.12);A.creak();
     yield 1.15;G.revive();yield* G.lid(false);G.go('all',.74);yield .62;
@@ -263,11 +275,11 @@ export class Ep4 extends Ep {
     G.gearsIn=true;s.T=[.30,.30];s.bank=0;G.warned=0;this.warn=65;
     G.failText='错过了点火节拍，飞机失去高度';
     this.sinking='看准合圈那一下！';
-    this.instruction='每次合圈敲一下';
+    this.instruction='圈合拢时，敲一下';
     if(!G.hard)G.hud.flash(IW,'ask');
     yield clear;
     this.misses=this.pulse.missed;this.pulse=null;
-    G.revive();G.yell('九缸全响！去送药！','joy');this.look.rain=.09;this.look.warm=.85;
+    G.revive();G.yell('六缸点着了！能降落了！','joy');this.look.rain=.09;this.look.warm=.85;
     this.set('settled','飞向跑道',.83);yield* G.lid(false);G.go('all',1.25);yield 1.95;
     G.mini=null;
   }
@@ -297,7 +309,7 @@ export class Ep4 extends Ep {
     result.rank=v>=.90&&clean?'S':v>=.76?'A':v>=.58?'B':'C';
     result.v=v;
     result.score=G.score=Math.round(v*14800+clamp((126-G.time)/36)*1200);
-    const advice=this.film.mistakes?'药箱交给提灯的手':this.film.laps?'等白线到机轮下再停机':
+    const advice=this.film.mistakes?'认准诊所的十字灯':this.film.laps?'机轮压线时点着陆':
       this.misses>1?'等圈合拢再落锤':this.lostWork?'开工前先看剩余秒数':extra?'试试三次停机内修完':
       height<.73?'低于 230 米先爬高':'焊缝贴着线走';
     result.text='停机 '+this.stops+' 次';

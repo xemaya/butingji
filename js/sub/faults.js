@@ -74,7 +74,7 @@ export class Wheel extends Leak { // 撞歪的舱门：手轮拧动了门才开�
   flow() { return this.q0 * (1 - this.p * .8); } part() { return this.node; } jet() { return { p: this.hole().add(V(.10, -.16, .02)), n: this.dir, q: this.flow() / .06 }; }
 }
 export class Rack extends Fault { // 倒下来的架子压着人：气压枪往前推顶起来，抓钳拖开
-  constructor(k, pos, node) { super({ k, label: '架子压住腿', cause: '撞倒的架子', w: 1.6, pos, steps: [{ ...PUSH, oil: 'air', h: '往前推，顶起来' }, { k: GR, m: 'pull', d: 100, way: 0, h: '往右拖开' }] }); this.node = node; this.n0 = node.position.clone(); this.r0 = node.rotation.z; } // 公用手势会写 p0，原位另起名字
+  constructor(k, pos, node) { super({ k, label: '架子压住舱', cause: '撞倒的架子', w: 1.6, pos, steps: [{ ...PUSH, oil: 'air', h: '往前推，顶起来' }, { k: GR, m: 'pull', d: 100, way: 0, h: '往右拖开' }] }); this.node = node; this.n0 = node.position.clone(); this.r0 = node.rotation.z; } // 公用手势会写 p0，原位另起名字
   fx() { } on() { if (!this.st) { this.node.rotation.z = this.r0 * (1 - .75 * this.p); this.node.position.y = this.n0.y + .15 * this.p; } }
   put(p) { if (this.st) this.node.position.copy(p ? this.node.parent.worldToLocal(p.clone()) : V(this.n0.x, this.n0.y + .15, this.n0.z)); } gone() { this.node.visible = false; }
 }
@@ -163,7 +163,7 @@ const COLD = 8, BEAT = 2; // 钢球冻缩以后几秒里要夹出来；老周多
 export class Core extends Hidden(Fault) { // 主阀：找出哪只阀芯不到底，拧开盖子（老周拉总闸），冻缩里面的钢球，夹出来
   constructor() {
     const S = L.spools, i = spool0 = pick(4, spool0), at = j => V(CORE.x + S.x[j], CORE.y + S.y, S.z + .06), pos = at(i); super({ k: -1, i0: i, boss: 1, blind: 1, view: 'core', label: '四个舱都在进水', cause: '主阀的阀芯被顶住了', w: 4, cold: 0, pos, steps: [{ k: XR, m: 'scan', h: '' }, { k: IW, m: 'turn', dir: -1, n: 2, h: '逆时针画圈' }, { k: LN, m:'paint', v: .42, h: '涂满，让它冷缩' }, { k: GR, m: 'pull', d: 110, k2: .7, t: [3, 5, 8], h: '夹出来' }] });
-    this.x = new Xray(this, { view: 'core', kind: 'core', a: at(0), b: at(3), pos, half: .13, near: .16, keep: .105, hint: '四个舱都通着主阀，拿X光探针照。', hint2: '看哪只阀芯推不到底。', beat: v => { this.loud = v; } });
+    this.x = new Xray(this, { view: 'core', kind: 'core', a: at(0), b: at(3), pos, half: .13, near: .16, keep: .105, hint: '四个舱都通着主阀，拿X光探针照。', hint2: '横扫四只阀芯，找卡住的那只。', beat: v => { this.loud = v; } });
   }
   fx(e) { if (this.st < 2) e.seep = .030; else { e.sea = true; e.black = true; } }
   a() { return this.jaw && this.st === 3 ? this.jaw.clone() : this.hole(); } hole() { return this.pos.clone().add(V(0, 0, this.st > 1 ? -.05 : 0)); } part() { return G.boat.n['lid' + this.i0]; }

@@ -1,7 +1,7 @@
 // 第三章。每场独立发车，同一难度对手走同一条线。门槛按冲线差，单位米。
 export const RACES = [
   { id:1, title:'八缸齐鸣', laps:3, brief:'小野替父复赛。渡鸦说，八号车根本撑不到终点。', goal:'入弯减速，出弯加速，拔断线防串火。', ending:'点火线是被剪断的。断口上有一层紫漆。', heat:1, pace:.843, hardPace:.846, medals:[20,54,115], hardMedals:[12,37,80] },
-  { id:2, title:'沸点', laps:4, brief:'水箱破了。飞来的碎片也沾着同样的紫漆。', goal:'减速泄压，趁停喷焊补。', ending:'紫漆来自渡鸦车检台。小野要看父亲的原始车检单。', heat:1.14, pace:.844, hardPace:.851, medals:[15,52,134], hardMedals:[10,36,82] },
+  { id:2, title:'沸点', laps:4, brief:'水箱破了。飞来的碎片也沾着同样的紫漆。', goal:'减速泄压，趁停喷焊补。', ending:'紫漆来自渡鸦车检台。小野要看父亲的原始车检单。', heat:1.14, pace:.844, hardPace:.845, medals:[15,52,134], hardMedals:[10,36,82] },
   { id:3, title:'死亡左弯', laps:4, brief:'车检单写着油路正常。每到左弯，指针却跌到底。', goal:'查油路，左弯稳油压。', ending:'挡片固定孔被锉长了。父亲当年也在这个弯失控。', heat:1.04, pace:.856, hardPace:.868, medals:[12,39,84], hardMedals:[9,26,53] },
   { id:4, title:'移动维修站', laps:4, brief:'渡鸦封站，小野挂上维修车边拖边修。', goal:'熄火拆盖，点火追车。', ending:'被藏进缸里的渡鸦封签号，对上了父亲的车检单。', heat:1.08, pace:.849, hardPace:.857, medals:[12,38,80], hardMedals:[8,21,46], pit:true },
   { id:5, title:'最后五圈', laps:5, brief:'渡鸦要收回证物。冠军可以在直播席当众申诉。', goal:'减速护带，紫锁一出优先拆。', ending:'小野亮出了封签。裁判重审旧案，父亲的成绩恢复了。', heat:1.09, pace:.833, hardPace:.838, medals:[8,32,82], hardMedals:[5,18,51] },

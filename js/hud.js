@@ -111,7 +111,17 @@ export class Hud {
       this.end.querySelector('.h-row button:last-child').before(choose);
       press(choose, out(()=>{returnToPicker=true;H.quit();}));
     }
+    // 注油是可选动作。返回和换工具都只收起气压枪，绝不替玩家用掉一针。
+    const withdraw=this.e.withdraw=make('button','h-withdraw','取消注油',{'aria-label':'取消注油，返回全景'});
+    withdraw.hidden=true;this.root.append(withdraw);
+    press(withdraw,()=>{if(this.grip.t?.aid&&!this.grip.t.done)this.back();});
     press(this.e.pz, () => this.pause(true)); bindDelivery(this); press(this.e.act, () => this.live() && H.act && H.act()); press(this.e.cards, v => { const b = v.target.closest('button'); if (b && b.t && this.live()) {
+      const rect=b.getBoundingClientRect();
+      if(v.clientY>rect.bottom && !this.grip.t && H.ready()){
+        const spot=this.reading?.spots?.find(s=>s.t && !s.t.done && !s.t.dead &&
+          hyp(s.x-v.clientX,s.y-v.clientY)<=(s.r||20));
+        if(spot){this.hit(spot.t);return;}
+      }
       H.see(b.t);
       if(!this.hard && b.t.blind && b.t.x && this.tool!==4){
         this.flash(4,'ask'); if(this.sayT<=0) this.say('外面看不到，试试探针。','alert');
@@ -131,11 +141,24 @@ export class Hud {
     this.bind(); shell.watch(() => this.room()); new ResizeObserver(() => this.room()).observe(this.app); this.room();
   }
   live() { return this.on && !this.paused && this.host.live(); }
+  // 牌子只移动镜头。aim 会松开上一处，保留修理进度，不替玩家把工具装到下一处。
+  // 换件、注油或另一根手指还在操作时，保护当前的动作。
+  canInspect(f) {
+    if (!f || f.done || f.dead || !this.host.ready()) return false;
+    const old = this.grip.t;
+    if (!old) return true;
+    if (old === f || this.grip.touch || this.les || this.calling || this.one) return false;
+    if (old.aid || this.got) {
+      if (this.sayT <= 0) this.say(old.aid ? '先取消注油，或换工具。' : '装好零件，或换工具放回。');
+      return false;
+    }
+    return true;
+  }
 
   // ================= 点按规则 =================
   // 1 点工具只是拿起来。咬着东西时换工具：松开，镜头不动，等下一次点
   pick(k) {
-    const H = this.host; if (!this.live() || H.looking && H.looking()) return; if (k === this.tool) { H.repick && H.repick(k); return; } if (this.grip.t) H.loose(true); if (this.got && k !== this.o.parts) H.give(); this.tool = k; if (H.picked) H.picked(k); else this.buzz(8);
+    const H = this.host; if (!this.live() || H.looking && H.looking()) return; if (k === this.tool) { H.repick && H.repick(k); return; } if (this.grip.t) H.loose(!this.grip.t.aid); if (this.got && k !== this.o.parts) H.give(); this.tool = k; if (H.picked) H.picked(k); else this.buzz(8);
   }
   // 2 点坏处：工具对就咬住；不对，手里这件弹一下，该用的那件闪一下
   hit(t) {
@@ -275,8 +298,23 @@ export class Hud {
     }
     this.e.veil.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
   }
-  tapPal() { if(this.P?.steer)return; if(this.palBusy && !this.one){this.buzz(10);return;} if (this.now - (this.oneT ?? -9) < .35) return; const o = this.one; if (!o) { this.hold(this.P.flip ? !this.held : true); return; } this.once(); this.buzz([16, 30, 40]); o.f && o.f(); } // 刚换过字的一小会儿不认，免得连着点
-  once(text, f) { if (!this.P || !text && !this.one) return; if (text) this.hold(false); this.one = text ? { text, f } : null; this.oneT = this.now; this.e.pal.classList.toggle('once', !!text); this.palText(); }
+  tapPal(){
+    if(this.P?.steer)return;
+    if(this.palBusy&&!this.one){this.buzz(10);return;}
+    const o=this.one;
+    // 突发警报和专用按钮同步生效。刚刚切过档或仍在按住旧键时保留防连点。
+    if(!o?.instant && this.now-(this.oneT??-9)<.35)return;
+    this.lastPalPress=this.now;
+    if(!o){this.hold(this.P.flip?!this.held:true);return;}
+    this.once();this.buzz([16,30,40]);o.f?.();
+  }
+  once(text,f,instant=false){
+    if(!this.P||!text&&!this.one)return;
+    const ready=instant&&this.pid==null&&this.now-(this.lastPalPress??-9)>=.35;
+    if(text)this.hold(false);
+    this.one=text?{text,f,instant:ready}:null;
+    this.oneT=this.now;this.e.pal.classList.toggle('once',!!text);this.palText();
+  }
   palText() { const b = this.e.pal, P = this.P, t = this.one ? this.one.text : this.palBusy ? this.palBusy : P.flip ? P.flip[this.held ? 0 : 1] : P.text; b.lastChild.textContent = t; b.setAttribute('aria-label', P.name + (P.flip || this.one ? '：' : '：按住') + t); }
   face(m) { const u = this.look(this.P.face, m); if (this.faced !== u) { this.faced = u; this.e.pal.querySelector('img').src = u; } }
   hold(on) { // 按住就做，松手就停。按不动的时候他会说为什么
@@ -350,7 +388,7 @@ export class Hud {
         if(this.sayT<=0)this.say('没有亮圈，用探针找。');
       }
       if(d.hunt && !G.touch && this.scanning==null && this.sayT<=0) {
-        this.scanning=1;this.say(d.hunt.what==='rods'?'按住画圈，找弯杆。':'对准坏处，停住。');
+        this.scanning=1;this.say(d.hunt.what==='rods'?'按住画圈，找弯杆。':d.hunt.kind==='face'?'按住机件滑，黄框亮了别松手。':'对准坏处，停住。');
       }
       if(!this.freePump) this.fogHint=false;
       else if(!this.fogHint && !G.touch && this.sayT<=0 && d.fog.at?.some(q=>q.v>.53)) {
@@ -360,7 +398,9 @@ export class Hud {
      if (this.lines && !this.paused && (this.lineT += dt) > this.lineD) this.nextLine(); g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.W, this.H); if (!this.on) return; const cls = (e, c, on) => e.classList.toggle(c, on);
     this.reading=d;
     this.set('scanning',!!d.hunt,active=>this.root.classList.toggle('scanning',active));
+    this.set('probeHeld',!!d.hunt && !!this.grip.touch,active=>this.root.classList.toggle('probe-held',active));
     const cue=G.t||d.tip?.target;
+    E.withdraw.hidden=!(G.t?.aid && !G.t.done && !this.calling && !this.les && !this.paused);
     this.score(this.paused?'paused':this.calling||this.les?'brief':
       d.hunt || cue?.s?.m==='tap' || d.seeing ? 'listen':
       d.instruction?'instruction':G.t?'work':d.low?'alarm':'play');
@@ -378,7 +418,7 @@ export class Hud {
       const name=frozen?'':d.measure??GUIDE[this.log.id].meter;
       this.set('meter',name,label=>E.title.textContent=label);
     }
-    this.set('freeze',frozen,on=>E.num.classList.toggle('restored',on));
+    this.set('freeze',frozen,on=>{E.num.classList.toggle('restored',on);E.v.hidden=on;});
     this.set('v', Math.round(d.main), v => { E.v.textContent = v; }); this.set('unit', frozen ? '缓冲 '+Math.ceil(d.shots.v*5)+' 秒' : d.unit ?? this.o.unit ?? '', v => { E.unit.textContent = v; }); this.set('low', !!d.low, v => cls(E.num, 'low', v)); this.set('bar', Math.round(clamp(d.bar ?? 1) * 200), v => E.bar.style.setProperty('--p', v / 2 + '%'));
     if (d.rateLabel || Math.floor(this.now * 4) !== this.q4) {
       this.q4 = Math.floor(this.now * 4);

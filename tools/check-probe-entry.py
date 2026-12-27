@@ -15,7 +15,7 @@ opts = harness["opt"]
 out = opts.out
 cases = ['engine-4', 'v8-3', 'v8-4', 'v8-2', 'rocket-2', 'sub-4']
 trials = [f'{k}-{mode}' for k in cases for mode in ('early', 'late')]
-trials += ['engine-4-delay', 'engine-4-before', 'v8-3-near', 'engine-4-pause']
+trials += ['rocket-2-center','engine-4-delay', 'engine-4-before', 'v8-3-near', 'engine-4-pause']
 run = """async ({m, mode}) => {
   const {Player} = await import('/tools/test/play.js');
   const p = new Player(window, {side:1, raceCrew:m==='v8'});
@@ -65,7 +65,15 @@ run = """async ({m, mode}) => {
         await p.tool(4);
         q.push(state());
         await step(mode==='before'?190:105);
-        q.push(state());
+        if(mode==='center'){
+          // Simulate a first-time player starting on the visible pump, not on the off-hand guide.
+          const scan=G.scan.x, S=scan.span;
+          if(!S.c) throw Error('expected the pump inspection face');
+          const x=(S.b.x+S.c.x)/2, y=(S.b.y+S.c.y)/2;
+          p.thumb.down(x,y);await step(12);
+          const scope=scan.q;
+          q.push({...state(),held:scan.held,offset:scope?Math.hypot(scope.x-x,scope.y-y):null});
+        } else q.push(state());
       }
       throw exit;
     }
@@ -100,6 +108,8 @@ with sync_playwright() as pw:
             ok = ok and path[1]['ask']==4 and path[2]['ask']!=4
         else:
             ok = ok and path[2]['tool']==4 and path[2]['xray'] and path[2]['camera']==path[2]['view']
+        if mode=='center':
+            ok = ok and path[-1].get('held') and path[-1].get('offset') is not None and path[-1]['offset'] <= 30
         if mode=='before':
             ok = ok and not path[0].get('name')
         if mode=='early' and machine=='engine':

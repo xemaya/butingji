@@ -44,11 +44,22 @@ export class Ep {
   // 同一刻只催一件事：手上正修着、正有人说话，键旁边就不出字；除非再不换就要输（act 里写 now）
   hush(a) { if (a && a.advice && !a.now && (this.G.cur || this.G.close || this.G.hud.sayT > 0)) a.advice = ''; return a; }
   // 零件旁边的大字：往空的那边让开，不盖住圈。side 1 放下面，-1 放上面
-  tag(t, p, q = 1, side = p.y > .3 ? 1 : -1) { const G = this.G, v = p.clone(); G.hud.note(() => { const s = G.scr(v); return { x: s.x, y: s.y + (side > 0 ? 142 : -6) }; }, t, q); }
+  // 镜头推近的时候，那一点常常在画面外：在外面就写在画面当中靠上，不让界面把字挤到头像和工具栏上
+  tag(t, p, q = 1, side = p.y > .3 ? 1 : -1) {
+    const G = this.G, v = p.clone(); G.hud.note(() => {
+      const s = G.scr(v), B = G.hud.box, y = s.y + (side > 0 ? 142 : -6); if (!B) return { x: s.x, y }; if (!G.cur) return { x: s.x, y: Math.min(y, B.solid[3].t + 40) }; // 矮屏上不落到工具栏后面
+      const Z = B.bite, w = t.length * 14 + 12; return s.x > Z.l + w && s.x < Z.r - w && y > Z.t + 100 && y < Z.b + 40 ? { x: s.x, y } : { x: B.W / 2, y: Z.t + 88 };
+    }, t, q);
+  }
+  // 眼下只有左下角的键管用，他却去点别处：键抖一下，从手指拉一条线到键上，再说一句该点哪个
+  point(x, y, t) { const G = this.G, h = G.hud, b = h.e.pal; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); h.buzz([14, 40, 14]); A.click(.6); this.pt = { x, y, t: 1 }; if (t) this.say(t, 'alert', this.flip()); }
+  pointer(p) { const q = this.pt, h = this.G.hud, k = h.box && h.box.solid[5]; if (!q || !k || this.hard) return; const G = this.G; if ((q.t -= Math.min(.1, G.now - (q.n ?? G.now))) <= 0) { this.pt = null; return; } q.n = G.now; const X = (k.l + k.r) / 2, Y = (k.t + k.b) / 2, d = Math.hypot(X - q.x, Y - q.y) || 1, u = (X - q.x) / d, v = (Y - q.y) / d, e = Math.max(0, d - 52), W = [{ x: q.x, y: q.y }, { x: q.x + u * e, y: q.y + v * e }], a = Math.min(1, q.t * 2.5), z = W[1], w = [{ x: z.x - u * 15 - v * 11, y: z.y - v * 15 + u * 11 }, z, { x: z.x - u * 15 + v * 11, y: z.y - v * 15 - u * 11 }]; line(p, W, '#0c1413', .7 * a, 10); line(p, W, GO, a, 5, [15, 11], -G.now * 160); line(p, w, '#0c1413', .7 * a, 10); line(p, w, GO, a, 5); }
+  // 该点键的时候，键外面跟着一圈往外扩的光。能点的地方才画圈
+  ring(on) { const b = this.G.hud.e.pal; if (this.rg !== !!on) { this.rg = !!on; b.classList.toggle('ask', this.rg); } }
   // 赢了：剩下的坏处一起收干净
   clean() { const G = this.G; for (const f of G.faults) if (!f.done && !f.dead) { f.dead = true; f.gone && f.gone(); } G.faults = []; }
   add(f) { this.G.faults.push(f); f.born && f.born(); return f; }
-  dispose() { if (this.dg && this.dg.el) this.dg.el.style.translate = ''; this.root.removeFromParent(); this.root.traverse(o => { if (o.geometry) o.geometry.dispose(); for (const m of [].concat(o.material || [])) { if (m.map) m.map.dispose(); m.dispose(); } }); this.gone && this.gone(); }
+  dispose() { this.ring(false); if (this.dg && this.dg.el) this.dg.el.style.translate = ''; this.root.removeFromParent(); this.root.traverse(o => { if (o.geometry) o.geometry.dispose(); for (const m of [].concat(o.material || [])) { if (m.map) m.map.dispose(); m.dispose(); } }); this.gone && this.gone(); }
 }
 
 // 把这些点一起放大到碰上界面或屏幕边为止。P 是 [x, y, 半径, z]，at 是对着哪一点看
@@ -56,6 +67,11 @@ export function fit(h, P, at, R = 20) {
   const B = h.box, w = B.W, H = B.H, Q = B.solid, tx = .05, ty = .08, ok = (x, y, s) => P.every(c => { const z = c[3] || 0, u = c[0] - at[0], v = c[1] - at[1], e = s / (1 - (z + u * tx + v * ty) * s * .65 / H), X = x + (u - z * tx) * e, Y = y - (v - z * ty) * e, r = Math.max(R, (c[2] || 0) * e); return X - r > 0 && X + r < w && Y - r > 0 && Y + r < H && Q.every(q => Math.hypot(Math.max(q.l - X, 0, X - q.r), Math.max(q.t - Y, 0, Y - q.b)) > R); });
   let b = { x: w / 2, y: H / 2, s: 1 }; const scan = (x0, x1, y0, y1, d) => { for (let x = x0; x <= x1; x += d) for (let y = y0; y <= y1; y += d) if (ok(x, y, b.s * 1.004)) { let a = b.s, c = 600; for (let i = 0; i < 12; i++) { const m = (a + c) / 2; ok(x, y, m) ? a = m : c = m; } b = { x, y, s: a }; } }, n = Math.max(10, w / 70); scan(w * .15, w * .85, H * .2, H * .85, n); scan(b.x - n, b.x + n, b.y - n, b.y + n, n / 4); return b;
 }
+// ---- 往外拔的两种：箭头说的和手上要做的是一回事 ----
+// 往哪边都拔得掉的：箭头轮着指四周，话里不说方向
+export const any = (s, G) => Object.defineProperty(s, 'way', { enumerable: true, configurable: true, get: () => [0, -1, 2, 1][Math.floor(G.hud.now * 1.4) % 4] * Math.PI / 2 });
+// 只能往一边走的（s.way）：只认顺着箭头的那一份，横着拖、反着拖都不动，手里顶一下，再写一遍往哪边。返回换算过的手指位置
+export function rail(f, x, y, t) { const G = f.E.G, h = G.scr(f.hole()), c = Math.cos(f.s.way), s = Math.sin(f.s.way), X = x - h.x, Y = y - h.y, u = Math.max(0, X * c + Y * s), n = G.now; if (u < 14 && Math.hypot(X, Y) > 44 && !(n - (f.no_ ?? -9) < 1)) { f.no_ = n; G.note(t, f.a(), 1); G.hud.buzz([14, 40, 14]); A.slip(); } G.vp = { x: h.x + c * u, y: h.y + s * u }; return [G.vp.x, G.vp.y]; }
 // ---- 几样共用的画法，画在界面那层 ----
 // 盖在画面上的线让开左上角的数字、故障牌和右上角的小图：先 keep，画完 p.g.restore()
 export function keep(p) { const g = p.g, h = p.h, B = h.box; g.save(); if (B) for (const q of B.solid.slice(0, 3)) { if (q === B.solid[1] && !(h.ord && h.ord.length)) continue; /* 没有故障牌，那块就是空的 */ g.beginPath(); g.rect(-9, -9, h.W + 18, h.H + 18); g.rect(q.l - 6, q.t - 6, q.r - q.l + 12, q.b - q.t + 12); g.clip('evenodd'); } }

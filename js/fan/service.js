@@ -52,6 +52,18 @@ function mounts(b,P){
   a.add(P.dark,Z(X,Y,Z0-.057,.181,.026));
   b.jam=put(mg([Z(.018,-.022,.018,.177,.093,7),B(-.105,.11,.03,.14,.115,.156,.027)]),P.iron,L.jam);
   b.lip=put(mg([B(-.012,.001,.001,.35,.098,.113,.027),at(B(0,0,0,.154,.34,.083,.028),-.072,.14,.018,0,0,.48)]),P.bronze,L.lip);
+  // 网绳斜着交叉，边上一圈粗绳，坠着三个铅坠。原点在夹钳咬住的绳结上
+  const cord=[],W=.74,H=1.06,lean=(u,v)=>V(-.13+u*W,-v*H+.50+.07*Math.cos(u*6),.20+.05*Math.sin(u*5+v*4));
+  const run=(f,r)=>cord.push(tube(Array.from({length:7},(_,i)=>f(i/6).toArray()),r,14,5));
+  // 两组斜绳交叉成菱形格，伸出边的那段截掉
+  for(let i=-2;i<=4;i++)for(const d of [1,-1])for(let j=0;j<4;j++){
+    const at=t=>{const v=(j+t)/4,u=i/4-.5+v*.5;return [d*u,v];},[a]=at(0),[b]=at(1);
+    if(Math.max(Math.abs(a),Math.abs(b))<=.51)run(t=>lean(...at(t)),.019);
+  }
+  for(const v of [0,1])run(t=>lean(-.5+t,v),.034);
+  for(const u of [-.5,.5])run(t=>lean(u,t),.026);
+  for(const u of [-.45,0,.45]){const q=lean(u,1.03);cord.push(Z(q.x,q.y,q.z,.055,.10,8));}
+  b.net=put(mg([...cord,B(0,0,.20,.15,.15,.13,.03)]),P.iron,L.net);
   b.seams=new Seams(g,{r:.030,max:96});a.bake();
 }
 
@@ -136,11 +148,11 @@ export const service={
     this.wheels.forEach(w=>w.visible=true);
   },
   reset(){
-    this.release();this.seams.clear();this.spill(0);this.fill(1);
-    for(const k of ['lock','gate','jet','seal','port','plug','oil','jam','lip']){
+    this.release();this.broken.visible=true;this.seams.clear();this.spill(0);this.fill(1);
+    for(const k of ['lock','gate','jet','seal','port','plug','oil','jam','lip','net']){
       const q=this[k];q.position.set(...L[k]);q.material.emissive.setRGB(0,0,0);q.rotation.set(0,0,0);
     }
-    for(const k of ['box','vanes','weight','dock','tag','stations','lip','jam'])this[k].visible=false;
+    for(const k of ['box','vanes','weight','dock','tag','stations','lip','net','jam'])this[k].visible=false;
   },
   window(on,f){
     this.box.visible=!!(on&&f&&!f.final);
@@ -168,6 +180,9 @@ export const service={
             life:rnd(.22,.54),c:[4.1,.91,.18],a:.78,s0:.283*k,s1:.06});
         }
         if(Math.random()<dt*14*k)fx.smoke(p,1,.08,{vx:3.11,vy:.78,vz:.4,w:0,life:.54,a:.52,s1:.35});
+      }else if(f.id==='jam'&&f.st===0&&Math.random()<dt*22*k){
+        // 烧红的铁片冒着火星和烟，一看就知道要先降温
+        const p=f.hole();fx.spark(p,1,1.1,[4,1.1,.2]);if(Math.random()<.5)fx.smoke(p,1,.05,{life:.6,a:.45,s1:.3});
       }else if(f.id==='lock'&&Math.random()<dt*19*k){
         fx.steam(f.hole(),1,{vx:1.08,vy:.53,vz:.39,w:0,life:.42,a:.29,s0:.051,s1:.29});
       }else if(f.wet&&!f.st&&Math.random()<dt*8*k){

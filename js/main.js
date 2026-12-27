@@ -1,3 +1,4 @@
+import { makeEvidence } from './engine-evidence.js';
 import { FrameBudget, skipIdle, resting } from './pace.js';
 // 启动、主循环、灯光、手里的工具、输入
 import { THREE, V, TAU, clamp, lerp, damp, rnd } from './kit.js';
@@ -35,7 +36,7 @@ async function boot() {
   await new Promise(k => setTimeout(k, 30)); scene = new THREE.Scene(); cam = G.cam = new THREE.PerspectiveCamera(36, 1, .1, 100); scene.add(cam); const env = scene.environment = Sky.env(r); G.sky = new Sky(scene); const e = G.e = new Engine(); scene.add(e.root); G.fx = new Fx(scene); G.parts = new Parts(e, Engine.kit); G.fog = new Mist(scene); G.flame = new Flame(scene); G.crest = new Ridge(scene); G.seams = new Seams(e.root, { r: .042 }); G.seams.root.traverse(o => { if (o === G.seams.b) o.userData.keep = 1; }); post = new Post(r, scene, cam); G.ui = UI;
   const head = new THREE.SpotLight(0xffe6c4, 0, 0, .34, .75, 0), ht = new THREE.Object3D(); head.target = ht; const fire = new THREE.PointLight(0xff9a3c, 0, 5, 1.6), inn = new THREE.PointLight(0xfff0d8, 0, 5, 1.2), arc = new THREE.PointLight(0x9fdcff, 0, 6, 1.4); L = { ...rig(scene), head, ht, fire, inn, arc }; scene.add(head, ht, fire, inn, arc); stage = new Stage(scene, G.sky);
   tools = buildGear(); const ic = gearIcons(r, tools, env), N0 = G.parts.icons(e), pi = icons(r, Object.values(N0), env); tools.forEach(t => { t.visible = false; scene.add(t); }); fit(); UI.init(ic, Object.fromEntries(Object.keys(N0).map((k, i) => [k, pi[i]]))); work(); fit(); G.show = new Show({ G, L, post, scene, cam, e, A }); G.show.onend = () => { stage.fade(1); home.send('showend'); }; G.reset(); G.title(); at(.97); await r.compileAsync(scene, cam).catch(() => { });
-  await Promise.race([Promise.all([document.fonts.load('900 60px "Noto Sans SC"', '机械急诊室吹左边右边阿岚'), document.fonts.load('700 40px B612', '0123')]), new Promise(k => setTimeout(k, 2500))]).catch(() => { }); window.JH = { G, UI, A, r, P, frame, V, tools, L, post, scene, Engine, sleep, grip, stage, r3: scene };
+  await Promise.race([Promise.all([document.fonts.load('900 60px "Noto Sans SC"', '机械急诊室保护冷却左右侧阿岚'), document.fonts.load('700 40px B612', '0123')]), new Promise(k => setTimeout(k, 2500))]).catch(() => { }); window.JH = { G, UI, A, r, P, frame, V, tools, L, post, scene, Engine, sleep, grip, stage, r3: scene };
   if (home.full != null) { stage.k = 0; G.start(!!home.full); } off.bg = document.hidden && !window.JH_BOT; frame(1 / 60); run(); UI.ready = true; el('boot').classList.add('ok'); home.send('load', { p: 1 }); home.send('ready'); if (UI.next) UI.want(UI.next); setTimeout(() => Engine.sharpen().then(() => loadGear.sharpen()), 900); // 先能玩，再把清晰的贴图一张张换上
 }
 // 咬着的工具和它们留下的痕迹：动作在 hand.js，画在哪由 engine-bite.js 的 pose 定，这里接起来
@@ -75,11 +76,28 @@ function lights(dt) {
 const hot = []; function haze() { const z = post.u.hz.value; hot.length = 0; if (!post.lite) for (const c of G.e.cyls) if (c.temp > .6) hot.push(c); hot.sort((a, b) => b.temp - a.temp); for (let i = 0; i < 4; i++) { const c = hot[i]; if (!c) { z[i].w = 0; continue; } const s = G.scr(P(c.k, 0, 3.3, .6)); z[i].set(s.x / G.w, 1 - s.y / G.h + s.k * .35 / G.h, s.k * .85 / G.h, clamp((c.temp - .6) * 1.6) * Math.min(1.4, s.k / 110)); } }
 // 排气尾巴和呼吸口的油雾，很淡，跟着点火一口一口往外冒
 let le = -1, mist = 0; function breathe(dt) { const e = G.e, s = G.sim; if (G.state === 'play' && G.gearsIn && !(s.lag > 0) && G.ep.look.wind == null && Math.random() < dt * G.slow * 7) { const k = s.side ? 1 + (Math.random() * 4 | 0) : 5 + (Math.random() * 4 | 0), h = clamp((s.T[s.side] - .3) * 2.2); G.fx.steam(P(k, rnd(-.45, .45), rnd(2.2, 4), .6), 1, { a: .06 + .16 * h, s0: .1, s1: rnd(.5, .9), life: rnd(.4, .8), vx: s.side ? -3 : 3, vy: rnd(-.3, .5), vz: 1.2 }); } if (G.lit !== le && G.litT > .8) { le = G.lit; if (G.works(le) && Math.random() < .8) { const q = P(le, rnd(-.25, -.1), 3.1, -1.5); G.fx.smoke(q, 1, .20, { a: .10, s0: .18, s1: rnd(1., 1.8), life: rnd(.8, 1.5), vz: -2.2, w: -5, vy: rnd(0, .5) }); } } if (e.open > .5 && (mist -= dt * G.slow) < 0) { mist = rnd(.10, .28); const a = rnd(TAU); G.fx.smoke(V(Math.cos(a) * .9, Math.sin(a) * .9, .5), 1, .30, { a: .05, s0: .2, s1: rnd(.7, 1.2), life: rnd(1.2, 2.2), w: 1.2, vz: .3 }); } }
+let proof=null,skipProof=null;
+function releaseProof(){
+  proof?.dispose();proof=null;
+  skipProof?.remove();skipProof=null;
+}
+function displayProof(){
+  if(!proof){
+    proof=makeEvidence(G.ep.id,G.ep.recording);
+    skipProof=document.createElement('button');skipProof.className='h-cut-skip';skipProof.type='button';skipProof.textContent='跳过';
+    skipProof.addEventListener('click',()=>{if(G.state==='win'&&!G.shown)G.wt=G.proofSeconds;});
+    el('app').appendChild(skipProof);
+  }
+  skipProof.hidden=G.wt<.7||!!G.shown;
+  proof.render(r,G.w,G.h,Math.min(G.wt,G.proofSeconds));
+}
 function frame(dt, draw = true) {
+  if(proof&&(!G.proofSeconds||G.state!=='win'))releaseProof();
   if (G.show.active) { stage.fade(0); G.sky.ru.w.value = 0; if (tools.some(t => t.visible)) { tools.forEach(t => t.visible = false); drops.clear(); for (const c of G.e.cyls) c.frost = 0; } G.show.step(dt); if (draw) { paint(dt); G.show.draw(); } return; }
   if (!G.paused) { G.step(dt); if(G.ep?.film){if(draw)paint(dt);return;} breathe(dt); G.fx.step(dt * G.slow); G.parts.step(dt * G.slow, G); } if (G.ep && G.ep.draw3 && !G.paused) G.ep.draw3(dt); G.e.glow(dt, k => G.works(k)); if (!draw) return; lights(dt); hand(dt); paint(dt);
 }
 function paint(dt) {
+  if(G.state==='win'&&G.proofSeconds){displayProof();UI.frame(dt);return;}
   if (G.ep?.film) {
     G.ep.film.render(r);
     UI.frame(G.paused ? 0 : dt);

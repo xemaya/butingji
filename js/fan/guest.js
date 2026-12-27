@@ -76,6 +76,9 @@ export class Guest {
       eye:new T.MeshBasicMaterial({color:0xff3b22}),jet:new T.MeshBasicMaterial({color:0x86d2ff}),
     };
     this.eye=P.eye;
+    // 撞碎以后的翼片和壳子，最多同时十四块
+    const flake=new T.BoxGeometry(.52,.045,.24),chunk=new T.BoxGeometry(.24,.16,.2);
+    this.bits=Array.from({length:14},(_,i)=>{const m=mesh(i%3?flake:chunk,i%2?P.wing:P.hull,false);m.visible=false;this.root.add(m);return m;});
     const one=drone(P);
     this.drones=[one,one.clone(),one.clone()];
     this.drones.forEach(d=>{d.visible=false;this.root.add(d);});
@@ -88,6 +91,7 @@ export class Guest {
   reset(){
     this.coat.uI.value=this.coat.uC.value=this.pipes.uI.value=0;
     for(const c of this.caps){c.f=null;c.uI.value=0;c.o.visible=false;}
+    for(const m of this.bits)m.visible=false;
     for(const d of this.drones){d.visible=false;d.rotation.set(0,0,0);d.scale.setScalar(1);}
     this.eye.color.setHex(0xff3b22);
     this.u.dark.value=this.u.gust.value=0;this.veil.visible=false;
@@ -111,6 +115,24 @@ export class Guest {
   shards(fx,p,n,v){
     for(let i=0;i<n;i++)fx.add({ty:3,x:p.x+rnd(-.2,.2),y:p.y+rnd(-.3,.3),z:p.z+rnd(-.2,.2),vx:rnd(-.4,1)*v,vy:rnd(-.5,1)*v,vz:rnd(0,.8)*v,g:7,s0:rnd(.04,.12),s1:.03,life:rnd(.5,1.1),c:[.85,.96,1.05],a:1});
   }
+  // 从 p 炸出 n 块碎片，v 是一起往哪边带
+  scrap(p,n,v,s=1){
+    for(const m of this.bits){
+      if(n<=0)break;if(m.visible)continue;n--;
+      const a=rnd(TAU),q=rnd(1.1,2.6)*s;
+      m.visible=true;m.position.copy(p);m.rotation.set(rnd(TAU),rnd(TAU),rnd(TAU));m.scale.setScalar(rnd(.6,1.25));
+      Object.assign(m.userData,{t:rnd(1.2,1.9),smoke:0,v:V(Math.cos(a)*q+v.x,Math.sin(a)*q+.8+v.y,rnd(-.6,1.2)+v.z),w:V(rnd(-9,9),rnd(-9,9),rnd(-9,9))});
+    }
+  }
+  scraps(dt,fx){
+    for(const m of this.bits){
+      if(!m.visible)continue;const u=m.userData;
+      if((u.t-=dt)<=0){m.visible=false;continue;}
+      u.v.y-=3.2*dt;m.position.addScaledVector(u.v,dt);m.rotation.x+=u.w.x*dt;m.rotation.y+=u.w.y*dt;m.rotation.z+=u.w.z*dt;
+      if(u.t<.3)m.scale.multiplyScalar(Math.max(0,1-dt*5));
+      if((u.smoke-=dt)<=0){u.smoke=.09;fx.fire(m.position,1,.5);}
+    }
+  }
   // 掠过：按屏幕走，推近维修时也看得见它从上沿飞过去。
   fly(G,i,k,dir,lift=0){
     const d=this.drones[i];
@@ -124,7 +146,7 @@ export class Guest {
     const r=G.state==='menu'?null:G.rule;
     if(!r){if(this.lip.visible||this.veil.visible||this.drones.some(d=>d.visible))this.reset();return;}
     this.u.time.value=G.now%600;this.u.near.value=G.near||0;
-    r.show?.(this,dt,G);
+    r.show?.(this,dt,G);this.scraps(dt,G.fx);
     this.veil.visible=this.u.dark.value>.01||this.u.gust.value>.01;
   }
 }

@@ -15,14 +15,14 @@ function* single(K,seconds=1.18,arg){
 
 export const trips=[
   null,
-  {jobs:9, pace:111, aim:'查清灯时',
-    opening:['我是引航员阿澈。','渡鸦集团说无人灯塔慢了，让船队去废港。','先校我的钟，再对灯。'],
+  {jobs:9, pace:111, aim:'核对塔灯',
+    opening:['我是引航员阿澈。','渡鸦集团说无人灯塔慢了，让船队去废港。','先校钟对灯，看浮标有没有被调包。'],
     ending:'钟和塔灯分秒不差，错的是浮标。'},
   {jobs:10, pace:122, aim:'核对潮汐',
     opening:['渡鸦说浮标被潮水冲走了。','潮正往东涨，那枚标却往西走。','水进钟箱了！赶快排水。'],
     ending:'潮水退了，浮标还在动。下面有拖索！'},
   {jobs:10, pace:124, aim:'追查拖索',
-    opening:['渡鸦的拖船正驶向废港 17 号泊位。','我要顺着拖索，取下假标的铅封。'],
+    opening:['渡鸦的拖船正驶向废港 17 号泊位。','追上拖船，扯掉挂钩，拿到浮标上的编号。'],
     ending:'铅封上的鸦印和废港编号对上了。'},
   {jobs:22, pace:274, aim:'接通塔灯',
     opening:['三艘船正跟着假浮标驶向废港！','渡鸦还动过我的航海钟。','抢回灯号，我带他们过礁。'],
@@ -34,7 +34,7 @@ function* timing(s){
   yield* single(Nut);
   yield* single(Dust);
   G.objective='对准双闪';
-  say('闪两次，停一拍。看灯敲。');
+  say('圈合拢就敲。敲两次，停一拍。');
   yield* single(Signal,1.3,4);
   G.leg=2;
   G.objective='排查走慢';
@@ -45,6 +45,8 @@ function* timing(s){
   say('探针找不转的轮。');
   yield* single(Jam,1.25,slot());
   G.leg=3;
+  say('前面礁缝变窄，守住航道中线！','panic');
+  yield .63;
   s.narrows(103);
   G.objective='校准航钟';
   yield* single(Seam);
@@ -92,15 +94,17 @@ function* tide(s){
 
 // 三、先解掉拖索上的钩，再贴近另一枚标。标门变绿时拖动，错过可续夹。
 function* chase(s){
+  // 第一件事就是追拖船。先熟悉转舵和拖钩一起做，之后才有钟里的故障。
+  G.objective='追上拖船';
+  s.waveHit(.41);
+  say('先跟上拖船，船到两标之间再拉！');
+  yield* single(Tow,1.24,'line');
+  G.leg=2;
+  G.objective='追上假标';
+  say('钩松了！回弹的钢索撞停了钟。','panic');
   yield* single(Stop);
   yield* single(Seam);
   yield* single(Jam,1.22,slot());
-  G.leg=2;
-  G.objective='解开拖索';
-  s.waveHit(.61);
-  yield* single(Tow,1.44,'line');
-  G.objective='追上假标';
-  say('挂钩松了，拖船在加速！');
   yield* single(Cup);
   yield* single(Cart);
   G.leg=3;
@@ -114,7 +118,7 @@ function* chase(s){
   yield* single(Flux);
   G.leg=4;
   G.objective='取下铅封';
-  say('涂满封蜡，进标门再夹。');
+  say('先冻脆铅封，再进两标之间拉下来。');
   yield* single(Tow,.85,'seal');
 }
 
@@ -126,7 +130,7 @@ function* lead(s){
   yield idle;
   yield 1.15;
   one(Dust);
-  say('关窗！先吸走水。', 'panic');
+  say('浪打进来了，拿气压枪吸水！', 'panic');
   yield idle;
   yield 1.2;
   one(Pin);
@@ -170,7 +174,7 @@ function* lead(s){
   yield () => hard || G.time >= 30;
   one(Seam);
   s.waveHit(0.66);
-  say('罗盘砸在钟上了！', 'panic');
+  say('罗盘砸裂了钟架，焊住裂缝！', 'panic');
   yield 2.25;
   one(Inrush);
   yield idle;

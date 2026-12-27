@@ -18,12 +18,13 @@ export class Story {
   bitten() { if (this.tipT > 0 && !G.hud.pals) G.hud.sayT = 0; this.tipT = 0; }
   teach(k, f) { if (G.hard || this.told(k)) return; this.tell(k); f(); }
   jet() { return null; } unlit() { return false; } // 水柱换个样子、这个舱的灯灭着
-  get leave() { return '别堵，这处留着！'; } mute() { return false; } // mute 这处这会儿先别碰，不画圈、不闪工具；tip 盖过手势提示的一句
+  get leave() { return '别堵，这处留着！'; } mute(f) { return this.later(f); } later(f) { return !!f.later && G.cur !== f && f.later(); } // mute 这处这会儿先别碰，不画圈、不闪工具；later 还没轮到它，连牌子也不挂（故障自己带一个 later 函数，真就是还没到）；tip 盖过手势提示的一句
+  get solo() { return false; } get tie() { return false; } // solo 眼下只有一件事，别的都不许催；tie 几处一起坏，先救哪个让玩家自己看：不挂牌，几个圈一样亮
   step() { } camera(q) { return q; } paint() { } mini() { } closing() { return false; }
   // 该换门了没有：键跟着闪。0 不用换，1 该关，2 该开
   want() { const s = G.sim, big = G.e.leak.some((q, k) => q > .05 && s.lv[k] > (q > .1 ? .12 : .40)); return s.shut ? s.air > .72 || !big && s.shutT > 2 && (s.air > .3 || Math.max(...s.lv) > .3) ? 2 : 0 : s.air < .40 && big ? 1 : 0; }
-  // 手上正修着，键就不催，一次只管一处。除非再不换就要输
-  urgent(w) { const s = G.sim; return w === 2 ? s.air > .90 : s.lv[4] > LINE - .08 && !s.shut; }
+  // 手上正修着，键就不催，一次只管一处。除非再不换就要输：老周喊“憋不住了”的时候，键一定跟着闪
+  urgent(w) { const s = G.sim; return w === 2 ? s.air > .82 : s.lv[4] > LINE - .08 && !s.shut; }
   get busy() { return !!(G.cur && !G.cur.done) || !!(this.only && !this.only.done); } // only：眼下只有这一处要紧
   words(w) { return w === 1 ? '挡住水' : w === 2 ? G.sim.air >= RED ? '要换气' : '抽水' : ''; } // 键旁边那几个字
   judge() { const s = G.sim; if (s.crewT > 3) return this.lose('crew', '水进了载人球'); if (s.faint >= 3) return this.lose('air', '门关得太久，憋倒了'); return false; }
@@ -44,7 +45,11 @@ function keepMark(p, f, lit) {
   const g = p.g, c = G.scr(f.hole()), r = G.cur ? 74 : Math.min(lit ? 27 : 20, G.h * (lit ? .075 : .07)); g.save(); g.lineDashOffset = -G.now * (lit ? 14 : 5); g.setLineDash(lit ? [9, 7] : [5, 6]);
   if (!lit) { p.arc(c.x, c.y, r); g.globalAlpha = .5; g.strokeStyle = '#0a100f'; g.lineWidth = 4.5; g.stroke(); g.globalAlpha = .8; g.strokeStyle = HELD; g.lineWidth = 2; g.stroke(); g.restore(); return; }
   for (const k of [0, 7]) { p.arc(c.x, c.y, r + k); p.ink(k ? 2.5 : 4, HELD); } g.restore(); if (G.cur) return;
-  g.font = '800 13px "Noto Sans SC",sans-serif'; const w = g.measureText('留着').width + 14, x = c.x - w / 2, y = c.y - r - 32; g.fillStyle = '#0d3a4c'; g.strokeStyle = HELD; g.lineWidth = 2; g.beginPath(); g.roundRect(x, y, w, 21, 5); g.fill(); g.stroke(); g.fillStyle = '#eafaff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('留着', c.x, y + 11);
+  sign(p, '留着', c.x, c.y - r - 21, HELD);
+}
+// 挂在圈边上的小牌，几个字
+export function sign(p, text, x, y, col) {
+  const g = p.g; g.font = '800 13px "Noto Sans SC",sans-serif'; const w = g.measureText(text).width + 14; g.fillStyle = '#0d3a4c'; g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.roundRect(x - w / 2, y - 11, w, 21, 5); g.fill(); g.stroke(); g.fillStyle = '#eafaff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, y);
 }
 // 拧死了要反着拧开：旁边画一道反向的弯箭头
 export function backMark(p, f) {

@@ -25,7 +25,87 @@ const HALF = .37, ROW = [-1.02, 1.14], WIDE = [.84, .262]; // 找的时候屏半
 const HOME = .40, MOUTH = -.38, MID = -.075, RUN = HOME - MOUTH + MID; // 螺栓在哪，吸油口在哪，挡片中间离螺栓多远，从原位滑到堵住吸口一共多远
 const BLADE = () => { const s = shape([[-.245, -.132], [.095, -.132], [.095, -.030], [0, -.030]]); s.absarc(0, 0, .030, -Math.PI / 2, Math.PI / 2, true); for (const q of [[.095, .030], [.095, .112], [-.245, .112]]) s.lineTo(...q); s.closePath(); return s; }; // 挡片：右边开着一道口，正好卡进螺栓
 
+// 油底壳检修口。铝合金压框与挡片的冲压筋都在各自的工件上，不跟着手指漂。
+function rimFrame(g,q){
+  if(!q || q.w<26 || q.h<14)return;
+  const {w,h}=q;
+  g.save();g.translate(q.x,q.y);
+  const iron=g.createLinearGradient(0,-h-5,0,h+5);
+  for(const [a,b] of [[0,'#e3e1d2'],[.055,'#738286'],[.31,'#3d474b'],[.81,'#989489'],[.955,'#4c5559'],[1,'#192226']])iron.addColorStop(a,b);
+  const edge=(off,width,color)=>{
+    g.beginPath();g.roundRect(-w-off,-h-off,2*(w+off),2*(h+off),5+off);
+    g.strokeStyle=color;g.lineWidth=width;g.stroke();
+  };
+  edge(3,9,'#040d12');edge(3,6,iron);edge(-1,2,'#132027');edge(-2,1,'#93a997');
+  for(const i of [-1,1]){
+    for(const j of [-1,1]){
+      g.fillStyle='#101c20';g.beginPath();g.arc(i*(w-6),j*(h+3),1.95,0,TAU);g.fill();
+      g.fillStyle='#a6afaa';g.fillRect(i*(w-6)-1,j*(h+3)-.63,2,1);
+    }
+  }
+  g.restore();
+}
+function stampedBlade(plate,mat,dark,brass,lip){
+  // 红铜冲压件，挂耳前后各有一只锁销。发光边缘只占挡片一小圈。
+  const add=(g,m,x,y,z)=>{
+    const p=new THREE.Mesh(g,m);p.position.set(x,y,z);plate.add(p);
+  };
+  for(const side of [-1,1]){
+    const x=side<0?-.20:.05;
+    add(new THREE.CylinderGeometry(.026,.026,.046,14).rotateZ(Math.PI/2),dark,x,.166,-.028);
+    add(new THREE.CylinderGeometry(.012,.012,.017,8).rotateX(Math.PI/2),brass,x,.143,.027);
+    add(new THREE.BoxGeometry(.192,.008,.007),lip,-.102,side*.092-.005,.024);
+    add(new THREE.CylinderGeometry(.012,.012,.011,10).rotateX(Math.PI/2),dark,-.211,side*.069,.025);
+  }
+  for(let j=0;j<3;j++){
+    const x=-.154+j*.04;
+    add(new THREE.BoxGeometry(.022,.107,.006),dark,x,.0,.022);
+    add(new THREE.BoxGeometry(.013,.097,.01),mat,x+.002,.002,.023);
+  }
+}
+// 油面按弯道侧向加速度倾斜。液面弯月、槽底暗带和吸入口的涡流共用液位函数。
+const amberGlass=`uniform vec4 uW;uniform float t,tilt,bub,flow;uniform vec2 o;varying vec2 q;
+float h(float n){return fract(sin(n*91.7)*437.5);}
+float level(float x){
+  float wave=.0041*sin(x*16.-t*3.1)+.0027*sin(x*39.+t*5.7)+.0015*sin(x*91.-t*3.5);
+  float pull=.012*flow*exp(-20.*abs(x-o.x));
+  return .07-.30*tilt*x+(1.+1.75*tilt)*wave-pull;
+}
+void main(){
+  ${KEEP}
+  float s=level(q.x)-q.y;
+  if(s<0.||q.y<-.228||q.x<-1.345)discard;
+  vec2 d=q-o;float r=length(d);
+  float depth=smoothstep(.01,.24,s);
+  float gleam=.54+.24*sin(q.x*29.+t*.45)+.21*cos(q.x*42.-t*.65);
+  vec3 c=mix(vec3(.297,.094,.012),vec3(.07,.019,.004),depth);
+  float a=mix(.29,.58,depth);
+  c+=vec3(.072,.033,.006)*gleam;
+  float line=exp(-240.*abs(s-.004));
+  c+=vec3(1.,.62,.22)*(line+.18*exp(-106.*abs(s-.017)))*(.55+.81*gleam);
+  a=max(a,min(.89,line*1.29));
+  float vortex=.5+.5*sin(r*72.+t*12.-atan(d.y+.0001,d.x+.0001)*2.);
+  c+=vec3(.5,.26,.077)*exp(-r*6.)*smoothstep(.14,.18,r)*flow*vortex*vortex;
+  if(bub>.01&&r<.3){
+    for(int j=0;j<18;j++){
+      float n=float(j),f=fract(t*(.59+.35*h(n))+h(n+7.));
+      float rad=.003+.010*h(n+3.);
+      vec2 b=o+vec2((h(n+1.)-.5)*.309+sin(t*6.+n)*.012,-.124+f*.33);
+      vec2 delta=(q-b)/rad;
+      float z=length(delta);
+      if(z<1.05&&h(n+5.)<bub){
+        float ring=smoothstep(.55,.92,z);
+        float light=1.-smoothstep(.0,.37,length(delta-vec2(-.36,.36)));
+        float m=.28*ring+.83*light;
+        c=mix(c*.6,vec3(1.2,.91,.55),min(m,1.));a=max(a,.54+.37*m);
+      }
+    }
+  }
+  gl_FragColor=vec4(c,a);
+}`;
+
 class Sump extends Xray { // 找到以后切开的那一块是横着的一长条，吸油口和原位都看得见
+  frame(p){if(this.found)rimFrame(p.g,this.win);}
   get win() { if (!this.found) return super.win; if (this.o < .02) return null; const s = G.scr(this.f.at3(0, 0, 0)); return { x: s.x, y: s.y, w: Math.max(WIDE[0] * this.f.sc * s.k, 26) * this.o, h: Math.max(WIDE[1] * this.f.sc * s.k, 12) * this.o }; }
 }
 export class Oil extends Fault {
@@ -48,28 +128,29 @@ export class Oil extends Fault {
   clear() { this.unshot(); wipe(this.g); this.g = this.plate = this.nut = this.ghost = this.wet = null; }
   build() {
     const g = this.g = new THREE.Group(), M = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; }, B = (w, h, d, mat, x, y, z) => M(new THREE.BoxGeometry(w, h, d), mat, x, y, z), I = (c, m, r, l) => inner(steel(c, m, r), l);
-    const wall = I(0x8d979c, .4, .5), dim = I(0x3c474d, .3, .7, [.05, .06, .07]), grey = I(0x9aa7ad, .5, .4), pipe = I(0xc9d2d4, .75, .28), dark = I(0x0a1013, .2, .8, [.01, .02, .02]), brass = I(0xe0b45a, .85, .3, [.18, .13, .05]), paint = inner(steel(0xf04a08, .1, .55), [.05, .012, 0]);
+    const wall = I(0x8d979c, .4, .5), dim = I(0x3c474d, .3, .7, [.05, .06, .07]), grey = I(0x546669, .58, .4, [.04,.051,.057]), pipe = I(0x788487, .78, .3, [.036,.052,.058]), dark = I(0x0a1013, .2, .8, [.01, .02, .02]), brass = I(0xe0b45a, .85, .3, [.18, .13, .05]), paint = inner(steel(0xb44513, .47, .38), [.101, .022, .005]);
     // 最里面的深色底
     M(new THREE.PlaneGeometry(7, 2), new THREE.ShaderMaterial({ uniforms: { uW }, vertexShader: 'varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `uniform vec4 uW;varying vec2 q;void main(){${KEEP}float i=step(abs(q.y),.235);gl_FragColor=vec4(mix(vec3(.002,.005,.008),vec3(.012,.026,.034)*(1.1+q.y*2.),i),1.);}` }), 0, 0, -.16);
     B(3.3, .035, .30, wall, .30, -.245, 0); B(.035, .50, .30, wall, -1.36, 0, 0); B(3.3, .022, .03, dim, .30, .235, -.12); for (let i = 0; i < 9; i++) B(.022, .46, .02, dim, -1.15 + i * .36, 0, -.14); // 底、前壁、上沿、筋
     // 吸油口：一根管子下来，喇叭口朝着人，里面一层网
     M(new THREE.CylinderGeometry(.050, .050, .34, 16), pipe, MOUTH, .30, -.03); M(new THREE.TorusGeometry(.150, .026, 10, 36), pipe, MOUTH, -.01, .02); M(new THREE.CylinderGeometry(.150, .11, .06, 28, 1, true).rotateX(Math.PI / 2), pipe, MOUTH, -.01, -.01); M(new THREE.CircleGeometry(.142, 28), dark, MOUTH, -.01, .005);
     for (let i = -2; i <= 2; i++) { const l = 2 * Math.sqrt(.0200 - (i * .052) ** 2); B(.007, l, .006, grey, MOUTH + i * .052, -.01, .014); B(l, .007, .006, grey, MOUTH, -.01 + i * .052, .014); }
-    B(1.16, .020, .020, grey, .0, .165, .05); // 挡片挂在这根杆上滑
+    M(new THREE.CylinderGeometry(.011,.011,1.18,12).rotateZ(Math.PI/2),pipe,0,.165,.054);
+    for(const k of [-1,1]){
+      B(.053,.079,.082,dim,k*.581,.164,.034);
+      M(new THREE.CylinderGeometry(.015,.015,.031,6).rotateX(Math.PI/2),brass,k*.581,.165,.083);
+    } // 挡片挂在这根杆上滑
     // 挡片：橙色那块是松的；右边灰的那块好好拧着，可以对比
-    const bg = slab(BLADE(), .022), P = this.plate = new THREE.Group(); P.add(new THREE.Mesh(bg, paint)); for (const x of [-.20, .05]) { const t = new THREE.Mesh(new THREE.BoxGeometry(.045, .095, .050), paint); t.position.set(x, .148, -.005); P.add(t); } P.position.set(HOME, 0, .085); g.add(P);
+    const bg = new THREE.ExtrudeGeometry(BLADE(), {depth:.02,bevelEnabled:true,bevelSize:.004,bevelThickness:.003,bevelSegments:2}), P = this.plate = new THREE.Group(); P.add(new THREE.Mesh(bg, paint)); for (const x of [-.20, .05]) { const t = new THREE.Mesh(new THREE.BoxGeometry(.045, .095, .050), paint); t.position.set(x, .148, -.005); P.add(t); } P.position.set(HOME, 0, .085); stampedBlade(P,paint,dim,brass,pipe); g.add(P);
     M(bg, grey, HOME + .72, 0, .085); const hex = new THREE.CylinderGeometry(.056, .056, .040, 6).rotateX(Math.PI / 2), ring = new THREE.CylinderGeometry(.070, .070, .012, 20).rotateX(Math.PI / 2); M(hex, pipe, HOME + .72, 0, .135); M(ring, pipe, HOME + .72, 0, .113);
-    const N = this.nut = new THREE.Group(), head = new THREE.Mesh(hex, brass), rod = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .20, 10).rotateX(Math.PI / 2), pipe); head.position.z = .022; rod.position.z = -.10; N.add(head, new THREE.Mesh(ring, brass), rod); g.add(N);
+    const N = this.nut = new THREE.Group(), head = new THREE.Mesh(hex, brass), rod = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .20, 10).rotateX(Math.PI / 2), pipe); head.position.z = .022; rod.position.z = -.10; N.add(head, new THREE.Mesh(ring, pipe), rod);
+    const inset=new THREE.Mesh(new THREE.CylinderGeometry(.026,.026,.004,6).rotateX(Math.PI/2),dark);
+    inset.position.z=.042;N.add(inset);g.add(N);
     // 原位：一圈虚线，拖的时候一闪一闪
-    const D = BLADE().getSpacedPoints(60), at = []; for (let i = 0; i < 60; i += 3) { const a = D[i], b = D[i + 2], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, x = -(b.y - a.y) / l * .012, y = (b.x - a.x) / l * .012; at.push(a.x + x, a.y + y, 0, a.x - x, a.y - y, 0, b.x + x, b.y + y, 0, b.x + x, b.y + y, 0, a.x - x, a.y - y, 0, b.x - x, b.y - y, 0); }
+    const D = BLADE().getSpacedPoints(60), at = []; for (let i = 0; i < 60; i += 3) { const a = D[i], b = D[i + 2], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, x = -(b.y - a.y) / l * .006, y = (b.x - a.x) / l * .006; at.push(a.x + x, a.y + y, 0, a.x - x, a.y - y, 0, b.x + x, b.y + y, 0, b.x + x, b.y + y, 0, a.x - x, a.y - y, 0, b.x - x, b.y - y, 0); }
     this.ghost = M(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3)), inner(new THREE.MeshBasicMaterial({ color: 0xc8fbff, side: THREE.DoubleSide, transparent: true, depthWrite: false })), HOME, 0, .113); this.ghost.renderOrder = 3;
     // 油：半透明的一片。油面会斜；吸口通的时候一圈圈往里收，堵住了往上冒泡
-    const wet = this.wet = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uW, t: { value: 0 }, tilt: { value: 0 }, bub: { value: 0 }, flow: { value: 1 }, o: { value: new THREE.Vector2(MOUTH, -.01) } }, vertexShader: 'varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `uniform vec4 uW;uniform float t,tilt,bub,flow;uniform vec2 o;varying vec2 q;float h(float n){return fract(sin(n*91.7)*437.5);}
-void main(){${KEEP}float w=sin(q.x*13.-t*3.1)*.006+sin(q.x*31.+t*4.7)*.003,s=.070-tilt*q.x*.30+w*(1.+tilt*2.5)-q.y;if(s<0.||q.y<-.228||q.x<-1.345)discard;
-vec3 c=vec3(.30,.115,.014)*(1.-smoothstep(0.,.32,s)*.45);float a=.50;float e=smoothstep(.016,.004,s);c=mix(c,vec3(1.35,.72,.20),e);a=mix(a,.95,e);
-vec2 d=q-o;float r=length(d),k=exp(-r*7.5)*smoothstep(.14,.18,r)*flow*pow(.5+.5*sin(r*62.+t*11.),3.);c+=vec3(.9,.55,.2)*k*.8;
-if(bub>.01)for(int i=0;i<12;i++){float n=float(i),f=fract(t*(.75+.5*h(n))+h(n+7.)),R=.010+.016*h(n+3.);vec2 b=o+vec2((h(n+1.)-.5)*.34+sin(t*6.+n)*.012,-.10+f*.30);float z=length(q-b)/R;if(z<1.&&h(n+5.)<bub){float m=smoothstep(.45,.95,z)+smoothstep(.35,.0,length((q-b)/R-vec2(-.35,.38)));c=mix(c,vec3(1.5,1.35,1.05),clamp(m,0.,1.)*.9);a=max(a,.35+.6*m);}}
-gl_FragColor=vec4(c,a);}` }); M(new THREE.PlaneGeometry(3.3, .5).translate(.30, 0, 0), wet, 0, 0, .150).renderOrder = 2;
+    const wet = this.wet = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uW, t: { value: 0 }, tilt: { value: 0 }, bub: { value: 0 }, flow: { value: 1 }, o: { value: new THREE.Vector2(MOUTH, -.01) } }, vertexShader: 'varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: amberGlass }); M(new THREE.PlaneGeometry(3.3, .5).translate(.30, 0, 0), wet, 0, 0, .150).renderOrder = 2;
     g.traverse(o => { o.frustumCulled = false; }); G.body.root.add(g);
   }
   // 顺着视线往镜头挪近，同时按比例缩小：画面上一点不变，但不会被排气管和车架挡住

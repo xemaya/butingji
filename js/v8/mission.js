@@ -17,7 +17,7 @@ const OPEN = [
   ['一模一样的紫漆。先保住水箱，碎片给我留着。','水在喷就点减速，停喷那一刻下焊枪。'],
   ['渡鸦的车检单上，油路那栏签的是合格。','左弯会掉油压，帮我看看油底壳。'],
   ['渡鸦把车库封了。用我们的移动维修车！','我熄火挂上牵引。十七号不停，你越快越好。'],
-  ['直播间只让冠军说话。渡鸦集团的人正等着收回封签。','五圈。皮带发抖就收油，出弯立刻加速。'],
+  ['直播间只让冠军说话。渡鸦集团的人正等着收回封签。','五圈。皮带抖就减速，出弯立刻加速。'],
 ];
 
 export function grid() {
@@ -33,7 +33,7 @@ export function grid() {
   const key = 'ravenGrid' + G.raceId;
   if (!G.hard && !G.ui.told[key]) {
     const lines = OPEN[G.raceId - 1];
-    G.hud.call([{ who: 'mate', text: lines[0], mood: 'calm', img: PHOTO },
+    G.hud.call([{ who: 'mate', text: lines[0], mood: 'calm', img: G.raceId===1?PHOTO:null },
       { who: 'partner', text: lines[1], mood: 'alert' }], () => {
         if (G.state === 'play') G.ui.tell(key);
       });
@@ -149,7 +149,7 @@ export function raceFeedback(previous, dt) {
     G.cue='张紧轮归位';G.cueUntil=s.t+1.4;G.hud.buzz(12);
   }
   if (!previous.sprint && s.sprint) {
-    G.yell('十七号开增压了！守住最后一圈。','panic');
+    G.yell(s.d>=0?'十七号开增压了！守到终点！':'十七号开增压了！出弯追上他！','panic');
     G.cue='渡鸦冲刺'; G.cueUntil=s.t+1.65;
   }
   if (previous.side && previous.side !== s.leadSide) {
@@ -169,7 +169,7 @@ function* pitStop(s) {
   yield () => s.canCall;
   G.pitChoice = true;
   G.hud.once('进站', () => { s.enter(); G.pitChoice = false; G.yell('挂钩准备，边拖边修！'); });
-  G.yell('第一圈接车，还是再拼一圈？');
+  G.yell('进站会掉速度。晚一圈，要带伤跑！');
   yield () => !s.canCall;
   if (G.pitChoice) {
     G.hud.once(); G.hud.oneT=-1; // 预约超时后，恢复的减速键第一下就要生效。

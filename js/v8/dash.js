@@ -76,14 +76,15 @@ export function dashboard(g,G) {
   const pressure=G.cur?.constructor.name==='Core' && !G.cur.st && [2,5].includes(s.race.id);
   const seal=G.damage?.seal>0 && !G.damage.once.has('burst');
   const hot = s.coolingLoad > .60 && !s.stopped;
-  const unusual=arc||tight||pressure||seal||hot;
+  const danger=!!G.cur && !s.stopped && (s.T>.79||s.cut>0);
+  const unusual=arc||tight||pressure||seal||hot||danger;
   if (s.t-G.cleanExit<1.05 && !s.stopped) {
     const [cx,cy]=trackPosition(s.distance);
     g.strokeStyle=mint;g.lineWidth=1.8;g.beginPath();g.arc(cx,cy,7+(s.t-G.cleanExit)*3,0,Math.PI*2);g.stroke();
   }
   const ignition=s.race.id===1 && !water && !unusual;
-  const meter=hot?'积热':seal?'爆管':pressure?'水压':arc?'串火':tight?'张力':oil?'油压':water?'液位':'水温';
-  const pct=hot?Math.min(1,s.coolingLoad):seal?Math.min(1,G.damage.seal/4.2):pressure?(s.waterJet?1:.24):arc?s.arc:tight?s.strain:oil?s.oil:water?s.coolant:s.T;
+  const meter=danger?'水温':hot?'积热':seal?'爆管':pressure?'水压':arc?'串火':tight?'张力':oil?'油压':water?'液位':'水温';
+  const pct=danger?Math.min(1,s.T):hot?Math.min(1,s.coolingLoad):seal?Math.min(1,G.damage.seal/4.2):pressure?(s.waterJet?1:.24):arc?s.arc:tight?s.strain:oil?s.oil:water?s.coolant:s.T;
   const risk=unusual?pct>.63:oil?pct<.45:water?pct<.66:pct>.8;
   const col=risk?red:oil?amber:mint;
   if (ignition) {
@@ -109,7 +110,10 @@ export function dashboard(g,G) {
     text('鸦',44,70,10,red);
     text(Math.round(s.rivalSpeed*3.6),79,71,13,red,'right');
     if (ignition) text((8-(G.deadset?.size||0))+'/8 缸',122,70,11,G.deadset?.size?red:mint,'right');
-    else text(meter+Math.round(pct*100),123,70,10,col,'right');
+    else if(danger){
+      g.fillStyle='#9c2719';g.fillRect(81,54,43,21);
+      text(s.cut>0?'断油':s.slow?'降温中':'水温高',121,70,12,white,'right');
+    }else text(meter+Math.round(pct*100),123,70,10,col,'right');
   }
   g.restore();
 }
@@ -126,8 +130,11 @@ export function instruction(G) {
   const s=G.sim;
   if (G.grid>0) return '';
   if (s.stopped) return G.service==='点火'?'点左下「点火」脱钩':G.service==='启动'?'启动中':'';
-  if (G.pitChoice) return '现在点进站，或下圈自动进站';
+  if(G.cur?.aid)return s.race.id===3?'推针补油，车速不变':'推针缓冲五秒，不会加速';
+  if (G.pitChoice) return '现在修会丢距离，晚一圈要带伤跑';
   if (s.race.pit && !s.serviced && !s.callPit && s.lap===1) return '下一弯后自动进站';
+  if(s.cut>0)return '过热断油，等温度回落';
+  if(s.T>.835 && !s.slow && !G.e.stuck)return '水温过高！减速防断油';
   if (s.coolingLoad > .74) {
     const act = s.hotPart === '排气管' ? '拧紧排气管' : s.hotPart === '皮带' ? '换皮带' : '清理风扇';
     return (s.coolingLoad >= 1 ? '动力受限，' : '积热过高，') + act;

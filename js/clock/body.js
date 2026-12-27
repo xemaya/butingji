@@ -1,6 +1,7 @@
 // 钟架、差动轮和擒纵机构。齿形、刻度、舷窗和材质都在本机生成。
 import { THREE as T, TAU, V, box, cyl, at, mg, mesh, grp, lathe, hole, ext, gearPts, tube, clamp, cvTex } from '../kit.js';
 import { L } from './layout.js';
+import {bridgeView} from './harbour.js';
 import { Seams } from '../chain.js';
 import { shell, inner, plate } from '../xray.js';
 import { makeRing, CROW } from '../ring.js';
@@ -122,49 +123,12 @@ function dialSurface(r, inner) {
   return g;
 }
 function seaMap() {
-  return painting(512, c => {
-    const sky = c.createLinearGradient(0, 0, 0, 1024);
-    for (const [t, col] of [
-      [0, '#031120'],
-      [0.35, '#154161'],
-      [0.53, '#7ab1ba'],
-      [0.6, '#d9c0a0'],
-      [0.605, '#42657b'],
-      [0.7, '#1c3945'],
-      [1, '#08121b'],
-    ])
-      sky.addColorStop(t, col);
-    c.fillStyle = sky;
-    c.fillRect(0, 0, 1024, 1024);
-    let seed = 22;
-    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 128; i++) {
-      c.fillStyle = 'rgba(20,50,69,' + (0.02 + rand() * 0.1) + ')';
-      c.beginPath();
-      c.ellipse(rand() * 1024, 180 + rand() * 340, 50 + rand() * 180, 4 + rand() * 24, 0, 0, TAU);
-      c.fill();
-    }
-    c.fillStyle = '#0b2433';
-    c.beginPath();
-    c.moveTo(0, 620);
-    for (let i = 0; i <= 72; i++)
-      c.lineTo((i * 1024) / 72, 610 - Math.max(0, Math.sin(i * 0.14) * 80 + Math.sin(i * 0.41) * 40 + (rand() - 0.5) * 28));
-    c.lineTo(1024, 660);
-    c.lineTo(0, 660);
-    c.fill();
-    for (let i = 0; i < 680; i++) {
-      c.fillStyle = 'rgba(175,220,222,' + rand() * 0.35 + ')';
-      c.fillRect(rand() * 1024, 635 + rand() * 390, rand() * 34, rand() * 5);
-    }
-    for (const [x, y] of [
-      [210, 575],
-      [208, 607],
-      [875, 612],
-    ]) {
-      c.fillStyle = '#ea7854';
-      c.fillRect(x, y, 4, 12);
-    }
-  });
+  // 同一片海从舷窗看到蓝调清晨，出礁后看到日出。这里只复制采样参数。
+  const chart=bridgeView();
+  chart.colorSpace=T.SRGBColorSpace;chart.wrapS=T.MirroredRepeatWrapping;
+  chart.wrapT=T.ClampToEdgeWrapping;
+  chart.repeat.set(1.97,.77);
+  return chart;
 }
 function navigationBackdrop(root, M) {
   const add = (geo, m) => {
@@ -173,7 +137,7 @@ function navigationBackdrop(root, M) {
     return obj;
   };
   const m = new T.MeshBasicMaterial({ map: seaMap(), toneMapped: false });
-  m.map.repeat.x = 3.2;
+  m.color.setRGB(.53,.55,.61);
   const sea = add(at(new T.PlaneGeometry(82, 19), 0, 4.7, -9), m);
   const navy = M.enamel.clone();
   navy.color.set(0x123747);

@@ -18,11 +18,11 @@ export const UI = {
   tell(k) { this.told[k] = 1; if (!window.JH_BOT) store.set('sub.told', this.told); },
   init(ic, parts) {
     this.parts = parts; this.app = el('app'); if (home.inside) G.host.next = () => { G.menu(true); this.st('menu'); this.hush(); home.send('next', { hard: G.hard0 }); };
-    const hud = this.hud = G.hud = new Hud({ app: this.app, cv: el('gl'), grip, tools: TOOLS.map((t, i) => ({ name: t.name, icon: ic[i] })), unit: '米到压溃', mini: [MW, MH], host: G.host, parts: GR, partner: { name: '老周', flip: ['开门', '关门'], face: { calm: FACE + 'calm.webp', alert: FACE + 'alert.webp', panic: FACE + 'panic.webp', joy: FACE + 'joy.webp' } } }); feel(G, A, { table: TOOLS, way: spin, hot: heat }); // 每件工具按下、干活、做完、失手的声音和震动，用公用的
+    const hud = this.hud = G.hud = new Hud({ app: this.app, cv: el('gl'), grip, tools: TOOLS.map((t, i) => ({ name: t.name, icon: ic[i] })), unit: '', mini: [MW, MH], host: G.host, parts: GR, partner: { name: '老周', flip: ['开门', '关门'], face: { calm: FACE + 'calm.webp', alert: FACE + 'alert.webp', panic: FACE + 'panic.webp', joy: FACE + 'joy.webp' } } }); feel(G, A, { table: TOOLS, way: spin, hot: heat }); // 每件工具按下、干活、做完、失手的声音和震动，用公用的
     A.mute = hud.mute; for (const t of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, () => { if (G.state === 'menu' && !G.show.active) return; if (!A.on || A.x.state !== 'running') A.start(); }, { capture: true, passive: true }); // 直接进来时还没碰过屏幕，声音等第一次触碰再响
   },
   st(s) { this.app.dataset.s = s; }, lost(on) { this.app.classList.toggle('lost', on); },
-  go(hard) { if (G.show && G.show.active) G.show.stop(); clearTimeout(this.ht); A.start(); this.lost(false); this.st('play'); G.hard0 = !!hard; G.start(hard); },
+  go(hard) { if (G.show && G.show.active) G.show.stop(); clearTimeout(this.ht); A.start(); this.lost(false); this.st('play'); G.hard0 = !!hard; G.start(hard); this.frame(0); }, // 界面一亮出来，左上就是这一场自己的数
   hush() { clearTimeout(this.ht); this.ht = setTimeout(() => { if (A.on && G.state === 'menu' && !G.show.active) A.x.suspend(); }, 700); }, // 标题画面不出声，也省电
   win() { this.st('win'); },
   result(r) {
@@ -35,16 +35,17 @@ export const UI = {
   quit() { if (!home.inside && !window.JH_BOT) { location.href = 'index.html' + location.search; return; } this.lost(false); G.menu(true); this.st('menu'); this.hush(); home.send('exit'); },
 
   frame(dt) {
+    this.hud.root.classList.toggle('breaking-surface',G.state==='play'&&G.E?.id==='e4'&&G.E.out>0);
     if (G.state !== 'play') { this.hud.frame(dt, {}); return; } const s = G.sim, off = G.over || !!G.rv, f = G.cur, near = !!f, see = off ? [] : G.shown_(), top = off ? null : G.lead(), bit = grip.t, ga = G.gauge;
-    const spots = see.filter(x => (x !== f || !bit) && G.fog.of(x) < .6).map(x => { const p = O.at(x); return { t: x, x: p.x, y: p.y, r: G.view === 'all' && !near ? 22 : O.R(p, x), top: x === top }; }); // 雾盖住的坏处不画圈，照样点得中
+    const spots = see.filter(x => (x !== f || !bit) && G.fog.of(x) < .6).map(x => { const p = O.at(x); return { t: x, x: p.x, y: p.y, r: G.view === 'all' && !near ? 22 : O.R(p, x), top: x === top || !!(x.back && G.E?.tie) }; }); // 雾盖住的坏处不画圈，照样点得中
     const k = G.offer, sc = G.scan, aid = shots.look(!off && G.port); this.hud.e.pal.classList.toggle('ask', !off && G.nag);
     // 主阀已断电，关门时仍要看得出闷度过线。只变环的颜色，不提前要求开门。
     this.hud.e.pal.classList.toggle('thin-air', !off && G.e.sea && s.shut && s.air >= RED);
     this.hud.frame(dt, {
-      record:100*(1-s.air), recordMeter:'余氧', recordUnit:'%', main: s.d, mile: G.act, objective: G.goal, progress: G.progress, measure: G.rise?'上浮':'距压溃', unit:'米', rate: s.still > 0 ? 0 : s.vs, bar: s.d / D0, low: s.d < 300 && !G.rise, drop: s.vs < -9 && !(s.still > 0) && !G.rise, ...(ga && { main: ga.v, measure: ga.name, unit: ga.unit, bar: ga.bar, low: !!ga.low, rate: 0, drop: false }), mini: g => { this.mini(g); G.miniMark?.(g); }, spots,
+      record:100*(1-s.air), recordMeter:'余氧', recordUnit:'%', main: s.d, mile: G.act, objective: G.goal, progress: G.progress, measure: G.rise?'上浮':'距压溃', unit:'米', rate: s.still > 0 ? 0 : s.vs, bar: s.d / D0, low: s.d < 300 && !G.rise, drop: s.vs < -9 && !(s.still > 0) && !G.rise, ...(ga && { main: ga.v, measure: ga.name, unit: ga.unit, bar: ga.bar, low: !!ga.low, rate: s.still > 0 ? 0 : ga.rate || 0, drop: false }), mini: g => { this.mini(g); G.miniMark?.(g); }, spots,
       act: off ? null : { v: s.air, line: RED, want: G.turn, advice: G.advice, on: s.shut, stuck: s.stuck > 0 ? '憋不住了，等等！' : '' }, // 头像那一圈就是舱里有多闷
       part: k && !off ? { icon: this.parts[k.k], name: NEW[k.k], t: k.t, held: !!G.got } : null, // 小机器人手里拿着的新零件；夹走以后 held 为真
-      cards: G.open_().filter(x => (!x.blind || x.x) && !x.keep).map(x => ({ text: x.label, w: Math.max(1e-6, G.gain(x) * (x.fx ? 1 : .01)), t: x })), tip: G.E?.tip(bit) || tip(bit), shots: shots.pips(),
+      cards: G.open_().filter(x => (!x.blind || x.x) && !x.keep && !G.E?.later(x) && !(x.back && G.E?.tie)).map(x => ({ text: x.label, w: Math.max(1e-6, G.gain(x) * (x.fx ? 1 : .01)), t: x })), tip: G.E?.tip(bit) || tip(bit), shots: shots.pips(),
       fog: G.fog.look(see), hunt: sc && sc.x.on ? sc.x.look : null, aid, // fog、hunt、aid 界面不用，自动测试看它们
       draw: p => {
         if (sc && sc.x.on) sc.x.draw(p); const w = G.faults.find(x => x.x && x.x.found && x.x.win); if (w) w.x.frame(p);

@@ -2,6 +2,12 @@
 // 事件在 game 中配音、反馈；暂停、通话、缓冲针都不推进行车判定。
 const cap=(v,l=0,h=1)=>Math.min(h,Math.max(l,v));
 const slide=(a,b,v)=>cap((v-a)/(b-a));
+// 三个弯，一道比一道险。zones 是进弯后多远换成哪条限速。
+const BENDS=[
+  {dir:1,start:3.3,length:2.0,lean:.85,zones:[[0,.72]]},
+  {dir:-1,start:3.2,length:3.4,lean:1.05,zones:[[0,.70],[1.7,.55]]},
+  {dir:1,start:6.4,length:3.3,lean:1.25,zones:[[0,.62],[1.55,.51]]},
+];
 export class Dispatch {
   constructor(ep) {
     this.ep=ep;this.job='';this.phase='';this.events=[];
@@ -46,39 +52,61 @@ export class Dispatch {
     s.rpm+=((on?.32:.69)-s.rpm)*(1-Math.exp(-dt*2));
   }
   bend(s){
+    const b=BENDS[this.turns];
     this.job='bend';this.phaseAt('straight');
-    this.distance=0;this.skid=false;this.safe=0;this.bank=0;
-    this.limit=[.71,.65,.59][this.turns];
-    this.start=[4.13,3.56,3.77][this.turns];
-    this.end=this.start+[1.67,1.84,1.95][this.turns];
-    this.brakeAt=this.start-(s.hard?[1.83,1.72,1.61]:[2.17,2.09,2.02])[this.turns];
-    this.dir=this.turns===1?-1:1;
-    this.warning=false;this.recovered=0;
-    s.press=cap(s.press,.53,.70);
+    this.zones=b.zones;this.start=b.start;this.end=b.start+b.length;this.dir=b.dir;this.lean=b.lean;
+    this.distance=0;this.from=this.start;this.over=0;this.skid=this.slipped=false;this.rung=-1;this.bank=0;this.recovered=0;
+    this.react=s.hard?.95:1.12;
+    s.press=cap(s.press,.53,.70);this.look(s);
+  }
+  // 安全阀没修好时放汽只有一半力气，修一点回一点，黄标跟着挪。
+  get bite(){
+    const f=this.valve;
+    return !f||f.done?1:.5+.5*(f.st+f.p)/f.steps.length;
+  }
+  // 现在压着哪条限速、下一次该在哪收汽。小图、提示和判定读同一份结果。
+  look(s){
+    const x=this.distance-this.start,v=s.rpm,Z=this.zones;
+    let k=-1;while(k+1<Z.length&&x>=Z[k+1][0])++k;
+    this.zone=k;this.need=k>=0&&v>Z[k][1]-.12;
+    const n=Z[k+1];
+    this.brakeAt=n?this.start+n[0]-v*this.react-Math.max(0,v*v-n[1]*n[1])/((k<0?.80:.46)*this.bite):null;
+    const due=!!n&&this.distance>=this.brakeAt&&v>n[1]-.15;
+    this.need||=due;
+    // 过了黄标，红线先换成下一段的，收汽要收到哪里一眼能看见。
+    if(n&&(due||this.rung>k))this.limit=n[1];
+    else this.limit=(Z[k]||n)[1];
+    const near=k>=0||n&&x>n[0]-1.35;
+    this.slow=near?v<Math.max(.35,this.limit-.24):v<.80;
+    return due;
   }
   curveStep(s,dt){
-    const on=s.release;
-    const speed=on?.432:1.063;
-    s.press=cap(s.press+dt*(on?-.133:.066),.254,.74);
-    s.rpm+=cap(speed-s.rpm,-dt*.407,dt*.39);
+    const on=s.release,inside=this.phase==='inside';
+    const steam=cap((s.press-.17)/.22,.32,1);
+    // 弯里回汽慢，一次放到底会掉得很慢，火就贴上来。
+    s.press=cap(s.press+dt*(on?-.133:.066),.20,.74);
+    s.rpm=on?Math.max(Math.min(s.rpm,.30),s.rpm-dt*(inside?.23:.407)*this.bite)
+      :Math.min(1.02,s.rpm+dt*(inside?.17:.41)*steam);
     this.distance+=dt*s.rpm;
-    const x=this.distance;
-    this.bank=this.dir*slide(this.brakeAt,this.start,x)*(1-slide(this.end,this.end+.69,x));
-    if(this.phase==='straight'&&x>=this.brakeAt){
-      this.phaseAt('brake');this.event('bend');
+    const x=this.distance,due=this.look(s);
+    const deep=this.zones.length>1?slide(this.start+this.zones[1][0]-.5,this.start+this.zones[1][0]+.35,x):1;
+    this.bank=this.dir*this.lean*slide(this.start-1.1,this.start,x)*(.68+.32*deep)*(1-slide(this.end,this.end+.69,x));
+    if(due&&this.rung<=this.zone){
+      this.rung=this.zone+1;this.event('bend');
+      if(this.phase==='straight')this.phaseAt('brake');
     }
-    if(this.phase==='brake'&&x>=this.start){
-      this.phaseAt('inside');
-    }
+    if((this.phase==='straight'||this.phase==='brake')&&x>=this.start)this.phaseAt('inside');
     if(this.phase==='inside'){
-      if(s.rpm<=this.limit&&on)this.safe+=dt*s.rpm;
-      else if(!this.skid&&s.rpm>this.limit+.025){
-        this.skid=true;this.errors++;s.hurt(s.hard?48:28);
+      const fast=s.rpm-this.zones[this.zone][1];
+      if(fast>0)this.over+=dt*s.rpm;
+      if(fast>0)s.chase=(s.hard?4:3)*(1+4*fast); // 超得越多、拖得越久，丢得越多
+      if(fast>.025&&!this.skid){
+        this.skid=true;this.errors++;s.hurt(s.hard?8:9);
         this.event('slip');
       }
+      // 大半个弯都超速才会冲上缓冲线。不会靠等时间自动通过。
       if(x>=this.end){
-        // 超速时先在缓冲线上救回控制，再由工人重扳道岔。不会靠等时间自动通过。
-        if(this.safe<(this.end-this.start)*(s.hard?.76:.54)){
+        if(this.over>(this.end-this.from)*.55){
           this.phaseAt('escape');this.recovered=0;this.event('rescue');
         }else{
           this.phaseAt('exit');this.event('clear');
@@ -86,12 +114,14 @@ export class Dispatch {
       }
     }else if(this.phase==='escape'){
       if(on&&s.rpm<.54)this.recovered+=dt;else this.recovered=0;
+      if(s.rpm>.54)s.chase=3; // 冲上缓冲线还不收汽，火不会等人
       if(this.recovered>.68){
-        this.distance=0;this.safe=0;this.skid=false;
-        this.phaseAt('straight');this.event('retry');
+        // 稳住了就从弯尾接着走。整个弯重来一遍，慢手一次失误就赔掉半场。
+        this.distance=this.from=this.end-1.1;this.over=0;this.skid=false;this.slipped=true;this.rung=this.zones.length-1;
+        this.phaseAt('inside');
       }
     }else if(this.phase==='exit'&&!on&&s.rpm>=.85){
-      this.turns++;s.boost+=this.skid?1.75:6.5;
+      this.turns++;s.boost+=this.skid||this.slipped?1.75:4;this.valve=null;
       this.event('curveDone');this.finish();
     }
   }
@@ -178,16 +208,18 @@ export class Dispatch {
       advice:want?advice:'',instruction:text,busy,
     });
     if(this.job==='signal'){
-      if(this.phase==='charge')return call(on,'备汽',on?'点蓄汽，等手灯':'等绿灯亮起');
+      if(this.phase==='charge')return call(on,'备汽',on?'点蓄汽，等绿灯':'等绿灯亮起');
       if(this.phase==='lit')return call(!on,'应笛','灯亮了，点放汽');
       if(this.phase==='sound')return call(false,'','汽笛应答中','鸣笛');
       return call(on,'收笛','点蓄汽，关汽笛');
     }
     if(this.job==='bend'){
-      if(this.phase==='straight')return call(on,'直道',on?'出弯了，点蓄汽':'黄标前保持蓄汽');
       if(this.phase==='exit')return call(on,'出弯',on?'点蓄汽，出弯':'提速出弯');
       if(this.phase==='escape')return call(!on,'打滑','点放汽，稳住车');
-      return call(!on,'进弯',on?'等出弯再蓄汽':'到黄标了，点放汽');
+      if(on)return call(this.slow,'太慢',this.slow?'车慢了，点蓄汽':'压到红线下面');
+      if(this.phase==='straight')return call(this.need,'进弯','黄标前保持蓄汽');
+      return call(this.need,this.zone<0?'进弯':this.rung>this.zone?'弯更急':'太快',
+        this.rung>this.zone?'到黄标了，点放汽':this.need?'快超速了，点放汽':'贴着红线走');
     }
     if(this.job==='brake'){
       if(this.phase==='reverse')return call(false,'','越线了，退回重试','退车');

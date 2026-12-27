@@ -17,31 +17,35 @@ function vessel(g, s, x) {
   g.save();
   g.translate(x, at);
   g.rotate(s.dir * 0.34);
-  // 双股白浪、轮机尾流。水花飞出后逐渐变暗。
-  for (let i = 0; i < 16; i++) {
-    const t = (i / 16 + s.travel * 0.95) % 1;
-    const a = (i % 2 ? 1 : -1) * (4 + t * 10 + 1.8 * Math.sin(i));
-    dot(g, a, 7 + 31 * t, 1 + t * 1.45, 'rgba(171,255,250,' + (1 - t) * 0.9 + ')');
+  // 船体沿着真实舵向转动，V 形双尾流按实际航程向后消散。
+  const wake=g.createLinearGradient(0,6,0,36);
+  wake.addColorStop(0,'#d8fcf3ce');wake.addColorStop(.53,'#b2f8ee66');wake.addColorStop(1,'#86ced700');
+  g.lineCap='round';
+  for(const side of [-1,1]){
+    g.strokeStyle=wake;
+    for(const off of [0,3]){
+      g.lineWidth=off?.95:1.9;
+      g.beginPath();g.moveTo(side*(5.35-off),2);
+      for(let i=1;i<=23;i++){
+        const t=i/23;
+        g.lineTo(side*(5.3+(13-off)*t-off+.73*Math.sin(s.travel*7-i)),2+t*34);
+      }
+      g.stroke();
+    }
   }
-  g.beginPath();
-  g.moveTo(0, -15);
-  g.quadraticCurveTo(9, -7, 6.5, 10);
-  g.quadraticCurveTo(0, 13, -6.5, 10);
-  g.quadraticCurveTo(-9, -7, 0, -15);
-  g.closePath();
-  g.fillStyle = '#fff4ce';
-  g.strokeStyle = '#061e28';
-  g.lineWidth = 2;
-  g.stroke();
-  g.fill();
-  g.fillStyle = '#ba5730';
-  g.fillRect(-5, 4, 10, 5);
-  g.fillStyle = '#123942';
-  g.fillRect(-5, -5, 10, 4);
-  g.fillRect(-3.5, -1, 7, 4);
-  g.fillStyle = '#7dfafa';
-  g.fillRect(-3, -4, 6, 1.6);
-  dot(g, 0, -9, 1.7, '#ffb43f');
+  const paint=g.createLinearGradient(-7,0,7,0);
+  paint.addColorStop(0,'#918461');paint.addColorStop(.28,'#eed69a');paint.addColorStop(.53,'#fffde8');paint.addColorStop(.89,'#d3aa66');paint.addColorStop(1,'#695f46');
+  g.beginPath();g.moveTo(0,-15);
+  g.bezierCurveTo(5,-11,6.7,-5,6.55,5);g.lineTo(5.9,11);
+  g.quadraticCurveTo(0,12.6,-5.9,11);g.lineTo(-6.55,5);
+  g.bezierCurveTo(-6.7,-5,-5,-11,0,-15);g.closePath();
+  g.fillStyle=paint;g.strokeStyle='#021116';g.lineWidth=2.6;g.stroke();g.fill();
+  g.fillStyle='#152c31';g.fillRect(-4.6,-4.4,9.2,10.6);
+  g.fillStyle=paint;g.fillRect(-3.7,-3.3,7.4,3.1);
+  g.fillStyle='#ff7c37';g.fillRect(-2.3,1,4.6,3.55);
+  g.fillStyle='#723f25';g.fillRect(-4.1,7.8,8.2,1.2);
+  g.fillStyle='#401c1a';g.fillRect(-.8,-10,1.6,4);
+  dot(g,0,-7.5,1.5,'#ffefb0');
   g.restore();
 }
 export function chart(g, s) {
@@ -54,10 +58,10 @@ export function chart(g, s) {
   g.beginPath();
   g.roundRect(0, 0, w, h, 8);
   g.clip();
-  const sea = g.createLinearGradient(0, 0, 0, h);
-  sea.addColorStop(0, '#195d6a');
-  sea.addColorStop(0.6, '#064756');
-  sea.addColorStop(1, '#052e3c');
+  const sea = g.createLinearGradient(18, 0, 86, h);
+  sea.addColorStop(0, '#195363');
+  sea.addColorStop(0.6, '#0e4652');
+  sea.addColorStop(1, '#072732');
   g.fillStyle = sea;
   g.fillRect(0, 0, w, h);
   // 海面格线、白沫向下移，横向短线标明船首前进方向。
@@ -93,8 +97,11 @@ export function chart(g, s) {
         const y = at - (i - s.travel) * speed;
         const off = reach + 15 + Math.sin(i * 72) * 8;
         const rx = route(y) + sign * off;
-        dot(g, rx, y, 4.5 + Math.cos(i * 2), danger ? '#b75138' : '#455859');
-        dot(g, rx + 0.5, y + 1, 3.7, danger ? '#73312b' : '#192c30');
+        // 礁石刻成等深线，红绿界标和船才用实色。
+        g.beginPath();g.moveTo(rx-2.1,y-3.7);g.lineTo(rx+2.6,y-1.6);
+        g.lineTo(rx+4.2,y+2.1);g.lineTo(rx-1.4,y+3.1);g.lineTo(rx-3.5,y+1.2);g.closePath();
+        g.strokeStyle=danger?'#ce7b54':'#697e77';g.lineWidth=.94;g.stroke();
+        g.beginPath();g.moveTo(rx-1.2,y-.76);g.lineTo(rx+.9,y+1.21);g.stroke();
         if (i % 3 === 0) {
           const bx = route(y) + sign * (reach - 2);
           dot(g, bx, y, 3.3, '#112b30');
@@ -144,6 +151,13 @@ export function chart(g, s) {
     g.fillStyle = hot ? '#ff9063' : '#ffe67a';
     g.fill();
     g.restore();
+  }
+  // 仪表玻璃的压边和距离格。中间不叠辉光，保持两只界标清晰。
+  g.strokeStyle='#05191bec';g.lineWidth=2;g.strokeRect(1,1,w-2,h-2);
+  g.fillStyle='#d2c69ba8';
+  for(let j=1;j<=10;j++){
+    const n=j%5===0?4:2;
+    g.fillRect(2,9*j+2,n,.88);g.fillRect(w-2-n,9*j+2,n,.88);
   }
   g.restore();
 }

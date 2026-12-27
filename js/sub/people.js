@@ -1,65 +1,116 @@
-// 舱里的人：几何体拼的小人，外面套一圈亮边，推近时收细。开着门自己往载人球走，过一道门两秒多；前面水过黄线就停在门口
-// 画法和走法都在这里，什么时候出事由 ep1.js 说了算
+// 两名船员各待在一只密闭的潜水救生胶囊里：厚壳、抱箍、提把、小舷窗、舱位号，头上一盏跟着呼吸明灭的生命灯
+// 开着门自己往载人球滑，过一道门两秒多；前面水过黄线就停在门口。画法和走法都在这里，什么时候出事由 ep1.js 说了算
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { THREE, V, TAU, clamp, lerp, damp, rnd, at, cyl } from '../kit.js';
+import { THREE, V, TAU, clamp, lerp, damp, sm, at, cyl } from '../kit.js';
 import { G, P, COMPS } from './game.js';
 import { SILL, LINE, ELEC, GAS, MOTOR, PUMP, CREW } from './sim.js';
+import { U, COMMON } from './glsl.js';
 import L from './layout.js';
 
 export const CROSS = 2.6, HELD = .3; // 过一道门几秒；走了不到三成时关门，退回来
-export const TALL = 1.02; const FLOOR = -.76, Z = .415, OUT = .62; // 脚踩在哪；舱里站多靠前；过门时从船壳前面绕过去，一路看得见
+export const TALL = .51; const FLOOR = -.40, TOP = -.08, Z = .30, OUT = .70; // 尖角标在中心上面多高；胶囊中心停在哪、水再深也只浮到哪（被系留带拉着，水到设备线正好没顶）；舱里停多靠前；过门时从船壳前面绕过去，一路看得见
+const SEAT = [.57, -.665], DECK = -.44, SIZE = 1.26, IN = 1.07; // 载人球里两个座的位置；整只放大几成，进了载人球离得远一点，看着小一点
 // 能走的通道，和水走的是同一组编号。门口写成舱内坐标，人从 a 的门口出、b 的门口进
 const DOOR = [[[.84, -.62], [-.84, -.62]], [[.84, -.62], [-.84, -.62]], [[-.18, -.98], [-.18, .60]], [[.18, -.98], [.18, .60]], [[.86, -.40], [-1.20, .10]], [[.90, -.50], [-1.25, -.70]]];
 
-// ---------- 小人：六头身，每节骨头一块网格，颜色写在顶点上。背心、反光条、手套、靴子、带檐头盔、有眼睛的脸，肘和膝能弯 ----------
-const C = { suit: 0xff5a08, seam: 0xc23c02, vest: 0xffb020, strap: 0x23292e, dark: 0x20262b, sole: 0x0d1012, glove: 0x2b3338, skin: 0xe0a27a, lip: 0x9c4a36, brow: 0x3a241a, shine: [1.9, 2.0, 1.8], metal: 0xaab2b4 };
-const dye = (g, c) => { g = g.index ? g.toNonIndexed() : g; for (const k in g.attributes) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); const q = Array.isArray(c) ? c : new THREE.Color(c).toArray(), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(q, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
-const put = (...L) => mergeGeometries(L.map(([g, c]) => dye(g, c)));
-const cloth = () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .58, metalness: 0, envMapIntensity: .55 }); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vColor.rgb*.24;'); }; return m; }; // 自己亮一点，暗舱里也认得出
-const rim = () => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.BackSide, uniforms: { c: { value: new THREE.Color(2.2, 1.9, 1.1) }, w: { value: .017 } }, vertexShader: 'uniform float w;void main(){vec4 p=modelViewMatrix*vec4(position,1.);vec3 n=normalize(normalMatrix*normal);p.xyz+=n*w;p.z-=.02;gl_Position=projectionMatrix*p;}', fragmentShader: 'uniform vec3 c;out vec4 o;void main(){o=vec4(c,1.);}' });
-const cap = (r, h, n = 8) => new THREE.CapsuleGeometry(r, h, n > 7 ? 2 : 1, n), ball = (r, a = 8, b = 6) => new THREE.SphereGeometry(r, a, b), bx = (w, h, d) => new THREE.BoxGeometry(w, h, d), box = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 1, r), hull = (r, h) => cyl(r, h, 6), sq = (g, x, y, z) => g.scale(x, y, z);
-const UA = .115, FA = .125, TH = .165, SH = .175, HIP = .345, SHY = .245, SHX = .128; // 上臂、前臂连手、大腿、小腿连靴、胯高、肩高、肩宽
+// ---------- 胶囊：横着放，长一米四，中心在原点，舱位号朝镜头。整只一块网格、一种材质 ----------
+const HL = .57, R = .275, BX = [-.40, -.085, .40], NX = .158, WX = -.245, LX = .30; // 半长、半径、三道抱箍、舱位号、舷窗、生命灯
+// 颜色、粗糙、金属、画法（0 漆 1 金属 2 橡胶 3 舱位号 4 舷窗 5 生命灯 6 织带）
+const M = { shell: [0xfa6610, .36, 0, 0], cap: [0xd9dbd2, .36, 0, 0], band: [0x9ba1a3, .30, 1, 1], steel: [0xd0d5d5, .18, 1, 1], dark: [0x14181a, .55, .1, 2], yellow: [0xf2ad10, .34, 0, 0], brass: [0xc99a45, .27, 1, 1], gas: [0x5f9fb8, .32, 0, 0], plate: [0xffffff, .46, 0, 3], glass: [0x0a1418, .06, 0, 4], lamp: [0x4a5250, .2, 0, 5], web: [0xe0a01a, .75, 0, 6] };
+// f：1 系留带的下头，跟着浮起来的高度拉长；2 座上的压臂，合上时转过来
+const part = (g, [c, ro, me, kd], ao = 1, f = 0) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, q = new THREE.Color(c), C = new Float32Array(n * 3), K = new Float32Array(n * 4); for (let i = 0; i < n; i++) { C.set([q.r, q.g, q.b], i * 3); K.set([ro, me, kd, ao], i * 4); } g.setAttribute('aC', new THREE.BufferAttribute(C, 3)); g.setAttribute('aK', new THREE.BufferAttribute(K, 4)); g.setAttribute('aF', new THREE.BufferAttribute(typeof f === 'number' ? new Float32Array(n).fill(f) : f(g.attributes.position), 1)); return g; };
+const lie = (pts, n) => at(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), n, -2.0, 4.0), 0, 0, 0, 0, 0, -Math.PI / 2), bx = (w, h, d) => new THREE.BoxGeometry(w, h, d), ring = (x, r, w, n = 14) => at(lie([[r - .03, -w / 2], [r - .006, -w / 2], [r, -w / 2 + .007], [r, w / 2 - .007], [r - .006, w / 2], [r - .03, w / 2]], n), x), bolt = (x, a, r, s = .016) => at(cyl(s, .022, 5), x, Math.sin(a) * r, Math.cos(a) * r, Math.PI / 2 - a, 0, 0);
+function podGeo() {
+  const S = [], add = (g, m, ao, f) => S.push(part(g, m, ao, f)), end = k => [[0, .57], [.075, .567], [.145, .550], [.200, .518], [.240, .470], [.262, .415]].map(([r, x]) => [r, x * k]);
+  add(lie([...end(-1), [R, -.37], [R, .37], ...end(1).reverse()], 17), M.shell); for (const x of BX) add(ring(x, x === BX[1] ? .291 : .299, x === BX[1] ? .036 : .058), M.band); // 壳子、三道抱箍
+  for (const x of [BX[0], BX[2]]) for (const a of [-.62, .10, .82]) add(bolt(x, a, .300, .017), M.steel); add(at(bx(.10, .052, .05), BX[1], .235, .185, -.85, 0, 0), M.steel); add(bolt(BX[1], .92, .315, .014), M.brass); // 抱箍上的螺栓、中间那道的锁扣
+  // 两头：右边是舱盖和十字手轮，左边一只拖环
+  add(ring(.485, .238, .03, 12), M.steel); add(at(cyl(.028, .05, 8), .585, 0, 0, 0, 0, Math.PI / 2), M.steel); add(at(new THREE.TorusGeometry(.085, .015, 4, 12), .605, 0, 0, 0, Math.PI / 2, 0), M.dark); for (const a of [0, Math.PI / 2]) add(at(cyl(.010, .17, 5), .605, 0, 0, a, 0, 0), M.dark); add(at(new THREE.TorusGeometry(.045, .014, 4, 10), -.600, 0, .02), M.steel);
+  // 舱位号：一块弯着贴在壳上的白牌
+  const g = at(new THREE.CylinderGeometry(R + .007, R + .007, .42, 12, 1, true, -1.12, 2.24), NX, 0, 0, 0, 0, -Math.PI / 2), p = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, (p.getX(i) - NX) / .42 + .5, p.getY(i) / .51 + .5); add(g, M.plate);
+  // 舷窗：厚圈、六颗螺栓、鼓出来一点的玻璃
+  add(at(cyl(.125, .07, 20, .112), WX, .015, .262, Math.PI / 2, 0, 0), M.band); add(at(new THREE.TorusGeometry(.092, .017, 5, 18), WX, .015, .298), M.steel); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + .5; add(at(cyl(.011, .018, 4), WX + Math.cos(a) * .110, .015 + Math.sin(a) * .110, .298, Math.PI / 2, 0, 0), M.dark); } add(at(new THREE.CircleGeometry(.083, 20), WX, .015, .300), M.glass);
+  // 头上：生命灯和护圈、提把、放气阀
+  add(at(cyl(.082, .035, 12), LX, .285, 0), M.dark); add(at(new THREE.SphereGeometry(.066, 11, 4, 0, TAU, 0, Math.PI / 2).scale(1, 1.25, 1), LX, .300, 0), M.lamp); for (const x of [-.055, .125]) add(at(bx(.028, .085, .05), x, .300, 0), M.dark); add(at(cyl(.019, .24, 8), .035, .345, 0, 0, 0, Math.PI / 2), M.yellow); add(at(cyl(.022, .07, 8), -.26, .295, 0), M.brass); add(at(cyl(.034, .022, 8), -.26, .335, 0), M.brass);
+  // 肚子下：氧气瓶、软管、两条滑橇
+  add(at(new THREE.CapsuleGeometry(.043, .30, 2, 8), NX - .02, -.262, .15, 0, 0, Math.PI / 2), M.gas, .85); for (const x of [.04, .24]) add(at(cyl(.049, .022, 8), x, -.262, .15, 0, 0, Math.PI / 2), M.band); add(at(cyl(.018, .06, 6), -.075, -.262, .15, 0, 0, Math.PI / 2), M.brass); add(at(new THREE.TorusGeometry(.075, .012, 4, 8, Math.PI * .75), -.105, -.190, .16, 0, 0, -Math.PI * .75), M.dark);
+  for (const z of [-.17, .17]) { add(at(cyl(.021, .80, 6), 0, -.342, z, 0, 0, Math.PI / 2), M.band, .8); for (const k of [-1, 1]) add(at(cyl(.021, .10, 6), k * .435, -.315, z, 0, 0, k * -.95), M.band, .8); } for (const x of [BX[0], BX[2]]) for (const z of [-.17, .17]) add(at(bx(.045, .13, .03), x * .8, -.285, z), M.dark, .8);
+  for (const k of [-1, 1]) add(at(bx(.034, .02, .008), k * .33, -.350, .18), M.web, 1, q => Float32Array.from({ length: q.count }, (_, i) => q.getY(i) < -.35 ? 1 : 0)); return mergeGeometries(S);
+}
+// 载人球里的座：两只弯托、一道底轨、一对黄压臂；胶囊落座，压臂翻上来扣住
+function seatGeo() {
+  const S = [], add = (g, m, ao, f) => S.push(part(g, m, ao, f)); for (const x of [BX[0], BX[2]]) { add(at(new THREE.TorusGeometry(.318, .024, 4, 10, 2.3), x, 0, 0, 0, Math.PI / 2, 0).rotateX(Math.PI / 2 - 1.15 + Math.PI / 2 + .55), M.dark); add(at(bx(.07, .09, .30), x, -.355, 0), M.band); add(at(new THREE.TorusGeometry(.317, .026, 4, 9, 1.75), x, 0, 0, 0, -Math.PI / 2, 0).rotateX(.62), M.yellow, 1, 2); }
+  for (const z of [-.16, .16]) add(at(bx(1.10, .04, .05), 0, -.395, z), M.band); return mergeGeometries(S);
+}
+// 上下舱之间的滑轨：两根边轨，中间一排滚筒
+function railGeo(h = .9) { const S = [-1, 1].map(k => part(at(bx(.026, h, .035), k * .165, 0, 0), M.yellow)); for (let y = h / 2 - .08; y > -h / 2; y -= .15) S.push(part(at(cyl(.032, .29, 6), 0, y, 0, 0, 0, Math.PI / 2), M.band)); return mergeGeometries(S); }
 
-export class Figure { // 高 .84，放大到一米出头，水过设备线正好没过头顶；压扁一点，不会戳出玻璃。脚在原点，脸朝镜头
-  constructor(hat) {
-    const o = this.o = new THREE.Group(), m = this.m = cloth(); this.rim = rim(); const bone = (p, x, y, g, shell) => { const q = new THREE.Group(), a = new THREE.Mesh(g, m), b = new THREE.Mesh(shell, this.rim); q.position.set(x, y, 0); a.frustumCulled = b.frustumCulled = false; q.add(b, a); p.add(q); return q; };
-    // 身子：连体服、背心两片、三条带子、扣、两道反光条、竖领
-    const b = this.body = bone(o, 0, HIP, put([at(cap(.098, .15, 8), 0, .125, 0), C.suit], ...[-1, 1].flatMap(k => [[at(box(.094, .185, .235, .03), k * .054, .150, .004), C.vest], [at(bx(.026, .19, .010), k * .058, .150, .124), C.strap], [at(bx(.034, .10, .20), k * .070, .245, 0, 0, 0, k * -.42), C.vest]]), ...[.105, .185].flatMap(y => [[at(bx(.214, .020, .242), 0, y, .004), C.shine]]), [at(bx(.222, .026, .246), 0, .062, .004), C.strap], [at(bx(.040, .034, .014), 0, .062, .130), C.metal], [at(cyl(.062, .04, 8, .056), 0, .278, 0), C.seam]), at(cap(.120, .13, 8), 0, .135, 0));
-    // 头：脸、耳朵、鼻子、嘴、下巴带子；头盔带前檐和一圈边
-    this.head = bone(b, 0, .355, put([sq(ball(.088, 10, 7), .96, 1.04, 1), C.skin], ...[-1, 1].map(k => [at(ball(.022, 5, 4), k * .086, -.010, 0), C.skin]), [at(ball(.017, 6, 4), 0, -.016, .090), C.skin], ...[-1, 1].map(k => [at(bx(.014, .075, .10), k * .080, -.035, .016), C.strap]), [at(new THREE.SphereGeometry(.112, 11, 4, 0, TAU, 0, 1.42), 0, .020, 0), hat], [at(cyl(.119, .018, 12), 0, .034, 0), hat], [sq(at(cyl(.098, .014, 12), 0, .032, .062), 1, 1, 1.15), hat], [at(bx(.030, .11, .12), 0, .085, 0), hat], [at(bx(.054, .040, .030), 0, .078, .100), C.dark]), at(ball(.112, 8, 6), 0, .022, 0));
-    this.head.scale.z = 1.25; this.eyes = new THREE.Group(); this.eyes.position.set(0, .004, 0); this.head.add(this.eyes); const eye = new THREE.Mesh(put(...[-1, 1].flatMap(k => [[sq(ball(.018, 6, 4), 1, 1.15, .5).translate(k * .034, 0, .079), 0xf6f2e6], [sq(ball(.0105, 5, 3), 1, 1.2, .5).translate(k * .032, -.001, .087), 0x15100d]])), m); eye.frustumCulled = false; this.eyes.add(eye); this.brow = new THREE.Mesh(put(...[-1, 1].map(k => [at(bx(.034, .009, .010), k * .035, .027, .082, 0, 0, k * -.12), C.brow])), m); this.brow.frustumCulled = false; this.head.add(this.brow);
-    this.lips = new THREE.Mesh(dye(at(new THREE.TorusGeometry(.024, .005, 3, 5, Math.PI * .8), 0, 0, 0, 0, 0, Math.PI * .1), C.lip), m); this.lips.frustumCulled = false; this.head.add(this.lips); // 弧口朝下是苦着脸，翻过来就是笑
-    this.lamp = new THREE.Mesh(ball(.021, 7, 5), new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 6.4, 4.6) })); this.lamp.position.set(0, .078, .116); this.head.add(this.lamp);
-    // 胳膊：上臂、护肘；前臂、反光袖口、手套带拇指
-    this.arm = [-1, 1].map(k => bone(b, k * SHX, SHY, put([at(cap(.036, UA - .03, 7), 0, -UA / 2, 0), C.suit], [at(bx(.062, .022, .070), 0, -.052, 0), C.shine], [at(ball(.037, 5, 3), 0, -UA, -.004), C.dark]), at(hull(.036, UA + .05), 0, -UA / 2, 0)));
-    this.fore = this.arm.map((a, i) => bone(a, 0, -UA, put([at(cap(.031, .05, 7), 0, -.038, 0), C.suit], [at(cyl(.036, .018, 7), 0, -.074, 0), C.shine], [at(box(.056, .060, .058, .02), 0, -.108, 0), C.glove], [at(bx(.022, .046, .024), (i ? -1 : 1) * .034, -.098, .014, 0, 0, (i ? -1 : 1) * .5), C.glove]), at(hull(.036, .142), 0, -.066, 0)));
-    // 腿：大腿、护膝；小腿、反光条、靴子
-    this.leg = [-1, 1].map(k => bone(o, k * .058, HIP, put([at(cap(.050, TH - .05, 7), 0, -TH / 2, 0), C.dark], [at(sq(ball(.043, 5, 3), 1, 1.1, .8), 0, -TH, .022), C.metal]), at(hull(.050, TH + .04), 0, -TH / 2, 0)));
-    this.shin = this.leg.map(l => bone(l, 0, -TH, put([at(cap(.041, SH - .10, 7), 0, -.055, 0), C.dark], [at(cyl(.046, .018, 7), 0, -.080, 0), C.shine], [at(box(.080, .052, .135, .02), 0, -SH + .038, .022), C.glove], [at(bx(.086, .016, .144), 0, -SH + .008, .022), C.sole], [at(cyl(.047, .03, 7), 0, -.112, 0), C.glove]), at(hull(.050, SH), 0, -SH / 2, .008)));
-    o.scale.set(1.22, 1.22, .42); this.w = 0; this.lie = 0; this.face = 0; this.up = 0; this.grab = [0, 0]; this.blink = 2; this.hand = 1;
+// ---------- 材质：和船身同一套灯、同一张污渍图、同一片水 ----------
+const VS = `in vec3 aC;in vec4 aK;in float aF;uniform float uTe,uDn,uJ;out vec3 vP,vN,vL,vC;out vec2 vU;flat out vec4 vK;const float FZ=.43;
+void main(){vec3 p=position,n=normal;vU=uv;vC=aC;vK=aK;if(aF>1.5){float a=(1.-uJ)*2.1,s=sin(a),c=cos(a);mat2 r=mat2(c,s,-s,c);vec2 o=vec2(-.27,.17);p.yz=o+r*(p.yz-o);n.yz=r*n.yz;}else if(aF>.5)p.y-=uTe;
+p.y-=uDn*.075*exp(-pow((p.x+.30)/.17,2.))*smoothstep(-.15,.27,p.y);vL=p;p.z*=FZ;n.z/=FZ;vec4 w=modelMatrix*vec4(p,1.);vP=w.xyz;vN=mat3(modelMatrix)*n;gl_Position=projectionMatrix*viewMatrix*w;}`; // 压扁一点，不会戳出玻璃
+const FS = `in vec3 vP,vN,vL,vC;in vec2 vU;flat in vec4 vK;out vec4 oC;uniform sampler2D tDt,tNo;uniform int uC;uniform float uOut,uId,uWin;uniform vec3 uLc,uRc;
+float ggx(float nh,float a){float a2=a*a,d=nh*nh*(a2-1.)+1.;return a2/(3.1416*d*d);}
+vec3 spec(vec3 N,vec3 Vv,vec3 Ld,float a,vec3 F0){vec3 H=normalize(Vv+Ld);float nh=max(dot(N,H),0.),nl=max(dot(N,Ld),0.),nv=max(dot(N,Vv),.05),vh=max(dot(Vv,H),0.);float g=.25/max(mix(nl*nv,1.,a*.5+.1),.02);return (F0+(1.-F0)*pow(1.-vh,5.))*min(ggx(nh,a),60.)*g*nl;}
+void main(){vec3 N=normalize(vN),Vv=normalize(uCam-vP);if(dot(N,Vv)<0.)N=-N;int c=uC,kd=int(vK.z+.5);vec3 al=vC;float ro=vK.x,me=vK.y,ao=vK.w,in_=1.-uOut;
+ vec2 du=vec2(vL.x,vL.y+vL.z*.5)+uId*.37;vec4 D=texture(tDt,du*2.1),D2=texture(tDt,du.yx*.62+.37),D3=texture(tDt,du*1.15+.61);float run=texture(tDt,vec2(vL.x*1.9+uId*.3,vL.y*.17+.31)).a;
+ float bd=min(min(abs(vL.x+.40),abs(vL.x+.085)),abs(vL.x-.40)),end=smoothstep(.43,.56,abs(vL.x)),low=smoothstep(-.06,-.27,vL.y);
+ if(kd==0||kd==3){ // 漆：两头和肚子先磕掉，露底漆，再露铁；抱箍边上积灰，水渍往下淌
+  if(kd==3)al=texture(tNo,vec2((vU.x+uId)*.5,vU.y)).rgb;float cav=kd==3?0.:smoothstep(.062,.026,bd),ch=(D3.a-.5)*.95+(D.r-.5)*.12+end*.13+low*.10-(kd==3?.10:0.),pr=smoothstep(.315,.335,ch),ba=smoothstep(.385,.405,ch);
+  al*=.90+.18*D2.a;ro=clamp(ro+.20*(D2.a-.5)+.06*(D.r-.5),.1,1.);al=mix(al,al*vec3(.44,.36,.27),smoothstep(.54,.80,run)*(kd==3?.12:.50));al=mix(al,vec3(.27,.235,.18),pr);al=mix(al,vec3(.27,.26,.24)*(.75+.5*D.r),ba);me=ba*.85;al=mix(al,al*1.35+.02,smoothstep(.5,.95,D.b)*.35);
+  al*=1.-.55*cav*(.6+.6*D2.a);al=mix(al,al*vec3(.52,.47,.40),low*(.25+.6*D2.a)*(kd==3?.25:.8));}
+ else if(kd==1){ro=clamp(ro+.12*(D2.a-.45)+.05*D.b,.08,1.);al*=.86+.22*D2.a;al=mix(al,al*vec3(.62,.50,.38),smoothstep(.55,.80,run)*.5+low*.25);}
+ else if(kd==2){al*=.85+.4*D.r;}else if(kd==6){al*=.55+.45*step(.35,fract(vL.x*60.));}
+ float sy=surf0(c,vP.x),dep=sy-vP.y,has=step(-90.,uSy[c])*in_,uw=smoothstep(-.004,.004,dep)*has,wet=max(uw,smoothstep(.30,.02,-dep)*has);al*=mix(1.,.72,wet*(1.-me));ro=mix(ro,ro*.45,wet*(1.-uw));
+ // 船上能动的零件怎么受光，这里就怎么受光
+ vec3 F0=mix(vec3(.04),al,me),df=al*(1.-me*.80);float a=max(ro*ro,.012),pw=uLp[c]*mix(1.,.35,uOut),rd=uRd[c];vec3 d0=c==4?CC[4].xyz+vec3(-.35,.95,.75)-vP:uLq[c]-vP;float q0=dot(d0,d0);vec3 l0=d0/sqrt(q0);float nl=max(dot(N,l0)*.75+.25,0.);
+ vec3 E3=vec3(.30*nl/(q0+.25)+.10,.16*nl+.04,.10+.25*max(dot(N,vec3(-.42,.72,.55)),0.))*ao;E3.z*=1.+1.1*uOut;
+ vec3 att=mix(vec3(1.),exp(-max(dep,0.)*vec3(1.5,.42,.36))*vec3(.62,.94,.92),uw),E=(LC*pw*E3.x*1.55+RC*rd*E3.y*1.3)*att+XC*E3.z*uEx*1.25;
+ if(has>.5){float up=.35+.65*clamp(N.y+.35,0.,1.),ca=caus(vP.xz+vP.y*vec2(.32,.21)),cu=uw*ca*exp(-max(dep,0.)*1.1)*up*3.4,cr=(1.-uw)*ca*exp(dep*2.6)*smoothstep(.55,-.35,N.y)*1.25;E+=(LC*pw*.52+RC*rd*.25)*(cu+cr)*ao+headl(vP)*.25*(cu+cr)*ao;}
+ vec3 rf=reflect(-Vv,N);float nv=max(dot(N,Vv),0.);vec4 k4=ro*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);float a4=min(k4.x*k4.x,exp2(-9.28*nv))*k4.x+k4.y;vec2 ab=vec2(-1.04,1.04)*a4+k4.zw;
+ vec3 col=df*E+env(vP,rf,ro,uOut>.5?6:c)*(F0*ab.x+ab.y)*ao*mix(vec3(1.),att,uw)*(me>.5?1.25:1.);
+ vec3 Lk=normalize(vec3(-.42,.74,.52));col+=spec(N,Vv,Lk,max(a,.03),F0)*XC*uEx*(.5+1.1*uOut);
+ if(uHi>0.){vec3 Ld=normalize(uHp-vP),I=headl(vP)*mix(vec3(1.),vec3(.6,.95,.95),uw);col+=I*(df*max(dot(N,Ld),0.)*.95+spec(N,Vv,Ld,max(a,.03),F0));}
+ for(int i=0;i<2;i++){if(uAp[i].w>0.){vec3 g=uAp[i].xyz-vP;float q=dot(g,g);vec3 Ld=g/sqrt(q);col+=uAc[i]*uAp[i].w/(q*7.+.05)*(df*(max(dot(N,Ld),0.)*.8+.2)+spec(N,Vv,Ld,max(a,.05),F0));}}col+=uFl*al*vec3(.7,.8,.85)*ao*.25;
+ {vec3 g=vec3(.30,.40,.04)-vL;float q=dot(g,g);col+=df*uLc*.09*(.35+.65*max(dot(N,g/sqrt(q)),0.))/(q*9.+.10);} // 生命灯照在壳上
+ if(kd==4){vec2 q=vU*2.-1.;float r=length(q),m=fb(q*1.7+vec2(uT*.09,-uT*.06)),dr=smoothstep(.70,.84,vn(q*11.+uId*7.))*.5;col+=vec3(1.9,1.02,.40)*uWin*(.22+1.1*m*m+dr*.4)*(1.-.45*r*r);} // 里面一点暖光，玻璃上凝着雾，看不见人
+ if(kd==5)col=uLc*(.55+.75*nv)+col*.35;if(kd==3)col+=al*.13*(LC*.5+.5);col+=uRc*pow(1.-nv,2.2);oC=vec4(min(col,vec3(24.)),1.);}`;
+let no_ = null; // 两块舱位号画在一张图上，只画一回
+function numbers() {
+  if (no_) return no_; const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'); [1, 2].forEach((n, i) => { g.save(); g.translate(i * 256, 0); g.fillStyle = '#15191a'; g.fillRect(0, 0, 256, 256); g.fillStyle = i ? '#ffd02a' : '#f8f4e8'; g.beginPath(); g.roundRect(9, 7, 238, 242, 24); g.fill(); g.fillStyle = '#101415'; if (n === 1) { g.beginPath(); for (const [x, y] of [[158, 22], [158, 234], [103, 234], [103, 90], [60, 106], [60, 62], [112, 22]]) g.lineTo(x, y); g.fill(); } else { g.lineWidth = 50; g.strokeStyle = '#101415'; g.lineJoin = 'miter'; g.beginPath(); g.arc(127, 90, 43, Math.PI * 1.04, Math.PI * 2.16); g.lineTo(92, 209); g.lineTo(200, 209); g.stroke(); } g.restore(); });
+  no_ = new THREE.CanvasTexture(c); no_.colorSpace = THREE.SRGBColorSpace; no_.anisotropy = 4; return no_;
+}
+const f1 = (v = 0) => ({ value: v }), c3 = () => ({ value: new THREE.Color(0, 0, 0) });
+const mat = o => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: Object.assign({}, U, { tDt: G.boat.u.tDt, tNo: { value: numbers() }, uC: f1(), uOut: f1(), uId: f1(), uWin: f1(), uTe: f1(), uDn: f1(), uJ: f1(1), uLc: c3(), uRc: c3() }, o), vertexShader: VS, fragmentShader: COMMON + FS });
+const glow = u => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { c: u }, vertexShader: 'out vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'in vec2 u;out vec4 o;uniform vec3 c;void main(){float r=length(u);o=vec4(c*(.12*smoothstep(1.,.0,r)+.30*exp(-r*r*9.)),1.);}' });
+const mesh = (root, g, m, p) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; if (p) o.position.copy(p); root.add(o); return o; };
+export const rails = (root, x) => { const p = V(COMPS[ELEC].c[0] + x, 0, .56), m = mat({ uC: f1(ELEC), uOut: f1(1) }), g = railGeo(); mesh(root, g, m, p); mesh(root, g, m, V(COMPS[GAS].c[0] - x, 0, .56)); };
+
+const dock = i => P(CREW, SEAT[i], DECK, .24);
+export const seats = root => { const g = seatGeo(); return [0, 1].map(i => { const j = f1(0); mesh(root, g, mat({ uC: f1(CREW), uJ: j }), dock(i)).scale.setScalar(IN); return j; }); }; // 两个空座一开场就摆着，看得见要送到哪；返回两边压臂合上几成
+
+const CALM = [.20, 1.9, .55], WARN = [2.9, 1.15, .06], BAD = [3.4, .16, .05];
+export class Pod {
+  constructor(i) {
+    const o = this.o = new THREE.Group(), u = this.u = { uId: f1(i), uC: f1(), uOut: f1(), uWin: f1(1), uTe: f1(), uDn: f1(), uLc: c3(), uRc: c3() }; this.body = mesh(o, podGeo(), mat(u)); this.halo = mesh(o, new THREE.PlaneGeometry(.66, .66), glow(u.uLc), V(LX, .35, .16)); this.halo.renderOrder = 1; o.scale.setScalar(SIZE);
+    this.ph = i * .5; this.bad = this.red = 0; this.on = 1; this.rot = this.av = this.turn = 0; this.beat = 1;
   }
-  // 手去够世界里的一点：两节骨头折过去。够不着就朝它伸直
-  reach(i, p, k) {
-    const c = Math.max(.35, Math.cos(this.o.rotation.y)), s = this.o.scale.x, g = i ? 1 : -1, b = this.body, x = (p.x - this.o.position.x) / s / c - g * SHX, y = (p.y - this.o.position.y) / s - b.position.y - SHY, d = clamp(Math.hypot(x, y), .06, UA + FA - .002), a = Math.atan2(x, -y), u = Math.acos(clamp((UA * UA + d * d - FA * FA) / (2 * UA * d), -1, 1)), v = Math.PI - Math.acos(clamp((UA * UA + FA * FA - d * d) / (2 * UA * FA), -1, 1)), e = x > 0 ? -1 : 1; // 肘往下垂
-    const A_ = this.arm[i].rotation, F = this.fore[i].rotation; A_.z = lerp(A_.z, a + e * u, k); A_.x *= 1 - k; F.x *= 1 - k; F.z = lerp(F.z, -e * v, k);
-  }
-  // go 在走的速度，way 朝哪边走，up 举手拍门，lie 躺倒几成，swim 在游；hold 两只手各扶着哪一点（世界坐标），没有就空着；joy 到了，挥手
-  pose(dt, { go = 0, way = 0, up = 0, lie = 0, swim = 0, hold = null, joy = 0, pain = 0 }) {
-    this.w += dt * (2 + go * 7); this.lie = damp(this.lie, lie, 9, dt); this.face = damp(this.face, way, 8, dt); this.up = damp(this.up, up, 8, dt); const s = Math.sin(this.w), c = Math.cos(this.w), k = go * (1 - this.lie), t = this.w, L = this.lie, side = this.face * k; this.o.rotation.set(0, this.face * .62, -L * 1.35 - swim * this.face * .5 * k);
-    // 侧着走：迈腿画在屏幕这一面，膝盖往前弯；躺着时一条腿蜷着
-    [s, -s].forEach((q, i) => { const cq = i ? -c : c, l = this.leg[i].rotation, n = this.shin[i].rotation; l.x = 0; l.z = side * q * .52 + L * (i ? .10 : -.16); n.z = -side * Math.max(0, cq) * .95 - L * (i ? .10 : .0); n.x = 0; });
-    this.arm.forEach((a, i) => { const g = i ? 1 : -1, q = i ? s : -s, wave = joy * (i === this.hand ? 1 : .15); a.rotation.x = 0; a.rotation.z = lerp(g * .14 + side * q * .42, g * (2.45 + .22 * Math.sin(t * 5 + i)), Math.max(this.up, wave)) + swim * g * (.9 + .5 * s); this.fore[i].rotation.x = 0; this.fore[i].rotation.z = lerp(side * .55 + g * .06, g * (.45 + .30 * Math.sin(t * 5 + i + 1)), Math.max(this.up, wave)) - g * L * .25; this.grab[i] = damp(this.grab[i], hold && hold[i] ? 1 : 0, 11, dt); if (hold && hold[i]) (this.at ||= [])[i] = hold[i]; });
-    this.body.position.y = HIP + Math.abs(c) * .014 * k; this.body.rotation.z = -side * .07; this.head.rotation.z = Math.sin(t * .8) * .06 + side * .05; if (this.at) for (const i of [0, 1]) if (this.grab[i] > .02 && this.at[i]) this.reach(i, this.at[i], this.grab[i]);
-    this.blink -= dt; if (this.blink < 0) this.blink = rnd(1.8, 4); this.eyes.scale.y = pain ? .45 : this.blink < .12 ? .12 : 1; this.lips.scale.y = joy ? -.8 : pain ? .7 : .22; this.lips.position.set(0, joy ? -.040 : pain ? -.062 : -.054, .078); this.brow.position.y = pain ? -.006 : this.up > .3 ? .006 : 0;
-    const n = clamp(G.near || 0) * (G.cur ? 1 : 0); this.thin = damp(this.thin ?? 0, Math.max(n, this.big || 0), 7, dt); this.rim.uniforms.w.value = lerp(.017, .0042, this.thin); // 推近以后亮边收细
+  size(k) { this.o.scale.setScalar(k); }
+  // 晃一下：起步、到站、挨撞
+  kick(v) { this.av += v; }
+  // calm 稳了，bad 被卡住或者撞懵了，red 水漫上来几成，out 灯灭；tilt 往哪边歪，turn 上下过门时竖起来多少
+  step(dt, { safe = false, bad = 0, red = 0, lost = false, tilt = 0, turn = 0, up = 0, joy = 0 }) {
+    this.bad = damp(this.bad, bad, 9, dt); this.red = damp(this.red, red, 7, dt); this.on = damp(this.on, lost ? 0 : 1, 2.2, dt); this.steady = damp(this.steady || 0, safe ? 1 : 0, 3, dt);
+    const u = this.u, hz = lerp(lerp(.30, 1.5, this.bad), 2.8, this.red); this.ph = (this.ph + dt * hz) % 1; const b = (.5 - .5 * Math.cos(this.ph * TAU)) ** 1.35; this.beat = lerp(b, .86 + .06 * b + joy * .3 * (.5 + .5 * Math.sin(G.now * 9)), this.steady); const lo = lerp(.16, .34, Math.max(this.bad, this.red)), k = lerp(lo + (1.15 - lo) * this.beat, .62 + joy * .25 * this.beat, this.steady) * this.on, C = [0, 1, 2].map(i => lerp(lerp(CALM[i], WARN[i], this.bad), BAD[i], this.red));
+    u.uLc.value.setRGB(...C.map(v => v * k * 1.45)); u.uRc.value.setRGB(...C.map((v, i) => v * k * .11 * Math.max(this.red, this.bad * .5) + [.10, .085, .06][i] * this.on)); u.uWin.value = this.on * (.62 + .38 * this.beat); u.uTe.value = up / SIZE; u.uDn.value = damp(u.uDn.value, bad && tilt ? 1 : u.uDn.value > .35 ? .45 : 0, 12, dt); // 压瘪的地方只弹回来一半
+    this.av += ((tilt - this.rot) * 62 - this.av * 6.5) * Math.min(dt, .033); this.rot += this.av * Math.min(dt, .033); this.o.rotation.z = this.rot + turn;
   }
 }
 
 export class Walker {
-  constructor(i, k, root) { Object.assign(this, { i, k, from: k, to: -1, link: -1, t: 0, state: 'wait', stun: 0, wet: 0, rest: .4, safe: false, waits: false, seat: i ? .20 : -.20, way: 1, next: null, crossed: 0, tight: 9, pace: 1 }); // pace 腿伤了走得慢几成
-    this.fig = new Figure(i ? 0xffd21a : 0xf4f2e8); root.add(this.fig.o); this.fig.o.position.copy(this.home(k)); }
-  home(k) { return k === CREW ? P(k, -.55 + this.i * .62, -.78, .62) : P(k, this.seat, FLOOR, Z); }
+  constructor(i, k, root, jaw) { Object.assign(this, { i, k, jaw, from: k, to: -1, link: -1, t: 0, state: 'wait', stun: 0, wet: 0, rest: .4, safe: false, waits: false, seat: i ? .10 : -.10, way: 1, next: null, crossed: 0, tight: 9, pace: 1 }); // pace 胶囊压歪了，走得慢几成
+    this.fig = new Pod(i); root.add(this.fig.o); this.fig.o.position.copy(this.home(k)); this.p0 = this.home(k); }
+  home(k) { return k === CREW ? dock(this.i) : P(k, k === GAS ? -.15 : k === PUMP ? -.17 : this.seat, FLOOR, Z); }
   get going() { return this.to >= 0; } get mid() { return this.going && this.t >= HELD && this.t < .72; } // 正在门洞里
   // 往载人球走，水过了黄线的舱绕开；哪条都不通，就在最近的门口等
   route(jam) {
@@ -75,19 +126,22 @@ export class Walker {
     } else if (!stuck && !this.waits && !s.shut && (this.rest -= gd) <= 0 && this.next && this.next.ok) { this.from = this.k; this.to = this.next.to; this.link = this.next.link; this.t = 0; }
     const deep = !this.safe && s.lv[this.k] > LINE; this.wet = deep ? this.wet + gd * (this.going ? .5 : 1) : Math.max(0, this.wet - gd * 2); this.tight = Math.min(this.tight, hold - this.wet); if (this.wet >= hold) { this.state = 'lost'; ev = 'lost'; } return ev;
   }
-  path() { const d = DOOR[this.link], f = L.links[this.link][0] === this.from, a = P(this.from, ...d[f ? 0 : 1], OUT), b = P(this.to, ...d[f ? 1 : 0], OUT); return [this.home(this.from), a, b, this.home(this.to)]; }
+  path() { const d = DOOR[this.link], f = L.links[this.link][0] === this.from, a = P(this.from, ...d[f ? 0 : 1], OUT), b = P(this.to, ...d[f ? 1 : 0], OUT); return [this.p0, a, b, this.rest_(this.to)]; }
+  // 停在哪：没水搁在舱底，有水就浮起来，系留带拉着，最高到 TOP
+  rest_(k) { const h = this.home(k); if (k !== CREW && this.state !== 'pin') { const c = COMPS[k], y = 2 * c.ri * G.sim.lv[k] - c.ri - .03; h.y = c.c[1] + clamp(y, FLOOR, TOP); } return h; }
   draw(dt) {
-    const f = this.fig, o = f.o, p = o.position, lv = G.sim.lv[this.k]; o.visible = this.state !== 'out'; let go = 0, way = 0, up = 0;
-    if (this.going) { const [a, b, c, d] = this.path(), t = this.t, q = t < .32 ? a.clone().lerp(b, t / .32) : t < .68 ? b.clone().lerp(c, (t - .32) / .36) : c.clone().lerp(d, (t - .68) / .32); way = Math.sign(q.x - p.x) || this.way; if (Math.abs(d.x - a.x) < .6) way *= .2; p.copy(q); go = 1; this.way = way; }
-    else { p.lerp(this.home(this.k).add(V(-.62 * f.lie, .06 * f.lie, 0)), 1 - Math.exp(-9 * dt)); /* 躺着往左挪，整个人留在窗里 */ if (this.safe) { way = 0; up = 0; } else if (this.waits && this.stun <= 0) { way = -1; up = .5; } else if (this.stun <= 0 && this.state !== 'pin') { up = G.sim.shut || this.next && !this.next.ok ? .6 : 0; const n = this.next; way = n ? Math.sign(DOOR[n.link][L.links[n.link][0] === this.k ? 0 : 1][0]) * .5 : 0; } }
-    f.pose(dt, { go, way, up: this.state === 'pin' ? .8 : up, lie: this.state === 'pin' ? .92 : this.stun > .25 ? 1 : 0, swim: go && lv > .5 ? 1 : 0, hold: go && f.lie < .3 ? this.hands(p, way) : null, joy: this.safe && this.joy ? 1 : 0, pain: this.state === 'pin' || this.stun > 0 || this.wet > 0 }); const w = this.wet > 0 ? .5 + .5 * Math.sin(G.now * 14) : 0, q = lerp(1, .5, f.thin * (1 - w)); f.rim.uniforms.c.value.setRGB(2.2 * q, lerp(1.9, .25, w) * q, lerp(1.1, .1, w) * q);
-    if (!this.safe && lv > LINE - .06 && Math.random() < dt * 14) G.fx.bubbles(this.top(), 2, .6);
+    const f = this.fig, p = f.o.position, s = G.sim, lv = s.lv[this.k], lost = this.state === 'lost', pin = this.state === 'pin', hit = this.stun > 0; let out = 0, turn = 0, up = 0, tilt = 0;
+    if (this.going) {
+      if (!this.gone) { this.gone = 1; this.p0 = p.clone(); } const [a, b, c, d] = this.path(), Q = t => t < .32 ? a.clone().lerp(b, clamp(t / .32)) : t < .68 ? b.clone().lerp(c, (t - .32) / .36) : c.clone().lerp(d, clamp((t - .68) / .32)), t = this.t, dir = Math.sign(c.x - b.x) || 1, vert = L.links[this.link][2] === 'v';
+      p.copy(Q(t - .07)).add(Q(t)).add(Q(t + .07)).multiplyScalar(1 / 3); out = sm(.10, .28, t) * (1 - sm(.74, .92, t)); f.size(lerp(SIZE, IN, this.to === CREW ? sm(.70, 1, t) : 0)); if (vert) turn = Math.sign(c.y - b.y) * 1.22 * sm(.08, .34, t) * (1 - sm(.66, .94, t)); if (this.way0 !== this.link) { this.way0 = this.link; f.kick(vert ? 0 : dir * -.8); } this.way = dir; if (lv > .4 && Math.random() < dt * 9) G.fx.bubbles(p.clone().add(V(-dir * .55, -.05, 0)), 1, .7);
+    } else {
+      if (this.gone) { this.gone = 0; f.kick(this.way * 1.3); } this.way0 = -1; const h = this.rest_(this.k), w = this.next && !pin && !hit && !this.waits && !lost && !this.safe ? this.next : null; up = Math.max(0, p.y - this.home(this.k).y); f.size(SIZE); if (up > .02) h.y += .014 * Math.sin(G.now * 1.9 + this.i * 2); if (lost) { h.y = this.home(this.k).y; tilt = -.20; }
+      if (pin) { h.x += .07; h.y += .03; h.z -= .05; tilt = .24; } if (w && (s.shut || !w.ok)) { const g = DOOR[w.link][L.links[w.link][0] === this.k ? 0 : 1], q = Math.max(0, Math.sin(G.now * 2.3)) ** 7 * .05; h.x += Math.sign(g[0]) * q * (Math.abs(g[0]) > .5 ? 1 : 0); if (Math.abs(g[0]) < .5) h.y -= q * .6; } // 门关着，往门口一下一下地顶
+      p.lerp(h, 1 - Math.exp(-(pin ? 14 : 5.5) * dt)); if (this.safe) { up = 0; f.size(IN); }
+    }
+    if (hit && !this.was) f.kick(this.i ? 2.6 : -2.6); this.was = hit; const red = this.safe ? 0 : this.wet > 0 ? 1 : sm(.36, LINE, lv) * .85; f.u.uC.value = this.k; f.u.uOut.value = out; f.step(dt, { safe: this.safe, bad: pin || hit ? 1 : 0, red, lost, tilt, turn, up, joy: this.joy ? 1 : 0 }); this.jaw.value = damp(this.jaw.value, this.safe ? 1 : 0, 7, dt);
+    if (!this.safe && !lost && lv > LINE - .06 && Math.random() < dt * 14) G.fx.bubbles(p.clone().add(V(-.26, .36, .05)), 2, .6);
   }
-  // 过门时手扶哪：横着走扶两边的窗框，过去一只手接一只手；上下爬抓梯子
-  hands(p, way) {
-    const l = L.links[this.link], a = COMPS[this.from], b = COMPS[this.to], H = [null, null]; if (l[2] === 'v') { for (const i of [0, 1]) H[i] = V(p.x + (i ? .10 : -.10), Math.round((p.y + .86 - i * .17) / .34) * .34 + i * .17, 0); return H; }
-    const d = Math.sign(b.c[0] - a.c[0]), Y = p.y + .60; for (const [c, g] of [[a, d], [b, -d]]) { const r = c.ri + .10, y = clamp(Y, c.c[1] - r * .8, c.c[1] + r * .8), x = c.c[0] + g * Math.sqrt(r * r - (y - c.c[1]) ** 2), q = (x - p.x) * d; if (q > .40 || q < -.34) continue; const lead = d > 0 ? 1 : 0, i = q > -.02 ? lead : 1 - lead; if (!H[i]) H[i] = V(x, y, 0); } return H;
-  }
-  top() { const o = this.fig.o; return this.fig.lie > .5 ? o.position.clone().add(V(.55, .30, 0)) : o.position.clone().add(V(0, TALL, 0)); }
+  top() { return this.fig.o.position.clone().add(V(0, TALL, 0)); }
   gate() { const n = this.next; if (!n) return null; const d = DOOR[n.link], f = L.links[n.link][0] === this.k; return [P(this.k, ...d[f ? 0 : 1], Z), P(n.to, ...d[f ? 1 : 0], Z)]; } // 要过的那道门，两边的门口
 }

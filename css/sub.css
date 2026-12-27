@@ -12,3 +12,6 @@ body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif
 /* 门开着就是在换气：闷度环照常报，键上“关门”两个字不发红、不跳，免得像在催关门。 */
 .hud .h-pal.hot:not(.on) .ring{animation:none}
 .hud .h-pal.hot:not(.on) b{background:var(--bone);color:var(--ink)}
+
+/* 破水后不再需要修理，让开艇体与样本箱。保留语音与暂停。 */
+.hud.breaking-surface :is(.h-rail,.h-pal,.h-mini,.h-cards,.h-tip,.h-ask,.h-mate,.h-part,.h-gas,.h-num){visibility:hidden!important;pointer-events:none!important}

@@ -5,26 +5,27 @@ import { V, TAU, clamp, lerp, rnd, sm, mesh, grp, box, cyl, at } from '../kit.js
 import { IW, GR, TO, LN } from './tools.js';
 import { Fault } from '../chain.js';
 import * as F from './faults.js';
-import { Ep, THREE, A, damp, line, word, brackets, keep, fit, GO, COLD } from './ep.js';
+import { Ep, any, rail, THREE, A, damp, line, word, keep, fit, GO, COLD } from './ep.js';
 import { U } from './glsl.js';
 import L from './layout.js';
 
 const K = {
-  up: .14, push: .19,                 // 点着火，一秒升多少，多快升起来
+  up: .14, push: .19, brake: [.30, .26], // 点着火，一秒升多少，多快升起来；还在往下掉的时候刹得多快
   fall: [.052, .064], first: [14, 10], // 关着火越掉越快；头一回关火要拆锁，越往下掉得越慢，撑得住半分钟
-  rate: [.37, .35], slow: .13,        // 一秒发几盏灯；拆锁的时候发得慢
+  rate: [.40, .375], slow: .15,        // 一秒发几盏灯；拆锁的时候发得慢
   ice: [3.8, 7.7], thaw: 5, hang: [9, 7], // 关火几秒开始结冰，几秒冻死；点着几秒化完；冻住以后越往下掉得越慢，来得及烤
 
   dead: 4, power: [6.2, 5.2], charge: 2.1, band: .34, // 发到第几盏断电；充满能发几秒；一秒充几秒的电；差多少高度以内照得到
   tow: [26, 20], drag: [24, 17],      // 多久没发出一点、没修动一点，渡鸦开始拖走中继站；几秒拖出画面
   split: [8, 6.5], hot: 13,           // 喷管裂着不焊，烧几秒就推不动了；冷却管漏着不修，烧几秒喷管就裂
+  hush: 2.6, red: .70,                // 头一回关火，几秒以后锁块咬上来（先点了「点火」就当场咬）；冰结到几成就该点了
   snap: .5,                           // 刚点过这么久以内，不认第二下
 };
-const N = 8, X = 4.98, Y0 = .10, H = 1.12, DISH = V(2.82, 1.16, .45), PORT = V(...L.jet), SOS = [1, 1, 1, 3, 3, 3, 1, 1, 1];
+const N = 8, X = 4.98, Y0 = .10, H = 1.12, DISH = V(2.92, 1.14, .45), PORT = V(...L.jet), SOS = [1, 1, 1, 3, 3, 3, 1, 1, 1];
 
 class Lock extends F.Port { // 渡鸦焊在点火口里的锁块。全章只有这一处是四步
   get kin() { return 'Port'; }
-  constructor(E) { super(); Object.assign(this, { E, label: '点火口锁住了', blind: 0, t: 1, w: 3 }); this.steps = [{ k: LN, m: 'paint', v: .62, h: '涂满，冻脆' }, { k: IW, m: 'tap', n: 3, h: '敲碎' }, { k: GR, m: 'pull', d: 88, way: 0, h: '夹出来' }, { k: TO, m: 'hold', v: .62, fire: 1, h: '伸进去，按住' }]; }
+  constructor(E) { super(); Object.assign(this, { E, label: '点火口锁住了', blind: 0, t: 1, w: 3 }); this.steps = [{ k: LN, m: 'paint', v: .62, h: '涂满，冻脆' }, { k: IW, m: 'tap', n: 3, h: '敲碎' }, any({ k: GR, m: 'pull', d: 88, h: '夹出来' }, E.G), { k: TO, m: 'hold', v: .62, fire: 1, h: '伸进去，按住' }]; }
   born() { Object.assign(this.E.G.body.bits.port, { open: 1, frost: 0, hit: 0, ring: 1, glow: 1, fire: 0 }); A.pull(); A.clang(.7); } gone() { this.E.G.body.bits.port.open = 0; if (this.done && !this.E.end) this.E.light(); }
 }
 class Thaw extends Fault { // 关火太久，点火口冻住了
@@ -32,8 +33,8 @@ class Thaw extends Fault { // 关火太久，点火口冻住了
   on() { this.E.rime = 1 - this.p; if (Math.random() < .1) A.hiss(this.p); } gone() { if (this.done) { this.E.frost = .55; this.E.rime = 0; } }
 }
 class Dish extends Fault { // 天线震歪了，扳回来
-  get kin() { return 'Leak'; } constructor(E) { super({ E, label: '天线歪了', w: 1.6, pr: 20, pos: DISH.clone().add(V(-.10, .26, 0)), steps: [{ k: GR, m: 'pull', d: 92, way: Math.PI / 2, h: '夹住，往下扳' }] }); }
-  a() { return this.pos.clone(); } hole() { return this.pos.clone(); } put(p) { this.E.turn = p ? 1 - .8 * clamp(this.q) : 1; } gone() { if (this.done) { this.E.turn = 0; A.seat(); A.clang(.7); } }
+  get kin() { return 'Leak'; } constructor(E) { super({ E, label: '天线歪了', w: 1.6, pr: 20, pos: DISH.clone().add(V(-.05, .13, 0)), steps: [{ k: GR, m: 'pull', d: 92, way: Math.PI / 2, h: '夹住，往下扳' }] }); }
+  move(x, y) { super.move(...rail(this, x, y, '往下扳')); } a() { return this.pos.clone(); } hole() { return this.pos.clone(); } put(p) { this.E.turn = p ? 1 - .8 * clamp(this.q) : 1; } gone() { if (this.done) { this.E.turn = 0; A.seat(); A.clang(.7); } }
 }
 
 export class Ep4 extends Ep {
@@ -43,9 +44,9 @@ export class Ep4 extends Ep {
   }
   // ================= 按顺序出什么事 =================
   *flow() {
-    const G = this.G, Hd = G.hud, on = () => this.cut; yield .5; if (!on()) this.bot('唐工，信号全被尾焰搅乱了。', 'alert', on); yield () => on() || this.t > 2.9; if (!on()) { this.goal_ = '关火发信号'; this.yell('关了火才发得出去。', 'calm', on); }
-    if (!on() && this.first('key')) { yield 1.3; if (!on()) Hd.lesson({ text: '点「关火」，信号才发得出去', done: () => false }); } yield on; Hd.les = null; this.lock = 1; // 头一回关火，什么都不说，只有滴滴声
-    yield () => this.sig >= .5; this.lock = this.add(new Lock(this)); this.goal_ = '砸锁点火'; G.jolt(.5); this.yell('点火口被渡鸦锁了！', 'panic', () => G.cur === this.lock);
+    const G = this.G, Hd = G.hud, on = () => this.offs > 0; yield .5; if (!on()) this.bot('唐工，信号全被尾焰搅乱了。', 'alert', on); yield () => on() || this.t > 2.9; if (!on()) { this.goal_ = '关火发信号'; this.yell('关了火才发得出去。', 'calm', on); }
+    if (!on() && this.first('key')) { const t0 = this.t + 1.3; yield () => on() || this.t > t0; if (!on()) Hd.lesson({ text: '点「关火」，信号才发得出去', done: () => false }); } yield on; Hd.les = null; // 头一回关火，什么都不说，只有滴滴声
+    yield () => this.trip || this.off > K.hush; this.mute = 0; this.lock = this.add(new Lock(this)); this.lockT = 0; this.goal_ = '砸锁点火'; this.yell('点火口被渡鸦锁了！', 'panic', () => G.cur === this.lock);
     yield () => !this.cut; yield .7; this.leak = this.add(new F.Leak('K')); this.dish = this.add(new Dish(this)); this.turn = 1; A.creak(1); this.goal_ = '扳正天线'; this.yell('天线震歪了！', 'alert', () => !!G.cur);
     yield () => this.dish.done; this.goal_ = '关火接着发';
     // 断电
@@ -53,25 +54,27 @@ export class Ep4 extends Ep {
     yield () => this.power > 2; this.goal_ = '关火发信号'; yield () => this.sig >= N;
     // 发完了：先点着，再听回话
     this.sent = this.t; this.power = null; this.goal_ = '点火入轨'; for (let i = 0; i < 4; i++) this.wave.push(-i * .6); this.yell('全发出去了！点火！', 'joy', () => !this.cut);
-    yield () => !this.cut; this.goal_ = '入轨'; this.fly = 1; yield 1.7; let said = 0; const f = this.face; Hd.call([{ name: '灾区电台', who: 'mate', ...(f ? { face: f } : {}), text: '唐工，收到了！', mood: 'joy' }], () => { said = 1; }); yield () => said; yield .5; this.end = 'win';
+    yield () => !this.cut; this.goal_ = '入轨'; this.fly = 1; this.clean(); if (G.cur || G.close) G.go('all', .5); yield 2.2; // 没修完的不用修了，镜头退出来看着它升上去
+    let said = 0; const f = this.face; Hd.call([{ name: '灾区电台', who: 'mate', ...(f ? { face: f } : {}), text: '唐工，收到了！', mood: 'joy' }], () => { said = 1; }); yield () => said; this.end = 'win'; // 回话一完就进结尾，界面不再亮起来
   }
   // ================= 关火、点火 =================
   get ready() { return !this.turn && (this.power == null || this.power > .4) && this.sig < N; } // 现在关火，信号过得去
-  press(on) { if (this.tap < K.snap) return false; this.tap = 0; if (on) this.shut(); else this.light(); return true; }
-  shut() { const G = this.G; this.on = this.cut = true; this.off = 0; this.offs++; this.mute = this.offs < 2 ? 1.9 : .7; G.hud.sayT = 0; G.shake = 0; G.flash = 0; A.cut(); A.quiet(); this.sosT = this.offs < 2 ? 1.0 : .5; this.sosI = 0; this.rings.length = 0; }
-  light() { const G = this.G, p = V(L.lip, 0, .2); this.on = this.cut = false; this.tap = 0; this.mute = 0; G.hud.hold(false); G.flash = .55; G.shake = 22; A.ignite(); G.fx.fire(PORT, 8, 1.2); G.fx.spark(p, 26, 5); this.boost = 1; if (this.offs === 3 && !this.seam) this.crack = .9; } // 第三回点着，喷管震裂了
+  press(on) { if (on && this.cut) return true; if (!on && this.lock === 1) { this.trip = 1; this.G.hud.hold(true); return true; } /* 头一回去点「点火」：锁块当场咬上来，键还是关着火的那一档 */ if (this.tap < K.snap) return false; this.tap = 0; if (on) this.shut(); else this.light(); return true; }
+  shut() { const G = this.G; this.on = this.cut = true; this.off = 0; if (++this.offs === 1) this.lock = 1; /* 头一回关火，锁就等在那里了：还没咬上来，也不让点着 */ this.mute = this.offs < 2 ? 1.9 : .7; G.hud.sayT = 0; G.shake = 0; G.flash = 0; A.cut(); A.quiet(); this.sosT = this.offs < 2 ? 1.0 : .5; this.sosI = 0; this.rings.length = 0; }
+  light() { const G = this.G, p = V(L.lip, 0, .2); this.on = this.cut = false; this.tap = 0; this.mute = 0; G.hud.hold(false); G.flash = .35; G.shake = 14; A.ignite(); G.fx.fire(p, 5, 1); G.fx.spark(p, 10, 3.5); /* 点着了，不是炸了 */ this.boost = 1; if (this.offs === 3 && !this.seam) this.crack = .9; } // 第三回点着，喷管震裂了
   // 现在点火，停住的时候会掉到哪：1 就是掉出去
-  get reach() { return this.g + (this.vel > 0 ? this.vel * this.vel / (2 * K.push) : 0); }
+  get reach() { return this.g + (this.vel > 0 ? this.vel * this.vel / (2 * K.brake[this.h]) : 0); }
+  get late() { return this.cut && !this.iced && (this.offs > 1 || this.sent) && (this.reach > .50 || this.frost > K.red); } // 再不点着就来不及了
   step(dt) {
     const G = this.G, s = this.s, h = this.h; if (!dt) return; this.tap += dt; this.mute = Math.max(0, this.mute - dt); const lock = this.lock instanceof Lock && !this.lock.done, first = this.offs === 1 && this.cut;
     if (this.cut) {
       this.off += dt; this.vel = first || this.iced ? damp(this.vel, (1.12 - this.g) / (first ? K.first : K.hang)[h], first ? 1.2 : 2.5, dt) : this.vel + K.fall[h] * dt; s.thrust = 0;
       const pw = this.power == null || this.power > 0; this.sending = !this.turn && pw && this.sig < N && this.off > .9;
       if (this.sending) { const o = Math.floor(this.sig); this.sig = Math.min(N, this.sig + (first ? K.slow : K.rate[h]) * dt); if (this.power != null) this.power = Math.max(0, this.power - dt); if (Math.floor(this.sig) > o) this.lamp(o); }
-      if (!first && !this.iced) { this.frost = clamp(this.frost + (this.off > K.ice[0] ? dt / (K.ice[1] - K.ice[0]) : 0)); if (this.frost >= 1) { this.iced = 1; this.times = (this.times || 0) + 1; this.rime = 1; A.ice(); A.choke(); this.thaw = this.add(new Thaw(this)); this.bot('点火口冻住了！', 'panic', () => G.cur === this.thaw); } }
+      if (!first && !this.iced) { this.frost = clamp(this.frost + (this.off > K.ice[0] ? dt / (K.ice[1] - K.ice[0]) : 0)); if (this.frost > .06 && !this.cold_) { this.cold_ = 1; this.say('结满冰就点不着了。', 'alert', () => !this.cut || !!this.iced); } if (this.frost >= 1) { this.iced = 1; this.times = (this.times || 0) + 1; this.rime = 1; A.ice(); A.choke(); this.thaw = this.add(new Thaw(this)); this.bot('点火口冻住了！', 'panic', () => G.cur === this.thaw); } }
       if (this.iced && this.thaw.done) this.iced = 0;
     } else {
-      this.sending = false; this.off = 0; this.frost = Math.max(0, this.frost - dt / K.thaw); const weak = (this.leak && !this.leak.done ? .78 : 1) * this.lift(dt), to = -K.up * weak * (this.sent ? 1.5 : 1) * (this.g < -.35 ? .5 : 1) * (this.offs ? 1 : [.19, .24][h]); this.vel = this.vel > to ? Math.max(to, this.vel - K.push * dt) : Math.min(to, this.vel + K.push * dt); s.thrust = 1; if (!this.offs) this.vel = Math.max(this.vel, -.045);
+      this.sending = false; this.off = 0; this.frost = Math.max(0, this.frost - dt / K.thaw); const weak = (this.leak && !this.leak.done ? .78 : 1) * this.lift(dt), to = -K.up * weak * (this.sent ? 1.5 : 1) * (this.g < -.35 ? .5 : 1) * (this.offs ? 1 : [.19, .24][h]); this.vel = this.vel > to ? Math.max(to, this.vel - (this.vel > 0 ? K.brake[h] : K.push) * dt) : Math.min(to, this.vel + K.push * dt); s.thrust = 1; if (!this.offs) this.vel = Math.max(this.vel, -.045); if (this.fly) { this.vel += (-2.2 * this.g - 2.9 * this.vel) * dt * 2; this.orb = Math.min(1, (this.orb || 0) + dt / 2); s.v = damp(s.v, 1.2, 1, dt); } // 入轨：升到和中继站一样高，停在它旁边
       const lit = Math.abs(this.g) < K.band; this.sun = damp(this.sun, lit ? 1 : 0, 6, dt); if (lit && this.power != null && this.power < K.power[h]) { const o = this.power; this.power = Math.min(K.power[h], o + K.charge * dt); this.fed = (this.fed || 0) + this.power - o; if (o <= 0) A.prime(); if (Math.floor(o) !== Math.floor(this.power)) A.tn(420 + 90 * this.power, .10, .18, 'triangle', 0, 0, 0, 1); }
     }
     if (this.cut) this.sun = damp(this.sun, 0, 8, dt); this.g += this.vel * dt; if (!this.sent && this.g < -1) { this.end = '飞过中继站了'; return; } if (this.g > 1) { this.end = this.seam && !this.seam.done && !this.seam.st && this.gap > 5 ? '喷管裂开，掉回大气层了' : '掉回大气层了'; return; }
@@ -97,32 +100,33 @@ export class Ep4 extends Ep {
   lamp(i) { A.tn(523 * Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16][i] / 12), .5, .20, 'triangle', 0, 0, 0, 1); this.G.fx.spark(this.at(i), 10, 1.6, [2, 3.2, 2.6]); this.G.hud.buzz(14); this.pulse = 1; }
   // 现在该不该点键。烧着：能发了、爬得够高了就关；关着：掉得快来不及了、要冻住了、发完了、没电了就点着
   get want() {
-    if (this.fly || this.lock instanceof Lock && !this.lock.done || this.iced) return false; if (this.cut) return this.offs > 1 ? this.reach > .50 || this.frost > .80 || !!this.sent || !this.ready && this.g > .30 : !!this.sent;
+    if (this.fly || this.lock instanceof Lock && !this.lock.done || this.iced) return false; if (this.cut) return this.offs > 1 ? this.late || !!this.sent || !this.ready && this.g > .30 : !!this.sent;
     if (!this.offs) return this.t > 3; return this.ready && this.g < (this.power != null && this.power < K.power[this.h] - .3 ? -.62 : -.30) || this.g < -.80;
   }
-  top() { return this.G.cur || this.thaw && !this.thaw.done && this.thaw || undefined; } flame() { return this.cut ? 0 : 1 + .25 * this.boost; } get tight() { return !!this.iced && this.reach > .6; }
+  top() { return this.G.cur || this.thaw && !this.thaw.done && this.thaw || (this.late ? null : undefined); } /* 该点火了：工具栏不同时催别的 */ flame() { return this.cut ? 0 : 1 + .25 * this.boost; } get tight() { return !!this.iced && this.reach > .6; }
 
   // ================= 给界面 =================
-  get gauge() { return { v: Math.max(0, Math.round(50 * (1 - this.g))), name: '高度', unit: '%', bar: clamp((1 - this.g) / 2), low: this.g > .5 }; } get goal() { return this.mute > 0 ? '\u3000' : this.tow > 0 && !this.G.cur ? '抢回中继站' : this.goal_; } // 刚关火那一下，左上角也不出字
+  get gauge() { const o = this.orb || 0; return { v: Math.max(0, Math.round(50 * (1 - this.g) * (1 - o) + 100 * o)), name: '高度', unit: '%', bar: clamp((1 - this.g) / 2 * (1 - o) + o), low: this.g > .5 }; } get goal() { return this.mute > 0 ? '\u3000' : this.tow > 0 && !this.G.cur ? '抢回中继站' : this.goal_; } // 刚关火那一下，左上角也不出字
   get progress() { return this.sent ? this.fly ? 1 : .96 : clamp(this.sig / N * .94); }
   act() {
-    const locked = this.lock && (this.lock === 1 || !this.lock.done), late = this.cut && !this.iced && (this.reach > .50 || this.frost > .80), v = this.cut ? Math.max(clamp((this.reach + .2) / 1.0), this.frost * 1.1) : clamp((-this.g - .1) / .85);
-    return { v: this.offs ? v : 0, line: .80, want: this.want, on: this.cut, stuck: '', now: late && this.t > (this.hold_ || 0), busy: this.fly ? '入轨' : this.iced ? '冻住了' : locked && this.cut ? '锁住了' : this.tap < K.snap ? this.cut ? '点火' : '关火' : '',
+    const locked = this.lock && (this.lock === 1 || !this.lock.done), late = this.late, v = this.cut ? Math.max(clamp((this.reach + .2) / 1.0), this.frost * 1.1) : clamp((-this.g - .1) / .85);
+    return { v: this.offs ? v : 0, line: .80, want: this.want, on: this.cut, stuck: '', now: late && this.t > (this.hold_ || 0), busy: this.fly ? '入轨' : this.iced ? '冻住了' : locked && this.lock !== 1 && this.cut ? '锁住了' : this.tap < K.snap ? this.cut ? '点火' : '关火' : '',
       advice: this.mute > 0 || locked || this.fly ? '' : this.cut ? late ? '快点火' : this.sent ? '点火' : '' : this.want && this.offs ? this.ready ? '能关了' : '太高了，关' : '' };
   }
   get mini() { return () => { }; }
   eye(v) {
-    const h = this.G.hud, id = h.box && h.box.id; if (!id || v !== 'all') return null; if (this.eid !== id) { this.eid = id; // 上方不再显示小图，保留暂停位置。让开点火口左侧的对白、头像和屏幕挖孔。
+    const h = this.G.hud, id = h.box && h.box.id; if (v === 'orbit' && id) { const t = this.G.wt || 0, s = Math.min(h.H / 3.4, h.W / 9.4) * (1.02 - .022 * t); return { s, look: [2.7, .06, 0], x: h.W * (.52 - .010 * t), y: h.H * (.46 - .006 * t), n: [-.06 - .035 * t, .08 + .010 * t, 1] }; } /* 收尾一直在动：镜头慢慢退开、绕过去，火箭和中继站往前走 */ if (!id || v !== 'all') return null; if (this.eid !== id) { this.eid = id; // 上方不再显示小图，保留暂停位置。让开点火口左侧的对白、头像和屏幕挖孔。
       const S=h.box.solid, l=S[0].l, right=S[2].r;
       const b={...h.box,solid:[
-        ...S.filter((q,i)=>i!==2 && i!==4 && i!==6),
+        ...S.filter((q,i)=>i!==1 && i!==2 && i!==4 && i!==6),
+        {...S[1],b:S[1].b+18}, // 故障牌往下再留一截：天线那个圈整个落在牌子下面，也躲开牌子底下看不见的可点范围
         {l:0,t:0,r:l+165,b:h.H},
         {l:right-48,t:0,r:h.W,b:S[2].t+48},
         {l:right,t:0,r:h.W,b:h.H}
       ]};
-      const P = [[-.62, .05, .16, .6], [1.92, .86, .16, .1], [DISH.x, DISH.y + .1, .2, .4], [X, Y0 + H * .62, .50, 0], [X, Y0 - H * .62, .40, 0], [X + 1.20, 0, .1, 0]]; this.ea = { ...fit({ box: b }, P, [2.4, .1], 18), look: [2.4, .1, 0] }; } return this.ea;
+      const P = [[-.62, .05, .16, .6], [1.92, .86, .16, .1], [DISH.x - .05, DISH.y + .13, .2, DISH.z], [X, Y0 + H * .62, .50, 0], [X, Y0 - H * .62, .40, 0], [X + 1.20, 0, .1, 0]]; this.ea = { ...fit({ box: b }, P, [2.4, .1], 18), look: [2.4, .1, 0] }; } return this.ea;
   }
-  get spot() { return V(X + 2.5 * this.tow, Y0 + this.g * H, 0); } at(i) { const a = TAU / 4 + (i + .5) / N * TAU, p = this.spot; return V(p.x - Math.cos(a) * .47, p.y + Math.sin(a) * .47, .12); } // 第几盏灯
+  get spot() { return V(X + 2.5 * this.tow + (this.away || 0), Y0 + this.g * H + .25 * (this.away || 0), 0); } at(i) { const a = TAU / 4 + (i + .5) / N * TAU, p = this.spot; return V(p.x - Math.cos(a) * .47, p.y + Math.sin(a) * .47, .12); } // 第几盏灯
   draw(p) {
     const G = this.G, g = p.g, now = G.now; if (this.mute > 0) { const k = Math.min(1, this.mute / .5) * (this.offs < 2 ? .62 : .4), w = G.hud.W, h = G.hud.H, q = g.createRadialGradient(w * .62, h * .45, h * .35, w * .62, h * .45, w * .72); q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(1, `rgba(0,0,0,${k})`); g.fillStyle = q; g.fillRect(0, 0, w, h); }
     if (G.view !== 'all' || G.cur && !this.cut) return; g.save(); { const h = G.hud, S = h.box.solid; for (const i of [0, 1]) { if (i && !(h.ord && h.ord.length)) continue; const q = S[i]; g.beginPath(); g.rect(-9, -9, h.W + 18, h.H + 18); g.rect(q.l - 6, q.t - 6, q.r - q.l + 12, q.b - q.t + 12); g.clip('evenodd'); } }
@@ -135,9 +139,9 @@ export class Ep4 extends Ep {
       }
     }
     const i = Math.floor(this.sig); if (this.sending && i < N) { const q = G.scr(this.at(i)); p.arc(q.x, q.y, Math.max(8, px * .12), -Math.PI / 2, -Math.PI / 2 + TAU * (this.sig - i)); p.ink(4, GO); }
-    if (this.power != null) { const w = px * .9, y = c.y + px * .74, k = this.power / K.power[this.h], lit = !this.cut && Math.abs(this.g) < K.band, hot = this.power < 2 && this.cut; g.fillStyle = 'rgba(10,16,15,.8)'; g.beginPath(); g.roundRect(c.x - w / 2 - 3, y - 3, w + 6, 15, 4); g.fill(); g.fillStyle = hot ? '#ff5a3a' : lit ? '#ffd45a' : GO; if (k > 0) g.fillRect(c.x - w / 2, y, w * k, 9); word(p, c.x, y + 22, this.power <= 0 && !lit ? '没电' : lit && k < 1 ? '充电' : '', lit ? '#ffd45a' : '#ff8a6a', 13); if (!this.cut && k < 1 && !lit) { const u = this.g > 0 ? 1 : -1; brackets(p, c.x, c.y, px * .62, '#ffd45a', .5 + .4 * Math.sin(now * 6)); } }
-    if (this.cut && this.offs > 1 && this.reach > .45) { const k = .5 + .5 * Math.sin(now * 14); for (let j = 0; j < 3; j++) { const y = c.y - px * (.70 + .16 * j) + 5; if (y < 6) break; line(p, [{ x: c.x - 13, y: y + 8 }, { x: c.x, y }, { x: c.x + 13, y: y + 8 }], '#ff5a3a', .35 + .65 * k, 5); } } // 飘走了
-    if (this.frost > .02 && !this.iced) { const q = G.scr(PORT); p.arc(q.x, q.y, 24); p.ink(3, '#ece8d6', .3); p.arc(q.x, q.y, 24, -Math.PI / 2, -Math.PI / 2 + TAU * this.frost); p.ink(5, this.frost > .7 ? '#ff5a3a' : COLD); }
+    if (this.power != null) { const w = px * .9, y = c.y + px * .74, k = this.power / K.power[this.h], lit = !this.cut && Math.abs(this.g) < K.band, hot = this.power < 2 && this.cut; g.fillStyle = 'rgba(10,16,15,.8)'; g.beginPath(); g.roundRect(c.x - w / 2 - 3, y - 3, w + 6, 15, 4); g.fill(); g.fillStyle = hot ? '#ff5a3a' : lit ? '#ffd45a' : GO; if (k > 0) g.fillRect(c.x - w / 2, y, w * k, 9); word(p, c.x, y + 22, lit && k < 1 ? '充电' : !this.cut && k < 1 ? this.g > 0 ? '太低，照不到' : '太高，照不到' : this.power <= 0 ? '没电' : '', lit ? '#ffd45a' : !this.cut ? '#ffb45a' : '#ff8a6a', 13); }
+    const sink = !this.cut && !!this.offs && !this.fly && this.vel > .03; if (sink || this.cut && this.offs > 1 && this.reach > .45) { const k = sink ? .4 : .5 + .5 * Math.sin(now * 14); /* 刚点着还在往下掉的那一下，也照样画着，停住了才收 */ for (let j = 0; j < 3; j++) { const y = c.y - px * (.70 + .16 * j) + 5; if (y < 6) break; line(p, [{ x: c.x - 13, y: y + 8 }, { x: c.x, y }, { x: c.x + 13, y: y + 8 }], sink ? '#ffb45a' : '#ff5a3a', .35 + .65 * k, 5); } } // 飘走了
+    if ((this.frost > .02 || this.iced) && !G.cur && !this.fly) { const q = G.scr(PORT), f = this.iced ? 1 : this.frost, hot = this.cut && f > K.red, c = this.iced ? '#ff5a3a' : hot ? '#ffb45a' : COLD, w = 64, x = q.x - w / 2, y = q.y - 46; g.fillStyle = 'rgba(10,16,15,.85)'; g.beginPath(); g.roundRect(x - 3, y - 3, w + 6, 15, 4); g.fill(); g.globalAlpha = hot && !this.iced ? .78 + .22 * Math.sin(now * 14) : 1; g.fillStyle = c; g.fillRect(x, y, w * f, 9); g.globalAlpha = 1; word(p, q.x, y - 13, this.iced ? '冻住了' : this.cut ? '结冰' : '化冰', c, 14); } // 点火口上的冰：一条横的，不画成圈，免得当成要点的地方。满了变红，键上也写“冻住了”
     g.restore();
   }
 
@@ -162,21 +166,23 @@ export class Ep4 extends Ep {
   }
   get horn() { return DISH.clone().add(this.turn ? V(.02, .36, 0) : V(.18, .20, 0)); }
   frame(dt) {
-    const G = this.G, now = G.now, c = this.spot, win = G.state === 'win', S = this.st; for (const r of this.rings) r.t += dt; this.rings = this.rings.filter(r => r.t < 1.4);
+    const G = this.G, now = G.now, c = this.spot, win = G.state === 'win', S = this.st; this.red_(G.state === 'play' && this.cut && (!!this.iced || this.lock instanceof Lock && !this.lock.done)); for (const r of this.rings) r.t += dt; this.rings = this.rings.filter(r => r.t < 1.4);
     S.position.copy(c); S.rotation.set(.10 * Math.sin(now * .4), -.34 + .08 * Math.sin(now * .3), .02 * Math.sin(now * .5)); if (this.dark) this.dark += dt; this.pulse = Math.max(0, (this.pulse || 0) - dt * 2);
     const pw = this.power == null || this.power > 0, hid = this.cut || win || this.sent ? 1 : lerp(.25, 1, clamp(Math.abs(this.g) * 1.3)); this.lm.forEach((m, i) => { const on = this.sig >= i + 1 && (pw || this.dark < .25 + (N - i) * .14); m.material.emissiveIntensity = on ? (2.6 + 1.6 * this.pulse + (this.sent ? 1.4 * Math.sin(now * 9 - i * .8) : 0)) * hid : 0; }); this.pv.uniforms.k.value = this.sun * (this.power != null ? 1 : .35);
     this.tug.visible = this.tow > 0;
     const to = this.turn * 1.15, D = this.dishM; D.rotation.z = damp(D.rotation.z, -TAU / 4 * .92 + to + (this.turn && !(G.cur === this.dish) ? .05 * Math.sin(now * 11) : 0), 12, dt); if (!this.turn) D.rotation.z = damp(D.rotation.z, Math.atan2(c.y - D.position.y, c.x - D.position.x) - TAU / 4, 12, dt);
-    const lk = this.lock instanceof Lock && !this.lock.done && !this.lock.dead; this.lockM.visible = lk; if (lk) { this.lockM.position.x = PORT.x + (this.lock.st > 2 ? .3 : 0); this.lockM.visible = this.lock.st < 3; }
+    const lk = this.lock instanceof Lock && !this.lock.done && !this.lock.dead; this.lockM.visible = lk; if (lk) { const k0 = this.lockT / .22, k = Math.min(1, (this.lockT += dt) / .22); this.lockM.scale.setScalar(1 + 3 * (1 - k) ** 2); this.lockM.rotation.z = 1.2 * (1 - k); if (k0 < 1 && k >= 1) { A.clang(1.3); G.jolt(.8); G.fx.spark(PORT.clone().setZ(PORT.z + .1), 18, 3); } /* 锁块从外面咬上来 */ this.lockM.position.x = PORT.x + (this.lock.st > 2 ? .3 : 0); this.lockM.visible = this.lock.st < 3; }
     const f = this.iced ? this.rime : this.frost * .6; this.im.visible = f > .03; this.im.scale.setScalar(.5 + .62 * f); this.im.material.opacity = .35 + .5 * f;
     // 脚下：灾区一片黑，发出去以后一片片亮起来
-    const lit = this.sent ? this.city = damp(this.city, win || this.fly ? 1 : .4, .9, dt) : 0; U.uCi.value.set(lerp(.10, .17, lit), 1.9 * lit); if (this.fly && !win) G.shake = Math.max(G.shake, 3);
+    const lit = this.sent ? this.city = win ? Math.min(1, this.city + dt * .16) : damp(this.city, this.fly ? .24 : .12, .9, dt) : 0; U.uCi.value.set(lerp(.075, .21, lit), 1.9 * Math.min(1, lit * 3)); /* 收尾的几秒灯一直往外亮开 */ if (this.fly && !win) G.shake = Math.max(G.shake, 3);
     if (this.sent) this.wm.forEach((m, i) => { this.wave[i] += dt; if (this.wave[i] > 2.4) this.wave[i] -= 2.4; const w = this.wave[i]; m.visible = w > 0; m.position.copy(c); m.scale.setScalar(.6 + w * 2.6); m.material.opacity = .75 * clamp(1 - w / 2.2); });
   }
   flows(gd) { const X_ = this.G.fx; if (this.seam && !this.seam.done && !this.seam.st && !this.cut && Math.random() < gd * (14 + 6 * (this.gap || 0))) { const p = this.seam.mid(); X_.fire(p, 1, .35 + .06 * Math.min(8, this.gap || 0)); } if (this.cut && this.off < 1.6 && Math.random() < gd * 26) X_.smoke(V(L.lip + rnd(-.1, .4), rnd(-.5, .5), .2), 1, .5, { a: .10, vx: rnd(.3, 1.2), vy: rnd(-.1, .1), vz: 0, w: .2, s0: .2, s1: rnd(.5, .9) }); if (this.frost > .4 && Math.random() < gd * 14) X_.steam(PORT, 1, { vx: rnd(-.2, .2), vy: rnd(-.5, -.1), vz: .2, s0: .05, s1: .2, life: .6, a: .2 }); }
   get hiss() { return this.leak && !this.leak.done && !this.cut ? .5 : 0; }
-  sound() { }
-  after(dt, t) { const G = this.G; if (G.state !== 'win') { this.g += dt * (this.g > 0 ? .5 : -.5); return; } this.g -= dt * .16; this.sun = damp(this.sun, 0, 5, dt); G.m.flame = damp(G.m.flame, t < 1.9 ? 1 : 0, t < 1.9 ? 4 : 6, dt); if (t >= 1.9 && !this.hush_) { this.hush_ = 1; this.cut = true; A.cut(); } }
+  sound() { } // 键点不动的时候（锁住了、冻住了）整个变红，和能点的蓝、该点的黄分开
+  red_(on) { if (this.rd !== on) { this.rd = on; const e = this.G.hud.e.pal.style; on ? e.setProperty('--ice', '#ff7a5c') : e.removeProperty('--ice'); } }
+  get last() { return 'orbit'; }
+  after(dt, t) { const G = this.G; if (G.state !== 'win') { this.g += dt * (this.g > 0 ? .5 : -.5); return; } this.g = damp(this.g, 0, 1.4, dt); this.s.v = damp(this.s.v, 1.2, 1, dt); this.away = .055 * t; this.sun = damp(this.sun, 0, 5, dt); G.m.flame = damp(G.m.flame, .6, 1.2, dt); } // 火一直烧着，和中继站并排飞，地面往下退
   log() { return `高${this.g.toFixed(2)} 速${this.vel.toFixed(2)} ${this.cut ? '关' : '烧'}${this.off.toFixed(1)} 灯${this.sig.toFixed(1)} 霜${this.frost.toFixed(1)}${this.iced ? '冻' : ''} 电${this.power == null ? '-' : this.power.toFixed(1)} 天线${this.turn}`; } sum() { return `关${this.offs}冻${this.times || 0}`; }
-  gone() { this.G.hud.e.mini.style.visibility = ''; const b = this.G.body; if (b) b.bits.port.open = 0; }
+  gone() { this.red_(false); this.G.hud.e.mini.style.visibility = ''; const b = this.G.body; if (b) b.bits.port.open = 0; }
 }

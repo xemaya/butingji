@@ -25,15 +25,15 @@ export function driveRescue(p,{way='rule',think=0}={}){
     if(!e || !h.on)return baseStory();
     if(way==='idle')return pause();
     if(film) {
-      if(film.phase==='approach' && h.one?.text==='停机' &&
+      if(film.phase==='approach' && h.one?.text==='着陆' &&
          (film.green || way==='mistakes'&&!early&&film.u>.27)){
         if(!film.green)early=true;
         await p.sec(.15);await button();return true;
       }
       if(film.phase==='parcel'&&film.age>1.35&&!film.rebound&&film.delivered==null){
         if(h.tool!==1)await p.tool(1);
-        const {box,doctor,glove}=film.marks;
-        const dest=way==='mistakes'&&!wrong?glove:doctor;
+        const {box,clinic,customs}=film.marks;
+        const dest=way==='mistakes'&&!wrong?customs:clinic;
         wrong=true;await p.sec(.32);
         T.down(box.x,box.y);await p.step(6);
         for(let i=1;i<=32;i++){
@@ -54,7 +54,7 @@ export function driveRescue(p,{way='rule',think=0}={}){
 
       if(need && p.time-lastReturn>.9){
         await p.sec(.43);lastReturn=p.time;
-        if(h.one?.text==='推回去')await button();
+        if(h.one?.text==='点火爬升')await button();
         return true;
       }
       return false;

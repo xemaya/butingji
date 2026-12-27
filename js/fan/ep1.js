@@ -5,14 +5,15 @@ import { L } from './layout.js';
 import { V } from '../kit.js';
 import { Rule, RED, cap, clear, add, rush } from './rule.js';
 import { grip } from './bite.js';
+import { marks } from '../chain.js';
 import { Lock, Lip, Pump, Burn, Duct, Gate, Seal, Crust } from './faults.js';
 const STUCK=.35, CHILL=.57;
-const LIP=V(...L.lip);
+const LIP=V(...L.lip), L_JET=L.jet;
 
 export class Ice extends Rule {
   constructor(G,s){
     super(G,s);
-    Object.assign(this,{ice:.22,storm:1,crust:0,crack:0,dripT:0,goal:'飞出寒流',tip:'冰一化开就降温',burst:'太热了！提前减速！',
+    Object.assign(this,{ice:.22,storm:1,crust:0,crack:0,dripT:0,soon:false,goal:'飞出寒流',tip:'冰一化开就降温',burst:'太热了！提前减速！',
       // 化冰线。冰越厚，要烧得越热才化，后半场会高过平时的红线
       line:.60});
     s.heat=.58;
@@ -21,10 +22,22 @@ export class Ice extends Rule {
   // 正等着冷下来才修得了的那一处
   get warm(){return this.G.faults.some(f=>f.chill&&!f.done&&!f.st);}
   get cold(){return this.G.faults.some(f=>f.icy&&!f.done&&f.ice>.2);}
+  // 眼下在等哪一处的冰：推近了就是手上这处，否则是冻得最厚的
+  get job(){
+    const L=this.G.faults.filter(f=>f.icy&&!f.done),c=this.G.cur;
+    return L.includes(c)?c:L.reduce((a,f)=>!a||f.ice>a.ice?f:a,null);
+  }
+  // 化没化开只问这一处，小图、提示、弹字、能不能敲都跟着它：open 能动手，melt 正在化，cold 还不够热
+  // 喷口的火正对着阀门烤：再厚的冰也在化
+  roast(f){return f.id==='gate'&&this.G.faults.some(b=>b.id==='jet'&&!b.done);}
+  phase(f){return f.ice<=STUCK?'open':this.roast(f)||this.s.heat>(f.melt||this.line)?'melt':'cold';}
+  // 离能动手还差多少
+  thawed(f){return cap((1-f.ice)/(1-STUCK));}
   turn(){
-    const s=this.s,left=this.G.faults.some(f=>f.icy&&!f.done);
+    // 两处活之间的空当：后面还要化冰，热别放掉，也别喊减速
+    const s=this.s,gap=this.soon&&!this.G.faults.some(f=>!f.done),left=gap||(this.warm?this.cold:this.G.faults.some(f=>f.icy&&!f.done));
     // 冰还没化透就再烧一会儿；坏处都化开了，够热就先降下来。
-    if(!s.ease){this.tag=this.warm&&!this.cold?'要冷下来':'快过热';return this.warm&&!this.cold?s.heat>CHILL-.03:s.heat>=(this.crust?.95:this.cold?.90:RED);}
+    if(!s.ease){this.tag=this.warm&&!this.cold?'要冷下来':'快过热';return this.warm&&!this.cold?s.heat>CHILL-.03:s.heat>=(this.crust?.95:this.cold?.90:gap?.84:RED);}
     this.tag=left?'要化冰':'够凉了';
     return s.heat<=(this.crust?.74:left?this.line+.01:this.warm?.34:.52);
   }
@@ -39,13 +52,14 @@ export class Ice extends Rule {
     const v=this.ice*(this.G.hard?2.3:2);this.lose('ice',v*dt);
     return super.rate(r,load,dt)-v-(this.dash?0:.25);
   }
-  block(f){return f.ice>STUCK&&!f.s.fire?'冻住了':f.chill&&!f.st&&this.s.heat>CHILL?'太烫，一涂就化':'';}
+  block(f){return f.icy&&this.phase(f)!=='open'&&!f.s.fire?this.phase(f)==='melt'?'还没化开':'冻住了':f.chill&&!f.st&&this.s.heat>CHILL?'太烫，一涂就化':'';}
   quick(f){return f&&this.block(f)?.09:1;}
   // 起火的那处先放着：它也在替你化冰。
   gain(f){return (f.fire||f.chill)&&this.cold?-20:0;}
   melt(f,dt){
     const h=this.s.heat,was=f.ice,line=f.melt||this.line;
-    if(h>line)f.ice-=dt*(.30+3.1*(h-line));
+    if(this.roast(f))f.ice-=dt*.17;
+    else if(h>line)f.ice-=dt*(.30+3.1*(h-line));
     else if(h<line-.05)f.ice+=dt*.13*this.storm;
     // 拧着、敲着也在松冰，等化的时候手别停
     if(this.G.held===f&&h>line-.12)f.ice-=dt*.16;
@@ -53,16 +67,24 @@ export class Ice extends Rule {
     if(this.G.held===f&&f.s.fire)f.ice-=dt*.8;
     f.ice=cap(f.ice);
     if(was>STUCK&&f.ice<=STUCK){
-      this.G.note('化开了，快修',f.hole(),3);A.clink();this.G.hud.buzz([14,30,14]);
+      this.G.note(f.id==='crust'?'化开了，连敲！':'化开了，快修',f.hole(),3);A.clink();this.G.hud.buzz([14,30,14]);
       this.G.body.guest.shards(this.G.fx,f.hole(),16,1.7);
       if(!this.G.hard&&!this.said){this.said=1;this.G.yell('化开了！趁现在修！','joy');}
     }
     if(was<=STUCK&&f.ice>STUCK){this.G.note('又冻上了',f.hole(),0);A.creak();}
   }
+  // 打了针的五秒：坏处不再变坏，冰照样化，温度也还能往化冰线上走，不让人对着不动的冰干拧
+  still(dt){
+    const s=this.s,f=this.job;if(!f||this.dash)return;
+    if(!s.ease&&this.phase(f)==='cold')s.heat=Math.min((f.melt||this.line)+.05,s.heat+dt*.078);
+    for(const q of this.G.faults)if(q.icy&&!q.done&&this.phase(q)==='melt')this.melt(q,dt);
+    if(s.heat>this.line&&!this.crust)this.ice=cap(this.ice-dt*(.13+.9*(s.heat-this.line)));
+  }
   step(dt){
     super.step(dt);
     const h=this.s.heat;
-    if(this.crust)this.ice=Math.max(1,this.ice);
+    // 整圈冻死：身上的冰跟着这一处一起变薄，拖累也跟着变小
+    if(this.crust)this.ice=this.crack>=1?.2:Math.max(.45,this.job?.ice??1);
     else if(h>this.line)this.ice=cap(this.ice-dt*(.13+.9*(h-this.line)));
     else if(h<this.frost)this.ice=cap(this.ice+dt*.042*this.storm,0,1);
     for(const f of this.G.faults){
@@ -71,7 +93,7 @@ export class Ice extends Rule {
       if(f.chill&&!f.done&&!f.st&&h>CHILL)f.p=Math.max(0,f.p-dt*1.5);
     }
     const hot=grip.t?.chill;
-    if(hot?!this.s.ease:this.s.ease||h<this.frost)this.bounce(dt,hot?'太烫涂不住，点「减速」':'冻着修不动，点「加速」');
+    if(hot?!this.s.ease:this.s.ease)this.bounce(dt,hot?'太烫涂不住，点「减速」':'冻着修不动，点「加速」');
     this.guide=this.dash?(this.s.ease?'点加速，冲出去':''):this.ice>.45?(this.s.ease?(h<this.frost?'冰越结越厚，点加速':''):h>this.line?'正在化冰…':'再烧热点，冰才会化'):'';
   }
   teach(dt){
@@ -82,11 +104,28 @@ export class Ice extends Rule {
   icy(f,label,ice=1,melt){
     f.icy=1;f.ice=ice;f.melt=melt;f.plain=f.label;
     Object.defineProperty(f,'label',{get(){return this.ice>STUCK?label:this.plain;},set(v){this.plain=v;}});
+    // 没化开之前，手势提示说的是等什么，不叫人去敲去拧
+    const hint=f.hint.bind(f);
+    f.hint=()=>{const h=hint();return h&&f.ice>STUCK&&this.block(f)?[h[0],this.phase(f)==='melt'?this.roast(f)?'火在烤冰，等一下':'正在化冰，等一下':this.s.ease?'冻住了，先加速':'还不够热，等一下']:h;};
     return add(f);
   }
+  // 冻着的那处，圈上一截蓝弧就是化了多少，合拢就能动手
+  over(p,G){
+    const f=G.cur;if(!f||!f.icy||f.done||G.leave||f.ice<=STUCK||f.s.fire)return;
+    const a=G.scr(f.a());p.gauge(a.x,a.y,marks.R(a,f),this.thawed(f),this.phase(f)==='melt'?'#8fdcff':'#5b8ba3');
+  }
   show(g,dt,G){
-    g.ice(this.ice+this.crust*.5,this.crack,G.faults);
+    const c=this.crust,m=this.crack>=1?1:c&&this.job?this.thawed(this.job):0;
+    g.ice(c?1.5-.55*m:this.ice+this.crust*.5,Math.max(this.crack,m*.4),G.faults);
     if(dt<=0||G.over)return;
+    // 火舌从喷口卷到阀门上，阀门那处冒汽滴水
+    const v=G.faults.find(f=>f.icy&&!f.done&&f.ice>.05&&this.roast(f));
+    if(v&&(this.fireT=(this.fireT||0)-dt)<=0){
+      this.fireT=.035;const a=V(...L_JET),b=v.hole(),k=Math.random(),p=a.clone().lerp(b,k);p.y+=.42*Math.sin(k*Math.PI);p.z+=.22;
+      const d=b.clone().sub(a);G.fx.add({ty:1,x:p.x,y:p.y,z:p.z,vx:d.x*1.1,vy:d.y*1.1+.2,vz:.15,life:.34,c:[4.2,1.3,.24],a:.8,s0:.2,s1:.07});
+      if(k<.4)G.fx.steam(b,1,{vx:.2,vy:.9,vz:.4,life:.7,a:.34,s1:.5});
+      if(k<.3)g.drips(G.fx,b,.18,2);
+    }
     // 化的时候滴水，越热滴得越急
     if(this.s.heat>this.line&&(this.dripT-=dt)<=0){
       this.dripT=.07;
@@ -95,11 +134,13 @@ export class Ice extends Rule {
     }
   }
   mini(g,ink){
-    const s=this.s,hot=s.heat>this.line,L=this.crust?.74:this.line;
+    const s=this.s,f=this.job,L=f?.melt||this.line,hot=s.heat>L,ph=f&&this.phase(f);
     ink.wipe(g);
-    ink.text(g,'结冰',6,17);ink.bar(g,38,13,68,this.ice,'#dff5ff');
+    ink.text(g,'结冰',6,17);ink.bar(g,38,13,68,f?f.ice:this.ice,ph==='open'?'#9cf4dc':'#dff5ff');
+    // 降到金线以下就能动手
+    if(f)ink.tick(g,38+68*STUCK,13,7,'#ffcd77');
     const need=this.warm&&!this.cold;
-    ink.text(g,need?(s.heat>CHILL?'太烫，先降温':'够凉，快涂轴承'):this.dash?'加速冲出去':this.want&&!s.ease?'快过热，减速':this.want?'够凉了，加速':hot?'正在化冰':s.heat<this.frost?'正在结冰':'快到化冰线',6,34,this.want&&!s.ease&&!this.dash?'#ff9a7c':hot?'#ffcd77':'#8fdcff',11);
+    ink.text(g,need?(s.heat>CHILL?'太烫，先降温':'够凉，快涂轴承'):this.dash?'加速冲出去':this.want&&!s.ease?'快过热，减速':this.want?'够凉了，加速':ph==='open'?(f.id==='crust'?'化开了，连敲！':'化开了，快修'):ph==='melt'?(this.roast(f)?'火在烤冰 ':'正在化冰 ')+Math.floor(this.thawed(f)*100)+'%':ph==='cold'?'烧过黄线才化':hot?'正在化冰':s.heat<this.frost?'正在结冰':'快到化冰线',6,34,this.want&&!s.ease&&!this.dash?'#ff9a7c':hot?'#ffcd77':'#8fdcff',11);
     // 化冰段涂在温度条上方，指针进了这一段才算有用
     ink.band(g,L,Math.max(L+.12,.86),'#ffcd77');ink.band(g,.0,L-.05,'#5fb4e6');
   }
@@ -112,7 +153,7 @@ export function* thaw(){
     G.hud.lesson({text:'温度一低就结冰。点「减速」看看',done:()=>r.ice>.95,after:'越冷冻得越死。点「加速」化冰'});
     yield ()=>!G.hud.les;G.ui.tell('ice');
   }else{r.ice=.8;}
-  G.yell('用发动机的热，化掉它！','alert');yield 1.4;
+  r.soon=true;G.yell('用发动机的热，化掉它！','alert');yield 1.4;
   r.icy(new Lock(),'气管冻住了');yield clear;
   yield 1;
 
@@ -130,7 +171,7 @@ export function* thaw(){
   const bearing=new Seal();bearing.chill=1;
   r.icy(new Lock(),'气管冻住了');yield .4;add(bearing,'轴承烫得挂不住霜');yield clear;
   yield .9;r.line=.66;G.yell('冰更厚了，要烧得更热！','panic');yield .8;
-  r.icy(new Gate(),'阀门冻死了');yield .35;add(new Burn());
+  r.icy(new Gate(),'阀门冻死了',1,.82);yield .35;add(new Burn());
   G.yell('先别灭火，借它烤冰！','alert');yield clear;
   yield .9;r.line=.70;
   r.icy(new Duct(),'气管冻裂了');yield clear;
@@ -141,7 +182,7 @@ export function* thaw(){
   A.squall();r.storm=2;s.gust=2;r.crust=1;r.ice=1;
   G.yell('整圈冻死了！别降温，顶上去！','panic');yield .7;
   r.icy(new Crust(),'整圈冻死',1,.80);yield clear;
-  r.crust=0;r.ice=.0;r.storm=0;A.burst();
+  r.soon=false;r.crust=0;r.ice=.0;r.storm=0;A.burst();
   for(const [y,z] of [[1.7,1],[.4,2],[-1.2,1.5],[1.9,-.4],[-.4,2]])G.body.guest.shards(G.fx,V(-4.3,y,z),20,3.4);
   G.hud.buzz([30,20,60]);s.boost+=4;
   yield .5;

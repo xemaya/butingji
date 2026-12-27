@@ -67,7 +67,7 @@ with sync_playwright() as pw:
               const capture=key=>new Promise(resolve=>{window.captureKey=key;window.keepPlaying=resolve;});
               const {Player}=await import('/tools/test/play.js');
               const {drive}=await import('/tools/test/tbm.js');
-              const {G}=JH, p=new Player(window);p.policy=policy;
+              const {G}=JH, p=new Player(window);p.policy=policy==='signs'?'pairedSigns':'pairedGauge';
               await drive(p);
               const tick=p.step.bind(p),kinds=new Set(),h=G.hud;
               let leak=0,seen=0,wrong=0;

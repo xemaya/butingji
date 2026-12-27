@@ -35,6 +35,8 @@ export const cue={
     const E=this.E=h.e;
     if(r.lure==='wind'||r.lure==='latch')h.face(r.lure==='wind'?'panic':'alert');
     ink.said.length=0;r.mini(h.mg,ink);r.words=ink.said;
+    // 画在主画面上的圈和读秒，和手势图同一层
+    if(!h.les&&!h.calling)r.over?.(h.pen,G);
     // 公用界面过了红线就把「减速」亮红。引无人机、冲刺时热是对的，不该减速就别亮。
     if(G.sim.heat>=RED&&!h.held&&!h.one)E.pal.classList.toggle('hot',!!r.want);
     // 没有故障牌的空当：严苛也写，它说的是在等什么，不是教学。

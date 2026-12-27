@@ -33,7 +33,7 @@ function* signalRun(){
   yield* check(Nut);
   yield* whistle(2);
   stage(3);
-  yield* check(Cart,'回笛太轻，查分汽阀！');
+  yield* check(Cart,'回笛太轻，拿探针找卡住的阀！');
   yield* check(Pin,'跟车轮敲三下。');
   yield* whistle(4);
   stage(5);
@@ -44,20 +44,33 @@ function* signalRun(){
   yield* whistle(6);
   G.yell('道岔开了！','joy');yield 1.5;
 }
+// 手上正修着时看不清小图。到了黄标还没放汽，石叔补喊一声。
+const mark=n=>()=>{
+  const s=G.sim,d=s.route;
+  if(d.job&&d.rung<n)return false;
+  if(d.job&&!s.release)G.yell('黄标到了，放汽！','panic');
+  return true;
+};
+// 先开车，再修车。三个弯分别考：收一次、弯中再收一次、阀卡着时先修还是先收。
 function* mountainRun(){
-  yield* check(Sand,'先让轮子咬住铁轨。');
-  yield* check(Cup);
+  const s=G.sim,d=s.route;
   yield* curve(2);
   stage(3);
-  yield* check(Block,'车轮蹭出了火！');
-  yield* check(Pin);
-  yield* curve(4);
+  yield* check(Sand,'起风了，快清沙管！');s.clearedSand=true;
+  put(Pin);yield .8;put(Nozzle);yield clear;
+  yield .9;
+  stage(4);G.yell('这弯越走越急！','alert');d.bend(s);
+  yield ()=>!d.job||d.phase==='inside'&&d.distance>d.start+.35;
+  G.yell('车轮蹭出了火！','alert');put(Block);
+  yield mark(1);yield ()=>passed()&&clear();yield .92;
   stage(5);
-  yield* check(Cart,'查一下不转的阀。');
-  yield* check(Nozzle);
-  yield* check(Relief,'最后一道是急弯！');
-  yield* curve(6);
-  G.yell('看见站台了！','joy');yield 1.56;
+  G.yell('又起风了，快堵漏！','alert');put(Cart);yield clear;
+  yield .93;put(Cup);yield clear;
+  yield .9;
+  stage(6);G.yell('阀卡了，放汽只能减一半！','panic');
+  d.valve=put(Relief);d.bend(s);
+  yield mark(0);yield ()=>passed()&&clear();
+  G.yell('撤离站到了！','joy');yield 1.8;
 }
 function* stationRun(){
   const s=G.sim;
@@ -72,8 +85,8 @@ function* stationRun(){
   yield* check(Seam,'试刹漏气了，补上！');
   yield* check(Cart);
   yield* check(Block);
-  stage(4);yield* check(Brake,'再给风缸补气。',true);
-  A.whistle();G.yell('站台到了。看黄标！','alert');yield .68;
+  stage(4);yield* check(Brake,'再给刹车打气。',true);
+  A.whistle();G.yell('到站了，看右上的黄线！','alert');yield .68;
   yield* brake(5);
   stage(6);
   yield* check(Hitch,'把停车闸锁紧！',true);
@@ -98,7 +111,7 @@ function* bridgeRun(){
   while(!G.hard&&G.time<30)yield .3;
   yield 1;
 
-  stage(4);G.yell('上坡！阀卡死了！','panic');
+  stage(4);G.yell('上坡了！压力高就放汽！','panic');
   put(Relief);yield 1.27;put(Nozzle);
   yield clear;yield .87;
   G.yell('堵漏会涨压！','alert');
@@ -112,15 +125,15 @@ function* bridgeRun(){
   yield ()=>s.empty;G.stopVent();A.whoosh();
   G.yell(s.early>.6?'早了，还在上坡。':'滑行！搜主阀！','alert');
   yield .89;put(Core);yield clear;
-  s.fireUp();G.yell('给汽！接上三拍！','alert');put(Pin,true);yield clear;
+  s.fireUp();G.yell('让轮子转起来！每圈敲一下！','alert');put(Pin,true);yield clear;
 
   yield .87;stage(6);
-  A.whistle();G.yell('到桥了。火上车了！','panic');
+  A.whistle();G.yell('上桥！别让火追上车尾！','panic');
   put(Block);yield .77;put(Cup);yield .88;put(Seam);
   yield clear;yield .87;put(Nozzle);yield clear;
   yield .9;G.yell('再敲三下！');put(Pin);
   yield clear;
-  s.lastSpan=22;G.yell('最后一节也要过桥！','alert');
+  s.lastSpan=22;G.yell('车尾还在桥上，稳住汽压！','alert');
   yield ()=>s.lastSpan===0;
   A.whistle();yield .79;
 }

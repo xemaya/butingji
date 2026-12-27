@@ -1,22 +1,13 @@
 // 第四场专用机械件。沿用现有抓取、转动和咬合，只给点火加上节拍窗口。
-import { THREE, V, TAU, clamp, box, cyl, at } from './kit.js';
+import { THREE, V, clamp, box, cyl, at } from './kit.js';
 import { G } from './game.js';
 import { A } from './engine-audio.js';
 import { GR, IW } from './gear.js';
 import { Fault } from './chain.js';
 import { Gears } from './faults.js';
+import {seal} from './engine-seal.js';
 
 export const ORDER=[0,2,4,6,8,1,3,5,7];
-export function seal(g,x,y,r,color) {
-  g.save();g.translate(x,y);g.scale(r/100,r/100);g.fillStyle=color;g.strokeStyle=color;
-  // 印框右上角缺了一块。缺口不是收集字母，能直接在铁楔和停航令上比对。
-  g.lineWidth=8;g.beginPath();g.arc(0,0,91,-.46,TAU-.98);g.stroke();
-  g.lineWidth=3;g.beginPath();g.arc(0,0,80,-.46,TAU-.98);g.stroke();
-  g.fill(new Path2D('M-68 -19 L-40 -32 Q-29 -54 -5 -42 L14 -21 59 -24 35 -2 65 30 26 15 35 39 -3 22 -6 42 8 45 7 51 -20 50 -16 19 Q-43 13 -44 -12Z'));
-  g.lineWidth=5;g.beginPath();g.moveTo(57,-56);g.lineTo(63,-39);g.lineTo(82,-37);g.stroke();
-  g.globalCompositeOperation='destination-out';g.beginPath();g.arc(-28,-28,5,0,TAU);g.fill();
-  g.restore();
-}
 function metal(color,p=.75){return new THREE.MeshStandardMaterial({color,metalness:p,roughness:.36});}
 function attach(group,geometry,material,x=0,y=0,z=0){
   const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);
@@ -106,8 +97,8 @@ export class Balance extends Fault {
 // 一次脉冲只能敲一次。打准六个不同的缸，剩下三缸由飞轮带起来。
 export class Relight extends Fault {
   constructor(){
-    super({cameraKind:'Gate',view:'open',boss:1,w:2,label:'合圈敲响六缸',beat:1,
-      steps:[{k:IW,m:'tap',n:6,h:'合圈敲，点亮六缸'}]});
+    super({cameraKind:'Gate',view:'open',boss:1,w:2,label:'敲中六次点火',beat:1,
+      steps:[{k:IW,m:'tap',n:6,h:'圈合拢时敲一下'}]});
     this.period=G.hard?.68:.80;
     this.span=G.hard?.139:.183;
     this.elapsed=0;this.last=0;this.hit=0;this.missed=0;this.judged=-9;
@@ -127,7 +118,8 @@ export class Relight extends Fault {
     // 外圈刚出现时的早敲，算这一次抢拍。已亮的缸保持亮着。
     this.judged=this.index;
     if(!ready||!this.hot){
-      G.note(ready?'等圈合上':'别连点，跟下一拍',this.hole(),1);G.hud.buzz(8);A.slip();return false;
+      const late=this.leftTime>this.period*.5 && this.index>0;
+      G.note(!ready?'别连点，等下一拍':late?'晚了，早一点敲':'早了，等圈合拢',this.hole(),1);G.hud.buzz(8);A.slip();return false;
     }
     this.live.add(this.key);this.hit=this.live.size;this.p=this.hit/6;
     G.knock();A.bang(this.key,.58+this.hit*.064);A.clang(.5);G.fx.spark(this.hole(),13,3,[4,3,1]);

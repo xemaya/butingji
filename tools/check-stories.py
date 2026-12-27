@@ -68,6 +68,19 @@ def select(p,home,id):
     take(p,'grid',310)
     home.locator('[data-action=pick-'+str(ix)+']').tap()
     home.wait_for_function('(i)=>HOME.s.cur===i && HOME.s.live?.ready',arg=ix)
+    if opt.selectors:
+        take(p, id+'-poster')
+        # The painted panel has a sloped edge. Fitting into the viewport alone
+        # does not guarantee that the end of a subtitle is still on the panel.
+        bounds=home.evaluate("""i=>{
+          const e=document.querySelectorAll('.po')[i], plate=e.querySelector('.sl'),
+            text=e.querySelector('.tx p'), box=text.getBoundingClientRect(),
+            edge=plate.getBoundingClientRect(), slope=new DOMMatrix(getComputedStyle(plate).transform).c;
+          return {text:text.innerText,gap:edge.right+slope*(box.bottom-edge.top)-box.right,
+            start:box.left,below:document.querySelector('#go').getBoundingClientRect().top-box.bottom};
+        }""",ix)
+        if not bounds['text'] or min(bounds['gap'],bounds['start'],bounds['below'])<2:
+            errors.append((id,'poster',bounds))
     home.locator('#hard' if opt.hard else '#go').tap()
     if opt.hard and home.locator('[data-action=confirmHard]').is_visible():
         home.locator('[data-action=confirmHard]').tap()

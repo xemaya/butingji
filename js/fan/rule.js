@@ -5,7 +5,7 @@ import { grip } from './bite.js';
 import { S as A } from './audio.js';
 
 const WHY={slow:'减速太久',late:'错过了冲刺',hot:'反复过热',fault:'故障拖着没修',ice:'冰没化开',wake:'被尾流掀掉速度',ram:'被无人机撞掉速度',
-  choke:'冰堵死风扇，没能重启',early:'转速不够就点火',glide:'迟迟没能重启',test:'推力试验拖太久',bait:'没能甩掉无人机'};
+  choke:'冰堵死风扇，没能重启',early:'转速不够就点火',glide:'迟迟没能重启',test:'推力试验没推满',soak:'没降温就硬推',bait:'没能甩掉无人机'};
 export class Rule {
   constructor(G,s){this.G=G;this.s=s;this.guide='';this.tag='';this.goal='飞出风暴';this.dash=false;this.noteT=0;this.badT=0;this.overdue=0;this.lateT=0;this.owe={};}
   get rush(){return this.dash||this.s.breakout;}

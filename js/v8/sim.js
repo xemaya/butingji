@@ -37,6 +37,7 @@ export class Sim {
     Object.assign(this, {
       hard: !!hard, total: LAP * this.race.laps,
       distance: 0, other: 0, speed: 0, rivalSpeed: 0, maxSpeed: 0, gear: 1,
+      worstFrom:0, worstAt:0, retreat:0, peak:0, lossLabel:'',
       d: 0, s: 0, lap: 0, t: 0, vs: 0, bend: 0, left: 0, slow: false,
       cut: 0, thr: 1, rpm: .16, T: .44, oil: 1, sump: 1, coolant: 1,
       pow: 1, boils: 0, ev: null, slows: 0, coastTime:0, eased: 0, red: 0, still: 0,
@@ -75,7 +76,7 @@ export class Sim {
     if (this.race.id===3) { this.sump=1; this.oil=1; }
   }
   // 十七号的冲刺从它自己的末圈开始，无论它当时领先还是落后。
-  get sprint() { return this.race.id===5 && this.other>=this.total-LAP; }
+  get sprint() { return (this.race.id===5||this.race.id===2) && this.other>=this.total-LAP; }
   get loaded() { return this.race.id===5 || this.race.pit && this.serviced; }
   get waterJet() { return !this.stopped && (this.race.id===2 || this.race.id===5) && this.thr>.72 && this.still<=0 && this.pulse<1.05; }
   get progress() { return this.distance / this.total; }
@@ -187,7 +188,9 @@ export class Sim {
     // 04 渡鸦不停。维修车接驳时只有发动机熄火，车轮与道路仍在动。
     // 两车分别看自己面前的路，牵引车有独立限速和加速度，不读取领先距离。
     const pit=this.race.pit&&!this.serviced&&!this.stopped;
-    const pace = (this.hard ? this.race.hardPace : this.race.pace) + (this.sprint ? .03 : 0);
+    // 第二场对手把增压留给自己的最后一圈。只读对手的里程，绝不根据玩家的领先米数追平。
+    const surge=this.race.id===2?.052:.03;
+    const pace = (this.hard ? this.race.hardPace : this.race.pace) + (this.sprint ? surge : 0);
     const rv=roadSpeed(this.other%LAP,73*pace,1.011+(this.race.id===5?.018:0));
     const u=advance(this.rivalSpeed,rv,(7.6-.041*this.rivalSpeed)*(this.other<260?1.075:pace),dt);
     const accel=(7.6-.041*this.speed)*p*(1-.45*lift);
@@ -204,6 +207,13 @@ export class Sim {
     this.t += dt * fraction;
     this.distance += dx * fraction; this.other += dy * fraction;
     this.d = this.distance - this.other;
+    // 记下同一趟最大的失距和发生时刻。计分、动力和对手逻辑都不读取这份记录。
+    if(this.d>this.peak)this.peak=this.d;
+    if(this.peak-this.d>this.retreat){
+      this.retreat=this.peak-this.d;this.worstFrom=this.peak;this.worstAt=this.t;
+      const problem=this.cut>0?'过热断油':e.belt?'水泵皮带断裂':this.oil<.43?'油压过低':e.jammedFan?'风扇卡住':e.exhaust?'排气管漏火':e.dead?'气缸缺火':this.slow&&this.bend<.25?'直道减速':'';
+      if(problem || this.retreat<1)this.lossLabel=problem;
+    }
     this.speed = mix(this.speed, v, fraction); this.rivalSpeed = mix(this.rivalSpeed, u, fraction);
     this.maxSpeed = Math.max(this.maxSpeed, this.speed);
     this.minimum = Math.min(this.minimum, this.d);

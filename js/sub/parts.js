@@ -45,11 +45,11 @@ const WALL = `vec2 p=vP.xy,d=p-uP.xy;float r=length(d);vec3 c=vec3(.050,.082,.09
 const FOAM = `vec2 p=vP.xy;float bx=min(min(abs(p.x+3.03),abs(p.x+1.65)),abs(p.x+.26));vec3 c=vec3(.105,.098,.078)*(.7+.6*fb(p*11.))+vec3(.035)*step(.62,vn(p*46.));float rb=max(smoothstep(.014,.008,abs(fract(p.x*4.6)-.5)/4.6),smoothstep(.012,.007,abs(fract((p.y-2.3)*5.2+.5)-.5)/5.2));c+=rb*vec3(.085,.088,.080);c=mix(c,vec3(.012,.018,.020),smoothstep(.022,.012,bx));
  bool wet=abs(p.x-uP.x)<.80&&(uP.x<-3.03?p.x<-3.03:uP.x<-1.65?p.x>-3.03&&p.x<-1.65:uP.x<-.26?p.x>-1.65&&p.x<-.26:p.x>-.26);if(wet&&uW2>.01){float x=p.x-uP.x,h=2.30-.24+.25*uW2+x*uR+(sin(uT*2.1)*.050*sin(x*2.4+1.57)+sin(x*13.+uT*4.3)*.010+sin(x*29.-uT*6.)*.005);float dy=h-p.y;float in_=smoothstep(-.003,.003,dy);vec3 w=vec3(.020,.150,.190)*(1.+.8*caus(p*1.6))*exp(-max(dy,0.)*1.6);c=mix(c,c*.35+w,in_);c+=vec3(.55,.95,1.)*smoothstep(.012,.002,abs(dy))*.8;}
  vec2 e=p-uP.xy;float s=smoothstep(.013,.008,abs(e.y+.09))*step(-.13,e.x)*step(e.x,-.13+.26*uCt);c=mix(c,vec3(.0),s);c+=vec3(1.6,.5,.08)*s*step(uCt,.995)*smoothstep(.05,.0,abs(e.x+.13-.26*uCt));oC=vec4(c,1.);`;
-// 四只阀芯：老周每两秒推一次，三只走到底，一只停在半路，底下顶着一颗球
+// 四只阀芯：老周每两秒推一次，三只走到底，一只停在半路，底下顶着一颗球。球是橙的，撞上那一下接触的地方也亮橙光：一眼认得出跟旁边的不一样
 const CORE = `vec2 p=vP.xy-uP.xy;vec3 c=vec3(.040,.060,.066)*(.8+.4*fb(vP.xy*13.));for(int i=0;i<4;i++){float x=p.x-(-.33+.22*float(i)),y=p.y;float w=abs(x);if(w>.10)continue;bool bad=float(i)==uI;float bore=smoothstep(.070,.066,w)*smoothstep(.235,.230,abs(y));c=mix(c,vec3(.070,.105,.115)*(1.-.5*w/.07),bore);c+=vec3(.16,.22,.23)*smoothstep(.006,.002,abs(w-.070))*step(abs(y),.235);
   float e=.135-(bad?.085:.285)*uB;float on=step(e,y)*step(y,.235);float seg=fract((y-e)*8.6);float rw=mix(.042,.062,step(.32,seg));float in_=smoothstep(rw,rw-.004,w)*on;vec3 m=vec3(.62,.72,.74)*(.35+.65*sqrt(max(0.,1.-w*w/(rw*rw))));c=mix(c,m,in_);
   c+=vec3(.10,.15,.16)*smoothstep(.006,.0,abs(fract((y+uT*.0)*14.)-.5)*.07)*smoothstep(.052,.040,w)*(1.-in_)*step(abs(y),.225)*.6;
-  if(bad&&uB2>0.){float q=length(vec2(x,y+.008));c=mix(c,vec3(.86,.97,1.05)*(.40+.75*sqrt(max(0.,1.-q*q/.00336))),smoothstep(.058,.054,q));}}oC=vec4(c,1.);`;
+  if(bad&&uB2>0.){float q=length(vec2(x,y+.008));c=mix(c,vec3(.78,.17,.015)*(.22+.85*sqrt(max(0.,1.-q*q/.00336))),smoothstep(.058,.054,q));c+=vec3(1.1,.30,.03)*pow(uB,3.)*smoothstep(.022,.0,abs(y-e))*smoothstep(.066,.050,w);}}oC=vec4(c,1.);`;
 
 export class Parts {
   constructor(boat, env) {

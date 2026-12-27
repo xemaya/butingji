@@ -1,5 +1,6 @@
 // 航海钟。时间、判定和摆轮都取自 sim.turn。镜头只负责把工作点送到手指让开的地方。
 import { V, TAU, clamp, lerp, sm } from '../kit.js';
+import {RUN_IN} from './harbour.js';
 import { S as A } from './audio.js';
 import { L } from './layout.js';
 import { Sim, WARN } from './sim.js';
@@ -132,6 +133,7 @@ export const G = {
   },
 
   clean() {
+    this.arriving=false;
     this.hud.clearHelm();
     this.free();
     this.cur = null;
@@ -264,7 +266,10 @@ export const G = {
     this.got = null;
     this.rv = null;
     this.go(0.9);
-    this.end = how === 'win' ? 1.25 : 1.5;
+    // 领航的判分已锁定。进港、汽笛和跳过按钮都只改变片尾时长。
+    this.arriving=how==='win' && this.episode===4 && !this.hud.log.reduced;
+    this.end=this.arriving ? RUN_IN : how==='win' ? 1.25 : 1.5;
+    this.horns=0;
     this.fog.clear();
     A.quiet();
     this.hud.over();
@@ -412,6 +417,9 @@ export const G = {
     this.spray = 0;
     if (this.state !== 'play') {
       this.turn += dt * (this.state === 'lost' ? 0.04 : 1);
+      if(this.arriving && this.end>.1 && this.horns<3 && RUN_IN-this.end>1.22+1.72*this.horns){
+        A.salute(this.horns++);
+      }
       if (this.state !== 'menu' && this.end > 0 && (this.end -= dt) <= 0) this.ui.result();
       return;
     }
@@ -592,7 +600,7 @@ export const G = {
       }
     },
     see(f) {
-      if (!f || G.hud.les || grip.t) return;
+      if (!f || G.hud.les || (f.blind ? grip.t : !G.hud.canInspect(f))) return;
       if (f.blind) {
         G.hud.flash(XR, 'ask');
         if (G.tool === XR) G.go(0.32);

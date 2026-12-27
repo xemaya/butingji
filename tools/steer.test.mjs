@@ -137,3 +137,31 @@ test('正中、合圈和错拍窗口不变，标准尾拍再试不重复扣距',
     assert.equal(s.rebound, back);
   }
 });
+
+test('entering and clearing a tow gate keep the displayed channel continuous', () => {
+  for(const hard of [false,true]){
+    const s=new Sim(hard,471,3);
+    const view=()=>Array.from({length:97},(_,i)=>s.channel(s.travel-3.5+i/10));
+    const check=change=>{
+      const old=view();
+      change();
+      const next=view();
+      assert.ok(Math.max(...next.map((x,i)=>Math.abs(x-old[i])))<.02);
+      near(old[35],next[35]);
+    };
+    run(s,90);
+    check(()=>s.nav.mark(s,'line'));
+    run(s,117);
+    check(()=>s.nav.clearMark(s));
+    run(s,27);
+    check(()=>s.nav.mark(s,'seal'));
+    run(s,112);
+    check(()=>s.nav.startFleet(s));
+    run(s,153);
+    check(()=>s.nav.mark(s,'fleet'));
+    run(s,165);
+    check(()=>s.nav.clearMark(s));
+    run(s,122);
+    assert.equal(s.nav.release,null);
+  }
+});

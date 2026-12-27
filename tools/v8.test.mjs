@@ -375,3 +375,41 @@ test('同一未修故障在不同帧率下的限功率时刻和车距不变',()=
   assert.ok(run(60)[2]>0);
   for(const r of RACES)assert.ok(r.hardPace>r.pace);
 });
+
+test('沸点的增压跟渡鸦自己的最后一圈走，领先多少米都不改对手速度',()=>{
+  for (const hard of [false,true]){
+    const sample=new Sim(hard,2), start=sample.total-LAP;
+    sample.other=start-1;
+    sample.distance=start+60;
+    assert.equal(sample.sprint,false);
+    sample.other=start;
+    assert.equal(sample.sprint,true);
+    const near=sample.clone(), behind=sample.clone();
+    behind.distance=start-124;
+    for(const s of [near,behind]){
+      s.speed=s.rivalSpeed=54;
+      s.d=s.distance-s.other;
+      s.s=s.distance%LAP;
+    }
+    behind.set(true);
+    drive(near,5,blank(),120);
+    drive(behind,5,{...blank(),dead:2},30);
+    assert.ok(Math.abs(near.other-behind.other)<1e-7);
+    assert.ok(Math.abs(near.rivalSpeed-behind.rivalSpeed)<1e-7);
+    assert.ok(near.d>behind.d);
+  }
+});
+
+test('沸点从水箱破损追到罩内漏点，冲线前补缝只裂一次',()=>{
+  const stage=ROAD[2], rows=stage.filter(a=>a[1]==='Core');
+  assert.equal(rows.length,2);
+  assert.ok(rows[1][0]>3*LAP && rows[1][0]<4*LAP);
+  const covered=stage.find(a=>a[1]==='Duct')[0];
+  assert.ok(covered>rows[0][0] && covered-rows[0][0]<1000);
+  const s=new Sim(false,2), events=new Consequences(2);
+  s.distance=rows[1][0]-1;
+  events.due(s,blank(),tick);
+  s.distance+=2;
+  assert.equal(events.due(s,blank(),tick)[0][0],'Core');
+  assert.equal(events.due(s,blank(),tick).length,0);
+});

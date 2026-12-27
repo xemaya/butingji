@@ -48,9 +48,9 @@ export class Hide extends Story {
   call(sec) { if (this.st === 'off') this.lt = Math.min(this.lt, sec); this.sweep = true; }
   to(st, t) { this.st = st; this.lt = t; }
   light(gd) {
-    const H = +G.hard; if (this.snag) return; this.lt -= gd; if (this.st === 'off') { if (this.sweep && this.lt <= 0) { this.to('warn', WARN); this.visit++; A.ping(1.6); this.pinged = 0; } }
+    const H = +G.hard; if (this.snag) return; this.lt -= gd; if (this.st === 'off') { if (this.sweep && this.lt <= 0) { this.to('warn', WARN); this.visit++; A.ping(1.6); this.pinged = 0; this.nx = G.w * 1.3; } }
     else if (this.st === 'warn') { if (!this.pinged && this.lt < .9) { this.pinged = 1; A.ping(1.6); } if (this.lt <= 0) { this.to(this.park ? 'stay' : 'lit', LIT[H]); this.sw = 0; A.whoosh(); } }
-    else if (this.st === 'lit') { this.sw += gd / LIT[H]; if (this.lt <= 0) this.to('off', GAP[H] + rnd(-.8, 1.2)); } else if (this.st === 'stay') this.sw = damp(this.sw, .55 + .10 * Math.sin(G.now * .7), .8, gd);
+    else if (this.st === 'lit') { this.sw += gd / LIT[H]; if (this.lt <= 0) { this.to('off', GAP[H] + rnd(-.8, 1.2)); if (G.cue === 1) G.cue = 0; } } else if (this.st === 'stay') this.sw = damp(this.sw, .55 + .10 * Math.sin(G.now * .7), .8, gd);
   }
   // ---- 谁在响：扳手在转、焊割枪在烧，敲一下是一下；门开着，泵自己也在响 ----
   noise(gd) {
@@ -60,7 +60,7 @@ export class Hide extends Story {
     if (this.heat >= 1) this.fire();
   }
   // ---- 暴露了：放钩，钩住箱子往外拖。割断缆绳，或者（最后那回）把钩子摘下来挂到锚上 ----
-  fire() { this.snag = { t: 0, st: 'fly' }; A.alarm(); A.whoosh(); this.hk.visible = true; }
+  fire() { if (G.cur && !this.lure) G.go('all'); /* 手上的先放下，退出来看钩子飞过来 */ this.snag = { t: 0, st: 'fly' }; A.alarm(); A.whoosh(); this.hk.visible = true; }
   get lens() { return this.rover.o.position.clone().add(V(-.72, .24, .30)); } get belly() { return this.rover.o.position.clone().add(V(-.10, -.40, .20)); }
   tow(gd) {
     const g = this.snag, H = +G.hard; if (!g) return; g.t += gd; const T = this.box.top;
@@ -91,14 +91,14 @@ export class Hide extends Story {
   // 灯和光柱、钩子、缆绳，每帧摆一次。赢了、输了也照样动
   show(dt) {
     const L = this.lamp, st = this.st, on = this.snag ? 1 : this.lit ? 1 : st === 'warn' ? .55 : .10, h = this.heat, c = this.snag ? CRIM : h < .5 ? mix(WHITE, AMBER, h * 2) : mix(AMBER, CRIM, h * 2 - 1); if (this.dead) this.b = 0; else this.b = damp(this.b, on, on > this.b ? 5 : 3, dt); this.c = c; L.c.set(...c);
-    const x = this.snag ? 4.2 : st === 'warn' ? lerp(4.6, 9.5, clamp(this.lt / WARN)) : this.lit ? lerp(4.2, -4.4, sm(0, 1, this.sw)) : 10.5, y = this.lit || this.snag || st === 'warn' ? 0 : -4.5; this.tx = damp(this.tx ?? 11, x, st === 'off' ? 1.6 : 6, dt); this.ty = damp(this.ty ?? -4, y, 2.4, dt); L.to.set(this.tx, this.ty, .4); L.r = this.lit || this.snag ? 5.2 : 3.4; L.k = this.b > .15 ? (this.b - .15) * 3.0 : 0;
+    const x = this.snag ? 4.2 : st === 'warn' ? lerp(4.6, 9.5, clamp(this.lt / WARN)) : this.lit ? lerp(4.2, -4.4, sm(0, 1, this.sw)) : 10.5, y = this.lit || this.snag || st === 'warn' ? 0 : -4.5; this.tx = damp(this.tx ?? 11, x, st === 'off' ? 1.6 : 6, dt); this.ty = damp(this.ty ?? -4, y, 2.4, dt); L.to.set(this.tx, this.ty, .4); L.r = this.lit || this.snag ? 5.2 : 3.4; if (G.cur) { const w = G.w, q = G.scr(G.cur.a()).x, n = st === 'warn' ? lerp(q + w * .24, w * 1.3, clamp(this.lt / WARN)) : this.lit ? q + w * lerp(.13, -.13, sm(0, 1, this.sw)) : -w * .4; this.nx = damp(this.nx ?? w * 1.3, n, st === 'off' ? 2 : 7, dt); } else this.nx = this.lit ? G.w * .5 : G.w * 1.3; /* 推近时光斑在屏幕哪里 */ L.k = this.b > .15 ? (this.b - .15) * 3.0 : 0;
     this.spot.aim(this.lens, V(this.tx * .92, this.ty, .2), 1.9, this.b * (this.dead ? 0 : .95)); this.rover.lamp.material.color.setRGB(...c.map(v => v * v * (1 + 5 * this.b)));
     if (!this.dead) { const o = this.rover.o, t = G.now, q = this.snag && this.snag.st === 'drag' ? 1 : 0; o.position.copy(this.lev(V(HOME.x + Math.sin(t * .5) * .10 + q * (.16 + .05 * Math.sin(t * 23)), HOME.y + Math.sin(t * .8) * .09 + q * .10, HOME.z))); o.rotation.z = Math.sin(t * .6) * .05 - q * .16 - G.list; }
     this.rock.position.copy(this.lev(ROCK)); this.rock.rotation.z = -G.list; this.anchor.position.copy(this.lev(EYE)); this.anchor.rotation.z = -.30 - G.list;
     this.rover.step(dt); this.box.step(dt); if (this.hk.visible && !(this.snag && this.snag.st === 'cut')) this.wire.span(this.hk.position.clone().add(V(0, .24, 0)), this.belly); else this.wire.visible = false;
   }
   step(gd, dt) {
-    this.light(gd); if (this.on) for (const k of [IW, TO]) G.hud.tools[k].classList.remove('ask'); /* 灯照着，别闪会响的两件 */ this.noise(gd); this.tow(gd); if (G.state !== 'play' || G.over) return; this.tear(gd); this.show(dt); const g = this.gauge; g.bar = 1 - this.heat; g.low = !this.dead && (this.heat > .6 || !!this.snag); if ((this.say_ -= gd) < 0 && G.sayT > 1.6) this.warn();
+    if (this.dead) G.sim.air = Math.min(G.sim.air, .60); /* 黑艇翻下去的时候，别喊憋不住了 */ this.light(gd); if (G.sim.ev === 'burst' && this.on) this.heat = 1; /* 灯照着，憋不住自己开了门：当场被听见 */ if (this.on) for (const k of [IW, TO]) G.hud.tools[k].classList.remove('ask'); /* 灯照着，别闪会响的两件 */ this.noise(gd); this.tow(gd); if (G.state !== 'play' || G.over) return; this.tear(gd); this.show(dt); const g = this.gauge; g.bar = 1 - this.heat; g.low = !this.dead && (this.heat > .6 || !!this.snag); if ((this.say_ -= gd) < 0 && G.sayT > 1.6) this.warn();
   }
   over_(dt) { if (this.lost === 2) { const b = this.box; b.jig = 0; this.fall = (this.fall || 0) + dt; b.p0.y -= dt * (.4 + this.fall * 2.6); b.p0.x += dt * .35; b.sag += dt * 5; } else if (this.lost) { const o = this.box.o.position, a = this.belly; this.box.p0.y = lerp(this.box.p0.y, a.y, Math.min(1, dt * 1.6)); this.box.p0.x = lerp(this.box.p0.x, a.x - 1, Math.min(1, dt * 1.6)); this.hk.position.copy(this.box.top); } this.show(dt); }
   closing(dt) { this.show(dt); if (Math.random() < dt * 9) G.fx.bubbles(this.rover.o.position, 2, 1.5, 1); return false; }
@@ -107,11 +107,12 @@ export class Hide extends Story {
   }
   // 灯来了就关门，灯走了就开门换气、抽水
   want() {
-    const s = G.sim; if (this.done_) return s.shut ? 2 : 0; if (this.snag) return 0; if (this.lure) return s.shut && (s.air > .80 || !G.open_().some(f => this.noisy(f))) ? 2 : 0; /* 没东西可拧了，就让泵响 */ if (this.st !== 'off') return s.shut ? s.air > .88 ? 2 : 0 : s.air < .70 ? 1 : 0;
+    const s = G.sim; if (this.snag || this.dead) return 0; if (this.lure) return s.shut && (s.air > .80 || !G.open_().some(f => this.noisy(f))) ? 2 : 0; /* 没东西可拧了，就让泵响 */ if (this.st !== 'off') return s.shut ? s.air > .80 ? 2 : 0 : s.air < .62 ? 1 : 0;
     return s.shut && (s.air > .15 || s.shutT > 1) ? 2 : 0;
   }
-  urgent(w) { const s = G.sim; return w === 1 ? this.on && !s.shut && this.heat > .6 && this.loud < .2 : s.air > .90; }
-  words(w) { return this.done_ ? '开灯' : this.lure ? '弄出响' : w === 1 ? '别出声' : G.sim.air >= RED ? '要换气' : '灯走了'; }
+  urgent(w) { const s = G.sim; return w === 1 ? !this.lure && !this.snag && !s.shut && (this.st === 'warn' ? this.loudIn() : this.on && this.loud < .2 && this.heat > .35) : s.air > .80; } // 手上在修也催关门的两种情形：灯要来了、手里拿的是会响的；灯照着、泵响得快被听见了。手上是没声的活，灯照完也听不见，不催，免得白白憋气
+  loudIn() { const t = G.hud.tool; return t === IW || t === TO; }
+  words(w) { return this.lure ? '弄出响' : w === 1 ? '别出声' : G.sim.air >= RED ? '要换气' : '灯走了'; }
   mark() { const n = this.kept ?? this.locks; return { v: [0, .20, .62, 1][n], note: n > 2 ? '一次也没被听见' : `锁扣还剩 ${n} 个`, miss: this.tore ? '漏口别拖着不堵' : '灯照来时别拧别焊' }; }
 
   *run() {
@@ -127,21 +128,33 @@ export class Hide extends Story {
     if (this.st === 'off') this.call(.2); this.park = true; yield () => this.st === 'stay'; this.kept = this.locks; const b = G.add(new Flange(MOTOR, true, { q0: .06, cause: '壳子上的旧伤' })); A.burst(); yield H ? 4 : 5.6; yield quiet; this.kept = this.locks; this.shout('它不走了！弄出响，引它出钩！', 'panic', () => !this.snag && this.loud < .2); this.lure = true; b.pri = 40; this.goal = '弄出响，引它出钩'; G.hud.flash(IW, 'ask'); this.progress = .72;
     let t = 0; yield d => { t += d; if (t > 7 && !this.snag) { t = 0; this.shout('拧那个接头，越响越好！', 'panic', () => toFix(b)() && !this.snag); G.hud.flash(IW, 'ask'); } return this.snag && this.snag.st === 'hung'; }; this.kept = Math.min(this.kept, 3); this.progress = .9; this.goal = '甩掉黑艇';
     // 五、黑艇猛退，缆绳绷直，自己把自己拽翻
-    yield* this.flip(); this.done_ = 1; this.park = this.sweep = false; this.st = 'off'; this.lt = 1e9; if (s.shut) this.shout('开灯，走。', 'joy', 2); else this.shout('走！', 'joy'); if (s.shut) G.cue = 2; yield within(8, () => !s.shut); this.progress = 1; yield 1.5; G.win();
+    yield* this.flip(); this.park = this.sweep = false; this.st = 'off'; this.lt = 1e9; this.progress = 1; this.shout('走！', 'joy'); yield 1.4; G.win();
   }
   *flip() {
-    const o = this.rover.o, p0 = o.position.clone(), eye = this.anchor.eye(); this.dead = false; G.go('all', .4); A.groan(1.4); let t = 0; const S = this; this.dead = true; this.b = 1; const beam = this.spot; this.slow = 1; let hit = 0, snap = 0;
+    const o = this.rover.o, p0 = o.position.clone(), eye = this.anchor.eye(); this.dead = false; this.done_ = 1; G.cancel(); for (const f of G.faults) if (!f.done) f.done = f.dead = true; G.fog.clear(); G.cue = 0; /* 它一翻，剩下的漏口和雾都不用管了 */ G.go('all', .4); A.groan(1.4); let t = 0; const S = this; this.dead = true; this.b = 1; const beam = this.spot; this.slow = 1; let hit = 0, snap = 0;
     yield d => {
       t += d; if (t < .9) { const k = t / .9; o.position.set(p0.x + .22 * Math.sin(k * Math.PI * .5) + rnd(-.03, .03), p0.y + .42 * k, p0.z); o.rotation.z = -.35 * k + rnd(-.02, .02); if (Math.random() < d * 30) G.fx.bubbles(o.position.clone().add(V(.9, 0, .3)), 3, 2, 1); return false; }
       if (!snap) { snap = 1; S.slow = .35; A.buckle(); A.bang(1); G.shake = 14; G.flash = .2; G.fx.spark(eye, 24, 3); } const k = clamp((t - .9) / .85), q = k * k; o.position.set(lerp(p0.x + .22, 7.15, q), lerp(p0.y + .42, -1.55, q), lerp(p0.z, 1.0, q)); o.rotation.z = -.35 + 2.75 * sm(0, 1, k);
-      if (k >= 1 && !hit) { hit = 1; S.slow = 1; A.crush && A.bang(0); G.jolt(12); G.flash = .45; G.fx.shards(S.lens, 30); G.fx.spark(o.position.clone().add(V(-.3, -.3, .5)), 40, 4); G.fx.bubbles(o.position, 24, 5, 1); S.rover.lamp.visible = false; S.heat = 0; S.snag = null; S.hk.position.copy(eye); beam.visible = false; S.off = 1; } return hit && t > 2.5;
+      if (k >= 1 && !hit) { hit = 1; S.slow = 1; A.crush && A.bang(0); G.jolt(12); G.flash = .45; G.fx.shards(S.lens, 30); G.fx.spark(o.position.clone().add(V(-.3, -.3, .5)), 40, 4); G.fx.bubbles(o.position, 24, 5, 1); S.rover.lamp.visible = false; S.heat = 0; S.snag = null; S.hk.position.copy(eye); beam.visible = false; S.off = 1; if (G.sim.shut) { G.hud.hold(false); G.sim.set(false); A.door(false); } /* 没人听了，灯自己亮 */ } return hit && t > 2.5;
     };
   }
 
-  // 灯照着：屏幕四边亮起来，颜色跟着光柱走。灯还没到，先从右边亮
+  // 推近修东西时，船外那道真光柱在画面外头。这里补一道：灯在右边沿，光柱连着光斑从右往左扫过来，罩住手上这处，再从左边出去。
+  // 主要靠把光外面压暗来显形，光里面只亮一点点，手上这处一直看得清
+  // 先画在八分之一大小的小画布上再放大，边自然就虚了，像真的光，也省
+  beam(p, k) {
+    const g = p.g, w = G.w, h = G.h, c = css(this.c || WHITE), R = Math.min(h * .40, w * .22), sx = w + 6, sy = h * .37, x = this.nx, y = G.scr(G.cur.a()).y, d = Math.hypot(x - sx, y - sy), u = Math.atan2(y - sy, x - sx), m = this.mask ||= document.createElement('canvas'), z = 1 / 8, mw = Math.ceil(w * z), mh = Math.ceil(h * z); if (m.width !== mw || m.height !== mh) { m.width = mw; m.height = mh; }
+    const o = m.getContext('2d'), rgb = a => `rgba(${c},${a.toFixed(3)})`, cone = r => { o.beginPath(); if (d <= r + 6) { o.arc(x, y, r, 0, 7); return; } const e = Math.asin(r / d), l = Math.sqrt(d * d - r * r); o.moveTo(sx, sy); o.lineTo(sx + Math.cos(u + e) * l, sy + Math.sin(u + e) * l); o.arc(x, y, r, u + Math.PI / 2 + e, u - Math.PI / 2 - e, true); o.closePath(); };
+    o.setTransform(z, 0, 0, z, 0, 0); o.globalCompositeOperation = 'source-over'; o.clearRect(0, 0, w, h); o.fillStyle = `rgba(3,9,14,${this.lit ? .58 : .32})`; o.fillRect(0, 0, w, h);
+    o.globalCompositeOperation = 'destination-out'; for (const [r, a] of [[1.16, .30], [1.06, .45], [.96, .65], [.86, 1]]) { cone(R * r); o.fillStyle = `rgba(0,0,0,${a})`; o.fill(); }
+    o.globalCompositeOperation = 'source-over'; const far = d > R + 6, f = far ? o.createLinearGradient(sx, sy, x, y) : o.createRadialGradient(x, y, 0, x, y, R); for (const [t, a] of far ? [[0, .42], [.30, .22], [.70, .09], [1, .03]] : [[0, .03], [1, .08]]) f.addColorStop(t, rgb(a)); o.fillStyle = f; for (const r of [1.10, .98, .84]) { cone(R * r); o.fill(); }
+    g.save(); g.globalAlpha = k; g.imageSmoothingEnabled = true; g.drawImage(m, 0, 0, mw / z, mh / z); const q = g.createRadialGradient(sx, sy, 0, sx, sy, h * .24); for (const [t, a] of [[0, 1], [.12, .95], [.24, .46], [.55, .13], [1, 0]]) q.addColorStop(t, rgb(a)); g.fillStyle = q; g.fillRect(sx - h * .24, sy - h * .24, h * .48, h * .48); g.restore(); // 灯头：一团光，不描边
+  }
+  // 灯照着：屏幕四边亮起来，颜色跟着光柱走。灯还没到，先从右边亮。推近的时候光柱另画，四边只管“快被听见了”
   paint(p) {
-    const g = p.g, w = G.w, h = G.h, k = this.dead ? 0 : this.b, c = css(this.c || WHITE), st = this.st; if (k > .15 && (this.lit || this.snag || st === 'warn')) {
-      const a = (this.lit || this.snag ? .30 + .45 * Math.max(this.heat, this.snag ? .8 + .2 * Math.sin(G.now * 12) : 0) : .34) * k, d = Math.min(w, h) * (.16 + .10 * this.heat), S = st === 'warn' ? [[w, 0, w - d * 2.4, 0]] : [[0, 0, d, 0], [w, 0, w - d, 0], [0, 0, 0, d], [0, h, 0, h - d]]; for (const q of S) { const G_ = g.createLinearGradient(...q); G_.addColorStop(0, `rgba(${c},${a})`); G_.addColorStop(1, `rgba(${c},0)`); g.fillStyle = G_; g.fillRect(0, 0, w, h); }
+    const g = p.g, w = G.w, h = G.h, k = this.dead ? 0 : this.b, c = css(this.c || WHITE), st = this.st, near = G.cur && !this.snag ? G.near : 0; if (near > .3 && !this.dead && k > .12 && this.nx > -w * .3) this.beam(p, clamp((k - .10) * 2.2) * near);
+    if (k > .15 && (this.lit || this.snag || st === 'warn')) {
+      const a = (this.lit || this.snag ? (near ? 0 : .30) + (near ? .75 : .45) * Math.max(this.heat, this.snag ? .8 + .2 * Math.sin(G.now * 12) : 0) : near ? 0 : .34) * k, d = Math.min(w, h) * (.16 + .10 * this.heat), S = st === 'warn' ? [[w, 0, w - d * 2.4, 0]] : [[0, 0, d, 0], [w, 0, w - d, 0], [0, 0, 0, d], [0, h, 0, h - d]]; for (const q of S) { const G_ = g.createLinearGradient(...q); G_.addColorStop(0, `rgba(${c},${a})`); G_.addColorStop(1, `rgba(${c},0)`); g.fillStyle = G_; g.fillRect(0, 0, w, h); }
     }
     if (this.snag && this.snag.st === 'drag' && !(G.cur && G.near > .5 && !this.snag.hang)) { const b = G.scr(this.box.o.position), r = 27; p.arc(b.x, b.y, r + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - this.box.x)); p.ink(5, '#ff4b2b'); }
     if (this.snag && this.snag.hang && this.snag.st === 'drag') { const e = G.scr(this.anchor.eye()), r = (G.cur ? 34 : 20) + 4 * Math.sin(G.now * 7); p.arc(e.x, e.y, r); p.ink(5, '#ffe14d'); }

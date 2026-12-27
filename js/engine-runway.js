@@ -1,5 +1,7 @@
+import { makeLens } from './engine-grade.js';
 // 雪谷夜邮。世界轴 Y 向上，跑道沿 -Z，距离按游戏内米计。
 // 机轮的地面投影是计时参照，灯与落点都是场景实物，HUD 与输入由调用方处理。
+import { makeAirfield } from './engine-airfield.js';
 import { THREE as T, V, TAU, clamp, lerp, sm, at, tube, mg, grp } from './kit.js';
 
 const Q=TAU/4;
@@ -49,105 +51,10 @@ float oct(vec2 p){
   mat2 R=mat2(1.97,-.68,.68,1.97);
   return n(p)*.54+n(R*p)*.28+n(R*R*p)*.126+n(R*R*R*p)*.054;
 }`;
-const skyFragment=`
-varying vec3 axis;
-uniform float time,night;
-${noise}
-void main(){
- vec3 d=normalize(axis);
- float h=d.y;
- vec2 p=vec2(atan(d.x,-d.z),h);
- float cloud=oct(p*vec2(3.2,22.)-vec2(time*.009,7.74));
- float wisps=oct(p*vec2(6.43,72.)+cloud*.95-vec2(time*.011,17.44));
- float sun=exp(-1.5*abs(p.x+.76));
- vec3 gold=mix(vec3(.67,.312,.361),vec3(1.,.588,.312),sun);
- vec3 c=mix(gold,vec3(.348,.275,.504),smoothstep(.046,.235,h));
- c=mix(c,vec3(.052,.122,.254),smoothstep(.16,.56,h));
- float density=smoothstep(.35,.76,.68*cloud+.49*wisps);
- c=mix(c,vec3(.195,.185,.35),.68*density);
- c+=vec3(.97,.319,.141)*exp(-abs(h-.107)*13.)*sun*(.92-density*.59);
- float disk=length((p-vec2(-.757,.21))*vec2(1.,1.1));
- c+=vec3(.94,.455,.244)*exp(-disk*7.1)+vec3(.97,.512,.26)*(1.-smoothstep(.021,.024,disk));
- vec2 stars=p*185.;
- float spark=smoothstep(.984,1.,H(floor(stars)))*(1.-smoothstep(.03,.25,length(fract(stars)-.5)));
- c+=spark*smoothstep(.15,.45,h)*(.61+.26*sin(time*2.76+H(floor(stars))*492.));
- gl_FragColor=vec4(c*mix(1.,.63,night),1.);
-}`;
-const mountainV=`varying vec3 wp,nm;
-void main(){
- wp=position;nm=normal;
- gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-}`;
-const mountainF=`varying vec3 wp,nm;
-uniform float layer,night;
-${noise}
-void main(){
- vec3 N=normalize(nm);
- vec2 p=vec2(wp.x*.61-wp.z*.42,wp.y);
- float coarse=oct(p*.045),crag=oct(p*.29+coarse*1.43);
- float relief=clamp(.58+.4*dot(N,normalize(vec3(.84,.36,.44)))+.31*(crag-.55),0.,1.);
- float height=wp.y/(layer<.5?134.:layer<1.5?83.:62.);
- float snow=smoothstep(.52,.586,height+.44*(coarse-.54)+.33*(crag-.58)+.26*N.y);
- if(layer>1.5)snow*=.092;
- vec3 rock=mix(vec3(.047,.074,.151),vec3(.21,.241,.36),relief);
- float fall=oct(vec2(3.17*p.x+p.y,p.y*.47)*.37+coarse);
- vec3 ice=mix(vec3(.235,.313,.532),vec3(.966,.812,.784),pow(relief,2.16))*(.84+.30*fall);
- ice+=vec3(.24,.06,.016)*smoothstep(.69,1.1,height)*relief;
- vec3 col=mix(rock,ice,snow);
- float mist=(1.-smoothstep(.0,.52,height))*(.54-.126*layer);
- col=mix(col,vec3(.45,.366,.54),mist+.118*(1.-layer*.5));
- col*=1.-.13*layer;
- gl_FragColor=vec4(col*mix(1.,.63,night),1.);
-}`;
-function ridge(parent,uni,layer){
-  const R=[606,392,229][layer],sectors=224,rows=13,seed=137+layer*71,rng=random(seed);
-  const vals=Array.from({length:512},()=>rng());
-  function sample(a,d){
-    const x=a*d,i=Math.floor(x),u=x-i;
-    return lerp(vals[(i+seed)%d],vals[(i+seed+1)%d],u);
-  }
-  function shape(a){
-    const w=sample(a,13)*.35+sample(a,28)*.33+sample(a,67)*.191+sample(a,145)*.13;
-    return .35+1.25*w;
-  }
-  const pts=[],indices=[];
-  for(let i=0;i<=sectors;i++){
-    const a=i/sectors,phi=a*TAU-Q,rough=shape(a);
-    // 最低处让出通往村落的山口，近坡也不会挡住跑道。
-    const valley=.36+.64*Math.min(1,Math.abs(Math.cos(phi))*1.34);
-    const h=(layer===0?143:layer===1?76:48)*rough*(layer===0?.9:valley);
-    for(let j=0;j<=rows;j++){
-      const u=j/rows,f=1-u;
-      const r=R*(.804+.236*u+.042*(rough-1))+(rng()-.5)*19;
-      const local=phi+.017*Math.sin(rough*18+u*6.+layer)*f;
-      pts.push(r*Math.cos(local),-15+u*h+(rng()-.5)*(layer===0?13:6),r*Math.sin(local));
-      if(i&&j){
-        const k=pts.length/3-1;
-        indices.push(k-rows-2,k-1,k,k-rows-2,k,k-rows-1);
-      }
-    }
-  }
-  // 缝合首尾的随机顶点，避免环形山体在日落方向漏光。
-  for(let k=0;k<(rows+1)*3;k++)pts[pts.length-(rows+1)*3+k]=pts[k];
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(pts,3));g.setIndex(indices);g.computeVertexNormals();
-  return part(parent,g,new T.ShaderMaterial({
-    uniforms:{night:uni.night,layer:{value:layer}},side:T.DoubleSide,vertexShader:mountainV,fragmentShader:mountainF,
-  }));
-}
-function backdrop(scene,u){
-  const sky=part(scene,new T.SphereGeometry(1,36,22),new T.ShaderMaterial({
-    uniforms:u,side:T.BackSide,depthWrite:false,depthTest:false,vertexShader:`varying vec3 axis;
-      void main(){axis=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}`,
-    fragmentShader:skyFragment,
-  }));
-  sky.frustumCulled=false;sky.renderOrder=-20;
-  const ranges=[0,1,2].map(i=>ridge(scene,u,i));
-  return distance=>{ranges.forEach((g,i)=>g.position.z=distance*(.039+.092*i));};
-}
-
 // 积雪和跑道共用一张曲面。灯笼、灯架与机翼在湿跑道上分别留下暖光和轮影。
 const roadF=`varying vec2 here;
+uniform sampler2D reflected;
+uniform vec2 dim;
 uniform float night,power,along,mark,lights,signal,flash,x,alt,cover;
 ${noise}
 float period(float v,float d){return abs(fract(v/d+.5)-.5)*d;}
@@ -156,36 +63,59 @@ void main(){
   vec2 p=here+vec2(0.,along);float dx=abs(p.x),dist=length(here),z=here.y+mark;
   float aa=.008+min(.231,max(fwidth(p.x),fwidth(p.y)));
   float grain=n(p*.49),wet=n(p*vec2(3.8,.16)),ice=oct(p*.19+1.23);
-  vec3 runway=vec3(.18,.205,.282)*(.74+.24*grain+.18*wet);
+  vec2 dUV=gl_FragCoord.xy/dim;
+  float grit=oct(p*3.1);
+  float chip=n(p*54.);
+  float wear=oct(vec2(p.x*3.2,p.y*.35));
+  float broken=smoothstep(.28,.59,grit*.46+wear*.64);
+  vec2 warp=vec2(n(p*8.2)-.5,oct(vec2(p.x*9.,p.y*22.))-.5);
+  vec2 pick=vec2(1.-dUV.x,dUV.y)+warp*vec2(.009,.073)*(.43+grit);
+  vec3 reflection=texture2D(reflected,pick).rgb;
+  float rough=.42*(1.-smoothstep(.16,1.92,abs(dx-1.16)))+.55*broken;
+  vec3 runway=vec3(.096,.126,.17)*(.68+.4*grain+.18*wet)+.069*(chip-.46)+.063*(grit-.4);
+  runway*=1.-.32*exp(-abs(dx-1.2)*4.1);
+  runway=mix(runway,reflection,clamp(.13+rough*.49-.11*chip,.06,.55));
+  runway+=vec3(.046,.081,.109)*grain*broken*wet;
+  runway-=.036*block(vec2(period(p.x,4.71),0.),vec2(.009,2.),aa*.21);
   runway*=1.-.171*exp(-abs(dx-1.23)*2.8);
-  vec3 field=mix(vec3(.189,.228,.31),vec3(.477,.494,.587),smoothstep(.28,.73,ice));
-  vec3 c=mix(runway,field*(.94+.13*grain),smoothstep(7.02,7.53,dx+.47*(grain-.5)));
+  vec3 field=mix(vec3(.215,.274,.358),vec3(.433,.511,.612),smoothstep(.28,.73,ice));
+  float salt=oct(p*1.57);
+  field*=.78+.37*grain+.163*chip-.127*grit;
+  field-=.1*exp(-abs(dx-8.28)*2.)+.057*exp(-abs(dx-10.31)*6.);
+  vec3 c=mix(runway,field*(.91+.14*grain),smoothstep(6.84,7.44,dx+.68*(grain-.5)+.5*salt));
+  float chunks=step(.77,grit*1.2+salt*.21)*smoothstep(2.8,6.95,dx);
+  c=mix(c,vec3(.377,.461,.556),chunks*.66*salt);
   float edge=1.-smoothstep(.047,.071+.5*aa,abs(dx-6.84));
   float center=block(vec2(p.x,period(p.y,11.4)),vec2(.105,1.86),aa);
   c=mix(c,vec3(.53,.54,.57),max(.74*center,.72*edge)*(.66+.31*grain));
   float stripes=block(vec2(period(dx+.22,.87),abs(z)-3.13),vec2(.238,1.67),aa);
   stripes*=smoothstep(1.73,1.93,dx)*(1.-smoothstep(5.88,6.09,dx));
   float line=block(vec2(p.x,z),vec2(6.89,.218),aa);
-  c=mix(c,vec3(.742,.724,.687),cover*max(line,.92*stripes)*(.84+.16*wet));
+  c=mix(c,vec3(.742,.724,.687),cover*max(line,.92*stripes)*(.7+.18*wet+.12*chip));
   c*=1.-.34*night;
-  c+=vec3(.71,.30,.073)*(.64*signal+.43*flash)*(1.-smoothstep(0.,1.46,abs(z)))*(1.-smoothstep(7.,9.6,dx));
-  c+=vec3(.48,.21,.043)*signal*stripes;
-  float rg=period(p.y,8.),rail=abs(dx-7.91),wave=smoothstep(-.27,.4,lights+p.y*.018)*(1.-smoothstep(8.27,11.95,p.y));
-  c+=vec3(.96,.318,.05)*wave*(.58*exp(-.36*rail*rail-.46*rg*rg)+.47*exp(-.8*rail-.41*rg)*(wet*wet+.18));
-  float boot=exp(-37.*(dx-8.38)*(dx-8.38)-5.71*rg*rg);
+  c+=vec3(.093,.81,.535)*(.70*signal+.43*flash)*(1.-smoothstep(0.,1.46,abs(z)))*(1.-smoothstep(7.,9.6,dx));
+  c+=vec3(.136,.5,.313)*signal*stripes;
+  float rg=period(p.y,8.),rail=abs(dx-7.91),wave=smoothstep(-.22,.12,lights+clamp(p.y,-120.,35.)*.0142);
+  float lp=exp(-.36*rail*rail-.46*rg*rg);
+  c+=vec3(.93,.327,.031)*wave*(.64*lp+.47*exp(-.8*rail-.41*rg)*(wet*wet+.18));
+  float pole=abs(dx-19.3);
+  c+=vec3(.41,.183,.036)*exp(-.041*pole*pole-.1*period(p.y+117.,29.)*period(p.y+117.,29.))*(.68+.32*grit);
+  c*=1.-.36*smoothstep(18.,24.,dx);
+  c+=vec3(.785,.31,.034)*wave*.45*exp(-1.9*rail-.27*rg)*(chip*.63+grit*.72);
+  float boot=exp(-21.*rail*rail-4.02*rg*rg);
   c*=1.-.54*wave*boot;
   c+=vec3(.32,.59,.74)*power*exp(-.9*abs(dx-6.55)-.76*period(p.y+4.,8.))*.75;
-  c+=vec3(.92,.31,.02)*signal*exp(-.28*z*z-.68*abs(dx-5.41))*(.68+.51*wet);
+  c+=vec3(.046,.89,.456)*signal*exp(-.28*z*z-.68*abs(dx-5.41))*(.68+.51*wet);
   vec2 r=here-vec2(x,0.);float spread=.16+.28*alt,fade=1./(1.+alt*.27);
   vec2 q=r+vec2(.32+alt*.46,.09+alt*.17);
   float wing=block(q+vec2(0.,.57),vec2(5.31,.91),.61+spread);
   float fuse=block(q,vec2(.61,3.19),.58+spread),tail=block(q-vec2(0.,3.02),vec2(1.93,.51),.55+spread);
-  c*=1.-.55*fade*max(max(wing,fuse),tail);
+  c*=1.-.478*fade*max(max(wing,fuse),tail);
   float wheel=exp(-length(vec2(abs(r.x)-1.114,r.y+1.035)*vec2(2.83,1.74))*(3.5/(.65+alt)));
   c*=1.-.859*wheel*fade;
   vec2 spot=vec2(r.x*.164,(r.y+7.91+alt*1.7)*.109);
   c+=vec3(.216,.151,.074)*exp(-dot(spot,spot)*1.82)*fade*(.887+wet*.24);
-  c=mix(c,vec3(.252,.261,.369)*(1.-.28*night),smoothstep(39.,176.,dist));gl_FragColor=vec4(c,1.);
+  c=mix(c,vec3(.225,.305,.404)*(1.-.28*night),smoothstep(19.,138.,dist));gl_FragColor=vec4(c,1.);
 }`;
 function ground(scene,u){
   const floor=part(scene,new T.PlaneGeometry(680,680).rotateX(-Q),new T.ShaderMaterial({
@@ -200,122 +130,21 @@ function ground(scene,u){
       p.add(body,B(x,.043,z,.276,.093,.211));p.add(cold,B(x,.128,z,.185,.066,.142));
     }
     const x=d*6.38;
-    g.add(body,B(x,.257,0,.148,.514,.141),B(x,.48,0,.473,.147,.34));
+    g.add(body,B(x,.041,0,.524,.082,.396),B(x,.243,0,.242,.407,.223),B(x,.418,0,.473,.126,.34));
+    g.add(body,B(x,.637,0,.382,.05,.30));
     g.add(band,B(x,.342,0,.166,.107,.16));
-    g.add(amber,oval(x,.609,0,.178,.177,.174,10));
+    g.add(amber,B(x,.547,0,.351,.143,.266));
     for(let j=0;j<3;j++)g.add(amber,B(d*(3.62+j*.734),.018,.0,.447,.024,.198));
   }
   p.done();g.done();
-  return pose=>{
+  return {floor,step(pose){
     poles.position.z=-pose.abs+Math.round(pose.abs/8)*8;
     gate.position.z=-pose.z;gate.visible=pose.z>=-18&&pose.cover>.02;
     const k=u.power.value;
     cold.color.setRGB(.011+.53*k,.019+.82*k,.028+.97*k);
-    amber.color.setRGB(.105+.655*k+pose.glow,.094+.735*k+.56*pose.glow,.073+.671*k+.12*pose.glow);
-  };
+    amber.color.setRGB(.023+.655*k+.13*pose.glow,.041+.735*k+pose.glow,.064+.671*k+.72*pose.glow);
+  }};
 }
-// 屋瓦、窗格、雪松和围栏分组绘制。山村沿跑道两边连续铺开。
-function village(scene){
-  const ring=grp(),land=grp(),{add,done}=batch(land),rnd=random(337);
-  scene.add(ring);
-  const wood=coat(0x784538),slate=coat(0x405269),roof=coat(0x5d352d),snow=coat(0xc9d5e5,4,.05);
-  const dark=coat(0x312e35),warm=lit(0xffc168),red=lit(0xff8242);
-  const treeKnots=[],colors=[],pineSeed=random(764);
-  function spruce(x,z,h){
-    const tip=V(x,h,z),segs=7;
-    for(let k=0;k<6;k++){
-      const v=k/6,base=h*(.125+.746*v),W=h*(.267-.239*v);
-      const crown=k===5?tip:V(x,base+h*.269,z),turn=pineSeed()*TAU;
-      const points=[];
-      for(let j=0;j<segs;j++){
-        const a=turn+TAU*j/segs,w=W*(.762+.388*pineSeed());
-        points.push([x+Math.sin(a)*w,base+(pineSeed()-.67)*.1*h,z+Math.cos(a)*w]);
-      }
-      for(let j=0;j<segs;j++){
-        const a=points[j],b=points[(j+1)%segs];
-        treeKnots.push(...a,...b,crown.x,crown.y,crown.z);
-        const frost=.062+v*.217+.266*pineSeed();
-        colors.push(.005,.021,.027,.007,.037,.048,frost*.661,frost*.788,frost);
-      }
-    }
-  }
-  function cabin(x,z,w,h,d,side,hangar=false){
-    const face=x-side*w*.5,c=rnd()>.46?wood:slate;
-    add(c,B(x,h*.5-.11,z,w,h+.142,d),B(x,h+d*.098,z,w,d*.197,d*.51));
-    for(const dir of mirror){
-      add(roof,at(B(0,0,0,w+.76,.26,d*.62),x,h+d*.124,z+dir*d*.24,dir*.443));
-      add(snow,at(B(0,0,0,w+.83,.145,d*.63),x,h+d*.124+.195,z+dir*d*.25,dir*.443));
-      add(dark,B(face-side*.048,h*.483,z+dir*(d*.5-.18),.16,h,.171));
-    }
-    // 三角山墙、屋檐下的横梁和暖窗立面。
-    const shape=new T.Shape();
-    shape.moveTo(-d*.5,0);shape.lineTo(0,d*.236);shape.lineTo(d*.5,0);shape.closePath();
-    add(c,new T.ExtrudeGeometry(shape,{depth:w+.03,bevelEnabled:false}).translate(0,0,-w*.5).rotateY(Q).translate(x,h-.012,z));
-    add(dark,B(face-side*.095,h-.064,z,.183,.19,d+.128));
-    if(!hangar){
-      add(wood,B(face-side*.076,h*.258,z,.101,h*.507,.924));
-      add(dark,B(face-side*.087,h*.108,z,.088,.133,d+.119));
-      add(warm,B(face-side*.16,h+.266,z,.078,.353,.626));
-    }
-    add(wood,B(x+side*w*.1,h+d*.33,z-.19,.551,1.73,.513));
-    add(snow,B(x+side*w*.1,h+d*.33+.864,z-.19,.70,.104,.644));
-    if(hangar){
-      add(dark,B(face-side*.08,h*.412,z,.18,h*.811,d*.785));
-      add(slate,B(face-side*.18,h*.337,z,.067,h*.69,d*.723));
-      add(wood,B(face-side*.262,h*.349,z,.155,h*.694,.163));
-      for(const d0 of mirror){
-        const n=face-side*.255;
-        add(wood,rod([n,.242,z],[n,3.587,z+d0*4.31],.109),
-          rod([n,.234,z+d0*4.331],[n,3.563,z],.086));
-        add(roof,B(n,2.1,z+d0*4.489,.14,4.16,.16));
-      }
-      for(const j of [-1,0,1])add(warm,B(face-side*.23,h*.71,z+j*d*.205,.102,.341,d*.187));
-    }else{
-      for(const j of [-1,1]){
-        const pz=z+j*1.14,y=h*.63;
-        add(dark,B(face-side*.06,y,pz,.217,1.26,1.11));
-        add(rnd()>.46?warm:red,B(face-side*.191,y,pz,.065,.932,.886));
-        add(wood,B(face-side*.24,y,pz,.055,.97,.073),B(face-side*.241,y+.119,pz,.059,.078,.863));
-        add(rnd()>.46?red:warm,B(x-.54,h*.56,z+j*(d*.5+.037),1.154,.922,.069));
-      }
-    }
-  }
-  for(const d of mirror){
-    cabin(28*d,-17.1,9,5.44,12.31,d,true);
-    for(let i=0;i<11;i++){
-      const z=-77+14.78*i+rnd()*3.;
-      cabin(d*(26+rnd()*11+(Math.abs(z+17)<14?16:0)),z,4.3+rnd()*3.89,2.64+rnd()*2.4,4.38+rnd()*3.72,d);
-    }
-    for(let i=0;i<84;i++){
-      const x=d*(35+rnd()*94),h=3.8+rnd()*11.3,z=(rnd()-.5)*163;
-      add(dark,B(x,h*.219,z,.29,h*.46,.29));
-      spruce(x,z,h);
-    }
-    for(let i=0;i<25;i++){
-      const z=-81.75+i*6.73,x=d*18.33;
-      if(Math.abs(z+11)<11||Math.abs(z-31)<6.2)continue;
-      add(wood,B(x,.574,z,.181,1.27,.186),B(x,.837,z+3.37,.12,.114,6.73),B(x,.427,z+3.37,.117,.123,6.73));
-      add(snow,B(x,1.23,z,.267,.083,.27));
-    }
-    for(let i=0;i<16;i++)add(snow,oval(d*(14.34+rnd()*3.58),-.057,-79+162*rnd(),.786+rnd(),.31+rnd()*.37,1.82+rnd()*2.37,7));
-    for(const z of [-53,-5,26,68]){
-      const x=19.672*d;
-      add(dark,B(x,3.167,z,.131,6.312,.126),B(x-.41*d,6.172,z,1.052,.135,.119));
-      add(warm,B(x-.716*d,6.06,z,.471,.167,.323));
-    }
-  }
-  done();
-  const fir=new T.BufferGeometry();
-  fir.setAttribute('position',new T.Float32BufferAttribute(treeKnots,3));fir.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  fir.computeVertexNormals();part(land,fir,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
-  for(const z of [-168,0,168]){const q=land.clone();q.position.z=z;ring.add(q);}
-  return (abs,night)=>{
-    ring.position.z=-abs+Math.round(abs/168)*168;
-    warm.color.setRGB(.986-.681*night,.52-.36*night,.17-.13*night);
-    red.color.setRGB(.706-.416*night,.234-.146*night,.054);
-  };
-}
-
 // 邮机的蒙皮用逐渐收细的椭圆截面构造。机翼有弯度、后掠、上反和收薄的后缘。
 function surface(v,uv,ids){
   const g=new T.BufferGeometry();
@@ -352,13 +181,63 @@ function aero(d,span,length,height,z,chord,lift,n=22){
   return surface(v,uv,ids);
 }
 const WHEEL=.374,AXLE=-1.035,TRACK=1.114;
+// 翼面是带肋的涂布，机身是铆接蒙皮。使用模型坐标，斜穿镜头时接缝不会游移。
+function weatherSkin(mat,glass=false){
+  mat.customProgramCacheKey=()=>glass?'cockpit':'mail-skin';
+  mat.onBeforeCompile=s=>{
+    s.vertexShader='varying vec3 panel;\n'+s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\npanel=position;');
+    s.fragmentShader='varying vec3 panel;\n'+noise+'\n'+s.fragmentShader;
+    if(glass){
+      s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+        vec3 spec=reflect(-normalize(vViewPosition),normal);
+        float band=smoothstep(.22,.8,spec.y);
+        outgoingLight=mix(outgoingLight*.6,vec3(.27,.46,.58),band*.65);
+        outgoingLight+=vec3(.245,.243,.215)*exp(-16.*abs(spec.y-.25));
+        #include <opaque_fragment>
+      `);
+      return;
+    }
+    s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec3 p=panel;
+      vec2 q=p.zy+vec2(.0095,.45)*p.x;
+      float cloth=step(2.3,p.y)*step(.585,abs(p.x));
+      q=mix(q,p.xz,cloth);
+      // 蒙皮拼缝和缝边的漆磨。远到不足一像素时，按覆盖率逐步收掉铆钉图案。
+      vec2 uv=q*vec2(1.98,3.05)+vec2(.2,.7);
+      float fw=clamp(fwidth(uv.x),.018,.425);
+      float seam=abs(fract(uv.x)-.5);
+      float crease=1.-smoothstep(.01,.019+fw,seam);
+      float hole=length(abs(fract(uv*vec2(1.,3.)+vec2(.067,.0))-.5));
+      float rivets=(1.-smoothstep(.015,.094+fw,hole))*(1.-smoothstep(.083,.24,fw));
+      float scuff=oct(q*vec2(13.,37.)),fleck=n(q*157.);
+      float grime=1.-smoothstep(.48,1.32,p.y);
+      float weather=mix(.68,1.04,scuff)+.045*fleck;
+      float weld=(.245+.35*cloth)*crease+.32*rivets;
+      float panelShade=1.-.32*step(.90,fract(3.3*(p.y+.23)))*(1.-cloth)*step(1.2,p.z);
+      diffuseColor.rgb*=weather*panelShade*(1.-weld-.45*grime);
+      diffuseColor.rgb+=vec3(.07,.083,.096)*smoothstep(.54,.8,fleck)*crease;
+      if(p.z>-.95&&p.z<.45&&p.y<2.45)
+        diffuseColor.rgb*=.61+.39*smoothstep(.0,.8,abs(p.x));
+    `).replace('#include <opaque_fragment>',`
+      vec3 ray=reflect(-normalize(vViewPosition),normal);
+      float edge=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
+      outgoingLight+=vec3(.19,.31,.427)*(edge*.65+.215*exp(-11.*abs(ray.y-.12)));
+      outgoingLight+=vec3(.105,.057,.02)*exp(-11.*abs(ray.y+.3))*(.7+.25*sin(6.*ray.x));
+      #include <opaque_fragment>
+    `);
+  };
+}
+
 function airframe(scene){
   const aircraft=grp(),motor=grp();scene.add(aircraft);aircraft.add(motor);
   const {add,done}=batch(aircraft),rot=batch(motor);
   const enamel=coat(0x1c6562,54,.9),metal=coat(0xb1b2ae,65,.97),trim=coat(0xd39c4b,51,.85);
   const steel=coat(0x34465b,67,.86),coal=coat(0x141a24,18,.21),rubber=coat(0x10131a,12,.06);
   const ivory=coat(0xead8a0,26,.44),red=coat(0xe44122,39,.59),amber=coat(0xffb946,31,.41);
-  const glass=coat(0x214158,114,1.81),pilot=coat(0x8b4521,32,.42);
+  const glass=coat(0x243948,114,1.81);
+  for(const m of [enamel,red,ivory,amber,trim])weatherSkin(m);
+  weatherSkin(glass,true);
   const head=lit(0xffedbf),nav=[lit(0xff3625),lit(0x60ffc9)];
   for(const m of [enamel,ivory,glass,red])m.side=T.DoubleSide;
   const skin=[[-2.41,.644,.693,1.535],[-1.743,.674,.723,1.559],[-1.315,.655,.662,1.59],
@@ -400,8 +279,6 @@ function airframe(scene){
   add(enamel,shell([[-1.81,.654,.35,1.817],[-1.19,.616,.343,1.846],[.27,.543,.326,1.793],[.79,.43,.208,1.766]],0,Math.PI,18));
   add(glass,at(B(0,0,0,1.155,.788,.047),0,2.136,-1.39,.596),
     at(B(0,0,0,.955,.633,.062),0,2.136,.511,-.908));
-  add(pilot,oval(0,2.174,-.468,.229,.256,.24),oval(0,1.901,-.395,.331,.225,.207));
-  add(red,oval(0,1.986,-.48,.264,.074,.279));
   add(coal,B(0,1.98,-.196,.508,.53,.151));
   const fin=new T.Shape();fin.moveTo(1.612,1.495);
   fin.bezierCurveTo(2.63,1.726,2.798,2.95,3.509,2.918);
@@ -413,7 +290,21 @@ function airframe(scene){
       rod([d*.563,1.88,-.219],[d*.545,2.474,-.21],.035),
       rod([d*.525,2.466,0],[d*.504,2.44,-1.23],.052));
     add(amber,rod([.608*d,1.88,-1.387],[d*.51,1.83,.565],.039));
+    // 避免从侧面透见空机舱。夹层玻璃闭合在前后两道窗框之内。
+    add(glass,at(B(0,0,0,.028,.51,1.02),d*.533,2.164,-.769,0,0,d*.078));
+    add(steel,rod([d*.548,1.885,-.811],[d*.541,2.464,-.766],.021),
+      rod([d*.482,1.841,.513],[d*.476,2.399,.289],.023));
     add(metal,X(d*.179,2.135,-.453,.128,.118,14));
+    for(let j=0;j<7;j++){
+      add(metal,oval(d*(.689-j*.002),1.638,-1.977+j*.097,.022,.021,.024,7));
+    }
+    // 布翼外设灯座，尾翼下各一根交叉钢索。
+    add(steel,rod([d*5.597,2.735,-.86],[d*5.766,2.761,-.87],.070),
+      rod([d*1.539,1.49,3.156],[d*.092,1.275,3.041],.016),
+      rod([d*1.495,1.52,3.016],[d*.034,2.153,3.019],.012));
+    add(trim,rod([d*.369,1.74,1.37],[d*.241,1.639,2.637],.023));
+    // 机尾的收报天线和绷线。
+    add(steel,rod([d*.023,2.614,.018],[d*.026,2.862,3.219],.009,6));
     add(glass,at(B(0,0,0,.071,.429,.65),d*.49,2.103,.156,.18,0,0));
     const wing=seg=>aero(d,seg,5.83,2.498,-.813,1.978,.235);
     add(ivory,wing([[0,1.041],[1.168,1.039],[3.23,1.005],[4.542,.963]]));
@@ -421,8 +312,8 @@ function airframe(scene){
     add(ivory,wing([[4.896,.944],[5.156,.921]]));
     add(red,wing([[5.156,.921],[5.42,.881],[5.631,.767],[5.778,.51],[5.844,.041]]));
     add(nav[d>0?1:0],oval(d*5.767,2.772,-.872,.103,.068,.124,9));
-    add(steel,rod([d*.433,1.158,-.955],[d*3.486,2.526,-1.393],.048),
-      rod([d*.471,1.152,-.915],[d*3.415,2.505,-.039],.04),
+    add(steel,rod([d*.433,1.158,-.955],[d*3.486,2.569,-1.393],.048),
+      rod([d*.471,1.152,-.915],[d*3.415,2.598,-.039],.04),
       rod([d*1.779,1.807,-.83],[d*1.779,2.492,-.934],.026));
     add(trim,rod([d*.62,2.53,-1.661],[d*4.216,2.648,-1.569],.042));
     // 副翼铰链、尾撑张线和翼肋在斜光里显示出布面的弧度。
@@ -468,121 +359,9 @@ function airframe(scene){
     for(const w of wheels){w.position.y=WHEEL+p.compress;w.rotation.x=-p.wheel;}
     motor.rotation.z=p.prop;
     disc.material.opacity=.095*p.spin;trace.material.opacity=.247*p.spin;
+    const blink=sm(.94,1,Math.cos(4.7*p.t));
+    nav[0].color.setRGB(.596+.4*blink,.042,.024);nav[1].color.setRGB(.062,.56+.44*blink,.45+.45*blink);
     position(light,p.x,.152,-1.71);light.intensity=(.18+1.94*n)*(1.+p.glow*2.3);
-  };
-}
-
-// 每一排村民共用几何。肩、腿、灯笼和柔光的变换分别随步幅更新。
-function villagers(scene){
-  const count=40,all=[],rnd=random(883);
-  const obj=new T.Object3D();
-  const batch=(m,...geo)=>{
-    const g=mg(geo);geo.forEach(o=>o.dispose());
-    const inst=new T.InstancedMesh(g,m,count);inst.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    inst.frustumCulled=false;scene.add(inst);all.push(inst);return inst;
-  };
-  const cloth=()=>new T.MeshLambertMaterial({color:0xffffff,side:T.DoubleSide});
-  const coats=batch(cloth(),new T.CylinderGeometry(.179,.244,.682,8).translate(0,.92,0),
-    oval(0,1.183,0,.244,.127,.179,8));
-  const faces=batch(cloth(),oval(0,1.441,0,.157,.185,.146,9));
-  const hats=batch(cloth(),oval(0,1.553,0,.173,.131,.154,9),
-    new T.CylinderGeometry(.18,.176,.067,9).translate(0,1.516,0),
-    new T.CylinderGeometry(.194,.216,.082,9).translate(0,1.246,0),
-    at(B(0,0,0,.079,.275,.062),.094,1.117,.153,0,0,.24));
-  const leg=mirror.map(()=>batch(coat(0x24263a,9),B(0,-.316,0,.129,.656,.171),B(-.044,-.652,0,.19,.147,.213)));
-  const arm=mirror.map(()=>batch(cloth(),oval(0,-.259,0,.088,.336,.086,7),B(0,-.599,0,.136,.144,.141)));
-  const paper=batch(new T.ShaderMaterial({
-    vertexShader:`varying vec3 layer;varying vec3 shape;
-      void main(){shape=position;layer=instanceColor;
-        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec3 layer;varying vec3 shape;
-      void main(){
-        float y=abs(shape.y)/.32;
-        float line=.77+.23*abs(sin(shape.y*54.));
-        vec3 core=mix(vec3(1.,.274,.039),vec3(1.,.901,.56),smoothstep(.24,.62,layer.g));
-        vec3 col=core*(.92+.21*line-.63*y*y)+vec3(.0,.19,.089)*(1.-y);
-        gl_FragColor=vec4(mix(vec3(.195,.057,.032),col,min(1.,layer.r)),1.);
-      }`
-  }),oval(0,0,0,.262,.319,.258,14));
-  const handle=batch(coat(0x865b34),B(0,0,0,.57,.036,.034));
-  const frame=batch(coat(0x7d2419,22),new T.CylinderGeometry(.154,.167,.063,12).translate(0,.284,0),
-    new T.CylinderGeometry(.165,.142,.065,12).translate(0,-.285,0),
-    B(0,-.408,0,.034,.221,.037),B(0,.426,0,.029,.242,.033),
-    ...[-.164,0,.163].map(y=>new T.TorusGeometry(y?.222:.264,.011,4,12).rotateX(Q).translate(0,y,0)));
-  const glowMat=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    vertexShader:`varying vec2 v;varying vec3 strength;
-      void main(){
-        strength=instanceColor;v=position.xy;
-        vec4 p=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
-        p.xy+=position.xy*length(instanceMatrix[0].xyz);p.z+=.13;
-        gl_Position=projectionMatrix*p;
-      }`,
-    fragmentShader:`varying vec2 v;varying vec3 strength;void main(){
-      float r=length(v);
-      float glow=exp(-r*5.12)+.37*exp(-r*2.36);
-      gl_FragColor=vec4(strength,glow*(1.-smoothstep(.64,1.,r)));
-    }`,
-  });
-  const aura=batch(glowMat,new T.PlaneGeometry(2,2));aura.renderOrder=5;
-  const cool=batch(glowMat.clone(),new T.PlaneGeometry(2,2));cool.renderOrder=4;
-  const cols=[0x7c241e,0x1c5b5a,0xa04421,0x273750,0x904737,0x194043];
-  const caps=[0xf19c4c,0xf64420,0x7cacc1,0xffd183,0xebe1b4,0xbf3330];
-  const figures=Array.from({length:count},(_,i)=>({
-    seed:rnd(),h:.89+.2*rnd(),delay:rnd()*.14,
-    color:new T.Color(cols[(i*17+3)%cols.length]),hat:new T.Color(caps[i%caps.length]),
-  }));
-  const glow=new T.Color(),temp=new T.Color(),skin=new T.Color(0xc67b4b);
-  const put=(inst,i,x,y,z,size,angle=0,turn=0)=>{
-    obj.position.set(x,y,z);obj.scale.setScalar(size);obj.rotation.set(0,turn,angle,'YXZ');
-    obj.updateMatrix();inst.setMatrixAt(i,obj.matrix);
-  };
-  return (p,t,u,cam)=>{
-    const base=Math.round((p.abs-54)/8);
-    let j=0;
-    for(let row=0;row<20;row++){
-      const z0=8*(base+row-10),z=z0-p.abs;
-      if(z>cam.position.z+4||z0>8.38)continue;
-      for(const side of mirror){
-        const i=j++,st=figures[((z0*2+side+41)%count+count)%count],age=t-.83-.0188*(8-z0)-st.delay;
-        const on=sm(0,.28,age),pace=sm(-.26,1.14,age);
-        const walk=Math.sin(age*11.53+st.seed*18.2)*sm(-.42,.14,age)*(1-pace);
-        const gate=Math.abs(z0-p.origin)<.24;
-        const raise=gate?p.raise:0,bright=gate?p.glow:0;
-        const x=side*(8.383+(1-pace)*(5.1+st.seed*1.52));
-        const y=.055+.063*Math.abs(walk),stride=st.h;
-        const tilt=side*(-.073*(1-pace)+.021*Math.sin(t*3.+st.seed*7)),turn=-side*.847;
-        coats.setColorAt(i,st.color);faces.setColorAt(i,skin);hats.setColorAt(i,st.hat);
-        put(coats,i,x,y,z,stride,tilt,turn);
-        put(faces,i,x,y,z,stride,tilt,turn);
-        put(hats,i,x,y,z,stride,tilt,turn);
-        for(let b=0;b<2;b++){
-          const k=b?1:-1,a=(walk*.763+.124)*k;arm[b].setColorAt(i,st.color);
-          put(leg[b],i,x+.041*k,y+.648*stride,z+.105*k,stride,a,-side*.26);
-        }
-        const a=-side*(1.626+.105*walk+.13*Math.sin(t*2.16+st.seed*7)+1.03*raise);
-        const shoulder=x-.137*side,h=1.18*stride+y;
-        put(arm[0],i,shoulder,h,z+.102,stride,a);
-        put(arm[1],i,x+.145*side,h-.008,z-.158,stride,.67*walk+.22*side);
-        const lx=shoulder+.598*Math.sin(a)*stride,ly=h-.598*Math.cos(a)*stride;
-        const b=.096+1.129*raise,swing=.57*stride;
-        const len=(gate?1.073:.836)*(.86+st.h*.17);
-        const X=lx-side*Math.cos(b)*swing,Y=ly+Math.sin(b)*swing-.529*len,Z=z+.12;
-        put(handle,i,(lx+X)/2,ly+.5*Math.sin(b)*swing,Z,stride,-side*b);
-        put(paper,i,X,Y,Z,len,.084*walk);put(frame,i,X,Y,Z,len,.084*walk);
-        const flicker=.89+.063*Math.sin(t*7.35+st.seed*8.)+.047*Math.cos(3*t+st.seed*54);
-        temp.setRGB(.026+1.44*on,.006+.152*on+bright*.48,.002+.009*on+bright*.11);
-        paper.setColorAt(i,temp);
-        const scale=clamp(1.536+Math.hypot(cam.position.x-X,cam.position.z-Z)*.024,1.3,5.2);
-        const k=on*flicker*(.851+bright*.87);
-        glow.setRGB(1.394*k,(.298+.252*bright)*k,.063*k);
-        put(aura,i,X,Y,Z,scale*len);aura.setColorAt(i,glow);
-        glow.setRGB(.54,.96,1.46).multiplyScalar(u.power.value);
-        put(cool,i,6.673*side,.148,z-4.,scale);cool.setColorAt(i,glow);
-      }
-    }
-    for(const o of all){o.count=j;o.instanceMatrix.needsUpdate=true;if(o.instanceColor)o.instanceColor.needsUpdate=true;}
-    cool.visible=u.power.value>.001;
   };
 }
 
@@ -609,7 +388,7 @@ function spray(scene){
   return (p,height)=>{age.value=p.vapor;x.value=p.x;scale.value=height;cloud.visible=p.vapor>0&&p.vapor<1.12;};
 }
 
-// 跑道沿 -Z 延伸。机轮触白线相位 .78，门灯举起时段 .68 至 .88。
+// 跑道沿 -Z 延伸。机轮触白线相位 .78，两侧着陆灯同步点亮。
 const SPEED=14,SPIN=4.137*TAU;
 function flight(u,t){
   const d=Math.max(.0,1.-u/.78);
@@ -621,7 +400,7 @@ function flight(u,t){
     pitch:-.105*d+.087*sm(.46,.78,u)+.009*d*Math.sin(t*3.4),
     yaw:-.078*d*Math.sin(u*5.491+.57),
     distance:15.23+1.44*sm(.1,.785,u),azimuth:.399+.493*sm(.095,.85,u),
-    cameraHeight:3.96-.822*sm(0,.78,u),
+    cameraHeight:3.38+.21*sm(0,.78,u),
     focus:1.53,lead:-.631,glow:pulse,raise:sm(.593,.703,u)*(1.-sm(.857,.955,u)),flash:Math.exp(-Math.pow((u-.78)/.042,2)),
     prop:t*SPIN,spin:1,wheel:0,compress:0,vapor:0,visible:true,
   };
@@ -674,24 +453,29 @@ function route(){
     p.cover=phase==='miss'?1.-sm(.39,.53,u)+sm(.55,.816,u):1;
     p.origin=origin;p.abs=p.z+origin;
     if(phase==='miss'&&u>.54){p.origin=next;p.z=p.abs-next;}
-    p.phase=phase;p.u=u;
+    p.phase=phase;p.u=u;p.t=t;
     last={phase,u,t,p};
     return p;
   };
 }
 function cameraShot(cam,p,w,h){
-  const radius=p.distance*(1.+.069*sm(1.9,1.61,w/h)),az=p.azimuth;
-  const pos=V(p.x+radius*Math.sin(az),p.alt+p.cameraHeight,radius*Math.cos(az));
-  const target=V(p.x,p.alt+p.focus,p.lead);
+  const radius=p.distance*(1.+.111*sm(1.9,1.61,w/h)),az=p.azimuth;
+  const pos=V(p.x+radius*Math.sin(az),p.alt+p.cameraHeight-1.12,radius*Math.cos(az));
+  const target=V(p.x,p.alt+p.focus+.14,p.lead);
   let fov=37;
   if(p.phase==='lights'){
-    const a=p.u,u=sm(.294,1,a),v=sm(.5,1,a);
-    const fresh=V(5.23-4.38*a,2.61+1.78*a,18.131+3.6*a-p.abs);
-    const fix=V(-.5,.852,-11.24-p.abs);
-    pos.lerpVectors(fresh,pos,u);pos.y+=1.9*Math.sin(u*Math.PI);
-    target.lerpVectors(fix,target,v);
-    fov=lerp(43,37,u);
-    p.visible=pos.z>.1;
+    const a=p.u;
+    if(a<.55){
+      // 切到山谷全景，灯从近端断电。长焦机位沿滑行道缓慢向前。
+      pos.set(11.1-a*13,9.1-a*8.5,47.1-a*24-p.abs);
+      target.set(-2.7,6.13,-12.8-p.abs);
+      fov=39.2-a*4.6;p.visible=false;
+    }else{
+      // 从机身左后方过肩跟随，保留山体与灯列的视差。
+      const k=1-sm(.55,1,a);
+      pos.x-=5.5*k;pos.y+=1.7*k;pos.z+=4.2*k;target.y+=.36*k;
+      fov+=4*k;
+    }
   }
   cam.position.copy(pos);cam.up.set(0,1,0);cam.lookAt(target);
   cam.rotateZ(-p.roll*.27);
@@ -701,16 +485,16 @@ function cameraShot(cam,p,w,h){
 export function makeRunway(){
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(37,2,.126,1100);
   const u={
-    time:{value:0},night:{value:0},along:{value:0},mark:{value:0},power:{value:1},
+    reflected:{value:null},dim:{value:new T.Vector2(1,1)},time:{value:0},night:{value:0},along:{value:0},mark:{value:0},power:{value:1},
     lights:{value:0},cover:{value:1},flash:{value:0},signal:{value:0},x:{value:0},alt:{value:0},
   };
-  scene.fog=new T.Fog(0x44465f,42,188);
-  const sky=backdrop(scene,u),road=ground(scene,u),homes=village(scene);
-  const people=villagers(scene),aero=airframe(scene),dust=spray(scene);
+  scene.fog=new T.Fog(0x546b81,34,190);
+  const road=ground(scene,u),airfield=makeAirfield(scene,u);
+  const aero=airframe(scene),dust=spray(scene);
   const motion=route(),fill=new T.HemisphereLight(0x9ebeff,0x946968,1.55);
-  const key=new T.DirectionalLight(0xffc994,2.74),edge=new T.DirectionalLight(0x7dc2ed,1.41);
+  const key=new T.DirectionalLight(0xffd1a0,2.74),edge=new T.DirectionalLight(0x85c5ff,1.41);
   key.position.set(-6.2,5.6,-4.7);edge.position.set(4.296,4.669,3.325);scene.add(fill,key,edge);
-  const viewport=new T.Vector4(),scissor=new T.Vector4();
+  const lens=makeLens(scene,cam,{floor:road.floor,uniforms:u});
   let disposed=false;
   function render(r,state){
     if(disposed||!state||!state.w||!state.h)return;
@@ -719,30 +503,16 @@ export function makeRunway(){
     cameraShot(cam,p,w,h);
     const litTime=phase==='lights'?4*delta:4;
     const power=phase==='lights'?1.-sm(.348,.42,litTime)+.416*sm(.434,.472,litTime)*(1-sm(.48,.553,litTime)):0;
-    const night=(1.-power)*(1.-.777*sm(1.04,3.75,litTime));
+    const night=(1.-power)*(1.-.725*sm(.93,3.8,litTime));
     u.time.value=t;u.night.value=night;u.power.value=power;
-    u.along.value=p.abs;u.mark.value=p.z;u.lights.value=(phase==='lights'?litTime:Math.max(4,t))-1.21;
+    u.along.value=p.abs;u.mark.value=p.z;u.lights.value=(phase==='lights'?litTime:Math.max(4,t))-1.901;
     u.cover.value=p.cover;u.signal.value=p.glow;u.flash.value=p.flash;u.x.value=p.x;u.alt.value=p.alt;
     fill.intensity=1.387-night*.574;key.intensity=2.61-night*1.243;edge.intensity=1.412-night*.57;
-    sky(-213*Math.tanh(p.abs/213));road(p);homes(p.abs,night);
-    people(p,t,u,cam);aero(p,1.-night);dust(p,r.domElement.height);
-    const target=r.getRenderTarget(),face=r.getActiveCubeFace(),mip=r.getActiveMipmapLevel();
-    const color=r.outputColorSpace,tone=r.toneMapping,auto=r.autoClear,shadow=r.shadowMap.enabled;
-    const testing=r.getScissorTest();r.getViewport(viewport);r.getScissor(scissor);
-    try{
-      r.setRenderTarget(null);r.setScissorTest(false);
-      const d=r.getPixelRatio();r.setViewport(0,0,r.domElement.width/d,r.domElement.height/d);
-      r.autoClear=false;r.shadowMap.enabled=false;r.toneMapping=T.NoToneMapping;
-      r.outputColorSpace=T.SRGBColorSpace;
-      r.clear(true,true,true);r.render(scene,cam);
-    }finally{
-      r.autoClear=auto;r.shadowMap.enabled=shadow;r.toneMapping=tone;r.outputColorSpace=color;
-      r.setViewport(viewport);r.setScissor(scissor);r.setScissorTest(testing);
-      r.setRenderTarget(target,face,mip);
-    }
+    road.step(p);airfield(p,r.domElement.height);aero(p,1.-night);dust(p,r.domElement.height);
+    lens.render(r,t);
   }
   function dispose(){
-    if(disposed)return;disposed=true;
+    if(disposed)return;disposed=true;lens.dispose();
     const all=new Set();
     scene.traverse(o=>{
       if(o.isInstancedMesh)all.add(o);

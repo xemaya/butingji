@@ -1,31 +1,44 @@
 // 轻量的远景和汽雾。两层山脊按不同速度横移，火线距车越近，余烬与橙色反光越强。
-import { THREE as T, V, at, mg, mesh, clamp, cvTex } from '../kit.js';
+import { THREE as T, V, at, mg, mesh, clamp, cvTex, TAU } from '../kit.js';
 import { L } from './layout.js';
 
-function ridge(near) {
-  const c = document.createElement('canvas'), W = c.width = 1536, H = c.height = 512;
-  const g = c.getContext('2d'), grad = (a,b,colors) => {
-    const q=g.createLinearGradient(0,a,0,b);colors.forEach((v,i)=>q.addColorStop(i/(colors.length-1),v));return q;
-  };
-  let seed=230; const rand = ()=> (seed=seed*16807%2147483647)/2147483647;
-  if (!near) {
-    g.fillStyle = grad(40,330,['#09141e','#2d3c51','#b07d73','#f28c58','#fe6526']);
-    g.fillRect(0,0,W,H);
-    for(let i=0;i<150;i++) {
-      const a=W*rand(), y=60+rand()*124, w=65+160*rand(), h=4+13*rand();
-      g.fillStyle='rgba(19,31,44,.025)';
-      for(const x of [a-W,a,a+W]) {g.beginPath();g.ellipse(x,y,w,h,-.06,0,Math.PI*2);g.fill();}
+// 真实山火远景只负责远山，脚下道床、桥架、火星、贴地火和近树独立运动。
+function backdrop(){
+  const t=new T.TextureLoader().load('assets/loco/fireline.webp');
+  t.colorSpace=T.SRGBColorSpace;
+  t.wrapS=T.MirroredRepeatWrapping;t.anisotropy=2;
+  return t;
+}
+function firs(){
+  const c=document.createElement('canvas'),W=c.width=2048,H=c.height=512;
+  const g=c.getContext('2d');
+  let seed=196;const random=()=> (seed=seed*16807%2147483647)/2147483647;
+  const line=(x,y,a,b,w)=>{g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(a,b);g.stroke();};
+  for(let n=0;n<2;n++){
+    g.fillStyle=g.strokeStyle=n?'#09141a':'#172326';
+    const range=x=>H*.64+28*Math.cos(TAU*x/W)+19*Math.sin(6*TAU*x/W)+23*n;
+    const loc=[];
+    for(let i=0;i<260;i++){
+      const x=random()*W,y=range(x)+13*random(),k=(14+36*random())*(n?.85:1);
+      loc.push([x,y,k]);
     }
-  }
-  for(let k=0;k<(near?1:3);k++) {
-    g.fillStyle = near?grad(225,304,['#243337','#192428','#0c161b']):['#48505a','#35424a','#1e303a'][k];
-    g.beginPath();g.moveTo(-5,H);
-    const y=x=>(near?284:205+25*k)+Math.sin(x*Math.PI*6/W+k*2)*(near?9:19)+Math.sin(x*Math.PI*14/W+1.6*k)*(near?6:10)+Math.sin(x*Math.PI*26/W+k)*5;
-    for(let x=0;x<W;x+=4) g.lineTo(x,y(x)+rand()*5);g.lineTo(W,y(0));g.lineTo(W,H);g.fill();
-    if(k===2||near)for(let x=0;x<W;x+=3+rand()*6) {
-      let t=y(x)+7,h=(near?26:11)*(.2+.8*rand());
-      g.beginPath();g.moveTo(x,t-h);g.lineTo(x-h*.21,t);g.lineTo(x+h*.21,t);g.fill();
+    for(const [x,y,k] of loc){
+      for(const d of [-W,0,W]){
+        const b=x+d;if(b<-28||b>W+28)continue;
+        line(b,y+23,b,y-k,k*.039);
+        for(let j=0;j<13;j++){
+          const r=j/13,t=y-k+k*.91*r;
+          const a=.31*k*(.18+.65*r);
+          for(const side of [-1,1]){
+            g.beginPath();g.moveTo(b,t);g.lineTo(b+side*a*(.55+.4*random()),t+.18*k);g.lineTo(b,t+.15*k);g.fill();
+            line(b,t+.06*k,b+side*a*.74,t+.169*k,.7);
+          }
+        }
+      }
     }
+    g.beginPath();g.moveTo(0,H);
+    for(let i=0;i<W+4;i+=4)g.lineTo(i,range(i)-4);
+    g.lineTo(W,H);g.fill();
   }
   return cvTex(c,1,true);
 }
@@ -56,10 +69,10 @@ function plume(root, tex, count, color, mix) {
 }
 export class Valley {
   constructor(root) {
-    this.sky=ridge(false); this.wood=ridge(true);this.backdrops=[];
+    this.sky=backdrop(); this.wood=firs();this.backdrops=[];
     // 环形远景。纹理首尾同高，三分之四机位沿轨道望去也没有幕布边缘。
-    this.sky.repeat.set(3,1);this.wood.repeat.set(4,1);
-    for(const [map,r,h,y] of [[this.sky,31,64,-1.3],[this.wood,25,52,1.65]]){
+    this.sky.repeat.set(2,1);this.wood.repeat.set(3,1);
+    for(const [map,r,h,y] of [[this.sky,31,32,1.63],[this.wood,25,30,1.3]]){
       const geo=new T.CylinderGeometry(r,r,h,84,1,true);
       const p=new T.Mesh(geo,new T.MeshBasicMaterial({map,side:T.BackSide,transparent:map===this.wood,toneMapped:false}));
       this.backdrops.push(p.material);p.renderOrder=-20;p.position.set(0,y,0);root.add(p);
@@ -133,7 +146,7 @@ export class Valley {
     this.flame.intensity=(1.58+.08*Math.sin(t*16)+.07*Math.sin(t*7.4))*(35+65*close);
     this.sleepers.position.x=-((G.turn*2*Math.PI*L.radius)%1.19);
     this.foot.position.x=-((G.turn*2*Math.PI*L.radius)%4.76);
-    this.wood.offset.x=-G.turn*.017;this.sky.offset.x=-G.turn*.003;
+    this.wood.offset.x=-G.turn*.017;this.sky.offset.x=.27-G.turn*.0025;
     const atBridge=(G.state==='play'||G.state==='win')&&s.ep===4&&s.stage===6?s.since:G.show?.active?G.show.bridge:0;
     this.bridge.visible=atBridge>0;this.bridge.position.x=G.show?.active
       ?44-atBridge:Math.max(0,46-atBridge*8)-((G.turn*2*Math.PI*L.radius)%7.2);

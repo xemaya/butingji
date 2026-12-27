@@ -69,11 +69,25 @@ export class Xray {
   tall(S) { const g = this.gap(), C = S.L || [S.a, S.b, S.c, { x: S.b.x + S.c.x - S.a.x, y: S.b.y + S.c.y - S.a.y }], Y = C.map(p => p.y), X = C.map(p => p.x), t = Math.min(...Y), b = Math.max(...Y), R = host.G.hud.box.solid[3], low = Math.max(t + g + 40, Math.min(b + g, (R ? R.t : host.G.h) - 12)); return { l: Math.min(...X), r: Math.max(...X), t, b, z: Math.max(1, (b - t) / Math.max(1, low - g - t)) }; }
   // 手指在 p，屏在哪。横着找：屏在手指上面，不被手挡住，自己对准那一排；再往下就跟着手走。竖着找：手指在旁边，屏和手指一样高
   tip() {
-    const G = host.G, p = G.hud.p, S = this.span; if (S.L) return this.walk(S, p); if (S.c) { const T = this.tall(S), w = this.w * .5, h = this.h * .5; if (this.by(S, T)) return { x: clamp(p.x - this.side(), T.l - w, T.r + w), y: clamp(p.y, T.t - h, T.b + h) }; return { x: clamp(p.x - (G.hud.touch ? 4 : 0), T.l - w, T.r + w), y: clamp(T.t + (p.y - this.gap() - T.t) * T.z, T.t - h, T.b + h) }; }
+    const G=host.G, p=G.hud.p, S=this.span;
+    if (S.L) return this.walk(S,p);
+    if (S.c) {
+      const T=this.tall(S), w=this.w*.5, h=this.h*.5;
+      // 泵盘、舱壁可直接从实物上起扫。外沿起手仍沿用让开手掌的侧握/下握。
+      // 按下时选定握法，一笔中不跳变；偏移只看手指和机件边界，不读取故障位置。
+      if(this.pad==null){
+        this.pad=G.hud.touch && p.x>=T.l && p.x<=T.r && p.y>=T.t && p.y<=T.b
+          ? {dx:(G.hud.left?-1:1)*Math.min(21,this.w*.34),dy:Math.min(19,this.h*.42)} : false;
+      }
+      const grip=this.pad;
+      const x=grip?p.x-grip.dx:this.by(S,T)?p.x-this.side():p.x-(G.hud.touch?4:0);
+      const y=grip?p.y-grip.dy:this.by(S,T)?p.y:T.t+(p.y-this.gap()-T.t)*T.z;
+      return {x:clamp(x,T.l-w,T.r+w),y:clamp(y,T.t-h,T.b+h)};
+    }
     if (S.up) { const x = p.x - this.side(), y = p.y, r = this.col(y, S), m = 80; return { x: x < r - m ? x + m : x > r + m ? x - m : r, y }; }
     const x = p.x - (G.hud.touch ? 4 : 0), y = p.y - this.gap(), r = this.row(x, S); return { x, y: y < r ? Math.min(r, y + 12) : Math.max(r, y - 80) };
   }
-  hand(q) { const S = this.span, t = host.G.hud.touch; if (this.loop && S.L) { const x = q.x - S.m.x, y = q.y - S.m.y, r = Math.hypot(x, y) || 1, k = Math.max(30, this.ray(S, x / r, y / r).r * this.hold) / r; return { x: S.m.x + x * k, y: S.m.y + y * k }; } if (S.c || S.L) { const T = this.tall(S); if (this.by(S, T)) return { x: q.x + this.side(), y: q.y }; return { x: q.x + (t ? 4 : 0), y: T.t + (q.y - T.t) / T.z + this.gap() }; } return S.up ? { x: q.x + this.side(), y: q.y } : { x: q.x + (t ? 4 : 0), y: q.y + this.gap() }; } // 反过来：屏要在 q，手指放哪
+  hand(q) { if(this.pad && this.held)return {x:q.x+this.pad.dx,y:q.y+this.pad.dy}; const S = this.span, t = host.G.hud.touch; if (this.loop && S.L) { const x = q.x - S.m.x, y = q.y - S.m.y, r = Math.hypot(x, y) || 1, k = Math.max(30, this.ray(S, x / r, y / r).r * this.hold) / r; return { x: S.m.x + x * k, y: S.m.y + y * k }; } if (S.c || S.L) { const T = this.tall(S); if (this.by(S, T)) return { x: q.x + this.side(), y: q.y }; return { x: q.x + (t ? 4 : 0), y: T.t + (q.y - T.t) / T.z + this.gap() }; } return S.up ? { x: q.x + this.side(), y: q.y } : { x: q.x + (t ? 4 : 0), y: q.y + this.gap() }; } // 反过来：屏要在 q，手指放哪
   rest() { const { a, b, c, L } = this.span; if (L) { if (this.loop) return { x: a.x, y: a.y }; const D = L.map((p, i) => i ? D2(p, L[i - 1].x, L[i - 1].y) : 0); let h = D.reduce((s, d) => s + d) / 2, i = 1; while (i < L.length - 1 && h > D[i]) h -= D[i++]; const k = h / (D[i] || 1); return { x: lerp(L[i - 1].x, L[i].x, k), y: lerp(L[i - 1].y, L[i].y, k) }; } return c ? { x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 } : { x: lerp(a.x, b.x, .5), y: lerp(a.y, b.y, .5) }; } // 还没按下去的时候放在正中
   // 屏心 P 离坏处 z 有多偏（半个屏是 1），离能找的那一片远不远，世界里差多少
   off(P, z) {
@@ -97,7 +111,7 @@ export class Xray {
   }
   upd(dt) { // 返回真：刚刚找到
     this.aligned = false;
-    if (!this.held) this.edge = 0;
+    if (!this.held) { this.edge=0; this.pad=null; this.sd=0; }
     const G = host.G;
     // 找到隐蔽故障前就拿起了探针。只在全景中补一次取景，手里正在修的地方优先。
     // 按住扫描、移动和停稳仍全部由玩家完成。
@@ -128,7 +142,7 @@ export class Xray {
         this.edgeHint=true; G.hud.buzz(11);host.say('把异常移到镜框中间。','alert');
       }
       if (this.from && (this.slip = (this.slip || 0) + dt) < SLIP) return false; this.from = null; this.still = 0; return false; } // 只在屏边露出一点：不算找到，也不算错
-    if (this.from && D2(this.from, P.x, P.y) > STILL && (this.slip = (this.slip || 0) + dt) < SLIP) return false; const far = !this.from || D2(this.from, P.x, P.y) > STILL; this.slip = 0; if (far) { this.from = { ...P }; this.still = 0; this.hinted = 0; } else if ((this.still += dt) >= this.wait) { if (sure) return this.hit(); this.wrong(P); } return false;
+    if (this.from && D2(this.from, P.x, P.y) > STILL && (this.slip = (this.slip || 0) + dt) < SLIP) return false; const far = !this.from || D2(this.from, P.x, P.y) > STILL; this.slip = 0; if (far) { this.from = { ...P }; this.still = 0; this.hinted = 0; } else if ((this.still += dt) >= (sure || host.G.hard ? this.wait : Math.max(1.14,this.wait))) { if (sure) return this.hit(); this.wrong(P); } return false;
   }
   get wait() { return this.tw > EASY ? HOLD / 2 : HOLD; }
   wrong(P) { const p = { ...P }, H = host.G.hud; this.miss++; this.f.bad += .5; this.deaf = DEAF; this.no = p; this.from = null; this.still = 0; host.A.slip(); H.buzz([14, 40, 14]); H.note(() => p, '不是这儿', 1); }

@@ -57,17 +57,21 @@ export class Seal extends Part {
   }
 }
 export class Lip extends Part {
-  constructor(){super('lip','进气口卡住',1.46,[pull]);}
+  constructor(id='lip',label='进气口卡住'){super(id,label,1.46,[pull]);}
   born(){this.put(null);this.part().visible=true;}
   put(p){this.part().position.copy(p||this.pos);}
   gone(){super.gone();this.part().visible=false;}
 }
+// 无人机撒的拖网，挂在进气口边上。夹住往外一拉，整张跟着手走
+export class Net extends Lip {
+  constructor(){super('net','拖网缠住');}
+}
 // 先冻脆再敲，拖走堵在引气口的碎块。回温后保留已经敲开的部分。
 export class Jam extends Hot {
-  constructor(){
-    super({id:'jam',label:'碎片堵住',load:1.27,pos:V(...L.jam),secs:G.hard?5.8:8.5,late:'又热了',steps:[
+  constructor(name='碎片堵住'){
+    super({id:'jam',label:name,load:1.27,pos:V(...L.jam),secs:G.hard?5.8:8.5,late:'又热了',steps:[
       {k:LN,m:'paint',v:.67,h:'涂满，冻脆'},{k:IW,m:'tap',n:2,h:'趁冷敲两下'},pull,
-    ]});
+    ]});this.name=name;
   }
   part(){return G.body.jam;}
   born(){this.put(null);this.part().visible=true;}
@@ -78,7 +82,7 @@ export class Jam extends Hot {
     this.part().rotation.z=this.out*.64;
   }
   left(i){super.left(i);this.label=i?'夹出碎片':'趁冷敲碎';if(i===1)G.fx.spark(this.hole(),14,2,[.5,3,7]);}
-  cooled(){this.label='碎片堵住';}
+  cooled(){this.label=this.name;}
   gone(){this.part().visible=false;}
   draw(o){if(this.s.m==='tap')o.p.hot=undefined;super.draw(o);}
 }
@@ -123,23 +127,23 @@ class Timing extends Fault {
     if(!this.beat)return super.down(x,y);
     this.touched=1;
     const dt=this.late(),e=Math.abs(dt),lap=Math.round(G.turn+phase(this.inner));
-    const fast=!G.sim.ease||G.sim.rpm>.733;
+    const fast=this.fast;
     if(fast||lap===this.last||e>(G.hard?.151:.225)){
-      // 第一下点工位可直接命中。点偏相位时只咬住，等下一次主动敲击才扣分。
-      if(this.bt===G.now)return false;
-      this.bad=Math.min(2,this.bad+.55);G.miss++;A.slip();
-      G.note(fast?'先减速':lap===this.last?'等下一圈':dt<0?'早了':'晚了',this.hole(),1);return false;
+      // 每敲一下都有回话。刚咬住的那一下敲偏了只提醒，不扣分。
+      if(this.bt!==G.now){this.bad=Math.min(2,this.bad+.55);G.miss++;}
+      A.slip();G.note(fast?G.sim.ease?'等它转慢':'先减速':lap===this.last?'等下一圈':dt<0?'早了':'晚了',this.hole(),1);return false;
     }
     this.last=lap;this.err=(this.err||0)+e;this.hit=(this.hit||0)+1;this.p=this.hit/this.s.n;
     G.knock(this);A.clang(e<.09?.92:.54);G.sim.rattle=Math.max(0,G.sim.rattle-.21);
     if(this.hit>=this.s.n)this.next(this.err/this.hit<.091?4:this.err/this.hit<.149?3:2);
     return false;
   }
-  hint(){return this.beat&&!G.sim.ease?[IW,'先点减速']:super.hint();}
+  get fast(){return !G.sim.ease||G.sim.rpm>.733;}
+  hint(){return this.beat&&this.fast?[IW,G.sim.ease?'等风扇转慢':'先点减速']:super.hint();}
   draw(o){
     if(!this.beat){super.draw(o);return;}
     const p=o.at(this),r=o.mark(p,this);
-    o.p.beat(p.x,p.y,r,1-this.phase(),this.hit||0,this.s.n,Math.abs(this.late())<.125&&G.sim.ease);
+    o.p.beat(p.x,p.y,r,1-this.phase(),this.hit||0,this.s.n,Math.abs(this.late())<.125&&!this.fast);
   }
 }
 class Hidden extends Timing {

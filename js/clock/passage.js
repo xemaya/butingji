@@ -52,34 +52,45 @@ export class Passage {
   }
 
   // 夹索与取证共用一对随流漂移的浮标。起点在船的另一侧，不能原地等它自己过来。
+  chartSnapshot(sim){
+    // 保留镜头内前六秒、身后三秒的航道形状，给船移动留出两秒过渡量。
+    const start=sim.travel-5, v=Array.from({length:113},(_,i)=>sim.channel(start+i/8));
+    return z=>{
+      const u=clamp((z-start)*8,0,v.length-1), i=Math.min(v.length-2,Math.floor(u));
+      return v[i]+(v[i+1]-v[i])*(u-i);
+    };
+  }
   mark(sim, kind = 'seal') {
+    const from=this.chartSnapshot(sim);
     this.release = null;
     this.gate = {
-      kind, open: false, age: 0, from: sim.center, dir: sim.x >= 0 ? -1 : 1,
-      width: (this.hard ? .305 : .405) + (kind === 'line' ? .07 : 0),
+      kind, open:false, age:0, from, dir:sim.x>=0?-1:1,
+      width:(this.hard?.305:.405)+(kind==='line'?.07:0),
     };
   }
   clearMark(sim) {
-    this.release = { from: sim.center, age: 0 };
+    this.release = { from:this.chartSnapshot(sim), age:0 };
     this.gate = null;
   }
-  // 用航图相同的世界航程取样。进入标门后浮标有横移，影像与抓取判定相同。
-  center(base, z, travel) {
-    if (this.gate) {
-      const g = this.gate, t = g.age + (z - travel) * .68;
-      const angle = g.kind === 'fleet' ? .89 : 1.07;
-      const phaseShift = g.kind === 'seal' ? -1.3 : .37;
-      const target = g.dir * (.86 + .235 * Math.sin(phaseShift + t * angle));
-      return g.from + (target - g.from) * ease(t / 1.65);
+  // 不让地图前方的点提前跳到新河道，显示与判定都按这一刻的进度平滑过渡。
+  center(base,z,travel) {
+    const gate=this.gate;
+    if(gate){
+      const t=gate.age+(z-travel)*.68;
+      const angle=gate.kind==='fleet'?.89:1.07;
+      const phase=gate.kind==='seal'?-1.3:.37;
+      const target=gate.dir*(.86+.235*Math.sin(phase+t*angle));
+      const from=gate.from(z);
+      return from+(target-from)*ease(gate.age/1.65);
     }
-    const channel = base - (this.id === 2 ? .34 * this.tide(z) : 0);
-    if (!this.release) return channel;
-    const { from, age } = this.release;
-    return from + (channel - from) * ease((age + z - travel) / 1.75);
+    const channel=base-(this.id===2?.34*this.tide(z):0);
+    if(!this.release)return channel;
+    const from=this.release.from(z);
+    return from+(channel-from)*ease(this.release.age/1.75);
   }
   advance(dt) {
-    if (this.gate) this.gate.age += dt;
-    if (this.release && (this.release.age += dt) >= 1.75) this.release = null;
+    if (this.gate) this.gate.age+=dt;
+    if (this.release && (this.release.age+=dt)>=1.75) this.release=null;
   }
   align(x, center) {
     if (!this.gate) return;
@@ -93,7 +104,7 @@ export class Passage {
   // 一艘船通过后下一道弯移到另一侧。出界时等船，不抹去已经领过的船。
   escort(dt, sim) {
     const f = this.fleet;
-    if (!f || f.ships === 3) return;
+    if (!f || f.ships === 3 || !this.gate) return;
     if (!this.gate.open) {
       if (this.gate.age > 1.16) this.stats.offCourse += dt;
       return;

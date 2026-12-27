@@ -120,11 +120,12 @@ export class Cart extends Fault {
 }
 export class Cup extends Fault {
   constructor() {
-    super(job('Cup', '右轴缺油', 1.53, -0.05, [CHILL, SUCK, { k: PU, m: 'pump', dir: -1, oil: 'new', h: '↖' }]));
+    super(job('Cup', '右轴过热', 1.53, -0.05, [{...CHILL,h:'来回喷，让轴降温'}, {...SUCK,h:'往回拉，吸出旧油'}, { k: PU, m: 'pump', dir: -1, oil: 'new', h: '往前推，注入新油' }]));
   }
   part() {
     return G.body.Cup;
   }
+  left(i){this.label=i===0?'抽出旧油':'补充新油';}
   born() {
     tint(this.part(), 1);
     G.body.oil(1, true);
@@ -354,7 +355,7 @@ export class Catch extends Fault {
 }
 export class Seam extends Weld {
   constructor() {
-    super({ key: 'Seam', label: '桥片裂开', load: 1.83, drift: 0.066, steps: [WELD, CHILL] }, L.Seam.map(xyz));
+    super({ key: 'Seam', label: '钟架开裂', load: 1.83, drift: 0.066, steps: [WELD, CHILL] }, L.Seam.map(xyz));
   }
   born() {
     this.split();
@@ -494,7 +495,7 @@ export class Signal extends Pin {
     super();
     this.beacon = true;
     this.label = '对准灯闪';
-    this.steps = [{ ...HIT, n, h: '亮灯就敲，灭灯等' }];
+    this.steps = [{ ...HIT, n, h: '圈合拢就敲，空拍等' }];
   }
   born() { super.born(); G.sim.nav.light = true; }
   gone() { super.gone(); G.sim.nav.light = false; }

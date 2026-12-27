@@ -30,7 +30,7 @@ body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif
   left:var(--helm-x);right:auto;top:auto;
   bottom:calc(var(--helm-y) + var(--key-h) + 10px);
   width:var(--helm-w)!important;height:var(--helm-h)!important;
-  border-radius:8px;box-shadow:0 0 0 2px #ab9062,0 0 0 5px #111e1e,0 6px 14px #050c0aaa;
+  border-radius:8px;box-shadow:0 0 0 1px #2d271c,0 -1px 0 2px #d9bd7e,0 2px 0 2.5px #695232,0 0 0 4px #151d22,0 6px 14px #050c0aaa;
 }
 .clock-hud.reef .h-mini {box-shadow:0 0 0 3px #ff7450,0 0 0 6px #231e18,0 0 15px #f4413399}
 .clock-helm {
@@ -40,8 +40,8 @@ body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif
 .clock-hud .clock-helm.off button{pointer-events:none}
 .clock-hud .clock-helm button {
   flex:1;position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;
-  background:linear-gradient(#406163,#233c3e 52%,#183234);
-  box-shadow:inset 0 2px #b1cdc34a,inset 0 0 0 1.5px #73918a,0 3px 0 1px #090f10,0 0 0 3px #0f1e1e,0 6px 9px #060c0cbc;
+  background:linear-gradient(107deg,#fff0c40d,transparent 58%),repeating-linear-gradient(0deg,#fff1 0px,transparent .6px 2px),linear-gradient(#284447,#1b3235 49%,#152a2c 51%,#203737);
+  box-shadow:inset 0 2px #b1cdc34a,inset 0 0 0 1.5px #aa9265,0 3px 0 1px #090f10,0 0 0 3px #0f1e1e,0 6px 9px #060c0cbc;
   border-radius:8px;color:#fff7dd;font-size:14px;line-height:1.15;letter-spacing:.04em;
 }
 .clock-helm button *{pointer-events:none}

@@ -137,7 +137,7 @@ export class Rehearsal {
     if(this.grip.mode==='hold'&&this.grip.on&&this.grip.touch)this.advance(this.progress+dt/1.24);
     if(this.mode==='scan'&&this.pressed){
       const good=Math.abs(this.scanX-45)<17;
-      this.message=good?'停稳':'';
+      this.message=good?'别松手':'';
       this.advance(good?this.progress+dt/.8:0);
     }
   }

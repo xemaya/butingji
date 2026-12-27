@@ -3,8 +3,8 @@ export const scripts={
   1:{
     opening:[
       {text:'山火逼近，渡鸦却把撤离专线封了。',mood:'alert'},
-      {text:'红灯是假的！看工人手里的灯。'},
-      {text:'他亮一次，我就放汽回一声。'},
+      {text:'红灯是假的！看下方的绿灯。'},
+      {text:'绿灯亮一次，我就放汽回一声。'},
     ],
     ending:[
       {text:'三声都听见了！道岔扳过来了。',mood:'joy'},
@@ -16,29 +16,29 @@ export const scripts={
     opening:[
       {text:'调令要我开往北坡。北坡早烧着了。'},
       {text:'渡鸦连站长的签名都敢伪造！',mood:'alert'},
-      {text:'走旧线。黄标放汽，出弯蓄汽。'},
+      {text:'走旧线，右上指针碰到黄线就放汽。'},
     ],
     ending:[
       {text:'三道弯都绕过去了！',mood:'joy'},
       {text:'工人把真调令送来了。站台就在前头。'},
     ],
-    steps:['清理沙管','过第一弯','校准连杆','过第二弯','补好管路','过急弯'],
+    steps:['开上旧线','过第一弯','清理沙管','过第二弯','补好管路','过急弯'],
   },
   3:{
     opening:[
       {text:'站台上全是等着撤离的人。'},
       {text:'渡鸦锁了刹车，想让我们冲过站！',mood:'panic'},
-      {text:'先在空轨试刹。到黄标就放汽。'},
+      {text:'先试刹车。右上指针碰到黄线就放汽。'},
     ],
     ending:[
       {text:'站台上的人一个都没落下。',mood:'joy'},
       {text:'工人也带上了渡鸦发的假调令。'},
     ],
-    steps:['修风缸','空轨试刹','补气路','二次充气','对准站台','接人上车'],
+    steps:['修刹车','试刹车','补气路','二次充气','对准站台','接人上车'],
   },
   4:{
     opening:[
-      {text:'居民全在车上。山火追着最后一节车厢！',mood:'panic'},
+      {text:'人都上车了，山火就追在车尾！',mood:'panic'},
       {text:'渡鸦把锁藏进了锅炉。',img:'assets/loco/sighting.webp'},
       {text:'前面有下坡。放空锅炉，借坡滑过去。'},
     ],
@@ -53,17 +53,18 @@ export const scripts={
 
 export function status(s){
   const d=s.route,p=d.phase;
-  if(d.job==='signal')return p==='lit'?'放汽回笛':p==='sound'?'汽笛应答':p==='clear'?'收笛蓄汽':'看手灯';
+  if(d.job==='signal')return p==='lit'?'放汽回笛':p==='sound'?'汽笛应答':p==='clear'?'收笛蓄汽':'看绿灯';
   if(d.job==='bend'){
     if(p==='escape')return '稳住车轮';
     if(p==='exit')return '出弯提速';
   }
   if(d.job==='brake'){
     if(p==='depart')return '蓄汽开车';
-    if(p==='reverse')return '退回黄标';
+    if(p==='reverse')return '退回黄线';
     if(p==='doors')return '等人上齐';
     if(p==='parked')return d.stops===1?'试刹合格':s.stage===6?'锁住刹车':'站台停稳';
   }
+  if(s.ep===2 && s.stage===3 && !s.clearedSand)return '清理沙管';
   if(s.dump)return s.crest>0?'等到坡顶':'排空锅炉';
   if(s.lastSpan!=null)return s.lastSpan<=0?'全车过桥':'还差'+Math.ceil(s.lastSpan)+'米';
   if(s.empty)return '滑行拆锁';

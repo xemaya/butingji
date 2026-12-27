@@ -1,6 +1,7 @@
 // 船外的东西，全用几何体和代码画：渡鸦的黑色遥控艇（没有舷窗，没有人）、救援队的小艇、撞歪的门、倒下的架子、沟沿和排污管
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { THREE, V, TAU, clamp, lerp, damp, rnd, mg, at, cyl, cvTex } from '../kit.js';
+import { dawn, surveyVessel } from '../clock/harbour.js';
 import { CROW } from './parts.js';
 
 const box = (w, h, d, r = .02) => r < .012 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 1, Math.min(r, w / 2.02, h / 2.02, d / 2.02)); // 圆角只倒一道，省面
@@ -84,17 +85,60 @@ export function rock(root, p, s) { const g = new THREE.IcosahedronGeometry(1, 2)
 // ---------- 第四场：水面。上面天刚亮，下面一片亮蓝；远处停着渡鸦开发布会的船和两条救援船 ----------
 export class Surface {
   constructor(root) {
-    const o = this.o = new THREE.Group(), u = this.u = { t: { value: 0 }, y: { value: 99 }, k: { value: 0 } }, VS = 'out vec3 p;void main(){vec4 w=modelMatrix*vec4(position,1.);p=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}', N = 'float h(float x){return fract(sin(x*127.1)*43758.5);}float n(float x){float i=floor(x),f=fract(x);return mix(h(i),h(i+1.),f*f*(3.-2.*f));}float wav(float x,float s){return sin(x*.7*s+t*.9)*.10+sin(x*1.9*s-t*1.5)*.05+(n(x*5.*s+t*1.3)-.5)*.05;}';
-    const pl = (w, h, z, fs, ro) => { const m = add(o, new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, uniforms: u, vertexShader: VS, fragmentShader: 'in vec3 p;out vec4 o;uniform float t,y,k;' + N + 'void main(){float d=p.y-y-wav(p.x,1.);' + fs + '}' })); m.position.z = z; m.renderOrder = ro; return m; };
-    this.back = pl(110, 60, -12, `vec3 s=mix(vec3(1.25,.80,.48),vec3(.30,.52,.68),smoothstep(0.,8.,d));s+=vec3(1.5,.95,.45)*exp(-length(vec2(p.x-11.,(d-1.6)*1.3))*.42);float cl=smoothstep(.45,.80,n(p.x*.22+d*.9)*.6+n(p.x*.61-d*1.7+4.)*.4)*smoothstep(1.,4.,d);s=mix(s,vec3(1.1,.86,.70),cl*.45);float dp=-d,sh=n(p.x*.55+dp*.16+t*.10)*n(p.x*1.3+dp*.30-t*.13);vec3 w=mix(vec3(.13,.50,.56),vec3(.012,.085,.12),smoothstep(0.,16.,dp));w+=vec3(.30,.62,.60)*sh*exp(-dp*.11)*.9;w+=vec3(1.,.95,.75)*smoothstep(.16,.0,dp)*.7;o=vec4(d>0.?s:w,k);`, -9);
-    this.front = pl(60, 30, 1.7, `if(d>.05)discard;float dp=-d,f=smoothstep(.13+.07*n(p.x*3.+t),.02,dp)*(.55+.45*n(p.x*9.-t*2.));vec3 c=mix(vec3(.10,.42,.47),vec3(.03,.20,.25),smoothstep(0.,4.,dp));c=mix(c,vec3(1.15,1.12,1.02),f);o=vec4(c,mix(.30,.92,f)*smoothstep(.05,.0,d)*k);`, 6);
-    this.fleet = new THREE.Group(); o.add(this.fleet); this.ships = [this.ship(11.2, -7, 1.25, 0x17191c, 0xb01c10, 1), this.ship(-7.2, -9.5, .9, 0xff5a10, 0xf0ece0), this.ship(5.2, -10.5, .7, 0xff5a10, 0xf0ece0)]; this.o.visible = false; root.add(o);
+    const o = this.o = new THREE.Group(), u = this.u = { t: { value: 0 }, y: { value: 99 }, k: { value: 0 }, sky: { value: dawn() } }, VS = 'out vec3 p;void main(){vec4 w=modelMatrix*vec4(position,1.);p=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}', N = 'float h(float x){return fract(sin(x*127.1)*43758.5);}float n(float x){float i=floor(x),f=fract(x);return mix(h(i),h(i+1.),f*f*(3.-2.*f));}float wav(float x,float s){return sin(x*.7*s+t*.9)*.10+sin(x*1.9*s-t*1.5)*.05+(n(x*5.*s+t*1.3)-.5)*.05;}';
+    const pl = (w, h, z, fs, ro) => { const m = add(o, new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, uniforms: u, vertexShader: VS, fragmentShader: 'in vec3 p;out vec4 o;uniform float t,y,k;uniform sampler2D sky;' + N + 'void main(){float d=p.y-y-wav(p.x,1.);' + fs + '}' })); m.position.z = z; m.renderOrder = ro; return m; };
+    // 破水线上是渐亮的海湾，下方仍可见艇底。太阳和海平线不随近处的短波上下跳。
+    this.back=pl(110,60,-12,`
+      float sy=.23+(p.y-y)*.056;
+      vec2 uv=vec2(.424+p.x*.022,clamp(sy,.008,.993));
+      vec3 shore=texture(sky,uv).rgb;
+      shore=pow(max(shore,vec3(0.)),vec3(2.14));
+      float dp=max(0.,-d);
+      float shaft=n(.61*p.x+.23*dp+t*.091)*n(2.29*p.x+.29*dp+t*.32);
+      vec3 water=mix(vec3(.022,.141,.162),vec3(.008,.022,.052),smoothstep(.0,7.,dp));
+      water+=vec3(.24,.39,.34)*pow(shaft,1.69)*exp(-dp*.29);
+      float surf=1.-smoothstep(.0,.096,dp);
+      water+=mix(vec3(.42,.44,.456),vec3(1.,.73,.412),smoothstep(.16,.32,uv.x))*surf*.62;
+      o=vec4(d>0.?shore:water,k);
+    `,-9);
+    this.front=pl(60,30,1.7,`
+      if(d>.05)discard;
+      float dp=-d;
+      float crest=1.-smoothstep(.0,.082+.10*n(p.x*6.2+t),dp);
+      float salt=n(12.*p.x-2.*t)*n(5.*dp+.4*p.x+t);
+      float froth=crest*(.17+.89*salt);
+      vec3 c=mix(vec3(.04,.19,.235),vec3(.011,.063,.095),smoothstep(0.,3.5,dp));
+      float rays=n(p.x*1.87+.3*dp+t*.14);
+      c+=vec3(.086,.127,.14)*rays*rays*(1.-smoothstep(.0,5.,dp));
+      c=mix(c,vec3(1.28,1.10,.84),froth);
+      o=vec4(c,mix(.375,.90,froth)*(1.-smoothstep(.0,.05,d))*k);
+    `,6);
+    this.fleet = new THREE.Group(); o.add(this.fleet); this.ships = [this.ship(10.76, -7, 1.18, 2, true), this.ship(-7.9, -9.5, .825, 1), this.ship(2.3, -10.5, .67, 0)]; this.o.visible = false; root.add(o);
   }
-  ship(x, z, s, col, top, press) {
-    const o = new THREE.Group(), sh = new THREE.Shape([[-2.1, .62], [-1.9, -.30], [1.55, -.30], [2.5, .80], [1.5, .55]].map(p => new THREE.Vector2(...p))), hull = new THREE.ExtrudeGeometry(sh, { depth: .9, bevelEnabled: false }); add(o, hull, std(col, .2, .5, { emissive: col, emissiveIntensity: .10 })); add(o, mg([at(box(1.3, .60, .7, .01), -.75, .88, .45), at(box(.8, .42, .6, .01), -.70, 1.36, .45), at(cyl(.035, 1.5, 6), -.30, 2.1, .45), at(box(2.4, .05, .92, .01), .1, .60, .45)]), std(top, .2, .5, { emissive: top, emissiveIntensity: .12 }));
-    add(o, mg([-1, 0, 1].map(i => at(box(.16, .13, .02, .01), -.72 + i * .24, 1.40, .77))), glow(3.4, 2.4, 1)); if (press) { const f = add(o, new THREE.PlaneGeometry(1.15, .80), new THREE.MeshBasicMaterial({ map: crow('#e8e4d4', '#a3170c'), side: THREE.DoubleSide })); f.position.set(.32, 2.42, .45); this.flag = f; this.bulb = [-.1, .45, 1.0].map(i => { const b = add(o, new THREE.SphereGeometry(.10, 8, 6), glow(12, 12, 13)); b.position.set(i, 1.0, .95); b.visible = false; return b; }); }
+  ship(x,z,s,index,press=false){
+    const o=new THREE.Group();
+    o.add(surveyVessel(index));
+    if(press){
+      const f=add(o,new THREE.PlaneGeometry(.991,.592,10,3),new THREE.MeshBasicMaterial({
+        map:crow('#e8e4d4','#8f180e'),side:THREE.DoubleSide
+      }));
+      const flagpole=add(o,cyl(.022,1.25,12),std(0x625943,.5,.31));
+      flagpole.position.set(.196,1.78,.086);
+      f.position.set(.69,2.01,.08);this.flag=f;
+      this.bulb=[-.92,-.64,.46].map(i=>{
+        const b=add(o,new THREE.SphereGeometry(.061,10,8),glow(13,11,7));
+        b.position.set(i,1.081,.68);b.visible=false;return b;
+      });
+    }
     o.position.set(x, 0, z); o.scale.setScalar(s); o.userData.s = x; this.fleet.add(o); return o;
   }
   // y 水面在哪（世界坐标），k 露出来几成，pop 真：岸上的镜头在闪
-  step(dt, y, k, pop) { const u = this.u; u.t.value += dt; u.y.value = y; u.k.value = k; this.o.visible = k > .01; this.fleet.visible = k > .9 && y < 14; const t = u.t.value; for (const s of this.ships) { s.position.y = y + .10 + .08 * Math.sin(t * .8 + s.userData.s); s.rotation.z = .025 * Math.sin(t * .7 + s.userData.s * 2); } if (this.flag) this.flag.rotation.y = .3 * Math.sin(t * 3); for (const b of this.bulb) b.visible = !!pop && Math.random() < .13; }
+  step(dt, y, k, pop) { const u = this.u; u.t.value += dt; u.y.value = y; u.k.value = k; this.o.visible = k > .01; this.fleet.visible = k > .9 && y < 14; const t = u.t.value; for (const s of this.ships) { s.position.y = y + .10 + .08 * Math.sin(t * .8 + s.userData.s); s.rotation.z = .025 * Math.sin(t * .7 + s.userData.s * 2); } if(this.flag && this.fleet.visible){
+      const q=this.flag.geometry.attributes.position;
+      for(let j=0;j<q.count;j++){
+        const u=q.getX(j)+.496;
+        q.setZ(j,.094*u*Math.sin(9*u-t*6.1+q.getY(j)));
+      }
+      q.needsUpdate=true;
+    } for (const b of this.bulb) b.visible = !!pop && Math.random() < .13; }
 }

@@ -35,7 +35,7 @@ run = r"""async ([id,slow,ext])=>{
     ctx.fillText=function(s,...other){frame.text=s;return text.call(this,s,...other);};
     ctx.stroke=function(){if(this.strokeStyle==='#ffbc42')frame.gold=true;return line.call(this);};
     try{paint.call(this,painter);}finally{ctx.fillText=text;ctx.stroke=line;}
-    if((frame.gold||frame.text==='停稳') && (!frame.valid||G.hard))failures.push(['false lock',frame]);
+    if((frame.gold||frame.text==='别松手') && (!frame.valid||G.hard))failures.push(['false lock',frame]);
     if(frame.text==='居中' && (frame.edge<=0||frame.valid||frame.gold))failures.push(['bad edge',frame]);
     if(G.hard && frame.text)failures.push(['hard hint',frame]);
     if(frame.text)seen[frame.text]=(seen[frame.text]||0)+1;
@@ -44,7 +44,7 @@ run = r"""async ([id,slow,ext])=>{
     const skip=r.render;
     r.render=p.render;JH.frame(1/60,true);r.render=skip;
     samples.push({name,...frame});
-    if(!frame||frame.text!==(G.hard?'':expected)||frame.gold!==(!G.hard && expected==='停稳'))failures.push([name,frame]);
+    if(!frame||frame.text!==(G.hard?'':expected)||frame.gold!==(!G.hard && expected==='别松手'))failures.push([name,frame]);
     await new Promise(f=>{window.next=f;window.snap=name;});
     window.snap=null;
   }
@@ -66,7 +66,7 @@ run = r"""async ([id,slow,ext])=>{
         await sample('edge','居中');
         T.move(u(0),y);
         await this.sec(.43);
-        await sample('fault','停稳');
+        await sample('fault','别松手');
         await this.sec(.87);
         if(!scan.found)failures.push(['not found',scan.kind]);
       }else{
@@ -81,7 +81,7 @@ run = r"""async ([id,slow,ext])=>{
         await sample('edge','居中');
         T.move(...pos(a+Math.PI));
         await this.sec(.41);
-        await sample('fault','停稳');
+        await sample('fault','别松手');
         await this.sec(.81);
         if(!scan.found)failures.push(['not found',scan.kind]);
       }
@@ -118,7 +118,7 @@ with sync_playwright() as pw:
             p.screenshot(path=args.out/f'{stage}-{tag}.png')
             p.evaluate('()=>{window.snap=null;window.next()}')
         row=p.evaluate('window.done')
-        if not row['end'] or not row['win'] or row['failures'] or row['alerts'] or (not args.hard and not row['seen'].get('停稳')) or (stage in ('engine','fan') and len(row['samples'])!=3):
+        if not row['end'] or not row['win'] or row['failures'] or row['alerts'] or (not args.hard and not row['seen'].get('别松手')) or (stage in ('engine','fan') and len(row['samples'])!=3):
             issues.append(stage)
         print(stage,row['seen'],row['failures'],row['win'],row['alerts'],flush=True)
         report.append(row)

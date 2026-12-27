@@ -22,7 +22,7 @@ export function routeHUD(g,G){
   g.lineCap='round';g.lineJoin='round';g.font='700 12px sans-serif';g.textAlign='left';
   if(s.ep===1){
     const lit=p==='lit',got=p==='sound'||p==='clear';
-    word(6,15,lit?'灯亮了':got?'已回笛':'手灯',lit?green:paper);
+    word(6,15,lit?'灯亮了':got?'已回笛':'绿灯',lit?green:paper);
     const a=lit?green:got?gold:steel;
     const r=lit?9.3+1.1*Math.sin(G.now*22):7;
     dot(18,29,10.7,'#071214');dot(18,29,r,a);dot(16,27,2.5,lit?paper:'#adc7b7');
@@ -40,15 +40,20 @@ export function routeHUD(g,G){
     const dir=active?d.dir:d.turns===1?-1:1;
     word(6,15,!active?'旧线':p==='exit'?'出弯':p==='escape'?'打滑':dir===1?'右弯':'左弯',p==='escape'?red:paper);
     counts(3,d.turns,10);
-    const track=x=>27+dir*6.3*Math.sin((x-9)/100*TAU-.43);
-    const points=Array.from({length:34},(_,i)=>[8+3.09*i,track(8+3.09*i)]);
-    line(points,3,steel);line(points.slice(14,29),3,p==='escape'?red:gold);
-    const w=active?8+100*clamp(d.distance/(d.end+.75)):11;
-    const flag=active?8+100*d.brakeAt/(d.end+.75):44;
-    line([[flag,track(flag)-6],[flag,track(flag)+6]],3,gold);
-    dot(w,track(w),6,dark);dot(w,track(w),4.5,paper);
+    // 直道是直的，弯从哪开始、哪一截更急，都按判定用的距离画。
+    const a=active?d.start:3,b=active?d.end:5,full=b+.75,sharp=active?d.zones[1]?.[0]:null;
+    const X=v=>8+100*clamp(v/full);
+    const track=v=>31-dir*8*Math.sin(clamp((v-a)/(b-a))*TAU*.5)*(sharp?1.15:.8);
+    const part=(from,to,w,col)=>line(Array.from({length:15},(_,i)=>{const v=from+(to-from)*i/14;return [X(v),track(v)];}),w,col);
+    part(0,full,3,steel);
+    part(a,b,3.5,p==='escape'?red:gold);
+    if(sharp)part(a+sharp,b,5,red);
+    if(active&&d.brakeAt!=null&&(p==='straight'||p==='brake'||p==='inside'))
+      line([[X(d.brakeAt),track(d.brakeAt)-8],[X(d.brakeAt),track(d.brakeAt)+8]],3,d.bite<1?red:gold);
+    const w=active?d.distance:.2;
+    dot(X(w),track(w),6,dark);dot(X(w),track(w),4.5,paper);
     if(active){
-      dial('车速',s.rpm/1.1,d.limit/1.1,p==='inside'&&s.rpm>d.limit?red:s.rpm>d.limit?gold:green);
+      dial('车速',s.rpm/1.1,d.limit/1.1,s.rpm>d.limit?(p==='inside'?red:gold):d.slow?'#8acbff':green);
       g.restore();return;
     }
   }else{
@@ -59,9 +64,9 @@ export function routeHUD(g,G){
         const x=17+i*33,col=i<d.boarded?green:steel;
         dot(x,25,3.4,col);line([[x-5,35],[x-4,31],[x+4,31],[x+5,35]],3.2,col);
       }
-      dial('风缸',d.air,null,green);g.restore();return;
+      dial('气压',d.air,null,green);g.restore();return;
     }
-    word(6,15,!active?'风缸':p==='parked'?'已停稳':p==='reverse'?'退车':!d.stops?'试刹':'站台');
+    word(6,15,!active?'气压':p==='parked'?'已停稳':p==='reverse'?'退车':!d.stops?'试刹':'站台');
     if(active){
       word(77,15,Math.max(0,Math.ceil(d.mark-d.distance))+' 米',p==='parked'?green:paper);
       const px=x=>9+100*clamp(x/(d.mark+6));

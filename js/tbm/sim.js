@@ -13,8 +13,12 @@ export class Sim{
     this.breach=false;this.inspect=false;this.opening=0;this.impact=0;
     // 空洞：light 是刀盘变轻几成（负数是咬着硬岩），eaten 是还差多少塌
     this.light=0;this.park=false;this.eaten=0;this.grace=5;this.falls=0;this.swell=0;
+    // 还没判断出前面是空是实：小图和任务条都不许透底。数越大，拖着和判错越伤地面
+    this.doubt=0;
     // 借力：aim 是门栓要的那一段土压
     this.aim=null;this.hush=false;this.dash=0;
+    // 收尾守金格：held 攒够 need 秒才打穿，掉出去就往回退
+    this.hold=null;
     // 假表：{off} 偏一截，{lag} 慢几拍
     this.lie=null;this.ended=false;
     // 死因：每次掉稳定度都记在一笔账上，旧账慢慢淡掉。stall 是多久没有进展
@@ -35,10 +39,12 @@ export class Sim{
   get want(){
     if(this.legs)return undefined;
     if(this.lie)return false;
-    if(this.hush||this.light&&!this.park)return false;
+    if(this.hush||this.light<0||this.light&&!this.park)return false;
     const p=this.real;
+    if(this.hold)return this.vent?p<=.46:p>=.54;
     if(this.aim)return this.vent?p<=this.aim[0]+.015:p>=this.aim[1]-.015;
-    if(this.park)return this.vent?p<=.5:p>=.6;
+    // 停着推的时候，挂着排土也泄不过头，不用催人换回去
+    if(this.park)return !this.vent&&p>=.6;
     return this.vent?p<=1-this.edge:p>=this.edge;
   }
   get open(){return !this.aim||this.real>=this.aim[0]&&this.real<=this.aim[1];}
@@ -68,12 +74,32 @@ export class Sim{
     if(this.vent===!!on)return;
     this.vent=!!on;this.changes++;
     if(this.legs)return;
+    if(this.hold){this.jerk();return;}
     // 靠近刻线换档，可吃到一小段刀盘加速。猛点不会叠加。
     const p=on?this.real:1-this.real;
     if(p>=.614&&p<=.72&&!this.jam&&!this.park&&this.boost<=.05){
       this.boost=1.23;this.good++;
     }
   }
+  // 守金格时阀不能乱碰：连着点会来回撞，指针已经在往回走又点反，都把土压往外顶一下
+  jerk(){
+    const H=this.hold,x=this.real-.5,gap=this.elapsed-H.last;H.last=this.elapsed;
+    if(gap<.3){H.slams++;H.held=Math.max(0,H.held-.6);this.impact=(x<0?-1:1)*.17;}
+    else if((this.vent?-x:x)>.035){H.slams++;H.held=Math.max(0,H.held-1);this.impact=(x<0?-1:1)*.09;}
+  }
+  // 金格里待不住：两档都推着指针走，越偏跑得越快，岩层还隔一会儿顶一下
+  holdDrift(dt){
+    const H=this.hold,hard=this.hard,x=this.real-.5,to=this.vent?-1:1;
+    if(this.open){
+      H.held=Math.min(H.need,H.held+dt);H.inside+=dt;
+      if((H.kick-=dt)<=0){H.kick=1.1+Math.random()*.8;H.kicks++;this.impact+=(Math.random()<.5?-1:1)*(hard?.06:.05);}
+      return to*(hard?.15:.13)+x*(hard?.7:.55);
+    }
+    H.held=Math.max(0,H.held-dt);H.outside+=dt;
+    return to*(to*x<0?.24:.13);
+  }
+  // 判错一格掉多少地面。越往后越重
+  get stake(){return (this.hard?16:12)*(.6+.4*this.doubt);}
   // 最近把地面拖垮的是哪件事
   get cause(){return Object.keys(this.why).reduce((a,k)=>this.why[k]>(this.why[a]||0)?k:a,'load');}
   // 一直没进展，地面越掉越快，不让一局不输不赢地耗着。平常修一处用不到这么久
@@ -155,12 +181,14 @@ export class Sim{
     if(this.hush||this.light<0)d=(.5-this.real)*.3;
     // 前面是空的，推多少漏多少。换挡救不了，只有停推
     if(hollow)d=(.1-this.real)*.55;
-    this.drift=clamp(d,-.17,this.park?.16:.105);
+    // 没听出来之前，表针在空处和实处走得一模一样，只有刀盘自己会说
+    if(this.doubt)d=(.5-this.real)*.3;
+    this.drift=this.hold?this.holdDrift(dt):clamp(d,-.17,this.park?.16:.105);
     const wave=this.impact*(1-Math.exp(-7*dt));
     this.impact-=wave;
     this.real=clamp(this.real+this.drift*dt+wave);
     if(hollow&&(this.eaten+=dt/this.grace)>=1){
-      this.eaten=.25;this.falls++;this.hurt(hard?14:9,'void');this.shock();this.breach=true;
+      this.eaten=.25;this.falls++;this.hurt(this.doubt?this.stake:hard?14:9,'void');this.doubt=0;this.shock();this.breach=true;
     }
     this.read(dt);
     const err=Math.abs(this.real-.5);
@@ -172,6 +200,7 @@ export class Sim{
     this.fade(dt);
     const calm=this.hush||this.park?.5:this.ep===3&&this.aim&&hard?.75:1;
     this.rate=-calm*((hard?.322:.222)+(hard?.415:.197)*load)-(hard?3.86:2.02)*risk;
+    if(this.doubt)this.rate-=this.doubt*(hard?1.5:1.1);
     const slip=dt*(hard?3.86:2.02)*risk,side=hollow||this.light>0?'void':this.lie?this.real>.5?'liehigh':'lielow':this.real>.5?'high':'low';
     this.hurt(slip,side);this.hurt(-dt*this.rate-slip);
     // 岩层按段推进。快顶到坏点时吃刀量随可用行程变浅，解开最后的障碍才可能贯穿。
@@ -183,6 +212,8 @@ export class Sim{
     this.speed=locked?0:feed*(this.boost>0?1.22:1)*(this.ep===3?2.4:run*(stage===6?2.1:this.ep===1?2.5:1.6));
     // 收尾那一冲，剩多远都在几秒里走完
     if(this.dash)this.speed=this.dash;
+    // 守得住才往前钻，掉出金格刀盘就停在原地
+    if(this.hold)this.speed=this.open&&remain>0?1.15:0;
     this.progress=Math.min(this.limit,this.progress+this.speed*dt/SPAN);
     // 泥少刀盘就空转，泥多就闷住。表坏了，听转速也分得出高低
     let target=(.51+.61*run*(.65+.35*feed))*(this.boost>0?1.22:1)+clamp((.5-this.real)*1.5,-.35,.5);

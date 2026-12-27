@@ -24,7 +24,8 @@ export class Latch extends Fault{
     if(G.sim.open){this.lapse=0;return false;}
     // 干到一半窗口过了不算犯规，没松就去拽才算
     if(this.p<.02&&!this.sin){this.sin=1;G.foul();}
-    refuse(this,this.high?G.sim.real>.7?'太高了，先排土':'还咬着，推高土压':G.sim.real<.3?'太低了，先推进':'还咬着，放低土压');
+    // 操作文字与金格、松栓判定共用实时边界，严苛和标准不再各猜一组阈值。
+    refuse(this,G.sim.real>G.sim.aim[1]?'太高了，先排土':'太低了，先推进');
     return true;
   }
   move(x,y){if(!this.bar())super.move(x,y);}
@@ -57,12 +58,12 @@ for(const k of ['phase','late','down','draw'])Knock.prototype[k]=Head.prototype[
 const mid=()=>Math.abs(G.sim.real-.5)<.17;
 export const intro=[
   {name:'阿满',face:'assets/crew/radio.svg',text:'塌方把两个工友堵在避难舱里了！',mood:'panic'},
-  {name:'阿满',face:'assets/crew/radio.svg',text:'门栓让土顶死了。陆姐，只能借土压去顶！',mood:'alert'},
+  {name:'阿满',face:'assets/crew/radio.svg',text:'陆姐，把指针移进黄格，门栓就松了！',mood:'alert'},
 ];
 export function* mission(){
   const s=G.sim;
   s.enter(1,12);yield 1;yield* flip();
-  if(!G.hard)G.yell('推高土压，把门栓顶松！','alert');
+  if(!G.hard)G.yell('点推进，指针进黄格再拉！','alert');
   put(new Latch(0,'h',[drag]));yield clear;
   G.yell('开了！快排土！','joy');s.enter(1,26);yield mid;yield .7;
   put(Gate);yield clear;yield .7;
@@ -72,7 +73,8 @@ export function* mission(){
   put(Seam);yield clear;yield .6;
 
   G.yell('有人在敲！先停刀！','alert');let hush=false;yield 1;yield ()=>!s.want;
-  G.hud.once('停刀',()=>{hush=true;});yield ()=>hush;
+  const wasVenting=s.vent;
+  G.hud.once('停刀',()=>{hush=true;if(wasVenting)G.hud.hold(true);});yield ()=>hush;
   s.hush=true;A.valve(true);A.quiet();yield .9;
   for(const v of [1,.7,.8]){A.rap(v);G.hud.buzz(18);yield .4;}
   G.yell('嘘。拿探针听隔板。');put(Knock);yield clear;
@@ -91,5 +93,5 @@ export function* mission(){
   put(new Latch(1,'hh',[spin(1.3,1),drag]));yield clear;
   s.enter(6,96);s.sprint(1.4);G.yell('门开了！快出来！','joy');A.rock();
   s.strike(.5);yield ()=>s.progress>=1;
-  G.go(.69);yield 1.3;G.win();
+  G.go(.69);yield .98;G.yell('两人都出来了！','joy');yield 1.2;G.win();
 }

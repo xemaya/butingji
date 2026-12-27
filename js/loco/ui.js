@@ -66,6 +66,10 @@ export const UI={
     const drive=s.route.demand(s);
     const bridge=s.lastSpan>0?(s.want?s.release?'点蓄汽，拉车尾过桥':'点放汽，别爆管':s.press<.46?'等汽压升起来':'整列过桥中'):'';
     const loose=G.offer,scan=G.scan,aid=shots.look(!off&&G.port);
+    // 矮屏里高处的安全阀靠近顶牌。单牌移到空着的一侧，圈心与触摸坐标不变。
+    const cards=G.hud.e.cards, box=G.hud.box.solid[1];
+    const high=!G.cur&&spots.find(f=>f.y-f.r<box.b+7&&Math.abs(f.x-G.w/2)<94);
+    cards.classList.toggle('clear-valve',!!high && high.x>=G.w*.47);
     G.hud.frame(dt,{
       instruction:drive?.instruction||bridge||(s.dump?(s.crest>0?'先上坡，别提前放空':s.release?'等汽压归零，再拆主阀':'点放汽，排空才能拆阀'):''),
       main:s.v,mile:s.stage,progress:s.progress,objective:status(s),rate:shots.still?0:s.rate,bar:s.ratio,low:s.ratio<.24,

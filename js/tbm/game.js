@@ -16,23 +16,25 @@ export const G={
   state:'menu',view:'all',hard:false,ep:1,paused:false,sim:new Sim(),faults:[],now:0,turn:0,w:1,h:1,marks:{chart:null,words:[]},
   held:null,spray:0,weld:null,vp:{x:0,y:0},cur:null,fl:1,bk:null,ct:1,cd:1,
   // 给 ui.js 的三个可选钩子，没接也能玩。没有话说时是 undefined
-  get progress(){const T=this.sim.test;return T?clamp(T.held/T.need):undefined;},
+  get progress(){const T=this.sim.test||this.sim.hold;return T?clamp(T.held/T.need):undefined;},
   get objective(){
     const s=this.sim,f=this.scan||this.cur||this.first();
     if(this.over)return;
     if(s.legs)return s.test?'扶稳楼脚':f?.locked?'先移走重量':f?'修卸载的那侧':'托住楼脚';
+    if(s.doubt)return '看转速再决定';
     if(s.light>0)return s.park?'填实空洞':'先停推';
     if(s.light<0)return '咬住硬土';
     if(s.hush)return '听敲击声';
     if(s.lie)return s.noticed?'别看表，看地面':undefined;
     if(s.jam)return '重启刀盘';
-    if(s.aim)return this.ep===4?'稳在金格里':s.open?(f?.s?.m==='turn'?'趁现在拧门栓':'趁现在拉门栓'):s.real<s.aim[0]?'推高土压':'放低土压';
+    if(s.hold)return `守金格 还差${Math.ceil(s.hold.need-s.hold.held)}秒`;
+    if(s.aim)return s.open?(f?.s?.m==='turn'?'趁现在拧门栓':'趁现在拉门栓'):s.real<s.aim[0]?'推高土压':'放低土压';
     return ['识破假地图','托住楼脚','救出工友','打通隧道'][this.ep-1];
   },
   // 真正的死因。ui.js 接上以后，输了就说这一句
   get why(){
     const s=this.sim;
-    return {high:'土压太高，路面拱了',low:'土压太低，路面塌了',void:'前面是空的，没停推，塌了',rock:'硬土没加推，刀啃不动了',
+    return {high:'土压太高，路面拱了',low:'土压太低，路面塌了',void:'前面是空的，没停推，塌了',rock:'硬土没加力推进，刀啃不动了',halt:'前面是实的，停推抱死了刀',
       liehigh:'信了假表，路面拱了',lielow:'信了假表，顶上塌了',jack:'坏油缸一直压着，楼塌了',tilt:'两边没扶稳，楼歪倒了',
       idle:'拖得太久，地面塌了',load:s.legs?'楼脚没修好，楼塌了':'坏处没修好，地面塌了'}[s.cause];
   },
@@ -41,6 +43,7 @@ export const G={
     if(this.over||this.hard)return;
     if(s.legs)return s.call>s.edge?s.vent?'压在左边':'压在右边':undefined;
     if(s.want!==true)return;
+    if(s.hold)return s.real>.5?'偏高了':'偏低了';
     return s.real>.5?'脚下冒泥':'头顶掉土';
   },
   get tool(){return this.hud.tool;},
@@ -133,7 +136,7 @@ export const G={
   hush(dt){
     const c=this.cue,s=this.sim,x=c?.text;if(!c)return;
     if((c.t+=dt)>3.7){this.cue=null;return;}
-    const old=c.t>.5&&c.limit!==s.limit||/停推/.test(x)&&(s.park||s.light<=0)||/停刀/.test(x)&&s.hush||/加推/.test(x)&&s.light>=0||
+    const old=c.t>.5&&c.limit!==s.limit||/停推/.test(x)&&(s.park||s.light<=0)||/停刀/.test(x)&&s.hush||/加力推进/.test(x)&&s.light>=0||
       /排土/.test(x)&&s.real<(s.vent?.6:.4)||/推进/.test(x)&&s.real>(s.vent?.6:.4)||/[推放][高低]/.test(x)&&(!s.aim||s.open)||
       /移左/.test(x)&&s.w<-.6||/找洞/.test(x)&&!this.scan&&c.t>.5||/脚下冒泥/.test(x)&&this.body.sign<.1&&c.t>1||/头顶.*掉土/.test(x)&&this.body.sign>-.1&&c.t>1;
     if(!old)return;
@@ -349,7 +352,7 @@ export const G={
     home(){if(G.cur&&!G.leave){G.free();G.cur=null;G.go(.39);}},
     see(f){
       if(f.blind){G.hud.flash(XR,'ask');if(G.tool===XR)G.pick();}
-      else if(!grip.t&&G.host.ready())G.aim(f);
+      else if (G.hud.canInspect(f)) G.aim(f);
     },
     dial(x,y){
       // 表下的两项和头像是同一套指令。点已选的档位不反转，也不中断另一只手的维修。

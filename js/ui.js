@@ -16,13 +16,20 @@ export const UI = {
   next: null, ready: false, old: null, told: store.get('engine.told', {}), // old 主界面带来的历史最高分；told 教过的：开场 open、换边 wind、点工具 fix、往前推 blow、递零件 plug、灭火 fire、焊完吹凉 seam、冻了再敲 ice、油雾 fog、续命针 shot
   tell(k) { this.told[k] = 1; if (!window.JH_BOT) store.set('engine.told', this.told); },
   init(ic, parts) {
-    this.parts = parts; this.app = el('app'); const hud = this.hud = G.hud = new Hud({ app: this.app, cv: el('gl'), grip, tools: GEAR.map((t, i) => ({ name: t.name, icon: ic[i] })), unit: '米', mini: [M, M], host: G.host, parts: GR, partner: { name: '阿岚', flip: ['吹左边', '吹右边'], face: { calm: FACE + 'calm.webp', alert: FACE + 'shout.webp', panic: FACE + 'panic.webp', joy: FACE + 'joy.webp' } } });
+    this.parts = parts; this.app = el('app'); const hud = this.hud = G.hud = new Hud({ app: this.app, cv: el('gl'), grip, tools: GEAR.map((t, i) => ({ name: t.name, icon: ic[i] })), unit: '米', mini: [M, M], host: G.host, parts: GR, partner: { name: '阿岚', flip: ['护住右侧', '护住左侧'], face: { calm: FACE + 'calm.webp', alert: FACE + 'shout.webp', panic: FACE + 'panic.webp', joy: FACE + 'joy.webp' } } });
     feel(G, A, { table: GEAR, way: spin, hot: heat }); // 每件工具按下、干活、做完、失手的声音和震动，用公用的
     if (home.inside) G.host.next = () => this.quit('next'); A.mute = hud.mute; for (const t of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, () => { if (G.state === 'title' && !G.show.active && !A.on) return; if (!A.on) A.start(); else if (A.x.state !== 'running' && !window.JH_NAP) A.x.resume(); }, { capture: true, passive: true }); // 直接进来时还没碰过屏幕，声音等第一次触碰再响
   },
   want(k) { if (!this.ready) { this.next = k; return; } this.next = null; if (k === 'show') G.show.start(); else { if (G.show.active) G.show.stop(true); A.start(); G.start(k === 'h'); } }, // 还没载完就点了开始，载完马上开修
   st(s) { this.app.dataset.s = s; },
-  play() { this.st('play'); this.hud.start(G.hard); }, win() { this.st('win'); }, quit(m = 'exit') { const hard = G.hard; this.st('title'); this.hud.stop(); G.title(); home.send(m, { hard }); }, // 回到标题画面，不重新载入
+  play() {
+    this.st('play');
+    // 按钮写点下去的结果。风吹右侧时，左侧得到遮护；降温则是迎风那一侧。
+    this.hud.P.flip = G.ep.id === 1 ? ['护住右侧','护住左侧'] :
+      G.ep.id === 2 ? ['向左倾','向右倾'] : ['冷却左侧','冷却右侧'];
+    this.hud.start(G.hard);
+    this.hud.palText();
+  }, win() { this.st('win'); }, quit(m = 'exit') { const hard = G.hard; this.st('title'); this.hud.stop(); G.title(); home.send(m, { hard }); }, // 回到标题画面，不重新载入
   // 成绩和主界面存在同一个地方，格式也一样；放在主界面里时由它来存
   result(r) {
     this.st('done'); A.stamp();
@@ -41,8 +48,8 @@ export const UI = {
     const spots = see.filter(x => (x !== f || !bit) && G.fog.of(x) < .6).map(x => { const p = O.at(x); return { t: x, x: p.x, y: p.y, r: G.view === 'all' && !near ? 20 : O.R(p, x), top: x === top }; }), aid = shots.look(!dark && !G.over && G.view === 'all' && !!G.aid); // 油雾盖住的坏处不画圈，照样点得中
     if (bit && hud.H < 330 && !hud.pals) hud.sayT = 0; // 矮屏放不下两块：咬住以后有提示牌，小机器人那句先收起来
     hud.frame(dt, {
-      main: q.v ?? G.alt, record:q.record, instruction:G.ep?.instruction, reminder:G.ep?.reminder, stageGoal:G.ep?.film?G.goal:undefined, measure: q.name, unit: q.unit, objective: G.goal || undefined, progress: G.progress ?? undefined, mile: G.mile, rate: s.vs, bar: q.bar ?? G.alt / ALT, low: q.low ?? G.alt < 300, drop: q.drop ?? (!G.gearsIn || s.lag > 0), mini: g => { if (G.mini) G.mini(g); else { this.mini(g); G.miniMark && G.miniMark(g); } }, spots,
-      act: G.over || G.shy ? null : { even: true, v: s.heat, line: WARN, on: s.side === 1, stuck: G.gearsIn ? '' : '没动力，侧不过去！', ...G.act }, // 头像那一圈是没风那边有多烫
+      main: q.v ?? G.alt, record:q.record, instruction:G.ep?.instruction, reminder:G.ep?.reminder, stageGoal:G.ep?.film?G.goal:undefined, measure: q.name, unit: q.unit, objective: G.goal || undefined, progress: G.progress ?? undefined, mile: G.mile, rate: G.ep?.stop&&!G.cur||G.ep?.film?0:s.vs, bar: q.bar ?? G.alt / ALT, low: q.low ?? G.alt < 300, drop: q.drop ?? (!G.gearsIn || s.lag > 0), mini: g => { if (G.mini) G.mini(g); else { this.mini(g); G.miniMark && G.miniMark(g); } }, spots,
+      act: G.over || G.shy ? null : { even: true, v: s.heat, line: WARN, on: s.side === 1, stuck: G.gearsIn ? '' : '停机中，先点火。', ...G.act }, // 头像那一圈是没风那边有多烫
       part: k && !G.over && !dark ? { icon: this.parts[k.k], name: NAME[k.k], t: k.t, held: !!G.got } : null, // 小机器人手里拿着的新零件；夹走以后 held 为真
       cards: (G.noCards ? [] : G.open_()).map(x => ({ text: x.label, w: Math.max(1e-6, G.gain(x)), t: x })), tip: G.ep?.film ? null : tip(bit), shots: G.ep?.film ? [] : shots.pips(),
       fog: G.fog.look(see), hunt: sc && sc.x.on ? sc.x.look : null, aid, // fog、hunt、aid 界面不用，自动测试看它们

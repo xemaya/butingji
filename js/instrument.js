@@ -122,7 +122,7 @@ export function paintScope(g,q,scan,time,quiet,hard){
   const w=scan.w,h=scan.h, ratio=w/(APERTURE.w/2), led=scan.v || 0;
   const live=scan.o>.3 && scan.deaf<=0;
   const dwell=live && scan.still>.09;
-  const lock=dwell && !hard && scan.aligned;
+  const lock=live && !hard && scan.aligned;
   const danger=scan.deaf>0;
   const color=danger?'#ff7951':lock?'#ffcc67':'#91e8f0';
   g.save();
@@ -173,7 +173,7 @@ export function paintScope(g,q,scan,time,quiet,hard){
       g.fillRect(-a+r+i*k,h-9,k-1.35,3.3);
     }
     if(!hard){
-      const text=lock?'停稳':scan.edge>0?(scan.edge>.22?'居中':''):
+      const text=lock?'别松手':scan.edge>0?(scan.edge>.22?'居中':''):
         !scan.aligned && (scan.still>.16 || scan.no!=null)?'继续扫':'';
       if(text){
         const width=5+11*text.length, x=a-r-width+2;
@@ -185,7 +185,7 @@ export function paintScope(g,q,scan,time,quiet,hard){
   } else if(!hard) {
     g.fillStyle='#041219d9';g.fillRect(-w+11,h-19,2*w-22,15);
     g.font='bold 11.5px sans-serif';g.textBaseline='middle';g.textAlign='center';g.fillStyle=color;
-    g.fillText(danger?'重新扫描':scan.loop || scan.kind==='rods'?'按住画圈':'按住滑动',0,h-11);
+    g.fillText(danger?'重新扫描':scan.loop || scan.kind==='rods'?'按住画圈':scan.c?'按住机件滑动':'按住滑动',0,h-11);
   }
   g.restore();
   if(lock || (hard && dwell)){

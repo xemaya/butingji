@@ -17,6 +17,29 @@ function* signs(){
 function honest(text){
   const s=G.sim;s.lie=null;s.noticed=false;s.steady();A.seat();G.hud.buzz([20,40,20]);G.yell(text,'joy');
 }
+// 最后几米泥压两头跑，左右点着才留得在金格里。攒够几秒打穿，掉出去往回退，随时能救
+function* grip(){
+  const s=G.sim;s.enter(6,95.4);
+  s.aim=G.hard?[.415,.585]:[.4,.6];
+  s.hold={need:5,held:0,inside:0,outside:0,kick:1,kicks:0,last:-9,slams:0};
+  s.strike(.5);A.rock();G.yell('守住金格五秒，偏高就排土！','alert');
+  let was=true,slams=0,half=false,quiet=1.4;
+  yield dt=>{
+    const H=s.hold;quiet-=dt;
+    if(s.open!==was){
+      was=s.open;if(was)A.clink();else A.slip();G.hud.buzz(was?26:[14,40,14]);
+    }
+    if(H.slams>slams&&quiet<=0){quiet=1.6;G.yell('别乱点，看着指针点！','panic');}
+    slams=H.slams;
+    // 正在往回走就不催
+    if(!was&&s.vent!==(s.real>.5)&&quiet<=0){quiet=2.6;G.yell(G.hard?'掉出金格了！':s.real>.5?'偏高了，点排土！':'偏低了，点推进！','panic');}
+    if(!half&&H.held>H.need*.55){half=true;quiet=1;G.yell('顶住，就快通了！','alert');}
+    return H.held>=H.need;
+  };
+  const clean=s.hold.outside<1.5&&!s.hold.slams;
+  s.hold=s.aim=null;G.score+=clean?800:400;A.seat();G.hud.buzz([20,40,20]);
+  G.yell(clean?'守得真稳！打穿它！':'守住了！打穿它！','joy');
+}
 export const intro=[
   {name:'阿满',face:'assets/crew/radio.svg',text:'渡鸦要把塌陷的事埋了，真记录在舱里。',mood:'alert'},
   {name:'阿满',face:'assets/crew/radio.svg',text:'陆姐，打通它！路上哪儿不对就喊我。',mood:'calm'},
@@ -39,7 +62,7 @@ export function* mission(){
   honest('是渡鸦的夹子！表准了！');yield 1.1;
 
   s.enter(3,56);G.yell('听刀盘，前面不对！','alert');yield .7;
-  yield* hollow({first:true});yield .6;
+  yield* hollow();yield .6;
   put(Seam);yield clear;yield .7;
 
   // 第二次骗人：指针慢几拍。等它走到红格，地面早就出事了
@@ -53,13 +76,12 @@ export function* mission(){
   G.yell('跟着响声敲三下！','alert');put(Head,true);yield clear;
   s.jam=false;s.boost=3.08;s.strike(.737);A.rock();yield 1.1;
 
-  s.enter(6,92);G.yell('里面有人在敲！快！','alert');
+  s.enter(6,88);G.yell('里面有人在敲！快！','alert');
   put(Oil);yield .84;put(Gate);yield clear;yield .6;
-  s.enter(6,94);put(Seam);yield clear;yield .5;
+  s.enter(6,90);put(Ram);yield clear;yield .5;
   // 表、地面、刀盘都对得上了，稳住再一口气打穿
-  s.aim=[.4,.6];G.yell('稳在金格里，打穿它！','alert');let held=0;
-  yield dt=>{if(dt)held=s.open?held+dt:0;return held>=.9;};
-  s.aim=null;s.steady();s.enter(6,96);s.sprint(3);
+  yield* grip();
+  s.steady();s.enter(6,96);s.sprint(3);
   yield ()=>s.progress>=1;
   G.go(.69);G.yell('通了！记录也在！','joy');A.rock();yield .56;G.win();
 }

@@ -1,4 +1,4 @@
-// 专线沿途的实物。车站和信号由行车判定驱动，停车时车轮、道床和人群各有自己的运动。
+// 专线沿途的实物。车站和信号由行车判定驱动，停车时车轮、道床和站台各有自己的运动。
 import { THREE as T,V,TAU,at,box,cyl,mg,grp,mesh,clamp,sm,tube,cvTex } from '../kit.js';
 import { L } from './layout.js';
 
@@ -83,15 +83,26 @@ function signal(P,g){
   const arm=grp();root.add(arm);arm.position.set(0,-.168,.20);
   add(arm,P.vermilion,R(.73,0,0,1.66,.177,.087));
   add(arm,P.brass,R(.97,0,.06,.227,.184,.06),R(1.356,0,.06,.227,.184,.06),cap(0,0,.068,.14,.072));
-  // 手灯在工人手里，不依赖文字或颜色也能看见挥臂。
-  const worker=grp();root.add(worker);worker.position.set(.93,-1.083,.16);
-  add(worker,P.dark,R(-.109,-.654,.0,.115,.534,.121,-.09),R(.124,-.655,0,.117,.534,.121,.127),R(.194,-.165,0,.103,.449,.11,.155));
-  add(worker,P.enamel,R(0,-.172,0,.37,.571,.193));
-  add(worker,P.brass,R(0,.328,0,.42,.086,.309),cap(0,.354,0,.145,.214,12),R(0,-.263,.107,.365,.071,.071));
-  add(worker,P.bronze,cap(0,.168,.042,.141,.169,12));
-  const hand=grp();worker.add(hand);hand.position.set(-.119,.012,.084);
-  add(hand,P.iron,R(-.12,.172,0,.126,.427,.139,.541),R(-.253,.50,0,.224,.373,.154));
-  const glow=add(hand,lamp(0xeec96a),cap(-.25,.496,.113,.129,.071));
+  // 假红灯旁有工人架设的独立信号器。偏心连杆带动两侧遮光片，开合也可辨认。
+  const stand=grp();root.add(stand);stand.position.set(.91,-1.11,.27);
+  add(stand,P.dark,R(0,-.813,-.11,.92,.187,.434),R(0,-.45,-.112,.197,.746,.302),
+    cap(0,.056,-.134,.445,.306),R(0,.517,-.2,.92,.106,.617));
+  add(stand,P.bronze,rim(0,.056,.054,.426,.047),R(0,-.718,-.026,.742,.049,.33),
+    cap(0,.056,.091,.361,.072));
+  add(stand,P.brass,rim(0,.056,.142,.33,.022),R(0,-.464,.04,.369,.158,.169));
+  const glow=add(stand,lamp(0xf9d789),cap(0,.056,.16,.306,.055,32));
+  const cover=[];
+  for(const k of [-1,1]){
+    const o=grp();stand.add(o);cover.push(o);
+    add(o,P.iron,R(0,0,.237,.746,.246,.081),R(0,k*.092,.302,.748,.06,.05));
+    add(o,P.steam,R(0,0,.292,.565,.026,.035));
+    for(const j of [-1,1])add(o,P.brass,cap(j*.323,.006,.3,.036,.027,6));
+    add(stand,P.dull,R(.454*k,-.124,.142,.085,.713,.158),cap(k*.439,.017,.205,.082,.156));
+    add(stand,P.brass,cap(k*.445,.021,.292,.046,.048,6));
+  }
+  const lampGlow=new T.PointLight(0xffd670,0,2.2,1.5);
+  lampGlow.position.set(0,.096,.53);stand.add(lampGlow);
+  let shutter=0;
   return (s,x,t,dt)=>{
     const d=s.route,all=s.ep===1&&d.signals===3;
     root.visible=s.ep===1&&(d.job==='signal'||all);
@@ -100,8 +111,10 @@ function signal(P,g){
     red.material.color.setHex(all?0x481d18:0xff2c18);
     green.material.color.setHex(all?0x66ff91:0x182e24);
     const lit=d.phase==='lit';
-    hand.rotation.z=lit?.41*Math.sin(8.56*t)+.501:all?.59:-1.881;
-    glow.material.color.setHex(lit?0x89ff8a:all?0x53dd9f:0x4a3822);
+    shutter+=((lit||all?1:0)-shutter)*(1-Math.exp(-17*dt));
+    cover.forEach((o,i)=>o.position.y=.056+(i?1:-1)*(.131+.227*shutter));
+    lampGlow.intensity=shutter*(lit?1.7+.42*Math.sin(15*t):.24);
+    glow.material.color.setHex(lit?0x92ffb4:all?0x53dd9f:0x352e29);
     arm.rotation.z+=((all?1.256:0)-arm.rotation.z)*(1-Math.exp(-5*dt));
   };
 }
@@ -144,29 +157,47 @@ function platform(P,g){
   add(station,P.vermilion,...boards,R(-5.61,1.755,.079,20.29,.249,.18));
   add(station,lamp(0xf0c774),...lights,R(-5.39,-1.662,1.26,20.45,.067,.108));
   const plaque=sign('撤离站',2.32,.746);plaque.position.set(1.226,.795,.232);station.add(plaque);
-  const riders=[];
-  for(let i=0;i<3;i++){
-    const person=grp();station.add(person);
-    const shade=[P.enamel,P.vermilion,P.steam][i];
-    const leg=grp();person.add(leg);
-    add(leg,P.dull,R(.103,.304,0,.126,.634,.198,.096),R(-.103,.304,0,.127,.634,.199,-.086),
-      R(-.151,.044,.011,.228,.102,.209),R(.082,.044,.011,.207,.102,.182));
-    const round=(x,y,z,a,b,c)=>new T.SphereGeometry(1,10,7).scale(a,b,c).translate(x,y,z);
-    add(person,shade,round(0,.867,0,.229,.372,.171),R(.152,.811,.092,.115,.441,.132,.365),
-      R(-.177,.809,.047,.116,.424,.119,-.171),R(.014,.624,0,.462,.148,.263));
-    add(person,P.bronze,round(-.017,1.333,.047,.178,.223,.173),round(.19,.633,.117,.065,.081,.071));
-    add(person,P.dark,round(.015,1.49,.032,.188,.105,.181),
-      R(.142,.876,-.113,.284,.431,.227),R(-.14,1.475,.131,.31,.042,.213));
-    add(person,P.brass,R(-.048,1.148,.101,.314,.061,.111),R(-.092,1.012,.174,.06,.259,.062,-.151));
-    person.userData.leg=leg;
-    riders.push(person);
+  // 站台上的候车灯按实际登车批次熄灭，车厢相应那排窗灯接通。
+  const gates=[],braces=[],bolts=[],panels=[];
+  for(const d of [-1,1]){
+    const x=1.23+d*1.20;
+    panels.push(R(x,-.434,.103,.166,2.41,.392),R(x,-1.51,.115,.276,.29,.41));
+    braces.push(R(x,-.47,.327,.045,1.824,.027),R(x,.36,.117,.26,.086,.439),
+      R(x-d*.315,1.376,.216,.865,.086,.176,d*.778));
+    for(let n=0;n<6;n++)bolts.push(cap(x,-1.39+n*.475,.352,.027,.046,6));
   }
+  for(let i=0;i<3;i++){
+    const x=.431+.794*i;
+    panels.push(R(x,-.639,.12,.784,1.945,.162));
+    braces.push(R(x,.215,.24,.687,.092,.123),R(x,-1.496,.268,.678,.058,.116));
+    const board=grp();station.add(board);board.position.set(x,-.37,.291);
+    add(board,P.dark,R(0,0,0,.655,.925,.142));
+    add(board,P.bronze,R(0,0,.078,.501,.557,.045));
+    const aim=add(board,lamp(0xffbf5a),R(0,0,.103,.446,.50,.06));
+    for(let n=-2;n<=2;n++)add(board,P.bronze,R(n*.087,0,.151,.018,.492,.054));
+    for(const k of [-1,1])add(board,P.iron,R(0,.242*k,.159,.506,.039,.032));
+    for(const k of [-1,1])add(board,P.steel,R(.236*k,-.792,.011,.028,.61,.044),cap(.238*k,-.369,.093,.045,.039,8));
+    const cover=add(board,P.dull,R(0,0,.174,.577,.255,.071));
+    gates.push({aim,cover});
+  }
+  for(let i=0;i<14;i++)braces.push(R(.06+i*.18,-1.604,.852,.11,.04,.873));
+  add(station,P.dark,...panels);add(station,P.bronze,...braces);add(station,P.steam,...bolts);
   const flag=grp();g.add(flag);
   add(flag,P.dark,R(0,-.58,.1,.116,2.876,.142),R(0,.83,.104,.982,.949,.202));
   add(flag,lamp(0xfabb4a),R(0,.84,.22,.705,.679,.081));
   add(flag,P.dark,R(0,.84,.29,.422,.091,.07));
+  let arrival=0;
   return (s,x,t)=>{
     const d=s.route;
+    const arriving=s.ep===2&&d.turns===3&&!d.job;
+    if(arriving){
+      if(!arrival)arrival=t;
+      station.visible=true;flag.visible=false;
+      station.position.set(x+4.8-3.4*sm(.0,2.4,t-arrival),-.32,-3.35);
+      gates.forEach(({aim,cover})=>{aim.material.color.setHex(0xf4b768);cover.position.y=.31;});
+      return;
+    }
+    arrival=0;
     const test=d.job==='brake'&&s.stage===2;
     const dock=d.job==='brake'&&s.stage>=5;
     station.visible=dock;flag.visible=test||dock&&d.distance<d.brakePoint;
@@ -176,12 +207,10 @@ function platform(P,g){
     if(!dock)return;
     station.position.set(x+where*.57,-.011,-1.901);
     const amount=d.boardTime||0;
-    riders.forEach((p,i)=>{
-      const v=sm(1.54*i,1.54*(i+1),amount);
-      p.visible=v<1;
-      p.position.set(.638+.541*i-2.72*v,-1.657+.318*v+.029*Math.abs(Math.sin(t*8.5+i)),.827);
-      p.scale.setScalar([.93,1.065,.824][i]);
-      p.userData.leg.rotation.z=Math.sin(v*TAU*2)*.144;
+    gates.forEach(({aim,cover},i)=>{
+      const v=sm(i*1.54,(i+1)*1.54,amount);
+      cover.position.y=.32-.64*v;
+      aim.material.color.setHex(i<d.boarded?0x156659:v>0?0xfff0b1:0xdb9852);
     });
   };
 }
@@ -193,28 +222,23 @@ function pane(row){
   v.fillStyle=bg;v.fillRect(0,0,384,224);
   v.fillStyle='#fce4b3';v.fillRect(16,13,352,7);
   v.fillStyle='#693f2f';v.fillRect(0,0,16,224);v.fillRect(369,0,15,224);
+  // 压花磨砂玻璃后只留下行李架、顶灯和椅背，没有乘客贴片。
   for(let j=0;j<2;j++){
-    v.save();
-    v.translate(90+189*j,122+((j+row)%3)*11);v.scale(j?-1:1,1);
-    v.fillStyle='#242527';
-    v.beginPath();v.moveTo(-78,112);v.lineTo(-68,80);v.quadraticCurveTo(-64,60,-19,45);
-    v.lineTo(-19,20);v.lineTo(20,20);v.lineTo(20,44);
-    v.quadraticCurveTo(61,55,75,85);v.lineTo(83,112);v.fill();
-    v.beginPath();v.ellipse(0,-5,41,47,.065,0,TAU);v.fill();
-    v.beginPath();v.moveTo(37,-26);v.lineTo(50,-5);v.lineTo(30,1);v.fill();
-    if((j+row)%2){
-      v.fillRect(-45,-39,111,9);v.beginPath();v.ellipse(-7,-44,35,19,.032,0,TAU);v.fill();
-    }else{
-      v.beginPath();v.ellipse(-26,-46,24,22,.03,0,TAU);v.fill();
-    }
-    v.restore();
+    const x=j*187;
+    v.fillStyle='#643219';v.fillRect(x+7,35,184,7);
+    v.fillStyle='#563b30';v.fillRect(x+47,43,4,27);
+    v.fillStyle='#ffdd8e';v.fillRect(x+53,72,80,7);
+    v.fillStyle='#56342b';v.beginPath();v.ellipse(x+94,72,41,17,0,Math.PI,TAU);v.fill();
+    v.fillStyle='#402d23';v.fillRect(x+137,22+2*row,35,14);
+    v.fillStyle='#271f1b';v.beginPath();v.roundRect(x+6,162-row*3,147,83,19);v.fill();
+    v.fillStyle='#652e19b5';v.fillRect(x+17,66,9,144);v.fillRect(x+162,66,9,144);
   }
   v.fillStyle='rgba(254,229,178,.15)';
   for(const x of [0,190]){v.beginPath();v.moveTo(x+61,0);v.lineTo(x+122,0);v.lineTo(x+36,224);v.lineTo(x,224);v.fill();}
   return new T.MeshBasicMaterial({map:cvTex(c),toneMapped:false});
 }
 
-// 末班车的三排窗灯和三组上车的人一一对应。过桥后退镜，能看见车厢也安全到了。
+// 末班车的三排窗灯和三批乘客一一对应。过桥后退镜，能看见车厢也安全到了。
 function coach(P,g){
   const c=grp();g.add(c);
   const x=-9.38;
@@ -231,6 +255,20 @@ function coach(P,g){
   add(c,P.dark,...tyres,R(x,-.658,0,5.88,.896,1.52));
   add(c,P.steam,...rings,R(x,-.989,.862,5.18,.163,.117));
   add(c,P.bronze,...centers);
+  const axles=[],rivets=[],runningBoard=[];
+  for(const h of [-10.77,-7.939]){
+    axles.push(R(h,-1.19,1.127,1.994,.115,.14),R(h,-.86,1.093,2.1,.108,.14));
+    for(const d of [-1,1]){
+      axles.push(R(h+d*.871,-1.039,1.075,.087,.422,.16,d*.30));
+      for(let j=0;j<4;j++)axles.push(R(h+d*.393,-.97-j*.05,1.238,.49-.036*j,.03,.11,.049*d));
+      rivets.push(cap(h+d*.59,-1.36,1.19,.075,.18,8));
+    }
+  }
+  for(let i=0;i<24;i++)rivets.push(cap(-12.21+i*.248,.306,.989,.023,.048,8));
+  for(let j=0;j<3;j++)runningBoard.push(R(-6.59,-.24-.283*j,1.03,.53,.06,.25));
+  add(c,P.steel,...axles,...runningBoard);
+  add(c,P.brass,...rivets);
+  add(c,P.iron,R(x,1.979,1.091,6.27,.101,.11),R(x,-.147,1.043,6.07,.084,.15),R(x,.192,1.004,5.91,.047,.096));
   const lights=[];
   for(let j=0;j<3;j++){
     const x=-7.515-j*1.86;
@@ -250,12 +288,12 @@ export class Rescue{
   constructor(body){
     const g=this.root=grp(),P=body.P;body.root.add(g);
     this.gear=equipment(body,P,g);this.lamp=signal(P,g);this.turn=bend(P,g);this.station=platform(P,g);
-    this.passengers=coach(P,body.root);
+    this.windows=coach(P,body.root);
   }
   step(G,dt){
     const s=G.sim,g=this.root;
     const visible=G.state!=='menu'&&!G.show?.active;
-    this.passengers(s,visible);
+    this.windows(s,visible);
     g.visible=visible&&s.ep!==4;
     if(!g.visible)return;
     this.gear(s);

@@ -17,6 +17,7 @@ import { G } from './game.js';
 import { UI, home } from './ui.js';
 import { grip, pose } from './bite.js';
 import { Body } from './body.js';
+import {makeHarbour,RUN_IN} from './harbour.js';
 import { Show } from './show.js';
 const el = id => document.getElementById(id),
   cv = el('gl');
@@ -186,8 +187,28 @@ function hold(dt) {
   }
   put(tools[G.tool], x, y, Math.max(0.45, p.d - 0.36), a, q.tilt, q.s * z * p.k);
 }
+let harbour=null,skip=null;
+function releaseHarbour(){
+  if(!harbour)return;
+  harbour.dispose();harbour=null;
+  skip?.remove();skip=null;
+}
+function arrival(dt){
+  if(!harbour){
+    harbour=makeHarbour();
+    skip=document.createElement('button');
+    skip.className='h-cut-skip';skip.textContent='跳过';skip.type='button';
+    skip.addEventListener('click',()=>{if(G.arriving&&G.end>0)G.end=.001;});
+    el('app').appendChild(skip);
+  }
+  const age=RUN_IN-G.end;
+  skip.hidden=age<.7||G.end<=0;
+  harbour.render(r,G.w,G.h,age);
+  UI.frame(dt);
+}
 // 测试调用 frame(dt,false) 推时间时只更新规则。
 function frame(dt, draw = true) {
+  if(!G.arriving && harbour)releaseHarbour();
   if (G.state === 'menu') {
     if (G.show.active) G.show.step(dt);
     else { G.step(dt); G.show.poster(dt); }
@@ -200,6 +221,7 @@ function frame(dt, draw = true) {
     G.fx.step(dt);
   }
   if (!draw) return;
+  if(G.arriving){arrival(G.paused?0:dt);return;}
   G.body.frame(G);
   lamps();
   hold(G.paused ? 0 : dt);

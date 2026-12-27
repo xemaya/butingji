@@ -1,5 +1,6 @@
 import { V, TAU, clamp, lerp, sm } from '../kit.js';
 import { why } from '../hud.js';
+import { IW } from './tools.js';
 import { wire, begin, fits, far, shots, offer, takePart, givePart, lit } from '../chain.js';
 import { TO, LN, XR, PU } from './tools.js';
 import { S as A } from './audio.js';
@@ -48,6 +49,7 @@ export const G={
     if(this.state==='menu')return this.fit({l:this.w*.466,r:this.w*.99,t:this.h*.08,b:this.h*.92},
       V(-.94,.15,0),4.83,3.05,V(-1.52,.22,1));
     if(this.cur)return close(this.cur);
+    const watch=!this.over&&!this.scanning&&this.rule?.watch?.(this);if(watch)return watch;
     if(this.scanning){
       const top=this.hud.box.solid[1].b+3,bot=this.hud.box.solid[3].t-8;
       if(this.scan.final){
@@ -97,7 +99,7 @@ export const G={
     const sim=new Sim(hard),ep=episode('fan'),what=plan(ep);
     this.ep=ep;this.count=what.count;this.rule=sim.rule=new what.Rule(this,sim);this.body.guest.reset();cue.reset();
     this.body.reset();this.fx.a.length=0;this.fog.clear();A.quiet();shots.start(PORT,2);
-    Object.assign(this,{hard:!!hard,paused:false,sim,faults:[],cur:null,found:false,got:null,
+    Object.assign(this,{hard:!!hard,paused:false,sim,faults:[],cur:null,found:false,got:null,order:0,
       near:0,spin:0,kick:0,ang:null,leave:0,fl:1,bk:null,warn:false,swing:0,miss:0,combo:0,maxC:0,score:0,tally:[0,0,0,0,0],
       end:0,time:0,slot:2,finishTime:0,res:null,wait:null,run:mission(ep),used:0,lastFix:-100,linkCount:0,qs:[],mistT:0,fire:false,portT:0});
   },
@@ -192,6 +194,7 @@ export const G={
     return b;
   },
   bitten(dt){
+    const s=this.sim;
     this.kick=Math.max(0,this.kick-dt*6.2);
     const a=grip.t&&grip.mode==='turn'?grip.ang:null;
     if(a!=null&&this.ang!=null){let d=a-this.ang;this.spin+=d-TAU*Math.round(d/TAU);}
@@ -201,6 +204,8 @@ export const G={
     const f=this.cur;
     if(f&&f.done&&!this.leave){this.free();this.leave=f.aid?.17:.34;if(f.aid)shots.again();}
     if(f&&!f.done&&grip.t&&!fits(f))this.free();
+    // 要敲的活：扳手换对、镜头到位就算开始，不用先点一下圈。冻着又收着油时先不咬，手留给换挡。
+    if(f&&!grip.t&&!this.leave&&!f.done&&!f.blind&&this.tool===IW&&f.s.m==='tap'&&fits(f)&&this.host.ready()&&!this.airy&&!(s.ease&&this.rule.block(f)))this.hud.hit(f);
     if(this.leave&&(this.leave-=dt)<=0){
       this.leave=0;this.cur=null;this.go(.43);
     }
@@ -215,7 +220,7 @@ export const G={
   mist(dt,ds){
     const s=this.sim,F=this.fog;
     const exposed=this.faults.filter(f=>!f.blind&&!f.done);
-    if(s.surge>1||exposed.some(f=>f.wet&&f.st===0&&f.t<2.4))this.mistT=1.51;
+    if(!this.rule?.dry&&(s.surge>1||exposed.some(f=>f.wet&&f.st===0&&f.t<2.4)))this.mistT=1.51;
     this.mistT=Math.max(0,this.mistT-ds);
     F.step(ds,this.mistT>0,exposed);F.pull(dt,!this.scanning);
     if(this.held&&this.tool===PU){const a=this.scr(this.held.a());F.wipe(a.x,a.y,dt);}
@@ -262,6 +267,7 @@ export const G={
     }
     this.rule.overdue=Math.min(4,late);
     if(ds>0){this.rule.step(ds);s.step(ds,drag,fire,Math.min(.93,.93*work/this.count));}
+    else this.rule.still?.(dt);
     shots.step(dt);
     // 镜头转到进气口时改用左侧的副注油口，续命针也必须点真实可见的工位。
     if(shots.aid&&shots.aid!==this.cur){
@@ -276,8 +282,10 @@ export const G={
       this.yell(this.rule.recovering?'又熄火了！':this.rule.burst||'过热！红线前减速！','panic');
     }else if(s.heat>=RED&&!this.warn&&!s.ease&&!s.breakout&&this.rule.want){
       A.low();this.warn=true;
-      if(!this.rule.lure&&!this.hud.les&&this.hud.sayT<=0)this.yell('点减速！','alert');
+      if(!this.rule.lure&&!this.hud.les&&this.hud.sayT<=0){this.yell('点减速！','alert');this.order=1;}
     }
+    // 喊话跟着状态走：不用减了，或者已经减了，这句马上收回
+    if(this.order&&(s.ease||!this.rule.want)){this.order=0;if(this.hud.pals&&this.hud.e.say.textContent==='点减速！')this.hud.sayT=0;}
     if(s.heat<RED-.08)this.warn=false;
     if(!this.ui.told.boost&&s.ratio<.52&&shots.n===2&&this.port){
       this.ui.tell('boost');this.say('气压枪能打续命针。');this.hud.flash(PU,'ask');
@@ -304,7 +312,7 @@ export const G={
     home(){if(G.cur&&!G.leave){G.free();G.cur=null;G.go(.39);}},
     see(f){
       if(f.blind){G.hud.flash(XR,'ask');if(G.tool===XR)G.pick();}
-      else if(!grip.t&&G.host.ready())G.aim(f);
+      else if (G.hud.canInspect(f)) G.aim(f);
     },
     dial(){G.host.home();},
     at(x,y){

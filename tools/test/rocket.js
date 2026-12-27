@@ -15,7 +15,7 @@ export function drive(p, { way = 'rule', lag = 0, quit = 0, then = 'idle' } = {}
   const one = async () => {
     const locked = h.palBusy || /锁/.test(h.e.pal.textContent); M.leak ||= [];
     if (locked) { M.leak = []; if (rule) return false; const b = (L.d.cards || []).find(c => /包/.test(c.text)); if (!b) return false; const s = G().scr(b.t.a()); await at(p.need(b.t), s.x, s.y); await S(.8); return true; } // 不理规则的：盯着鼓包点，不去松好接头
-    if (rule && /冲掉/.test(L.d.objective || '')) { const v = act().v; if (h.held ? v >= .64 : v < .12) { await S(.25 + lag * .4); await p.flip(); } else await p.step(3); return true; } // 塞住了：看着那一圈，满了就放，空了再憋
+    if (rule && /冲掉/.test(L.d.objective || '')) { const v = act().v; if (h.held ? v >= .98 : v < .2) { await S(.25 + lag * .4); await p.flip(); } else await p.step(3); return true; } // 塞住了：看着键外面那一圈，满了就放，空了再憋
     if (h.held) { // 加着压：看清楚有哪几处
       const R = rings(); if (R.length) { M.seen = (M.seen || 0) + .1; for (const s of R) if (!M.leak.some(q => Math.hypot(q.x - s.x, q.y - s.y) < 30)) M.leak.push({ x: s.x, y: s.y, k: p.need(s.t) }); }
       if (!rule) { if (R.length) { const s = R[(M.i = (M.i || 0) + 1) % R.length]; await at(p.need(s.t), s.x, s.y); await S(.5); if ((M.try = (M.try || 0) + 1) % 7 === 0) { await S(1); await p.flip(); } return true; } await p.step(6); return true; }
@@ -29,7 +29,13 @@ export function drive(p, { way = 'rule', lag = 0, quit = 0, then = 'idle' } = {}
   if (!rule) { const spot = p.spot.bind(p); p.spot = () => { if (ep() !== 2) return spot(); const S = rings().filter(s => !/夹|冻/.test(s.t.label)); return S.find(s => s.top) || S[0]; }; const card = p.card.bind(p); p.card = async () => { if (ep() === 2) { await p.step(6); return; } return card(); }; }
   // 三、四：键什么时候该换，画面上的条和键旁的字说得清（act.want）。修到一半该换了也先放手去换，回来接着修。不理规则的只在头一回教的时候点一下，以后不碰
   const near = p.near.bind(p); p.near = () => near() || rule && ep() > 2 && !!act().want && !h.stuck;
-  const brain = { 1: one, 3: async () => { if (!rule || rings().some(s => s.top) || L.t) return false; await p.step(4); return true; } }; // 都淹着的时候等它露出来
+  // 三：甩主爪。看着白针走进绿格就点「甩爪」，手有早有晚：快手差一成秒，慢手差四成多。不理规则的不碰这个键
+  const shove = async () => {
+    const b = act().beat; if (!b || !rule) return false; if (b.used || b.k > .5 + b.w) { await p.step(4); return true; } if (lag && b.k > .3) { await p.step(6); return true; } /* 慢手看清楚下一荡再点 */
+    const to = .5 + er(lag ? .9 : .24) / b.half; await p.until(() => { const c = act().beat; return !c || c.used || c.k >= to || c.k < b.k - .2; }, 4); const c = act().beat; if (!c || c.used || c.k < b.k - .2) return true;
+    const r = L.rect(h.e.pal.querySelector('.ring')); await p.tap((r.l + r.r) / 2, (r.t + r.b) / 2); return true;
+  };
+  const brain = { 1: one, 3: async () => { if (await shove()) return true; if (!rule || rings().some(s => s.top) || L.t) return false; await p.step(4); return true; } }; // 都淹着的时候等它露出来
   p.story = async () => {
     if (on !== G().ep) { on = G().ep; M = {}; } if (ep() > 2 && act().want && !h.les && !h.calling && !h.one) { if (!rule) return false; if (lag) await p.sec(lag * .6); }
     if (await story()) return true; if (!rule && ep() === 2 && free() && !L.t && rings().length && rings().every(s => /夹|冻/.test(s.t.label))) { await p.step(8); return true; } /* 圈是有的，这只手故意不去夹：等着，别报“找不到地方点” */ const f = brain[ep()]; return f && free() ? await f() : false;

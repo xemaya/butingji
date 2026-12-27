@@ -16,11 +16,58 @@ export function arc(r,R,len,a=0,b=TAU,m=48){
   for(let i=n;i>=0;i--){const t=a+(b-a)*i/n;p.push([r*Math.cos(t),r*Math.sin(t)]);}
   return plate(p,len,0).rotateX(h).rotateZ(h);
 }
+// 同一层岩性在三个方向投影。纹理锁在岩块自身的坐标里，碎石下滑时不会游移。
+let vein;
+function quarry(base){
+  if(!vein){
+    vein=new THREE.TextureLoader().load('assets/tbm/shale.webp');
+    vein.wrapS=vein.wrapT=THREE.RepeatWrapping;vein.anisotropy=2;
+  }
+  base.map=vein;base.roughnessMap=null;base.bumpMap=null;
+  base.customProgramCacheKey=()=> 'quarry-cut';
+  base.onBeforeCompile=sh=>{
+    sh.vertexShader='varying vec3 strata; varying vec3 cutWeight;\n'+sh.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      strata=position*vec3(.47,.69,.52)+position.yzx*vec3(.083,.04,.09);
+      vec3 a=abs(normal);
+      cutWeight=a*a*a*a/(.0001+dot(a*a,a*a));
+    `);
+    sh.fragmentShader='varying vec3 strata; varying vec3 cutWeight;\n'+sh.fragmentShader
+      .replace('#include <map_fragment>',`
+        vec3 coarse=texture2D(map,strata.xy).rgb*cutWeight.z+
+             texture2D(map,strata.yz).rgb*cutWeight.x+
+             texture2D(map,strata.zx).rgb*cutWeight.y;
+        float stone=dot(coarse, vec3(.275,.625,.1));
+        float mica=texture2D(map,strata.zx*2.14+strata.xy*2.34).g;
+        float vein=stone*.82+mica*.18;
+        diffuseColor.rgb*=vec3(.62,.67,.68)*(.26+vein*3.67)*(.32+coarse*2.29);
+      `).replace('#include <normal_fragment_maps>',`
+        #include <normal_fragment_maps>
+        normal=normalize(normal+clamp(vec3(dFdx(vein),dFdy(vein),0.)*2.4,-.23,.23));
+      `).replace('#include <opaque_fragment>',`
+        outgoingLight+=max(vec3(0.),coarse-.24)*vec3(.042,.038,.032);
+        #include <opaque_fragment>
+      `);
+  };
+  return base;
+}
+// 近景岩块的破裂面。位置相同的重复顶点使用同一偏移，避免切面开缝。
+function shard(detail){
+  const g=new THREE.IcosahedronGeometry(1,detail);
+  const a=g.getAttribute('position');
+  for(let i=0;i<a.count;i++){
+    const x=a.getX(i),y=a.getY(i),z=a.getZ(i);
+    const k=.93+.105*Math.sin(5.23*x+6.17*y+4.8*z)+.073*Math.cos(6.37*y-9.88*z);
+    a.setXYZ(i,(x+.139*y)*k,y*k*(1-.17*Math.abs(x)),z*k);
+  }
+  g.computeVertexNormals();return g;
+}
+
 export function paint(m){
   const tint=(src,options={})=>Object.assign(src.clone(),{color:new THREE.Color(0xffffff),vertexColors:true},options);
   return {p:tint(m.enamel,{map:null,roughness:.75,metalness:.32,bumpScale:.045}),s:tint(m.steel,{color:new THREE.Color(.54,.54,.54),roughness:.86,metalness:.51,bumpScale:.1}),
     e:new THREE.MeshBasicMaterial({color:new THREE.Color(.71,.71,.71),vertexColors:true,toneMapped:false}),
-    rock:tint(m.enamel,{roughness:1,metalness:.05,envMapIntensity:.15,bumpScale:.13})};
+    rock:quarry(tint(m.enamel,{roughness:.92,metalness:.05,envMapIntensity:.14}))};
 }
 export class SetOf {
   constructor(p){this.p=p;this.g={};}
@@ -142,7 +189,7 @@ export function tunnel(p,random){
   a.add(0x181919,cube(47,.69,23),0,-2.77,-3,'rock');
   a.add(0x131618,cube(38,.56,9),0,2.89,-4.03,'rock');
   const block=(x,y,z,w,r,d,c,k=0)=>{
-    const g=new THREE.DodecahedronGeometry(1,0);
+    const g=shard(z>-3?1:0);
     g.rotateX(random()*3).rotateY(random()*4).scale(w,r,d);
     a.add(c,g,x,y,z,'rock',0,0,k);
   };
@@ -165,7 +212,7 @@ export function tunnel(p,random){
   return a.finish(false);
 }
 
-// 贯通时的避难舱。先露出缝里一线白光，裂口张开以后才能看见工友和检修灯。
+// 贯通时的避难舱。先露出缝里一线白光，开门后亮起两盏救援灯，广播确认两人脱险。
 export function refuge(p){
   const bay=grp(),a=new SetOf(p);
   a.add(0x1c3337,cube(1.78,2.38,.15),0,0,-.18);
@@ -178,32 +225,41 @@ export function refuge(p){
     a.add(C,cube(1.62,.126,.21),0,s*1.078,.18);
     a.add(0xe1fff9,cube(.91,.056,.065),0,s*.933,.16,'e');
   }
-  a.add(0xffdf7e,cube(.49,.079,.11),0,.80,.09,'e');
-  // 黄帽剪影和挥起的手臂，只有破壁后可见。
-  for(const s of [-1,1]){
-    const x=s*.26,y=s*.064;
-    a.add(0x162b36,face(.127,.12,12),x,y+.126,.16);
-    a.add(Y,new THREE.SphereGeometry(.14,12,6,0,TAU,0,h),x,y+.171,.16);
-    a.add(Y,cyl(.165,.037,18),x,y+.166,.16);
-    a.add(0xfff9c4,face(.036,.035),x,y+.221,.299,'e');
-    a.add(B,cube(.31,.42,.165),x,y-.198,.163);
-    for(const dir of [-1,1]){
-      a.add(B,cube(.119,.53,.124),x+dir*.081,y-.643,.163,'p',0,0,dir*.093);
-      a.add(0xe5a51d,cube(.037,.30,.066),x+dir*.072,y-.172,.248);
-      a.add(0x101a20,cube(.143,.08,.208),x+dir*.113,y-.924,.202);
-    }
-    a.add(Y,cube(.34,.1,.12),x,y-.32,.233);
-    a.add(0x172126,cube(.093,.461,.121),x+s*.204,y-.084,.216,'p',0,0,-.47*s);
-    a.add(0x16191c,cube(.097,.284,.133),x+s*.30,y+.216,.221,'p',0,0,.19*s);
-    a.add(0xd4a76e,face(.058,.12,10),x+s*.272,y+.369,.22);
+  // 舱体坐在轨道底座上，门框两侧的筋板承受土压。
+  a.add(C,cube(1.768,.544,.69),0,-1.357,-.03);
+  a.add(0x4f5e66,cube(1.98,.114,.793),0,-1.612,.039,'s');
+  a.add(B,cube(1.915,.097,.265),0,-1.174,.245);
+  for(const d of [-1,1]){
+    a.add(B,cube(.21,3.15,.39),d*.939,-.112,-.11);
+    a.add(0xaa7928,cube(.045,3.10,.106),d*.923,-.112,.113,'s');
+    for(let i=0;i<7;i++)a.add(A,face(.035,.05,6),d*.978,i*.45-1.504,.127,'s');
+    a.add(Y,cube(.3,.105,.09),d*.655,-1.386,.347);
   }
+  // 避难舱内的双回路呼吸器。雾玻璃遮住后方通道，检修灯提供进深。
+  a.add(B,cube(1.25,1.68,.094),0,0,.086);
+  for(const d of [-1,1]){
+    const x=d*.314;
+    a.add(0x215457,cube(.557,1.52,.06),x,0,.138);
+    a.add(0x081c22,cube(.502,1.46,.057),x,0,.175);
+    a.add(0x997643,cyl(.178,.882,24),x,-.099,.228,'s');
+    a.add(Y,cyl(.168,.733,24),x,-.088,.237);
+    a.add(C,cyl(.09,.199,20),x,.381,.237);
+    a.pipe(0x507979,[[x,.45,.222],[x+d*.112,.499,.20],[x+d*.213,.4,.197],[x+d*.205,-.518,.193]],.026);
+    for(const y of [-.42,-.04,.244]){
+      a.add(0x21343d,cube(.451,.058,.048),x,y,.393);
+      a.add(A,cube(.085,.07,.054),x,y,.399,'s');
+    }
+    for(let i=0;i<3;i++)a.add(0x8bffe2,cube(.38,.032,.037),x,.56+i*.06,.206,'e');
+    a.add(A,cube(.545,.065,.061),x,-.653,.198,'s');
+  }
+  a.add(0x73ffca,cube(.99,.034,.036),0,.823,.155,'e');
   bay.add(a.finish(false));
   bay.position.set(5.09,0,-.66);bay.rotation.y=.43;
   const walls=[];
   for(const s of [-1,1]){
     const b=new SetOf(p);
     for(let i=0;i<6;i++){
-      const g=new THREE.DodecahedronGeometry(1,0);
+      const g=shard(1);
       g.rotateY(i*.81).rotateX(i*.12).scale(.76,.54,.43);
       b.add([0x4a392c,0x44372d,0x342d25][i%3],g,.31*(i%2?1:-1),s*.12+(i-3)*.39,.16,'rock');
     }

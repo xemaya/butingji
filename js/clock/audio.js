@@ -26,6 +26,14 @@ export const S = Object.assign(Object.create(Base), {
     this.tn(64, 0.78, 0.37, 'sine', 43);
     this.nz(0.48, 2050, 1, 0.24, 170, 0, this.T(0.22));
   },
+  salute(i) {
+    // 三条船用不同的汽笛回声回应，不依赖对白。
+    const f=[178,127,149][i];
+    this.nz(.93,642,1.1,.113,225);
+    this.tn(f,.79,.135,'sawtooth',f*.987);
+    this.tn(2.018*f,1.06,.103,'sine',2*f);
+    this.tn(.99*f,1.48,.056,'triangle',.976*f,this.T(.125));
+  },
   clearWater() {
     this.nz(1.13, 820, 0.87, 0.36, 210);
     this.ring(

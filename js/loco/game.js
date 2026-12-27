@@ -52,7 +52,13 @@ export const G={
         V(0,L.boreY,L.boreZ),3.21,.66,V(0,.036,1));
     }
     const floor=this.hud.box.solid[3].t;
-    if(this.state==='win'&&this.part>=3){
+    if((this.state==='win'&&this.part>=3) || (this.part===4&&this.sim.lastSpan!=null)){
+      // 车头过桥后退到全列机位。只换镜头，不改压力或余下距离。
+      if(this.state==='play'){
+        const wide=clamp(1-this.sim.lastSpan/22);
+        return this.fit({l:this.w*.074,r:this.w*.935,t:this.h*.16,b:Math.min(this.h*.805,floor+7)},
+          V(.235-3.23*wide,.14,.49-.46*wide),lerp(L.half[0],10.12,wide),lerp(L.half[1],2.56,wide),V(.116+.078*wide,.122,1));
+      }
       return this.fit({l:this.w*.042,r:this.w*.954,t:this.h*.13,b:this.h*.841},
         V(-3.03,.132,.02),10.12,2.56,V(.193,.147,1));
     }
@@ -72,8 +78,12 @@ export const G={
     c.aspect=this.w/this.h;c.position.copy(s.at).addScaledVector(s.n.clone().normalize(),s.d);
     c.lookAt(s.at);
     // 入弯时地平线向外斜，咬住零件或拿探针时机位保持稳定。
-    if(!this.over&&!this.cur&&!this.scanning&&this.sim.route.bank)
-      c.rotateZ(this.sim.route.bank*.095);
+    if(!this.over&&!this.cur&&!this.scanning){
+      const s=this.sim;
+      const slope=s.ep===4 ? s.stage===4||s.stage===5&&s.crest>0?-.053 : s.stage===5?.035 : 0 : 0;
+      this.grade=lerp(this.grade||0,slope,1-Math.exp(-3.6*dt));
+      c.rotateZ((s.route.bank||0)*.095+this.grade*(1-this.near));
+    }
     c.setViewOffset(this.w,this.h,this.w/2-s.x,this.h/2-s.y,this.w,this.h);c.updateMatrixWorld();
   },
 
@@ -81,11 +91,11 @@ export const G={
     this.free();this.hud.cancel();this.faults.forEach(f=>f.gone&&f.gone());
     this.body.reset();this.fx.a.length=0;this.fog.clear();A.quiet();shots.start(PORT,2);
     Object.assign(this,{hard:!!hard,paused:false,sim:new Sim(hard,episode('loco')),faults:[],cur:null,reveal:null,found:false,got:null,
-      edge:0,spin:0,kick:0,ang:null,leave:0,fl:1,bk:null,warn:false,swing:0,miss:0,combo:0,maxC:0,score:0,tally:[0,0,0,0,0],
+      grade:0,edge:0,spin:0,kick:0,ang:null,leave:0,fl:1,bk:null,warn:false,swing:0,miss:0,combo:0,maxC:0,score:0,tally:[0,0,0,0,0],
       end:0,time:0,res:null,wait:null,run:mission(),used:0,lastFix:-100,lastTool:-1,linkCount:0,qs:[],steamT:0,fire:false,portT:0});
   },
   start(hard){
-    this.reset(hard);this.hud.start(hard);this.state='play';this.go(1.2);
+    this.reset(hard);this.hud.start(hard);this.steamCue=0;this.state='play';this.go(1.2);
     const key='dispatch-call-'+this.part;
     if(!this.ui.told[key])this.hud.call(scripts[this.part].opening,()=>this.ui.tell(key));
   },
@@ -96,6 +106,19 @@ export const G={
     A.radio();return f;
   },
   yell(text,mood='calm'){this.hud.say(text,mood,'partner');},
+  syncSteamHint(){
+    const h=this.hud,s=this.sim;
+    const word=h.pals?h.e.say.textContent:'';
+    // 气泡寿命可以比一次换档长。采样汽压后检查一次，点击后也立刻收回旧口令。
+    if(h.sayT>0 && word && (s.release&&/点放汽|黄标到了，放汽|红线前放汽/.test(word) ||
+      !s.release&&word.includes('点蓄汽') || !s.route.job&&word.includes('黄标到了'))) h.sayT=0;
+    if(!s.release || !s.want || s.dump || s.route.job){this.steamCue=0;return;}
+    if(!this.steamCue && !h.calling && !h.les && h.sayT<=0 && s.ep===4 &&
+       (s.lastSpan!=null||s.stage>=4)){
+      this.steamCue=1;
+      this.yell(s.lastSpan!=null?'点蓄汽，拉车尾过桥！':'汽压低了，点蓄汽！','alert');
+    }
+  },
   say(text,mood){if(!this.hud.les&&!this.hud.calling)this.hud.say(text,mood);},
   win(){
     this.sim.progress=1;this.finish('win');const s=this.sim;
@@ -103,7 +126,7 @@ export const G={
     const q=this.qs.reduce((a,[k,w])=>a+grade[k]*w,0)/weight;
     const v=q*.58+clamp(s.low/(s.start*(this.hard?.26:.55)))*.22+.12*clamp(1-s.boils/2)+.08*clamp(1-s.early/3.5-s.route.errors*.34);
     const cuts=[.92,.80,.64];
-    const note=why(this.qs,v,.58,cuts,`最险离火线 ${Math.round(s.low)} 米`,s.boils?'少爆一次管':s.route.errors?['','看准手灯','进弯前减速','对准停车区'][s.ep]:'离火线再远些');
+    const note=why(this.qs,v,.58,cuts,`最险离火线 ${Math.round(s.low)} 米`,s.boils?'少爆一次管':s.route.errors?['','看准绿灯','进弯前减速','对准停车区'][s.ep]:'离火线再远些');
     A.win();this.score+=Math.round(s.v)*6;
     this.res={rank:v>=cuts[0]?'S':v>=cuts[1]?'A':v>=cuts[2]?'B':'C',score:this.score,low:s.low,boils:s.boils,
       episode:s.ep,signals:s.route.signals,bends:s.route.turns,stops:s.route.stops,boarded:s.route.boarded,errors:s.route.errors,lead:s.v,vent:s.ventTime,time:this.time,maxC:this.maxC,tally:this.tally,links:this.linkCount,miss:this.miss,note};
@@ -224,9 +247,9 @@ export const G={
         A.clang(.7);this.hud.buzz([12,51,18]);
       }else if(e==='slip'||e==='past'||e==='late'){
         this.combo=0;this.miss++;A.slip();this.hud.buzz([37,35,55]);
-        this.yell(e==='late'?'手灯灭了，再来！':e==='past'?'越线了，往回退！':'车轮打滑了！','panic');
+        this.yell(e==='late'?'绿灯灭了，再来！':e==='past'?'越线了，往回退！':'车轮打滑了！','panic');
       }else if(e==='retry'){
-        A.valve(false);this.yell('再来，盯住黄标！','alert');
+        A.valve(false);this.yell('再来，盯住右上的黄线！','alert');
       }else if(e==='short')this.yell('早了，往前挪！','alert');
       else if(e==='curveDone'){A.seat();this.hud.buzz(19);}
       else if(e==='stop'){
@@ -293,6 +316,7 @@ export const G={
       if(!this.hud.les&&this.hud.sayT<=0)this.yell('点放汽！','panic');
     }
     if(s.press<RED-.07)this.warn=false;
+    this.syncSteamHint();
     if(!s.route.job&&!this.ui.told.boost&&s.ratio<.53&&shots.n===2&&this.port){
       this.ui.tell('boost');this.say('气压枪能打续命针。');this.hud.flash(PU,'ask');
     }
@@ -318,7 +342,7 @@ export const G={
     home(){if(G.cur&&!G.leave&&!G.reveal){G.free();G.cur=null;G.go(.39);}},
     see(f){
       if(f.blind){G.hud.flash(XR,'ask');if(G.tool===XR)G.pick();}
-      else if(!grip.t&&G.host.ready())G.aim(f);
+      else if (G.hud.canInspect(f)) G.aim(f);
     },
     dial(){G.host.home();},
     at(x,y){
@@ -327,7 +351,7 @@ export const G={
       return false;
     },
     act(on){
-      G.sim.handle(on);A.valve(on);
+      G.sim.handle(on);G.syncSteamHint();A.valve(on);
       if(G.sim.dump && G.sim.crest<=0 && on && !G.sim.empty) G.yell('等表归零，别切回！','alert');
     },
     picked:()=>G.pick(),repick:k=>{if(k===XR)G.pick();},
