@@ -9,12 +9,12 @@
 //   顺序就是故事的顺序，见 docs/story.md
 //   act    机器自己特有的临时按钮用的词，没有就不写；主界面不用它，tools/check.py 查用词时认这里
 export const MACHINES = [
-  { id: 'engine', name: '星形发动机', line: '雷雨里气缸接连熄火，再停就要坠机。', color: '#b4bd49', still: 'assets/cards/engine-wide.webp', page: 'engine.html', best: ['best'] },
-  { id: 'sub', name: '深潜器', line: '五个舱接连进水，还在往下沉。', color: '#eab243', still: 'assets/cards/sub-wide.webp', page: 'sub.html', act: ['封舱'], best: ['best.sub', 'sub.best'] }, // 后一个是它单独试玩时存的
-  { id: 'v8', name: 'V8发动机', line: '渡鸦追上来了，水温压不住。', color: '#e2683f', still: 'assets/cards/v8-wide.webp', page: 'v8.html', act: ['加速', '减速'] },
-  { id: 'vault', name: '金库门', line: '小野被锁在金库里，气不多了。', color: '#8fc48a', still: 'assets/cards/vault-wide.webp', page: 'vault.html', act: ['省气', '别抖'] },
-  { id: 'cipher', name: '密码破译机', line: '天亮密码就换了，它不能停。', color: '#a9a4dc', still: 'assets/cards/cipher-wide.webp', page: 'cipher.html', act: ['快转', '慢转'] },
-  { id: 'loco', name: '蒸汽机车', line: '汽压要爆表，山火紧追车尾。', color: '#e4904f', still: 'assets/cards/loco-wide.webp', page: 'loco.html', act: ['蓄汽','放汽'] },
-  { id: 'clock', name: '航海钟', line: '钟差了一拍，船正冲向暗礁。', color: '#68c2b5', still: 'assets/cards/clock-wide.webp', page: 'clock.html', act: ['稳舵','放舵'] },
-  { id: 'rocket', name: '火箭发动机', line: '点着了就不能关，喷管快烧穿了。', color: '#8cc4dc', still: 'assets/cards/rocket-wide.webp', page: 'rocket.html', act: ['降温', '省油', '关火'] },
+  { id: 'engine', name: '星形发动机', line: '修好九个气缸，飞过前面的山。', color: '#b4bd49', still: 'assets/cards/engine-wide.webp', page: 'engine.html', best: ['best'] },
+  { id: 'sub', name: '深潜器', line: '堵住漏水，甩掉压载铁浮出海面。', color: '#eab243', still: 'assets/cards/sub-wide.webp', page: 'sub.html', act: ['封舱'], best: ['best.sub', 'sub.best'] }, // 后一个是它单独试玩时存的
+  { id: 'v8', name: 'V8发动机', line: '弯道降温，直道加速，保住领先。', color: '#e2683f', still: 'assets/cards/v8-wide.webp', page: 'v8.html', act: ['加速', '减速'] },
+  { id: 'tbm', name: '盾构机', line: '有人被困，塌方前钻通隧道。', color: '#e2ad43', still: 'assets/cards/tbm-wide.webp', page: 'tbm.html', act: ['推进','排土'] },
+  { id: 'fan', name: '涡扇发动机', line: '只剩一台引擎，别让飞机失速。', color: '#62bcd4', still: 'assets/cards/fan-wide.webp', page: 'fan.html', act: ['加速','减速'] },
+  { id: 'loco', name: '蒸汽机车', line: '控制汽压，赶在山火前过桥。', color: '#e4904f', still: 'assets/cards/loco-wide.webp', page: 'loco.html', act: ['蓄汽','放汽'] },
+  { id: 'clock', name: '航海钟', line: '左右转舵避礁，听准节拍修钟。', color: '#68c2b5', still: 'assets/cards/clock-wide.webp', page: 'clock.html', act: ['左转','右转'] },
+  { id: 'rocket', name: '火箭发动机', line: '看住喷管温度，燃料耗尽前入轨。', color: '#8cc4dc', still: 'assets/cards/rocket-wide.webp', page: 'rocket.html', act: ['降温', '省油', '关火'] },
 ];

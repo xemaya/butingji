@@ -128,7 +128,7 @@ export const G = {
   hints() {
     const s = this.sim, U = this.ui.told, free = this.sayT > 2.5 && !this.hud.les && !this.rv; if (s.fuel < 45 && !this.warned) { this.warned = 1; this.yell(s.v > .85 ? '燃料刚够，别再漏了。' : '燃料快没了！', 'panic'); A.alarm(); } if (this.hard) return;
     if (!U.shot && this.doses === SHOTS && free && !grip.t && !this.cur && this.view === 'all' && !s.off && !s.lean && (s.stuck && s.hot > .94 || s.hot > .95 && !s.cool || this.busy > 2)) { this.ui.tell('shot'); this.say('撑不住就打一针。', 'alert'); this.hud.flash(PU, 'ask'); } // 头一回快撑不住的时候，指一下总加注口
-    if (!U.part && !this.got && !grip.t && this.sayT > 1.2 && this.offer && (this.cur ? this.cur.want : 1)) { this.ui.tell('part'); this.say('新的，用抓钳夹。', 'alert'); }
+    if (!U.part && !this.got && !grip.t && this.sayT > 1.2 && this.offer && (this.cur ? this.cur.want : 1)) { this.ui.tell('part'); this.say('用抓钳点右上角的新件。', 'alert'); }
     if (free && !s.off && !s.lean && !s.stuck && !s.cool && s.hot > .90 && s.t - (this.nag || -30) > 25) { this.nag = s.t; this.yell('喷管要烧穿了，快降温！', 'panic'); }
   },
 

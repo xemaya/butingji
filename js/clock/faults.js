@@ -10,7 +10,7 @@ import { G } from './game.js';
 const TURN = { k: IW, m: 'turn', n: 1.65, h: '顺时针画圈' };
 const SUCK = { k: PU, m: 'pump', dir: 1, oil: 'old', h: '↘' };
 const COLD = { k: LN, m: 'hold', v: 0.68, h: '按住，冻脆' };
-const HIT = { k: IW, m: 'tap', n: 3, h: '听高声，圈合时点' };
+const HIT = { k: IW, m: 'tap', n: 3, h: '圈合拢就敲' };
 const SCAN = { k: XR, m: 'scan', h: '' };
 const xyz = p => V(...p);
 const job = (key, label, load, drift, steps) => ({ key, label, load, drift, steps, pos: L[key] ? xyz(L[key]) : null });
@@ -158,7 +158,7 @@ export class Dust extends Fault {
 }
 
 // 三次冲击只接受回摆时刻。第一声高，半圈后低。快速重复触碰同一齿只判第一次。
-// 高低高的最后一对需要相连。错过最后一下时由低声重接，不扣之前抢回的船距。
+// 标准收尾保留前两拍，等下次合圈补最后一下。严苛的最后两拍要求相连。
 class Beat extends Fault {
   get beat() { return this.s?.m === 'tap'; }
   constructor(o, low = false) {
@@ -185,8 +185,9 @@ class Beat extends Fault {
     const slot = Math.round(G.turn - this.target) + this.target;
     if (G.turn < this.lock || slot === this.lastSlot) return false;
     this.lastSlot = slot;
+    const final = this.key === 'Prime' && this.n === 2 && !G.hard;
     const late = this.late(),
-      grade = G.sim.tap(late, this.n >= this.furthest);
+      grade = G.sim.tap(late, this.n >= this.furthest, final && this.missedLast);
     G.kick = 1;
     G.spin += 0.8;
     if (!grade) {
@@ -194,7 +195,8 @@ class Beat extends Fault {
       this.lock = G.turn + 0.24;
       this.bad = Math.min(2, this.bad + 1);
       A.slip();
-      G.note(G.sim.rattle ? '等下拍' : late < 0 ? '早了' : '晚了', this.hole(), 1);
+      if (final) this.missedLast = true;
+      G.note(final ? '再补一下' : G.sim.rattle ? '等合圈' : late < 0 ? '早了' : '晚了', this.hole(), 1);
       return false;
     }
     const count = this.s.n;
@@ -225,7 +227,7 @@ class Beat extends Fault {
 }
 export class Pin extends Beat {
   constructor(low = false) {
-    super(job('Pin', low ? '摆轮抢拍' : '摆轮落后', 1.95, low ? 0.073 : -0.064, [low ? { ...HIT, h: '听低声，圈合时点' } : HIT]), low);
+    super(job('Pin', low ? '摆轮抢拍' : '摆轮落后', 1.95, low ? 0.073 : -0.064, [HIT]), low);
   }
   born() {
     tint(G.body.Pin, 0.49);
@@ -245,7 +247,7 @@ export class Prime extends Beat {
     super(
       job('Prime', '给钟上弦', 2.21, -0.053, [
         { ...TURN, h: '顺时针上弦' },
-        { ...HIT, h: '高、低、高' },
+        HIT,
       ])
     );
   }
@@ -262,25 +264,28 @@ export class Prime extends Beat {
     G.leg = 6;
     G.sim.waveHit(-0.82);
     this.label = '接回三拍';
-    G.yell('高、低、高！', 'panic');
+    G.yell('最后三拍，跟紧！', 'panic');
   }
   upd(dt) {
     super.upd(dt);
     if (!this.done && this.n === 2 && G.turn > this.until) {
-      this.n = 1;
-      this.p = 1 / 3;
-      this.target = 0.5;
-      this.bad = Math.min(2, this.bad + 1);
-      G.note('连点低、高', this.a());
+      this.until = Infinity;
+      if (G.hard) {
+        this.n = 1;
+        this.p = 1 / 3;
+        this.target = 0.5;
+        this.bad = Math.min(2, this.bad + 1);
+        G.note('连敲两拍', this.a());
+      } else if (!this.missedLast) G.note('再补一下', this.a());
     }
   }
   hint() {
-    return this.st ? [IW, this.n === 1 ? '接低声' : this.n === 2 ? '马上接高声' : '高、低、高'] : super.hint();
+    return this.st ? [IW, this.n === 2 ? '合圈再敲一下' : '圈合拢就敲'] : super.hint();
   }
 }
 export class Block extends Beat {
   constructor() {
-    super(job('Block', '轴承积盐', 1.51, 0.054, [COLD, { ...HIT, h: '高声时敲碎' }]));
+    super(job('Block', '轴承积盐', 1.51, 0.054, [COLD, { ...HIT, h: '合圈敲碎' }]));
   }
   born() {
     const o = G.body.Block;
@@ -305,7 +310,7 @@ export class Block extends Beat {
 // 卡簧冻硬后还得等摆轮松开。先在宽松的半拍上夹稳，抬手前卡簧不会反弹。
 export class Catch extends Fault {
   constructor() {
-    super(job('Catch', '卡簧压住了', 1.75, -0.059, [COLD, { k: GR, m: 'pull', d: 82, h: '高声时夹出' }]));
+    super(job('Catch', '卡簧压住了', 1.75, -0.059, [COLD, { k: GR, m: 'pull', d: 82, h: '变蓝就拖出' }]));
   }
   born() {
     G.body.Catch.visible = true;
@@ -388,7 +393,7 @@ class Clutch extends Beat {
       slot,
       pos,
       blind: 1,
-      label: ring ? '听见两声答' : '钟慢了半拍',
+      label: ring ? '齿轮倒转' : '齿轮不动',
       load: ring ? 2.87 : 1.83,
       drift: ring ? 0.079 : -0.074,
       steps: ring
@@ -398,7 +403,7 @@ class Clutch extends Beat {
             { k: TO, m: 'trace', v: 17, fire: 1, h: '沿线切断销子' },
             { k: GR, m: 'pull', d: 83, h: '夹出铜圈' },
           ]
-        : [SCAN, COLD, { ...HIT, n: 2, h: '高声敲掉卡齿' }],
+        : [SCAN, COLD, { ...HIT, n: 2, h: '圈合拢就敲' }],
     });
     this.x = new Xray(this, {
       kind: this.key,

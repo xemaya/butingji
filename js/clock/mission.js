@@ -8,6 +8,7 @@ const say = (s, m) => G.yell(s, m),
   one = K => G.add(new K());
 const photo = 'assets/engine/chart.webp';
 
+export const JOBS = 22;
 export function* mission() {
   const hard = G.hard,
     s = G.sim;
@@ -27,12 +28,11 @@ export function* mission() {
     yield 0.1;
   }
   G.steer = true;
-  if (!hard && !G.ui.told.course) {
-    s.delta = 0.84;
-    yield 0.85;
-    G.hud.lesson({ text: '左手点稳舵，右手可以接着修', done: () => s.err < 0.15, after: '船回正了。看到箭头，点放舵' });
-    yield () => !G.hud.les;
-    G.ui.tell('course');
+  if (!hard && !G.ui.told.helm) {
+    s.teach();
+    yield () => !s.lesson;
+    G.ui.tell('helm');
+    say('一边修钟，一边转舵。', 'joy');
   }
   yield 1.1;
   one(Nut);
@@ -44,7 +44,7 @@ export function* mission() {
   yield idle;
   yield 1.2;
   one(Pin);
-  say('跟高声，敲三拍。');
+  say('一拍一下，共三拍。');
   yield idle;
   yield 1.38;
   s.waveHit(0.72);
@@ -65,7 +65,7 @@ export function* mission() {
   say('右轴上全是盐。');
   yield idle;
   yield 1.45;
-  say('还慢。听里面！');
+  say('探针找不转的轮！');
   const odd = Math.floor(Math.random() * 4);
   G.add(new Jam(odd));
   yield idle;
@@ -92,7 +92,7 @@ export function* mission() {
   yield idle;
   yield 1.18;
   one(Counter);
-  say('快了！换低声敲。');
+  say('换拍了！看圈敲。');
   yield idle;
   yield 1.45;
   one(Flux);
@@ -100,12 +100,12 @@ export function* mission() {
   yield idle;
   yield 1.32;
 
-  // 三处一起来，右手接着修，左手择机换舵。
+  // 三处一起来，右手接着修，左手随弯道打舵。
   G.leg = 4;
   s.narrows(255);
   s.waveHit(-0.92);
   A.rocks();
-  say('左边有礁！', 'panic');
+  say('礁缝里有横浪！', 'panic');
   one(Nut);
   yield 1.48;
   one(Cup);
@@ -134,15 +134,16 @@ export function* mission() {
   say('只够过一条船！', 'panic');
   A.rocks();
   yield 2.1;
-  say('怎么有两声答？', 'panic');
+  say('有个齿轮在倒转！', 'panic');
   G.add(new Ring((odd + 1 + Math.floor(Math.random() * 3)) % 4));
   yield idle;
-  say('没声了！快上弦。', 'panic');
+  say('钟停了！快上弦。', 'panic');
   one(Prime);
   yield idle;
   // 第六段由上弦完成那一下触发，冲击扳手留在原地接回高、低、高。
+  G.hud.clearHelm();
   G.steer = false;
-  s.delta = 0;
+  s.clear = true;
   s.recover(22);
   A.clearWater();
   yield 1.15;

@@ -1,3 +1,4 @@
+@import url('./practice.css');
 /* 操作界面的样式，所有机器共用，配 js/hud.js。类名都以 h- 开头，不会和机器自己的样式撞。
    先按手机横屏排（高度不到 480），再放大到电脑。安全边距 --st --sr --sb --sl 由外壳写在根元素上 */
 :root{--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
@@ -57,12 +58,36 @@
 /* 第一次教：别处都压暗，只剩这个人 */
 .h-veil{position:absolute;inset:0;z-index:3;background:rgba(3,7,8,.7);display:flex;align-items:flex-end;padding:0 0 calc(40px + var(--sb)*.6) calc(116px + var(--sl));font-size:24px;font-weight:900;transition:opacity .2s}.hud.on .h-veil:not(.off){pointer-events:auto}.les .h-pal:not(.on)::before,.les2 .h-pal.flip.on::before,.h-pal.once::before,.h-pal.ask:not(.stuck)::before{content:"";position:absolute;left:0;top:0;width:var(--d);height:var(--d);border-radius:50%;border:4px solid var(--bone);animation:h-ping 1s infinite ease-out}@keyframes h-ping{to{transform:scale(1.6);opacity:0}}.les .h-rail,.les .h-cards,.les .h-mate{opacity:0;transition:opacity .2s}.held .h-veil{background:rgba(3,7,8,.18);text-shadow:0 2px 10px #000,0 0 3px #000}.h-veil{transition:opacity .2s,background .25s}.left .h-veil{justify-content:flex-end;padding:0 calc(116px + var(--sr)) calc(40px + var(--sb)*.6) 0}
 /* 右下：小机器人端着新零件，拿钳子点。夹走以后盘子空着 */
-.hud .h-part{--d:74px;--f:78px;position:absolute;right:calc(14px + var(--sr));bottom:calc(12px + var(--sb)*.6);width:88px;height:calc(var(--d) + var(--f) - 16px);z-index:3;transition:opacity .2s,transform .3s cubic-bezier(.2,1.4,.4,1)}.hud .h-part.off{transform:translateX(130px)}.h-part::after{content:"";position:absolute;inset:-4px -14px -12px -12px}
-.h-part .face{position:absolute;left:50%;top:0;width:var(--f);height:var(--f);margin-left:calc(var(--f)/-2)}.h-part .plate{position:absolute;left:50%;bottom:10px;width:var(--d);height:var(--d);margin-left:calc(var(--d)/-2);border-radius:50%;background:radial-gradient(circle at 40% 32%,#fffdf0,#d3d0bd);box-shadow:0 0 0 3px rgba(10,16,15,.8),0 6px 16px rgba(0,0,0,.45);animation:h-give .7s infinite alternate ease-in-out}.h-part .plate img{position:absolute;inset:7px;width:calc(100% - 14px);height:calc(100% - 14px);object-fit:contain;filter:drop-shadow(0 3px 3px rgba(0,0,0,.35))}@keyframes h-give{to{transform:translateY(-5px)}}
-.h-part b{position:absolute;left:50%;bottom:0;transform:translateX(-50%);padding:3px 9px 4px;border-radius:5px;background:var(--key);color:var(--ink);font-weight:900;font-size:15px;line-height:1.15;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,.45)}
-.h-part.empty .plate{background:rgba(12,20,19,.55);animation:none}.h-part.empty .plate img{filter:brightness(0) opacity(.45)}.h-part.empty b{opacity:0}.h-part.no{animation:h-no .42s}.bite .h-part{opacity:0;pointer-events:none!important}
-.h-part:not(.empty) .plate::before{content:"";position:absolute;inset:0;border-radius:50%;border:4px solid var(--bone);animation:h-ping 1s infinite ease-out}.h-mate.by{position:absolute;right:calc(14px + var(--sr));bottom:calc(158px + var(--sb)*.6);width:max-content;max-width:158px;z-index:3}.h-mate.by .h-face{display:none}.left .h-mate.by{right:auto;left:calc(14px + var(--sl))}
-.left .h-part{right:auto;left:calc(14px + var(--sl))}.hud.left .h-part.off{transform:translateX(-130px)}
+/* 在暂停键下方留出一条专用的递件区，换手时它也不换边。 */
+.hud .h-part{--d:54px;--f:44px;position:absolute;right:calc(7px + var(--sr));top:calc(80px + var(--st));width:54px;height:95px;z-index:3;transition:opacity .14s,transform .2s ease-out}
+.hud .h-part.off{transform:translateY(-5px)}
+/* 递件时暂停热区不向下延伸。上沿留一段空隙，拇指轻微偏上也不会暂停。 */
+.hud.delivering .h-pz::after{bottom:0}
+.hud.delivering .h-part::after{content:"";position:absolute;inset:-6px -3px -3px -3px}
+.hud.resting{opacity:0;visibility:hidden;transition:none}
+.hud.resting button,.hud.resting .h-mini{pointer-events:none}
+.h-cards[data-guide]::after{content:attr(data-guide);display:flex;align-items:center;min-height:32px;padding:0 11px;background:#102523ef;border:1px solid #f8cf74a8;color:#ffe097;white-space:nowrap;border-radius:5px;font-size:14px;line-height:1.18}
+.h-part .face,.h-part .plate{position:absolute;left:50%;pointer-events:none}
+.h-part .face{top:-5px;width:var(--f);height:var(--f);margin-left:calc(var(--f)/-2)}
+.h-part .plate{bottom:9px;width:var(--d);height:var(--d);margin-left:calc(var(--d)/-2);border-radius:8px;background:linear-gradient(155deg,#fefdf1,#b5c9c2);box-shadow:0 0 0 2px #16231e,0 0 0 3px #b0beb6,0 4px 8px #040b08a6}
+.h-part .plate img{position:absolute;inset:4px 4px 8px;width:calc(100% - 8px);height:calc(100% - 12px);object-fit:contain;filter:drop-shadow(0 2px 2px #0006)}
+.h-part b{position:absolute;left:50%;bottom:0;transform:translateX(-50%);padding:2px 4px 3px;border-radius:3px;background:#ffcc72;color:#191c17;font-weight:850;font-size:13px;line-height:1.18;white-space:nowrap;box-shadow:0 2px 5px #0007;pointer-events:none}
+.h-part.no{animation:h-no .42s}
+.hud .h-part.empty,.hud.bite .h-part{opacity:0;pointer-events:none!important;visibility:hidden}
+.hud .h-part:not(.empty) .plate::before{content:"";position:absolute;inset:-3px;border:2px solid #ffd272;border-radius:10px;animation:h-part-in 1s ease-out infinite}
+@keyframes h-part-in{to{transform:scale(1.16);opacity:0}}
+.hud.delivering .h-mate .h-face{display:none}
+.hud.delivering.left .h-say{right:calc(83px + var(--sr))}
+@media(max-height:329px){
+  .hud .h-part{top:calc(76px + var(--st));height:82px;--f:34px;--d:50px}
+  .hud.delivering.left .h-tip{right:calc(79px + var(--sr))}
+}
+@media(min-height:480px){
+  .hud .h-part{top:calc(max(114px,var(--mh,0px)*1.6 + 19px) + var(--st));height:122px;--f:57px;--d:68px;width:70px;right:calc(14px + var(--sr))}
+  .hud .h-part b{font-size:16px}
+  .hud.delivering.left .h-say{right:calc(94px + var(--sr))}
+  .h-tool .bit{width:40px;height:40px}
+}
 .h-tool .bit{left:auto;right:1px;top:-9px;width:30px;height:30px;margin:0;border-radius:50%;background:#f1eedd;box-shadow:0 0 0 2px var(--key),0 3px 8px rgba(0,0,0,.5);object-fit:contain;padding:3px}.h-tool .bit.gone{display:none}
 .h-num.drop b{color:var(--red)}.h-num.drop i{--c:var(--red)}.h-num.drop em{color:var(--red)}
 /* 看穿：找到不对劲的那个 */
@@ -92,9 +117,7 @@
 @media (prefers-reduced-motion:reduce){.hud *,.h-page *{animation-duration:.01s!important;animation-iteration-count:1!important}}
 /* 来电里的配图：一张旧照片 */
 .h-call .photo{position:absolute;left:50%;top:calc(12px + var(--st));box-sizing:border-box;width:auto;height:min(59%,calc(100% - 130px - var(--st) - var(--sb)));max-width:62%;border-radius:2px;transform:translateX(-50%) rotate(-1.6deg);border:7px solid #ece4cd;border-bottom-width:20px;box-shadow:0 14px 34px rgba(0,0,0,.6);object-fit:cover;animation:h-in .3s}.h-call .photo.gone{display:none}
-@media (max-height:329px){.hud .h-part{--d:62px;--f:62px;width:76px}.h-mate.by{bottom:calc(126px + var(--sb)*.6)}.tip:not(.left) .h-mate.by{margin-top:0}.h-part b{font-size:14px}}
-@media (max-height:329px){.hud .h-pal{--d:62px}.h-pal b{font-size:14px}.h-say{bottom:calc(94px + var(--sb)*.6);max-width:236px;font-size:14px}.tip:not(.left) .h-mate:not(.by) .h-face{display:none}.h-veil{padding-left:calc(98px + var(--sl));font-size:21px}.h-call .who{width:84px;height:84px}.h-call{font-size:19px}.h-find{width:84px;height:84px}}
-@media (min-height:480px){.h-mate.by{bottom:calc(236px + var(--sb)*.6);max-width:250px}.hud .h-part{--d:112px;--f:116px;width:132px;right:calc(22px + var(--sr))}.h-part b{font-size:18px}.h-tool .bit{width:40px;height:40px}}
+@media (max-height:329px){.hud .h-pal{--d:62px}.h-pal b{font-size:14px}.h-say{bottom:calc(94px + var(--sb)*.6);max-width:236px;font-size:14px}.tip:not(.left) .h-mate .h-face{display:none}.h-veil{padding-left:calc(98px + var(--sl));font-size:21px}.h-call .who{width:84px;height:84px}.h-call{font-size:19px}.h-find{width:84px;height:84px}}
 @media (min-height:480px){.hud .h-pal{--d:112px}.h-pal b{font-size:20px}.h-say{bottom:calc(156px + var(--sb));max-width:260px;font-size:17px}.h-veil{padding:0 0 calc(60px + var(--sb)) calc(164px + var(--sl));font-size:32px}.h-ask{font-size:26px}.h-call{font-size:28px;gap:22px;padding-bottom:calc(36px + var(--sb))}.h-call .who{width:150px;height:150px}.h-call b{font-size:18px}.h-find{width:150px;height:150px}}
 
 /* 小屏拇指换边时，在手势提示与人物之间给双行对话留出空间。 */
@@ -133,3 +156,48 @@
 @media(max-height:300px){.h-page[aria-label="暂停"]{gap:12px}.h-reminder{gap:.34em}.h-reminder small{max-width:88vw}}
 /* 跳过来电或键盘聚焦边缘控件时，浏览器不应横向滚动整张舞台。 */
 @supports (overflow:clip){body #app{overflow:clip}}
+
+/* 主数字与本关进度分开。第一行读风险，第二行读现在走到了哪里。 */
+.h-num.guided{display:flex;align-items:baseline;gap:4px;padding-bottom:0;height:51px;line-height:1}
+.h-num.guided .h-measure{font:700 13px/1 var(--body);color:#e0e5d8}
+.h-num.guided .h-measure:empty{display:none}
+.h-num.guided>b{font-size:27px;letter-spacing:-.045em}
+.h-num.guided>span{font-size:12px;margin-left:0}
+.h-num.guided>em{font-size:12px;margin-left:auto}
+.h-num.guided>i{height:4px;bottom:19px}
+.h-course{position:absolute;bottom:0;left:0;right:0;display:flex;gap:6px;align-items:center;height:16px;color:#e9efdf;font:650 12px/1.04 var(--body);letter-spacing:.02em}
+.h-course u{flex:1;display:block;height:5px;background:linear-gradient(#a5e2d2,#a5e2d2) 0/var(--travel,0%) 100% no-repeat,#42534f}
+.h-course:not(.distance) u{mask:repeating-linear-gradient(90deg,black 0 calc(100% / var(--stages) - 2px),transparent 0 calc(100% / var(--stages)))}
+.h-course strong{font-weight:700}
+.h-course small{font:700 12px/1 var(--num);font-variant-numeric:tabular-nums;color:#b6eddd}
+.h-pal .h-condition{position:absolute;left:calc(100% + 5px);bottom:17px;background:#10201bea;padding:2px 5px 3px;color:#fff4d9;font-weight:800;font-size:12px;border-radius:3px;line-height:1.1;white-space:nowrap;pointer-events:none}
+.h-condition:empty{display:none}
+.left .h-pal .h-condition{left:auto;right:calc(100% + 5px)}
+@media(max-width:722px){
+  .h-pal .h-condition{max-width:29px;line-height:1.2;padding:2px;white-space:normal}
+}
+@media(min-height:480px) and (max-width:940px){
+  .h-pal .h-condition{bottom:63px;left:100%}
+}
+.hud[data-machine="tbm"] .h-pal:not(.on) b::before{content:"← ";font-weight:900}
+.hud[data-machine="tbm"] .h-pal.on b::after{content:" →";font-weight:900}
+.hud[data-machine="tbm"] .h-pal.on.return-now b::after{position:static;border:0;filter:none;margin:0}
+.hud[data-machine="tbm"] .h-pal.on.return-now b::before{content:none}
+.h-pal.dual-hot{--c:var(--red)}
+.h-pal.dual-hot b,.h-pal.recommend b{background:#ff754c;color:#210f08}
+.h-pal.dual-hot .ring,.h-pal.recommend .ring{box-shadow:0 0 0 2px #ff8e5c}
+.hud .h-part:not(.empty):not(.off):active .plate{transform:scale(.95)}
+@media(max-height:329px){.h-pal .h-condition{bottom:16px;font-size:11px}}
+@media(min-height:480px){
+  .h-num.guided{height:68px;gap:6px}
+  .h-num.guided>b{font-size:36px}
+  .h-num.guided .h-measure,.h-num.guided>span,.h-num.guided>em,.h-course,.h-course small{font-size:16px}
+  .h-num.guided>i{height:6px;bottom:25px}
+  .h-course{height:20px}
+  .h-pal .h-condition{font-size:15px;bottom:27px}
+}
+
+.h-page .learn-tools{height:46px;font-size:15px;padding:0 16px}
+.h-page .h-reminder small{max-width:min(87vw,630px);text-align:center;line-height:1.36;text-wrap:balance}
+.h-page[aria-label="暂停"]{background:rgba(4,12,11,.82);backdrop-filter:blur(5px)}
+@media(max-height:310px){.h-page[aria-label="暂停"] .h-row button{height:42px}}

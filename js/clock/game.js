@@ -3,7 +3,7 @@ import { V, TAU, clamp, lerp, sm } from '../kit.js';
 import { S as A } from './audio.js';
 import { L } from './layout.js';
 import { Sim, START, WARN } from './sim.js';
-import { mission } from './mission.js';
+import { JOBS, mission } from './mission.js';
 import { grip, flat, size, close, PUMP } from './bite.js';
 import { XR, PU } from './tools.js';
 import { wire, fits, begin, offer, takePart, givePart, shots, far, lit } from '../chain.js';
@@ -127,6 +127,7 @@ export const G = {
   },
 
   clean() {
+    this.hud.clearHelm();
     this.free();
     this.cur = null;
     this.hud.cancel();
@@ -144,7 +145,9 @@ export const G = {
       state: 'play',
       hard: !!hard,
       paused: false,
-      sim: new Sim(hard),
+      sim: new Sim(hard, Math.floor(Math.random() * 0x100000000)),
+      assigned: 0,
+      progress: 0,
       faults: [],
       cur: null,
       combo: 0,
@@ -202,6 +205,7 @@ export const G = {
     this.go(1.05);
   },
   add(f) {
+    this.assigned++;
     this.faults.push(f);
     f.born?.();
     if (f.blind) {
@@ -231,7 +235,7 @@ export const G = {
         0.63,
         cuts,
         '最近离礁 ' + Math.round(this.sim.low) + ' 米',
-        s.misses ? '等摆轮回到刻度' : s.scuffs ? '提前稳舵' : '换工具再快一点'
+        s.misses ? '等摆轮回到刻度' : s.scuffs ? '跟着箭头转向' : '换工具再快一点'
       ),
       time: this.time,
       maxC: this.maxC,
@@ -240,7 +244,7 @@ export const G = {
     A.win();
   },
   finishScene(how) {
-    this.lossOversteer = this.sim.over;
+    this.hud.clearHelm();
     this.free();
     this.cur = null;
     this.state = how;
@@ -335,16 +339,17 @@ export const G = {
       this.steer &&
       this.sim.err >= WARN &&
       this.notice < 0 &&
-      !this.sim.pressed &&
+      !this.sim.dir &&
       !this.scanning &&
       !this.hud.les &&
       this.hud.sayT <= 0
     ) {
       this.notice = 9;
-      this.yell(this.sim.delta > 0 ? '偏右了！稳舵。' : '偏左了！稳舵。', 'panic');
+      this.yell('看舵上的箭头！', 'panic');
     }
   },
   reveal() {
+    this.hud.clearHelm();
     const o = this.body.award;
     this.silent = true;
     this.lastTurn = this.turn;
@@ -404,14 +409,11 @@ export const G = {
       s.turn = this.turn;
       return;
     }
-    if (h.les && h.held) {
-      if (s.err > 0.11) {
-        s.delta = Math.sign(s.delta) * Math.max(0.11, s.err - dt * 0.51);
-        s.v -= dt * 3;
-        s.rate = -3;
-      } else s.rate = 0;
-      this.turn += dt;
-      s.turn = this.turn;
+    if (s.lesson) {
+      const turn = s.turn;
+      s.step(dt, []);
+      this.turn = s.turn;
+      this.beat(turn);
       return;
     }
     const gd = dt,
@@ -426,11 +428,13 @@ export const G = {
           let t = r.value;
           this.wait = d => (t -= d) <= 0;
         } else this.wait = r.value;
-        if (h.calling || h.les) return;
+        if (h.calling || h.les || s.lesson) return;
       }
     }
     for (const f of this.faults) f.upd(shots.lag(f, gd));
     this.faults = this.faults.filter(f => !f.dead);
+    const unfinished = this.faults.reduce((n, f) => n + (f.done ? 0 : 1 - (f.st + f.p) / f.steps.length), 0);
+    this.progress = Math.max(this.progress, clamp((this.assigned - unfinished) / JOBS));
     const t = this.turn,
       scuffs = s.scuffs;
     s.step(gd, this.faults, this.finale ? 1.13 : 1, stilled);
@@ -450,9 +454,8 @@ export const G = {
       A.rocks();
       this.combo = 0;
       h.buzz([35, 38, 35]);
-      this.yell(s.pressed ? '偏过了，快放舵！' : '擦礁了，稳舵！', 'panic');
+      this.yell('擦礁了！回到虚线。', 'panic');
     }
-    if (s.over && s.lock < 4.2 + dt) this.yell('过头了，放舵！', 'panic');
     if (!this.closeCall && s.v < START * 0.23) {
       this.closeCall = true;
       A.rocks();
@@ -460,7 +463,7 @@ export const G = {
     }
     if (!this.hard && !grip.t && this.offer && !this.got && !this.ui.told.part) {
       this.ui.tell('part');
-      this.say('抓钳夹住新轴。');
+      this.say('用抓钳点右上角的新轴。');
     }
     const hush = this.scanning ? 0.16 : this.silent ? 0.055 : 1;
     A.loop('wind', (0.16 + 0.1 * Math.sin(this.time * 1.2) + 0.25 * s.err) * hush);
@@ -472,7 +475,7 @@ export const G = {
   mist(dt, stilled) {
     const F = this.fog,
       s = this.sim;
-    const hot = s.over || s.err > 0.73;
+    const hot = s.err > 0.73;
     F.step(
       stilled ? 0 : dt,
       hot && !this.scanning,
@@ -532,7 +535,7 @@ export const G = {
   },
   host: {
     live: () => G.state === 'play' && !G.paused && !G.hud.calling && !G.rv,
-    ready: () => G.ct >= 0.76 && !G.leave && !G.hud.les && !G.hud.calling && !G.rv,
+    ready: () => G.ct >= 0.76 && !G.leave && !G.hud.les && !G.hud.calling && !G.rv && !G.sim.lesson,
     need: f => f.need(),
     near: f => G.cur === f,
     close: f => G.aim(f),
@@ -586,12 +589,13 @@ export const G = {
       G.free();
       G.host.home();
     },
-    act(on) {
-      G.sim.helm(on);
-      if (G.hud.les || G.over) return;
-      A.helm(on);
-      if (G.hud.sayT < 0.3 && G.state === 'play' && !G.scanning)
-        G.yell(on ? '稳着呢。' : G.sim.trim > 0 ? '回正了。' : '放开了。', G.sim.trim > 0 ? 'joy' : 'calm');
+    steer(dir, cancel = false) {
+      if (dir && (!G.steer || !G.host.live())) return;
+      if (G.sim.dir === dir) return;
+      G.sim.steer(dir, cancel);
+      if (cancel || !G.host.live()) return;
+      if (dir) G.hud.buzz(9);
+      A.helm(!!dir);
     },
     take: takePart,
     give: givePart,
@@ -601,7 +605,10 @@ export const G = {
     },
     hold(on) {
       G.paused = on;
-      if (on) A.quiet();
+      if (on) {
+        G.hud.clearHelm();
+        A.quiet();
+      }
     },
     sound: m => A.setMute(m),
     voice: (s, m, who) => who !== 'partner' && A.voice(s, m),

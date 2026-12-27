@@ -161,7 +161,7 @@ go.addEventListener('click', () => start(false)); hardB.addEventListener('click'
 function mute(v, quiet) { S.mute = v; if (!quiet) store.set('mute', v); const b = el('snd'); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.500 9.500z"/><path d="${v ? 'M16 9.500l5 5M21 9.500l-5 5' : 'M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11'}"/></svg>`; b.setAttribute('aria-pressed', !v); if (live && !quiet) post({ type: 'mute', on: v }); }
 el('snd').addEventListener('click', () => { mute(!S.mute); S.tick(); }); mute(S.mute, true);
 el('mate').addEventListener('click', () => { S.chirp(); buzz(8); mate && mate.cheer(1.7); });
-desk=makeDesk({app,get:store.get,save:store.set,rec,storyIndex,current:()=>aim,choose:i=>{if(i!==aim)to(i);},start,film,tick:()=>S.tick(),volume:v=>mute(v),logo:mark()});
+desk=makeDesk({app,get:store.get,save:store.set,rec,storyIndex,current:()=>aim,choose:i=>{if(i!==aim)to(i);},start,film,tick:()=>S.tick(),volume:v=>mute(v),logo:mark(),practiceTools:()=>live?.f?.contentWindow?.JH?.G?.hud?.o?.tools});
 P[cur].e.classList.add('on'); fit(); near(cur); dots(); arm(true); addEventListener('resize', fit); shell.watch(() => fit()); document.fonts && document.fonts.ready.then(fit);
 setTimeout(() => import('./mate.js').then(M => { mate = M.mountMate(el('mate')); }).catch(e => console.warn('助手没画出来', e)), 60); // 助手要等 three，先让海报出来
 window.HOME = { to, start, film, stop, cancel, desk, get s() { return { cur, aim, state, live: live && { i: live.i, p: live.p, ready: live.ready }, want, frames: document.querySelectorAll('iframe').length }; } };

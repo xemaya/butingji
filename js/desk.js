@@ -1,5 +1,6 @@
 // 值班台复用当前机器的标题画面。存档仍由每台机器与主界面共享，不另设账号。
 import { CHAPTERS, achievements, portrait, relic, pad, clock } from './shift.js';
+import { openPractice, closePractice } from './practice.js';
 import { MACHINES } from './machines.js';
 import { TITLE } from './words.js';
 
@@ -26,7 +27,7 @@ const options = [
   ['assist','工具提示','关闭后，标准模式只在首次和失误时提示'],
   ['motion','精简动效','减少切页与连修闪光'],
 ];
-export function makeDesk({app, get, save, rec, storyIndex, current, choose, start, film, tick, volume, logo}) {
+export function makeDesk({app, get, save, rec, storyIndex, current, choose, start, film, tick, volume, logo, practiceTools}) {
   const scene = document.createElement('div'), panel = document.createElement('section');
   scene.id = 'desk'; panel.id = 'drawer'; panel.hidden = true; panel.setAttribute('role','dialog'); panel.setAttribute('aria-modal','true');
   app.append(scene, panel);
@@ -41,7 +42,7 @@ export function makeDesk({app, get, save, rec, storyIndex, current, choose, star
     <div class="desk-logo">${logo}</div>
     <div id="casestrip"></div>
     <div class="desk-keys">${b('start',svg('go')+'<span></span>','desk-play')}${b('grid',svg('grid')+'<span>选关</span><small></small>','desk-grid')}</div>
-    <div class="desk-foot">${b('case',svg('cases')+'档案')}${b('badges',svg('medal')+'成就')}${b('options',svg('gear')+'设置')}</div>
+    <div class="desk-foot">${b('practice',svg('book')+'练手')}${b('case',svg('cases')+'档案')}${b('badges',svg('medal')+'成就')}${b('options',svg('gear')+'设置')}</div>
     </div>
     <div class="desk-corner">${b('volume',svg('sound'))}</div>
     ${b('film',svg('go')+'<span>观摩</span>','desk-show')}
@@ -110,7 +111,7 @@ export function makeDesk({app, get, save, rec, storyIndex, current, choose, star
   }
   function home(){ if(sheet) close(); app.dataset.view=mode='home'; choose(storyIndex()); sync(); }
   function machine(i){ if(sheet) close(); app.dataset.view=mode='machine'; choose(i); sync(); }
-  function backKey(){ if(sheet){ close(); return true; } if(mode==='machine'){home();return true;}return false; }
+  function backKey(){ if(closePractice())return true; if(sheet){ close(); return true; } if(mode==='machine'){home();return true;}return false; }
   function exec(e){
     const target=e.target.closest('[data-action]'); if(!target) return;
     e.stopPropagation();
@@ -120,7 +121,11 @@ export function makeDesk({app, get, save, rec, storyIndex, current, choose, star
     if(action==='film'){film();return;}
     if(action==='volume'){volume(settings.sound());sync();tick();return;}
     tick();
-    if(action==='home')home();
+    if(action==='practice'){
+      sheet='practice';
+      openPractice(app,{tools:practiceTools,feedback:()=>tick(),restore:()=>{sheet='';}});
+    }
+    else if(action==='home')home();
     else if(action==='close')close();
     else if(action==='toggle'){
       const enabled = !settings[v]();

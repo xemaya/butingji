@@ -10,7 +10,7 @@ export function* mission(){
   stage(1);yield 1.2;
   if(!G.hard&&!G.ui.told.flip){
     s.press=.84;
-    G.hud.lesson({text:'左手点放汽，右手可以接着修',done:()=>s.press<.51,after:'车慢了。看到箭头，点蓄汽'});
+    G.hud.lesson({text:'汽压太高，点「放汽」降压',done:()=>s.press<.51,after:'车慢了，点「蓄汽」提速'});
     yield ()=>!G.hud.les;
     G.ui.tell('flip'); yield .63;
   }
@@ -39,9 +39,9 @@ export function* mission(){
   yield .79;put(Cup);yield .9;put(Grate);yield clear;
   yield .73;
 
-  stage(5);G.yell('等坡顶再放空！','alert');
+  stage(5);G.yell('主阀卡了，带压拆不开！','alert');
   yield ()=>s.crest<=0||s.empty;
-  if(!s.empty){A.whistle();G.yell('点放汽，放空才能滑过去！','panic');}
+  if(!s.empty){A.whistle();G.yell('下坡了，趁现在！','panic');}
   yield ()=>s.empty;G.stopVent();A.whoosh();
   G.yell(s.early>.6?'早了，还在上坡。':'滑行！搜主阀！','alert');
   yield .89;put(Core);yield clear;

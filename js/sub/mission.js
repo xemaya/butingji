@@ -32,7 +32,7 @@ export function* mission() {
   s.lv[MOTOR] = .30; const f1 = add('Flange', MOTOR); A.burst();
   if (!H && !T.door) {
     G.still_ = f1.blind = true; /* 先学开门、关门，学完才让点漏的地方 */ G.tween(s.lv, MOTOR, .60, 1.4); yield .5; mate('水过黄线，就漫到隔壁。'); yield 2.6;
-    s.shutT = 0; G.hud.lesson({ text: '点关门', done: () => s.shutT > 3.4, after: '点开门' }); yield () => s.shut; yield .5; say('水关住了，泵也抽不到。', 'alert'); yield () => !G.hud.les && !s.shut; G.ui.tell('door'); yield 1.4; G.still_ = f1.blind = false; for (let k = 0; k < 4; k++) { s.wetT[k] = s.wash[k] = 0; } // 教学里漫过去的不算数
+    s.shutT = 0; G.hud.lesson({ text: '水要漫过去了。点「关门」挡水', done: () => s.shutT > 3.4, after: '关久会憋气。点「开门」抽水换气' }); yield () => s.shut; yield .5; say('水关住了，泵也抽不到。', 'alert'); yield () => !G.hud.les && !s.shut; G.ui.tell('door'); yield 1.4; G.still_ = f1.blind = false; for (let k = 0; k < 4; k++) { s.wetT[k] = s.wash[k] = 0; } // 教学里漫过去的不算数
   } else yield .6;
   if (!H && !T.fix && !f1.done) { mate('先点扳手，再点漏的接头。'); G.ui.tell('fix'); } yield* lull(H ? 2 : 3);
 
@@ -55,7 +55,7 @@ export function* mission() {
   yield* put('Can'); say('换不动气了！', 'alert'); yield* lull();
 
   // 七、变故：四个舱一起涨，关门也不管用。主阀里顶着一只铜圈；拆盖以前先把气换够
-  G.hush = true; const c = add('Core'); A.alarm(); yield .8; say('没看见漏，水是哪来的？'); yield () => c.st > 0; if (s.shut || s.air > .4) { yield 2.2; if (c.st < 2) mate('先开门透气，再拆阀盖。'); } yield () => c.done; yield () => !G.rv;
+  G.hush = true; const c = add('Core'); A.alarm(); yield .8; say('没看见漏，水是哪来的？'); yield () => c.st > 0; if ((s.shut || s.air > .4) && c.st < 2) mate('先开门透气，再拆阀盖。'); yield () => c.done; yield () => !G.rv;
   yield .5; A.seat(); yield .35; G.rise = true; A.release(); G.shake = 16; G.tween(G.m, 'iron', 1, 1.8); yield 1; G.black = false; G.flash = .25; G.tween(G.m, 'lever', 0, .3); yield .5; G.tween(G.m, 'open', 0, .8); say('浮起来了！堵住漏水就能出水。','joy'); G.hush = false; G.act++; for (let k = 0; k <= CREW; k++) s.spare(k); yield 3;
 
   // 八、往上走，压差变小：观察窗的压圈松了，推进舱的旧伤又裂开

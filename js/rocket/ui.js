@@ -32,7 +32,7 @@ export const UI = {
     if (G.state !== 'play') { this.hud.frame(dt, {}); return; } const s = G.sim, dark = G.dark, f = G.cur, near = !!f, see = dark || G.over ? [] : G.shown_(), top = dark ? null : G.lead(), bit = grip.t, spots = see.filter(x => (x !== f || !grip.t) && G.fog.of(x) < .6).map(x => { const p = O.at(x); return { t: x, x: p.x, y: p.y, r: near ? O.R(p, x) : 22, top: x === top }; });
     const k = G.offer, sc = G.scan, aid = shots.look(!dark && !G.over && G.view === 'all' && !s.off); // 白汽盖住的坏处不画圈，照样点得中
     this.hud.frame(dt, {
-      record: s.fuel, ...(s.off ? { main: Math.ceil(s.left), unit: '秒后坠毁', rate: 0, bar: s.left / 30, low: s.left < 8 } : { main: s.fuel, unit:s.drive>.25?'吨 · 冲刺':undefined, rate: -s.use, bar: s.fuel / F0, low: s.fuel < 45 }), drop: !!s.cool, mini: g => this.mini(g), spots,
+      record: s.fuel, progress:s.v, objective:s.off?'点火升空':s.lean?'解除偏航':s.drive>.25?'冲刺入轨':undefined, measure:s.off?'坠毁前':'燃料', ...(s.off ? { main: Math.ceil(s.left), unit: '秒', rate: 0, bar: s.left / 30, low: s.left < 8 } : { main: s.fuel, unit:'吨', rate: -s.use, bar: s.fuel / F0, low: s.fuel < 45 }), drop: !!s.cool, mini: g => this.mini(g), spots,
       act: G.over || G.shy && !this.hud.les || s.off || s.lean ? null : { v: Math.min(1, s.hot), line: RED, on: !!s.cool, stuck: s.stuck ? '降温没反应！' : '' }, // 头像那一圈是三段里最红的那段
       part: k && !G.over && !dark ? { icon: this.parts[k.k], name: NAME[k.k], t: k.t, held: !!G.got } : null, // 小机器人手里拿着的新零件；夹走以后 held 为真
       cards: G.open_().map(x => ({ text: x.label, w: G.gain(x), t: x })), tip: tip(bit), shots: shots.pips(), fog: G.fog.look(see), hunt: sc && sc.x.on ? sc.x.look : null, aid, // fog、hunt、aid 界面不用，自动测试看它们

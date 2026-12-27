@@ -39,7 +39,7 @@
 //   sight                  看穿攒到几成，满 1 才出现按钮           act: { text, open, keep }  临时按钮，例如 { text: '封舱' }。咬住时默认收起；写 keep 就留着，手机上挪到另一只手那边
 //   draw: pen => { }       机器自己的手势图，用 hud.pen 里现成的画法，两关看起来才一样
 //   look                   真：有一处看不出坏在哪，“看穿”按钮才亮。点了走 host.sight()
-//   part: { icon, name, t, held }  小机器人在右下角递过来的新零件，不用时给 null。t 是哪处要用：没拿零件就点那处，只放大，提醒去拿，不算失手。拿钳子点它走 host.take()，之后 held 给真；夹着时换了别的工具走 host.give()，零件回到机器人手里。new Hud 里写 parts: 钳子是第几件
+//   part: { icon, name, t, held }  小机器人在右上角递过来的新零件，不用时给 null。t 是哪处要用：没拿零件就点那处，只放大，提醒去拿，不算失手。拿钳子点它走 host.take()，之后 held 给真；夹着时换了别的工具走 host.give()，零件回到机器人手里。new Hud 里写 parts: 钳子是第几件
 //   drop                   真：关键数字正在掉，变红
 //   shots: { k, n, of, v } 续命针还剩几支，画在第 k 件工具那个格子的左上角：n 还剩几支，of 一共几支（不写是 2），v 正在流的那支还剩几成。用 js/chain.js 的 shots.pips() 就行，不给就不画
 //   seeing ask             正在看穿，和这时候问的一句话。host.looking() 为真时，点画面走 host.probe(x, y)
@@ -61,6 +61,7 @@
 //       hud.pop(点或函数, 质量 0–4, 连续几次)  零件旁边蹦一个“精准 ×5”    hud.note(点或函数, 字, 颜色 0–4)    hud.buzz(毫秒)
 // 和主界面对接用最下面的 link()。
 import { Debrief } from './debrief.js';
+import { GUIDE, objective, crewAdvice } from './guidance.js';
 import { mountMate } from './mate.js';
 import { shell } from './shell.js';
 import { WORD } from './words.js';
@@ -91,7 +92,8 @@ export class Hud {
     this.end = make('section', 'h-page', `<div class="h-top"><div class="h-rank"></div><img class="h-find gone" alt=""></div><p></p><div class="h-row"><button type="button" class="h-b h-next">下一台</button><button type="button" class="h-o h-re">再来</button><button type="button" class="h-o">退出</button></div>`);
     this.box2 = make('section', 'h-call', `<img class="photo gone" alt=""><div class="who"><img alt=""><div class="h-face"></div></div><div class="words"><b></b><p aria-live="polite"></p></div><button type="button" class="h-skip">跳过</button>`, { 'aria-label': '来电' });
     r.style.setProperty('--mw', (o.mini?.[0]||0)+'px');
-    this.app.append(this.ov, r, this.pz, this.end, this.box2); this.tools = [...r.querySelectorAll('.h-tool')]; this.img = T.map(t => { const m = new Image(); m.src = t.icon; return m; }); this.mg = this.e.mini.getContext('2d'); this.mate = mountMate(q('.h-face')); this.P = o.partner || null; this.root.classList.toggle('pal', !!this.P); this.e.pal.classList.toggle('flip', !!(this.P && this.P.flip)); this.e.pal.classList.toggle('off', !this.P); if (this.P) this.setPal(); this.setCall();
+    r.style.setProperty('--mh', (o.mini?.[1]||0)+'px');
+    this.app.append(this.ov, r, this.pz, this.end, this.box2); this.tools = [...r.querySelectorAll('.h-tool')]; this.img = T.map(t => { const m = new Image(); m.src = t.icon; return m; }); this.mg = this.e.mini.getContext('2d'); this.mate = mountMate(q('.h-face')); this.P = o.partner || null; this.root.dataset.machine=location.pathname.split('/').pop().split('.')[0]; this.root.classList.toggle('pal', !!this.P); this.e.pal.classList.toggle('flip', !!(this.P && this.P.flip)); this.e.pal.classList.toggle('off', !this.P); if (this.P) this.setPal(); this.setCall();
 
     this.tools.forEach((b, i) => { b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.pick(i); }); b.addEventListener('click', e => { if (!e.detail) this.pick(i); }); });
     const H = this.host, go = (s, f, n = this.pz) => press(n.querySelectorAll('button')[s], f), out = f => () => { this.shut(); f && f(); };
@@ -103,7 +105,17 @@ export class Hud {
       }
     } });
     this.e.mini.addEventListener('pointerdown', e => { e.stopPropagation(); const b = this.e.mini.getBoundingClientRect(), [w, h] = o.mini; if (this.live()) H.dial((e.clientX - b.left) / b.width * w, (e.clientY - b.top) / b.height * h); });
-    this.mute = store.get('mute', false); this.buz = store.get('buzz', true); this.icons(); this.log = new Debrief(this,store); this.bind(); shell.watch(() => this.room()); new ResizeObserver(() => this.room()).observe(this.app); this.room();
+    this.mute = store.get('mute', false); this.buz = store.get('buzz', true); this.icons(); this.log = new Debrief(this,store);
+    const guide=GUIDE[this.log.id];
+    if(guide) {
+      const E=this.e;
+      E.num.classList.add('guided');
+      E.title=make('strong','h-measure',guide.meter);E.num.prepend(E.title);
+      E.course=make('div','h-course','<strong></strong><u></u><small></small>');
+      E.num.append(E.course);
+      E.condition=make('span','h-condition');E.pal.insertBefore(E.condition,E.pal.lastChild);
+    }
+    this.bind(); shell.watch(() => this.room()); new ResizeObserver(() => this.room()).observe(this.app); this.room();
   }
   live() { return this.on && !this.paused && this.host.live(); }
 
@@ -145,7 +157,7 @@ export class Hud {
   // 小机器人手里的新零件：拿钳子点
   grab() {
     if (!this.live() || !this.pt || this.got) return;
-    if(this.tool!==this.o.parts)return this.nudge();
+    if(this.tool!==this.o.parts){if(!this.hard)this.say('先选抓钳，再点右上角。','alert');return this.nudge();}
     const t=this.pt.t;
     this.buzz(14); this.idle=0; if(!this.pals)this.sayT=0;
     this.host.take();
@@ -179,10 +191,10 @@ export class Hud {
   }
 
   // ================= 场次 =================
-  start(hard) { this.buz=store.get('buzz',true); this.icons(); this.log.ready(); this.palBusy=''; this.shotTarget=null; this.arm=null; this.scanning=null; this.fogHint=false; this.shut(); this.once(); this.hold(false); this.les = null; this.endCall(); this.hard = !!hard; this.on = true; this.tool = -1; this.ord = []; this.pops = []; this.last = {}; this.knew = {}; this.wk = ''; this.wt = 0; this.sayT = 0; this.rest = this.idle = 0; this.key = null; this.pt = null; this.got = false; this.e.cards.replaceChildren(); this.root.classList.add('on'); this.mood('calm'); for (const k of ['mate', 'tip', 'gas', 'act', 'eye']) this.e[k].classList.add('off'); this.room(); }
+  start(hard) { this.buz=store.get('buzz',true); this.icons(); this.log.ready(); this.palBusy='';this.reading=null;this.probed=new WeakSet();this.tools.forEach(b=>b.classList.remove('ask','bad')); this.shotTarget=null; this.arm=null; this.scanning=null; this.fogHint=false; this.shut(); this.once(); this.hold(false); this.les = null; this.endCall(); this.hard = !!hard; this.on = true; this.tool = -1; this.ord = []; this.pops = []; this.last = {}; this.knew = {}; this.wk = ''; this.wt = 0; this.sayT = 0; this.rest = this.idle = 0; this.key = null; this.pt = null; this.got = false; this.e.cards.replaceChildren(); this.root.classList.add('on'); this.mood('calm'); for (const k of ['mate', 'tip', 'gas', 'act', 'eye']) this.e[k].classList.add('off'); this.room(); }
   stop() { this.shut(); this.once(); this.hold(false); this.les = null; this.endCall(); this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); } // 收起全部界面，标题画面用
-  shut() { this.paused = false; this.pz.classList.remove('on'); this.end.classList.remove('on'); }
-  pause(on) { if (on === this.paused || on && !(this.on && this.host.live())) return; this.paused = on; if (on) { this.log.remind(); this.cancel(); if (!(this.P && this.P.flip)) this.hold(false); } this.pz.classList.toggle('on', on); this.host.hold && this.host.hold(on); }
+  shut() { this.paused = false; this.root.classList.remove('resting'); this.pz.classList.remove('on'); this.end.classList.remove('on'); }
+  pause(on) { if (on === this.paused || on && !(this.on && this.host.live())) return; this.paused = on; if (on) { this.log.remind(); this.cancel(); if (!(this.P && this.P.flip)) this.hold(false); } this.pz.classList.toggle('on', on); this.root.classList.toggle('resting',on); this.host.hold && this.host.hold(on); }
   win({ rank, score, best, find, text, note, next = true }) { const i = this.end.querySelector('.h-find'); i.classList.toggle('gone', !find); if (find) i.src = find; this.over(); this.end.className = 'h-page on win'; this.end.querySelector('.h-rank').textContent = rank; const improve = note?.split('\n')[1];
     this.end.querySelector('p').textContent = [text, score+' 分', best?'新纪录':'', improve].filter(Boolean).join('　'); this.log.show(true,score,rank); this.lead(next && !!this.host.next); }
   fail(why) { this.end.querySelector('.h-find').classList.add('gone'); this.over(); this.end.className = 'h-page on'; this.end.querySelector('.h-rank').textContent = ''; this.end.querySelector('p').textContent = why; this.log.show(false); this.lead(false); }
@@ -203,7 +215,7 @@ export class Hud {
     b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!this.live()) return; this.pid = e.pointerId; try { b.setPointerCapture(e.pointerId); } catch (x) { } this.touch = e.pointerType === 'touch'; this.tapPal(); });
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, e => { if (e.pointerId === this.pid) { this.pid = null; if (!P.flip) this.hold(false); } }); this.e.veil.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
   }
-  tapPal() { if(this.palBusy && !this.one){this.buzz(10);return;} if (this.now - (this.oneT ?? -9) < .35) return; const o = this.one; if (!o) { this.hold(this.P.flip ? !this.held : true); return; } this.once(); this.buzz([16, 30, 40]); o.f && o.f(); } // 刚换过字的一小会儿不认，免得连着点
+  tapPal() { if(this.P?.steer)return; if(this.palBusy && !this.one){this.buzz(10);return;} if (this.now - (this.oneT ?? -9) < .35) return; const o = this.one; if (!o) { this.hold(this.P.flip ? !this.held : true); return; } this.once(); this.buzz([16, 30, 40]); o.f && o.f(); } // 刚换过字的一小会儿不认，免得连着点
   once(text, f) { if (!this.P || !text && !this.one) return; if (text) this.hold(false); this.one = text ? { text, f } : null; this.oneT = this.now; this.e.pal.classList.toggle('once', !!text); this.palText(); }
   palText() { const b = this.e.pal, P = this.P, t = this.one ? this.one.text : this.palBusy ? this.palBusy : P.flip ? P.flip[this.held ? 0 : 1] : P.text; b.lastChild.textContent = t; b.setAttribute('aria-label', P.name + (P.flip || this.one ? '：' : '：按住') + t); }
   face(m) { const u = this.look(this.P.face, m); if (this.faced !== u) { this.faced = u; this.e.pal.querySelector('img').src = u; } }
@@ -229,7 +241,9 @@ export class Hud {
     return this.log.run.points-before;
   }
   note(at, s, q = 1) { this.pops = [{ at: typeof at === 'function' ? at : () => at, s: String(s), q, t: 0 }]; } // 同时只留一个，连着来也不会叠
-  flash(k, c) { const b = this.tools[k]; if (!b) return; b.classList.remove(c); void b.offsetWidth; b.classList.add(c); clearTimeout(b['t' + c]); b['t' + c] = setTimeout(() => b.classList.remove(c), c === 'bad' ? 480 : 1400); }
+  flash(k, c) { const b = this.tools[k]; if (!b || c==='ask' && k===this.tool) return;
+    if(c==='ask') for (const t of this.tools) if(t!==b && t.classList.contains('ask'))t.classList.remove('ask');
+    b.classList.remove(c); void b.offsetWidth; b.classList.add(c); clearTimeout(b['t' + c]); b['t' + c] = setTimeout(() => b.classList.remove(c), c === 'bad' ? 480 : 1400); }
 
   // ================= 每帧 =================
   set(k, v, f) { if (this.last[k] !== v) { this.last[k] = v; f(v); } }
@@ -238,9 +252,17 @@ export class Hud {
     this.shotTarget = d.aid?.n && !d.shots?.v ? d.aid : null;
     this.freePump = !!(this.tool===5 && !G.t && d.fog);
     if(this.on && !this.hard && !this.paused && !this.calling && !this.les) {
+      // 只有外部没有可见的故障、确实得透视时，才把玩家指向探针。
       if(!d.hunt) this.scanning=null;
-      else if(!G.touch && this.scanning===null && this.sayT<=0) {
-        this.scanning=1;this.say('按住滑动，看到异常就停。');
+      const hidden=d.cards?.find(c=>c.t?.blind && c.t.x && !c.t.done && !c.t.dead)?.t;
+      if(!G.t && !this.giving && !d.spots?.length && hidden && this.tool!==4 &&
+         H.ready() && !this.probed.has(hidden)){
+        this.probed.add(hidden);
+        this.flash(4,'ask');
+        if(this.sayT<=0)this.say('没有亮圈，用探针找。');
+      }
+      if(d.hunt && !G.touch && this.scanning==null && this.sayT<=0) {
+        this.scanning=1;this.say(d.hunt.what==='rods'?'按住画圈，找弯杆。':'异常进窗后停稳。');
       }
       if(!this.freePump) this.fogHint=false;
       else if(!this.fogHint && !G.touch && this.sayT<=0 && d.fog.at?.some(q=>q.v>.53)) {
@@ -248,14 +270,33 @@ export class Hud {
       }
     }
      if (this.lines && !this.paused && (this.lineT += dt) > this.lineD) this.nextLine(); g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.W, this.H); if (!this.on) return; const cls = (e, c, on) => e.classList.toggle(c, on);
+    this.reading=d;
     const frozen=d.shots?.v>0;
+    if (E.course) {
+      const status=objective(this.log.id,d);
+      this.set('objective',status.name,name=>E.course.firstChild.textContent=name);
+      this.set('milestone',status.at+'/'+status.length,()=>{
+        const continuous=status.length===100;
+        E.course.lastChild.textContent=continuous ? status.at+'%' : status.at+'/'+status.length;
+        E.course.classList.toggle('distance',continuous);
+        E.course.style.setProperty('--stages',status.length);
+        E.course.style.setProperty('--travel', (100*status.at/status.length)+'%');
+      });
+      const name=frozen?'':d.measure??GUIDE[this.log.id].meter;
+      this.set('meter',name,label=>E.title.textContent=label);
+    }
     this.set('freeze',frozen,on=>E.num.classList.toggle('restored',on));
     this.set('v', Math.round(d.main), v => { E.v.textContent = v; }); this.set('unit', frozen ? '缓冲 '+Math.ceil(d.shots.v*5)+' 秒' : d.unit ?? this.o.unit ?? '', v => { E.unit.textContent = v; }); this.set('low', !!d.low, v => cls(E.num, 'low', v)); this.set('bar', Math.round(clamp(d.bar ?? 1) * 200), v => E.bar.style.setProperty('--p', v / 2 + '%'));
     if (Math.floor(this.now * 4) !== this.q4) { this.q4 = Math.floor(this.now * 4); const r = d.rate || 0; this.set('d', Math.abs(r) < .05 ? '' : (r < 0 ? '↓' : '↑') + (Math.abs(r) < 10 ? Math.abs(r).toFixed(1) : Math.round(Math.abs(r))), v => { E.d.textContent = v; cls(E.d, 'up', r > 0); }); }
     this.set('gas', d.gas ? d.gas.name + Math.round(d.gas.v * 100) : '', v => { cls(E.gas, 'off', !v); if (v) { E.gas.firstChild.textContent = d.gas.name; E.gas.lastChild.style.setProperty('--p', d.gas.v * 100 + '%'); } });
     const note = d.notes && d.notes.length; this.set('see', !!note || !!d.seeing, v => cls(this.root, 'see', v)); this.set('ask', d.seeing ? d.ask || '' : '', v => { cls(E.ask, 'off', !v); if (v) E.ask.textContent = v; }); this.set('bite', !!G.t, v => cls(this.root, 'bite', v)); this.cards(d.cards || []);
+    const instruction=!d.cards?.length && !G.t && !this.les && !this.calling && !this.hard && d.instruction;
+    this.set('instruction',instruction||'',txt=>{
+      if (txt){E.cards.dataset.guide=txt;E.cards.setAttribute('aria-label',txt);}
+      else {delete E.cards.dataset.guide;E.cards.removeAttribute('aria-label');}
+    });
     this.set('eye', !note && !d.seeing && !this.les && (!!d.look || (d.sight || 0) >= 1), v => cls(E.eye, 'off', !v)); this.set('look', !!d.look, v => cls(E.eye, 'look', v)); this.parts(d.part); this.shots(d.shots); this.set('drop', !!d.drop, v => cls(E.num, 'drop', v)); if (this.P) this.pal(d.act, d.seeing); this.set('act', !this.P && d.act && (!G.t || d.act.keep) && !note ? d.act.text : '', v => { cls(E.act, 'off', !v); if (v) E.act.textContent = v; });
-    const top = this.hard ? null : (d.spots || []).find(s => s.top), n = top && !G.t ? [].concat(H.need(top.t)) : null, need = n && n[0] !== this.tool ? n[0] : -1, wk = n ? top.t.constructor.name + n[0] : ''; if (wk !== this.wk) { this.wk = wk; this.wt = 0; } this.wt += dt; if (n && need < 0) this.knew[wk] = 1; /* 这种毛病用对过一次，下回先让玩家自己想两秒半 */ const want = this.knew[wk] && (!this.log.assist || this.wt < 2.5) ? -1 : need; this.set('on', this.tool, k => this.tools.forEach((b, i) => { cls(b, 'on', i === k); b.setAttribute('aria-pressed', i === k); })); this.set('want', want, k => this.tools.forEach((b, i) => cls(b, 'want', i === k)));
+    const top = this.hard ? null : (d.spots || []).find(s => s.top), n = top && !G.t ? [].concat(H.need(top.t)) : null, need = n && n[0] !== this.tool ? n[0] : -1, wk = n ? top.t.constructor.name + n[0] : ''; if (wk !== this.wk) { this.wk = wk; this.wt = 0; } this.wt += dt; if (n && need < 0) this.knew[wk] = 1; /* 这种毛病用对过一次，下回先让玩家自己想两秒半 */ const want = this.knew[wk] && (!this.log.assist || this.wt < 2.5) ? -1 : need; this.set('on', this.tool, k => this.tools.forEach((b, i) => { cls(b, 'on', i === k); if (i===k) cls(b,'ask',false); b.setAttribute('aria-pressed', i === k); })); this.set('want', want, k => this.tools.forEach((b, i) => cls(b, 'want', i === k)));
     // 提示：同一种活前两次给，之后停手三秒才给
     const t = !this.hard && d.tip ? d.tip : null, id = t ? t.key : null; this.arm = !G.t && d.tip ? d.tip.arm : null; if (G.t !== this.ht || id !== this.hk) { if (id && id !== this.hk) this.seen[id] = (this.seen[id] || 0) + 1; this.ht = G.t; this.hk = id; this.idle = 0; } const show = t && (this.seen[id] < 3 || this.idle > 3); this.set('tip', show ? this.tool + t.text : '', v => { cls(E.tip, 'off', !v); cls(this.root, 'tip', !!v); if (v) { E.tip.firstChild.src = this.o.tools[this.tool].icon; E.tip.lastChild.textContent = t.text; } });
     if (this.sayT > 0) this.sayT -= dt; this.set('say', this.sayT > 0 ? this.pals ? 2 : 1 : 0, v => { cls(E.mate, 'off', v !== 1); cls(E.say, 'off', v !== 2); if (v !== 1) this.mood('calm'); if (v !== 2 && this.P) this.face('calm'); });
@@ -268,8 +309,8 @@ export class Hud {
     [...q.children].forEach((e, i) => { const v = i < d.n ? 1 : i === d.n ? clamp(d.v || 0) : 0, k = v.toFixed(2) + !v; if (e.k !== k) { e.k = k; e.firstChild.style.transform = `scaleY(${v.toFixed(2)})`; e.classList.toggle('no', !v); } });
   }
   parts(p) {
-    const E = this.e, b = E.part; this.pt = p || null; this.got = !!(p && p.held); this.giving = !!p && !this.got && !this.grip.t; this.set('give', this.giving, v => { (v ? this.root : E.left).append(E.mate); E.mate.classList.toggle('by', v); }); // 端着零件时，话从它头上冒出来，左上角那个就不出来了，屏幕上只有一个
-    this.set('part', p ? p.icon : '', v => { b.classList.toggle('off', !v); if (v) { b.querySelector('img').src = v; b.lastChild.textContent = p.name; b.setAttribute('aria-label', '拿' + p.name); this.pm ||= mountMate(b.querySelector('.face')); this.pm.mood('joy'); } });
+    const E = this.e, b = E.part; this.pt = p || null; this.got = !!(p && p.held); this.giving = !!p && !this.got && !this.grip.t; this.set('give', this.giving, v => this.root.classList.toggle('delivering',v)); // 递件始终在右上，提示仍从左上冒出。
+    this.set('part', p ? p.icon : '', v => { b.classList.toggle('off', !v); if (v) { b.querySelector('img').src = v; b.lastChild.textContent = p.name; b.setAttribute('aria-label', '用机械抓钳接取' + p.name); this.pm ||= mountMate(b.querySelector('.face')); this.pm.mood('calm');this.pm.look(-.18,.35,1.2); } });
     this.set('got', this.got ? p.icon : '', v => { b.classList.toggle('empty', !!v); const t = this.tools[this.o.parts]; if (!t) return; let i = t.querySelector('.bit'); if (v && !i) { i = make('img', 'bit'); i.alt = ''; t.append(i); } if (i) { if (v) i.src = v; i.classList.toggle('gone', !v); } });
   }
   pal(a, seeing) {
@@ -279,8 +320,13 @@ export class Hud {
     }
     const E = this.e, b = E.pal, L = this.les, c = (k, on) => this.set('pal' + k, !!on, v => b.classList.toggle(k, v)), v = a ? clamp(a.v || 0) : 0, hot = a && a.line != null && v >= a.line; this.stuck = a && a.stuck || !a; if (this.stuck && this.held) this.hold(false);
     this.set('palv', Math.round(v * 100), x => b.style.setProperty('--v', x / 100)); this.set('pall', a && a.line != null ? a.line : 1, x => b.style.setProperty('--l', x)); c('hot', hot && !this.held && !this.one); c('stuck', a && a.stuck && !this.one); c('idle', !a && !this.one); c('gone', seeing);
-    // 船回正或汽压回落时，用两个小箭头提示换回。不要在放空、卡死或严苛档误导玩家。
-    c('return-now', !this.hard && !this.stuck && !this.one && !busy && this.held && a?.returnCue && a.want);
+    // 按钮始终写按下之后要做的动作。提示只说明当下为什么要换档。
+    const can=!this.hard && !this.stuck && !this.one && !busy && !this.calling && !this.paused && !this.P.steer;
+    const advice=can && !L ? crewAdvice(this.log.id,a,this.held) : '';
+    this.set('condition',advice,txt=>{if(E.condition)E.condition.textContent=txt;});
+    c('return-now', can && this.held && (a?.returnCue && a.want || advice && !a?.even));
+    c('recommend', !!advice && !this.held && !hot);
+    c('dual-hot', !!a?.even && hot);
     // 教学里点了减速，先收起字和暗幕，看清两个数怎么变，再出下一句
     if (L && L.st === 0 && this.held && L.done()) { L.st = 1; this.buzz(24); } if (L && L.st === 1 && !this.held) this.les = null; const M = this.les, see = M && this.P.flip && this.held && !M.st; this.set('les', M ? 1 + M.st : 0, x => { this.root.classList.toggle('les', !!x); this.root.classList.toggle('les2', x > 1); }); this.set('veil', !!M && !see, x => E.veil.classList.toggle('off', !x)); this.set('lest', M ? M.st ? M.after || '松手' : M.text : '', x => { if (x) E.veil.textContent = x; });
   }
@@ -302,7 +348,7 @@ export class Hud {
     const big = H >= 480 ? 1.6 : 1, [mw, mh] = this.o.mini, m = E.mini; m.style.width = mw * big + 'px'; m.style.height = mh * big + 'px'; const pw = Math.round(mw * big * d); if (m.width !== pw) { m.width = pw; m.height = Math.round(mh * big * d); }
     const R = e => { let l = 0, t = 0, n = e; while (n && n !== this.root) { l += n.offsetLeft; t += n.offsetTop; n = n.offsetParent; } return { l, t, r: l + e.offsetWidth, b: t + e.offsetHeight }; }, num = R(E.num), cards = R(E.cards), mini = R(m), pz = R(E.pz), rail = R(E.rail), eye = R(this.o.parts != null ? E.part : E.eye), act = R(this.P ? E.pal : E.act), tip = R(E.tip), short = H < 330, sink = parseFloat(getComputedStyle(E.rail).getPropertyValue('--sink')) || 0;
     const mate = { l: num.l, t: num.b + 8, r: num.l + (big > 1 ? 250 : 158), b: num.b + (big > 1 ? 170 : 122) }, solid = [num, cards, { ...mini, r: pz.r }, rail, eye, act, mate], top = Math.max(num.b, cards.b), l = Math.max(W * .2, short ? 200 : 0), b = { l, r: W - l, t: short ? cards.b + 8 : tip.t + 40, b: rail.t + sink - 6 }; b.x = (b.l + b.r) / 2; b.y = (b.t + b.b) / 2;
-    const box = { W, H, solid, bite: b, open: { l: (this.P ? num.r - 20 : mate.r) + 8, r: Math.min(eye.l, W) - 8, t: top + 6, b: rail.t - 6 }, thumb: { x: W * .84, y: (mini.b + eye.t) / 2, r: clamp((eye.t - mini.b) / 2 - 16, 26, 44) } }, key = JSON.stringify(box, (k, v) => typeof v === 'number' ? Math.round(v) : v); if (key !== this.bk) { this.bk = key; this.box = { ...box, id: this.bn = (this.bn || 0) + 1 }; }
+    const box = { W, H, solid, bite: b, open: { l: (this.P ? num.r - 20 : mate.r) + 8, r: Math.min(eye.l, W) - 8, t: top + 6, b: rail.t - 6 }, thumb: { x: W * .84, y: (mini.b + rail.t) / 2, r: clamp((rail.t - mini.b) / 2 - 16, 26, 44) } }, key = JSON.stringify(box, (k, v) => typeof v === 'number' ? Math.round(v) : v); if (key !== this.bk) { this.bk = key; this.box = { ...box, id: this.bn = (this.bn || 0) + 1 }; }
   }
   // 看穿的说明牌：每块找离自己那处最近的空地，不压界面、别的牌和别的坏处
   spread(Q) {

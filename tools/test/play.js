@@ -1,4 +1,5 @@
 // 手：看着屏幕上的圈、箭头、虚线和刻度决定怎么动，用一根拇指打完一局
+import { Helm } from './helm.js';
 import { Thumb } from './thumb.js';
 import { Look } from './look.js';
 const TAU = Math.PI * 2, DT = 1 / 60, er = a => (Math.random() - .5) * a, hyp = Math.hypot;
@@ -6,13 +7,13 @@ let ch; const breathe = () => new Promise(r => { ch ||= new MessageChannel(); ch
 
 export class Player {
   constructor(win, { side = 1, slow = 1, watch = false } = {}) {
-    Object.assign(this, { w: win, slow, watch, time: 0, taps: 0, k: 0 }); win.JH_HOLD = win.JH_BOT = true; win.navigator.vibrate = () => true; this.look = new Look(win); this.hud = this.look.hud; this.thumb = new Thumb(win, side); this.render = win.JH.r.render;
+    Object.assign(this, { w: win, slow, watch, time: 0, taps: 0, k: 0 }); win.JH_HOLD = win.JH_BOT = true; win.navigator.vibrate = () => true; this.look = new Look(win); this.hud = this.look.hud; if (this.hud.P?.steer) this.helm = new Helm(this); this.thumb = new Thumb(win, side); this.render = win.JH.r.render;
     const b = win.document.getElementById('boot'); if (b) b.style.display = 'none'; // 载入画面
     const s = win.document.createElement('style'); s.textContent = '*,*::before,*::after{transition:none!important;animation:none!important}'; win.document.head.append(s); // 淡入淡出都跳过，量到的才是停稳的样子
     if (!watch) win.JH.r.render = () => { }; win.JH.A && (win.JH.A.on = false);
   }
-  free(hold) { this.thumb.up(); this.look.undo.forEach(f => f()); this.w.JH.r.render = this.render; this.w.JH_HOLD = !!hold; } // 还原，hold 为真就停在原处
-  async step(n = 1) { for (let i = 0; i < n; i++) { this.w.JH.frame(DT, true); this.time += DT; this.thumb.since += DT; if (++this.k % 3 === 0) this.look.check(this.thumb, DT * 3); if (this.watch) { this.thumb.draw(); await new Promise(r => this.w.requestAnimationFrame(r)); } else if (this.k % 120 === 0) await breathe(); } }
+  free(hold) { this.helm?.release(); this.thumb.up(); this.look.undo.forEach(f => f()); this.w.JH.r.render = this.render; this.w.JH_HOLD = !!hold; } // 还原，hold 为真就停在原处
+  async step(n = 1) { for (let i = 0; i < n; i++) { this.w.JH.frame(DT, true); this.helm?.step(DT); this.time += DT; this.thumb.since += DT; if (++this.k % 3 === 0) this.look.check(this.thumb, DT * 3); if (this.watch) { this.thumb.draw(); await new Promise(r => this.w.requestAnimationFrame(r)); } else if (this.k % 120 === 0) await breathe(); } }
   sec(s) { return this.step(Math.max(1, Math.round(s * 60))); }
   async until(f, s) { for (let i = 0; i < s * 60; i++) { if (f()) return true; await this.step(); } return false; }
 
@@ -65,7 +66,7 @@ export class Player {
     if (h.P && h.P.flip && !h.held && !h.stuck && h.e.pal.classList.contains('ask')) { await this.sec(.3 * this.slow); await this.flip(); return true; } // 键闪了：手上这处正被带得拿不稳，换到后一档再接着修，修完再换回来
     { const a = this.look.d.act; if (h.P && h.P.flip && a && a.want && !a.stuck && !h.stuck) { await this.sec(.4 * this.slow); const b = this.look.d.act; if (b && b.want && !b.stuck) await this.flip(); return true; } } // 机器说得清什么时候该换档的，在 act 里给 want：画面上已经看得出来该换了
     if (this.look.d.seeing) { await this.sec(2 * this.slow); const o = h.host.odd && h.host.odd(); if (o && this.look.d.seeing) await this.tap(o.x + er(20), o.y + er(20)); await this.sec(.5); return true; } if (this.look.t) return false;
-    const a = this.look.d.act; if (h.P && h.P.flip) { if (a && a.want == null && !a.stuck && !a.rise && (h.held && !a.even ? a.v < a.line - .30 : a.v >= a.line)) { await this.sec(.3 * this.slow); await this.flip(); return true; } } else if (a && a.line != null && a.v >= a.line && !a.stuck) { await this.sec(.3 * this.slow); await this.press(() => { const b = this.look.d.act; return !b || b.stuck || b.v < b.line - .20; }); return true; }
+    const a = this.look.d.act; if (h.P && h.P.flip) { if (a && a.want == null && !a.stuck && !a.rise && (h.held && !a.even ? a.v < a.line - .30 : a.v >= a.line)) { await this.sec(.3 * this.slow); await this.flip(); return true; } } else if (a && !a.steer && a.line != null && a.v >= a.line && !a.stuck) { await this.sec(.3 * this.slow); await this.press(() => { const b = this.look.d.act; return !b || b.stuck || b.v < b.line - .20; }); return true; }
     if (this.look.d.look) { await this.sec(.6 * this.slow); const b = this.look.rect(h.e.eye); await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); if (!this.look.d.seeing) await this.sec(.3); if (!this.look.d.seeing) this.look.worst('点了看穿没反应'); return true; } return false;
   }
   // 圈跟着手上的活涨、按下那一档也让它涨的机器（act 里给 rise）：涨到线的六成就停手，换到不涨的那一档，等它退下去；退到四分之一再换回来。拿探针找东西时一直用不涨的那一档

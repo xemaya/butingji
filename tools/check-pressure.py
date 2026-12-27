@@ -9,14 +9,14 @@ from urllib.parse import urlsplit, unquote
 from playwright.sync_api import sync_playwright
 
 root=pathlib.Path(__file__).resolve().parent
-ids='engine sub v8 vault cipher loco clock rocket'.split()
+ids='engine sub v8 tbm fan loco clock rocket'.split()
 ap=argparse.ArgumentParser()
 ap.add_argument('--out',type=pathlib.Path,required=True)
 ap.add_argument('--port',type=int,default=8810)
 ap.add_argument('--apk',type=pathlib.Path,help='Use the app as the entire game source. Does not need a running server.')
 ap.add_argument('--ids',nargs='+',default=ids,choices=ids)
 ap.add_argument('--reps',type=int,default=2);ap.add_argument('--think',type=float,default=1.25)
-ap.add_argument('--policy',choices=['normal','fixed0','fixed1'],default='normal')
+ap.add_argument('--policy',choices=['normal','fixed0','fixed1','straight'],default='normal')
 ap.add_argument('--slow',type=float,default=1);ap.add_argument('--hands',default='RL')
 ap.add_argument('--tapping',choices=['beat','blind','rush'],default='beat')
 ap.add_argument('--interrupt',action='store_true')
@@ -31,6 +31,7 @@ if not re.fullmatch('[RL]{1,2}',opt.hands) or len(set(opt.hands))!=len(opt.hands
 if opt.reps<1 or opt.think<0 or opt.slow<=0: ap.error('invalid workload')
 if opt.dual and (opt.interrupt or opt.policy!='normal' or set(opt.ids)-{'clock','loco'}):
     ap.error('--dual requires --ids loco clock or either of them and the normal policy without --interrupt')
+if opt.policy=='straight' and opt.ids!=['clock']:ap.error('--policy straight only applies to the navigation clock')
 if opt.visible and (not opt.dual or opt.hard):
     ap.error('--visible needs --dual and the standard difficulty')
 target=opt.out.resolve()
@@ -43,7 +44,7 @@ if opt.apk:
         for entry in apk.namelist():
             if entry.startswith('assets/www/') and not entry.endswith('/'):
                 site[entry[len('assets/www/'):]]=apk.read(entry)
-    for name in ('look.js','thumb.js','play.js'):
+    for name in ('look.js','thumb.js','play.js','helm.js'):
         site['tools/test/'+name]=(root/'test'/name).read_bytes()
 
 def route_game(route):

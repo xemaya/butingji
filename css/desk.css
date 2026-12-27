@@ -1,3 +1,4 @@
+@import url('./practice.css');
 /* 主界面沿用运转中的机器。左侧是黑色烤漆面板，铜印和暖白的字来自同一套仪表。 */
 #desk,#drawer{--cream:#fff5d7;--signal:#ff643c;--lines:rgba(243,235,207,.23);--metal:#a6beb7;--D:var(--u);--nav:max(14px,calc(var(--D)*15));position:absolute;inset:0;color:var(--cream);font-family:var(--body);letter-spacing:.02em}
 #desk svg,#drawer svg{width:1.22em;height:1.22em;flex:none;stroke:currentColor;stroke-width:1.85;fill:none;stroke-linecap:round;stroke-linejoin:round}
@@ -28,7 +29,7 @@
 #desk .desk-play svg,#desk .desk-show svg{fill:currentColor;width:1em;height:1em;stroke-width:1.5}
 #desk .desk-grid{color:#fcf3dd;font-size:max(15px,calc(17*var(--D)));background:linear-gradient(155deg,#35453d,#22332f);width:39%;box-shadow:inset 0 0 0 1px #98b5a743}
 #desk .desk-grid small{font:700 .8em/1 var(--num);color:#becdbc}
-.desk-foot{margin-top:calc(15 * var(--D));gap:calc(var(--D)*25)}
+.desk-foot{margin-top:calc(15 * var(--D));gap:0;justify-content:space-between;width:min(95%,calc(342 * var(--D) + 16px))}
 #desk .desk-foot button{font-size:var(--nav);color:#c8d6c9;min-height:max(36px,calc(42 * var(--D)))}
 #desk .desk-foot button svg{color:#acbcad}
 .desk-corner{position:absolute;right:calc(var(--sr) + 2.7vw);top:calc(var(--st) + 4vh)}

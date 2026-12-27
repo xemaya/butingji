@@ -36,7 +36,7 @@ export const UI = {
     const spots = see.filter(x => (x !== f || !bit) && G.fog.of(x) < .6).map(x => { const p = O.at(x); return { t: x, x: p.x, y: p.y, r: G.view === 'all' && !near ? 20 : O.R(p, x), top: x === top }; }), aid = shots.look(!dark && !G.over && G.view === 'all' && !!G.aid); // 油雾盖住的坏处不画圈，照样点得中
     if (bit && hud.H < 330 && !hud.pals) hud.sayT = 0; // 矮屏放不下两块：咬住以后有提示牌，小机器人那句先收起来
     hud.frame(dt, {
-      main: G.alt, rate: s.vs, bar: G.alt / ALT, low: G.alt < 300, drop: !G.gearsIn || s.lag > 0, mini: g => this.mini(g), spots,
+      main: G.alt, mile: G.mile, rate: s.vs, bar: G.alt / ALT, low: G.alt < 300, drop: !G.gearsIn || s.lag > 0, mini: g => this.mini(g), spots,
       act: G.over || G.shy ? null : { even: true, v: s.heat, line: WARN, on: s.side === 1, stuck: G.gearsIn ? '' : '没动力，侧不过去！' }, // 头像那一圈是没风那边有多烫
       part: k && !G.over && !dark ? { icon: this.parts[k.k], name: NAME[k.k], t: k.t, held: !!G.got } : null, // 小机器人手里拿着的新零件；夹走以后 held 为真
       cards: G.open_().map(x => ({ text: x.label, w: Math.max(1e-6, G.gain(x)), t: x })), tip: tip(bit), shots: shots.pips(),

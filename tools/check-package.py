@@ -27,7 +27,7 @@ args.add_argument('--slow',type=float,default=1,help='Scale simulated finger dur
 args.add_argument('--detour',action='store_true',help='Exit after the first win, try a later stage, verify resume after restart')
 args.add_argument('--smoke',action='store_true')
 args.add_argument('--feedback',action='store_true',help='Verify the vibration requests emitted by tool selections in every stage')
-args.add_argument('--lessons',action='store_true',help='Check the crew timing cues in the three introductory lessons')
+args.add_argument('--lessons',action='store_true',help='Check the crew timing cues in the eight introductory lessons')
 a = args.parse_args()
 a.out.mkdir(parents=True,exist_ok=True)
 w,h=map(int,a.size.split('x'))
@@ -35,7 +35,7 @@ errors=[]
 z=zipfile.ZipFile(a.apk)
 files=z.namelist()
 if any(n.endswith(('.keystore','.pem','.jks')) for n in files):raise ValueError('unexpected package entry')
-names=['engine','sub','v8','vault','cipher','loco','clock','rocket']
+names=['engine','sub','v8','tbm','fan','loco','clock','rocket']
 for name in names:
     assert 'assets/www/'+name+'.html' in files, name
 assert not z.testzip()
@@ -44,7 +44,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path=unquote(urlsplit(self.path).path).lstrip('/')
         mime=mimetypes.guess_type(path)[0] or 'application/octet-stream'
-        if path.startswith('tools/test/') and path.rsplit('/',1)[1] in {'play.js','look.js','thumb.js'}:
+        if path.startswith('tools/test/') and path.rsplit('/',1)[1] in {'play.js','look.js','thumb.js','helm.js'}:
             data=(ROOT/'test'/path.rsplit('/',1)[1]).read_bytes()
         elif 'assets/www/'+path in files:
             data=z.read('assets/www/'+path)
@@ -101,13 +101,13 @@ try:
         desk=waitMenu()
         if a.lessons:
             c.add_init_script('window.JH_HOLD=window.JH_BOT=true;')
-            for stage in ('engine','loco','clock'):
+            for stage in names:
                 p.goto(origin+'/'+stage+'.html?phone#full-0',wait_until='domcontentloaded')
                 p.wait_for_function('window.JH?.G?.hud?.on && JH.G.state==="play"')
                 p.evaluate("""async ()=>{
                     const {Player}=await import('/tools/test/play.js');
                     const sim=new Player(window);
-                    for(let i=0;i<500&&!sim.hud.les;i++){
+                    for(let i=0;i<500&&!sim.hud.les&&!JH.G.sim.lesson;i++){
                         await sim.step(4);
                         if(sim.hud.calling)await sim.story();
                     }
@@ -115,6 +115,25 @@ try:
                     JH.frame(1/60,true);
                 }""")
                 details=[]
+                if stage=='clock':
+                    # Both direction buttons must work without the former toggle.
+                    for side in (-1,1):
+                        p.wait_for_function('n=>JH.G.sim.guide===n',arg=side)
+                        await_key='ArrowLeft' if side<0 else 'ArrowRight'
+                        await_button='helmL' if side<0 else 'helmR'
+                        shot(stage+'-dir-'+str(side),150)
+                        assert p.evaluate('(k)=>JH.G.hud.e[k].classList.contains("guide")',await_button)
+                        p.keyboard.down(await_key)
+                        assert p.evaluate('JH.G.sim.dir')==side
+                        p.evaluate('()=>{for(let i=0;i<110&&JH.G.sim.guide;i++)JH.frame(1/60,false);JH.frame(1/60,true)}')
+                        p.keyboard.up(await_key)
+                        p.evaluate('()=>{for(let i=0;i<80;i++)JH.frame(1/60,false);JH.frame(1/60,true)}')
+                        assert p.evaluate('JH.G.sim.dir===0')
+                        details.append({'direction':side,'released':True})
+                    assert p.evaluate('!JH.G.sim.lesson')
+                    report.append({'id':stage,'steps':details})
+                    dump()
+                    continue
                 for step in (0,1):
                     if step:
                         p.evaluate("""()=>{
@@ -135,7 +154,7 @@ try:
                     }""")
                     print(stage,d,flush=True)
                     details.append(d)
-                    if d.get('step')!=step or not d['fits'] or d['cue']!=(stage!='engine' and step==1):
+                    if d.get('step')!=step or not d['fits'] or d['cue'] and step==0 or stage=='loco' and step and not d['cue']:
                         errors.append([stage,d])
                     p.locator('.h-pal .ring').tap()
                     p.evaluate('JH.frame(1/60,true)')

@@ -5,10 +5,11 @@ window.bot = async function bot(o = {}) {
   const { G, UI, A, frame, grip } = window.JH,
     h = G.hud;
   const { way } = await import('/js/chain.js');
+  const { Helm } = await import('/tools/test/helm.js');
   const { GR, XR } = await import('/js/gear.js');
   const hard = !!o.hard,
     skill = o.skill ?? 1,
-    steer = o.steer || 'short',
+    steer = o.steer || 'normal',
     tapping = o.tapping || 'beat',
     think = o.think ?? 1.25;
   const tapTime = o.tap ?? 0.55,
@@ -20,11 +21,10 @@ window.bot = async function bot(o = {}) {
     turns = 0,
     observed = 0,
     marks = 0,
-    hold = false,
-    previous = 0,
     nearest = 1e5,
     steps = 0,
-    react = 0;
+    overlap = 0,
+    red = 0;
   const tools = [0, 0, 0, 0, 0, 0];
   const draw = !!o.draw,
     history = [],
@@ -35,26 +35,22 @@ window.bot = async function bot(o = {}) {
     const q = G.scr(f.mid ? f.mid() : f.a());
     return { x: q.x + noise(9), y: q.y + noise(9) };
   };
+  const look = { d: {}, worst(message) { throw Error(message); } };
+  const pilot = new Helm({ w: window, hud: h, look, slow: 1 / skill, thumb: { get on() { return grip.touch; } } });
+  pilot.reaction = o.react ?? (steer === 'late' ? 1.75 : steer === 'careful' ? 0.25 : 0.5) / skill;
+  pilot.off = steer === 'never';
+  pilot.single = steer === 'single' || steer === 'singleRush';
+  if (steer === 'right' || steer === 'left') pilot.fixed = steer === 'left' ? -1 : 1;
   const old = Math.random;
   Math.random = rnd;
   const ticks = n => {
     for (let i = 0; i < n && active(); i++) {
-      if (G.steer && !G.rv && !h.les && !h.calling) {
-        const s = G.sim;
-        if (steer === 'always') hold = true;
-        else if (steer !== 'never') {
-          const high = steer === 'careful' ? 0.34 : steer === 'late' ? 0.94 : 0.67;
-          react = !hold && s.err > high ? react + dt : 0;
-          if (!hold && react >= (o.react ?? 0.55 / skill) && time - previous > 0.42) hold = true;
-          else if (hold && (s.err < 0.12 || s.lock > 1.85)) {
-            hold = false;
-            previous = time;
-          }
-        }
-        if (hold !== !!h.held) h.tapPal();
-      }
       frame(dt, draw);
-      if (!draw && steps % 30 === 0) UI.frame(0.5);
+      if (!draw && steps % 6 === 0) UI.frame(0.1);
+      look.d.act = G.steer && !G.rv ? { steer: true, lesson: !!G.sim.lesson } : null;
+      pilot.step(dt);
+      if (G.sim.dir && grip.touch) overlap += dt;
+      if (G.sim.err >= 0.68 && !G.sim.lesson) red += dt;
       time += dt;
       steps++;
       max = Math.max(max, G.faults.length);
@@ -71,8 +67,19 @@ window.bot = async function bot(o = {}) {
     let n = 0;
     while (active() && !valid() && ++n < limit / dt) ticks(1);
   }
+  const letGo = () => {
+    if (!pilot.single || !pilot.dir) return;
+    // 一只手只碰一处。一般先把船拉回虚线，合圈那一拍则优先敲钟。
+    // singleRush 用作对照，拿工具、拿新件、修钟时一律立刻离舵。
+    if (steer === 'single' && grip.mode !== 'tap') until(() => !pilot.dir, 2);
+    pilot.release();
+  };
+  const down = (x, y) => {
+    letGo();
+    h.down(x, y);
+  };
   function tap(q) {
-    h.down(q.x, q.y);
+    down(q.x, q.y);
     ticks(3);
     h.up();
     ticks(3);
@@ -86,7 +93,7 @@ window.bot = async function bot(o = {}) {
     let limit = 0;
     if (mode === 'turn') {
       let a = -1;
-      h.down(pad.x + 34 * Math.cos(a), pad.y + 34 * Math.sin(a));
+      down(pad.x + 34 * Math.cos(a), pad.y + 34 * Math.sin(a));
       while (same() && ++limit < 600) {
         a += wayDir(f) * dt * 6.28318 * 1.55 * skill;
         h.move(pad.x + 34 * Math.cos(a) + noise(1), pad.y + 34 * Math.sin(a) + noise(1));
@@ -97,7 +104,7 @@ window.bot = async function bot(o = {}) {
       const angle = way(f),
         n = Math.ceil((mode === 'pump' ? 0.46 : 0.34) / skill / dt);
       const origin = { x: G.w * 0.68, y: G.h * 0.55 };
-      h.down(origin.x, origin.y);
+      down(origin.x, origin.y);
       for (let i = 1; i <= n && same(); i++) {
         h.move(origin.x + (Math.cos(angle) * 151 * i) / n, origin.y + (Math.sin(angle) * 151 * i) / n + noise(1));
         ticks(1);
@@ -114,14 +121,14 @@ window.bot = async function bot(o = {}) {
       turns++;
       if (tapping === 'beat') wait(0.155);
     } else if (mode === 'hold') {
-      h.down(pad.x, pad.y);
+      down(pad.x, pad.y);
       until(() => !same(), 5.5);
       h.up();
       wait(0.11);
     } else if (mode === 'trace') {
       let x = pad.x,
         y = pad.y;
-      h.down(x, y);
+      down(x, y);
       while (same() && ++limit < 630) {
         if (!grip.v) {
           ticks(1);
@@ -138,7 +145,7 @@ window.bot = async function bot(o = {}) {
           h.up();
           x = pad.x;
           y = pad.y;
-          h.down(x, y);
+          down(x, y);
         }
         h.move(x, y);
         ticks(1);
@@ -155,7 +162,7 @@ window.bot = async function bot(o = {}) {
   try {
     window.JH_HOLD = true;
     A.on = false;
-    UI.told = { open: 1, course: 1, end: 1, ring: 1, hold: 1, part: 1 };
+    UI.told = { open: 1, helm: !o.lesson, end: 1, ring: 1, hold: 1, part: 1 };
     UI.go(hard);
     ticks(2);
     // 只在抽样中打断，防止阻塞本机计算和其它窗口。
@@ -182,6 +189,7 @@ window.bot = async function bot(o = {}) {
           continue;
         }
         wait(tapTime);
+        letGo();
         h.pick(XR);
         wait(0.6);
         const scan = G.scan;
@@ -190,7 +198,7 @@ window.bot = async function bot(o = {}) {
           const from = x.hand(G.scr(x.a)),
             to = x.hand(G.scr(x.pos));
           const n = Math.ceil((0.72 + Math.hypot(from.x - to.x, from.y - to.y) / 176) / skill / dt);
-          h.down(from.x, from.y);
+          down(from.x, from.y);
           for (let i = 1; i <= n && active() && !x.found; i++) {
             h.move(from.x + ((to.x - from.x) * i) / n, from.y + ((to.y - from.y) * i) / n);
             ticks(1);
@@ -217,11 +225,13 @@ window.bot = async function bot(o = {}) {
         k = o.force ? needs.at(-1) : needs[0];
       if (h.tool !== k) {
         wait(tapTime);
+        letGo();
         h.pick(k);
         marks++;
       }
       if (f.want && G.got !== f.want && k === GR) {
         wait(0.48 / skill);
+        letGo();
         h.host.take();
         marks++;
         UI.frame(0.001);
@@ -247,17 +257,24 @@ window.bot = async function bot(o = {}) {
       scuffs: s.scuffs,
       turns,
       steers: s.steers,
+      leftTurns: pilot.left,
+      rightTurns: pilot.right,
+      red: +red.toFixed(2),
+      overlap: +overlap.toFixed(2),
+      course: s.seed,
+      progress: G.progress,
       observed,
       max,
       fixed: G.made,
       rank: G.state === 'win' ? G.res.rank : null,
       marks,
       tools,
-      nearest: Math.round(nearest),
+      nearest: nearest < 1e5 ? Math.round(nearest) : null,
       left: G.faults.map(f => f.label),
       history,
     };
   } finally {
+    pilot.release();
     Math.random = old;
     UI.told = prior;
     A.on = aOn;
@@ -273,6 +290,7 @@ window.bots = async function bots(sets, n = 20) {
       await new Promise(resolve => setTimeout(resolve, 0));
     }
     const values = k => list.map(r => r[k]);
+    const gaps = values('nearest').filter(Number.isFinite);
     const average = k => +(values(k).reduce((a, b) => a + b, 0) / n).toFixed(1);
     out.push({
       set: s,
@@ -283,10 +301,12 @@ window.bots = async function bots(sets, n = 20) {
       low: Math.min(...values('low')),
       saved: average('saved'),
       steers: average('steers'),
+      overlap: average('overlap'),
+      red: average('red'),
       missed: average('missed'),
       scuffs: average('scuffs'),
       max: Math.max(...values('max')),
-      nearest: Math.min(...values('nearest')),
+      nearest: gaps.length ? Math.min(...gaps) : null,
       ranks: values('rank')
         .map(v => v || '-')
         .join(''),

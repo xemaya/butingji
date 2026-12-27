@@ -12,6 +12,7 @@
 // X光探针：机器画自己的透视画面时把 userData.mv.view 收起来，画在 userData.win 那么大的框里（中心就是工作点，单位和模型一样）
 import { THREE, TAU, V, grp, phone, nodeGeo, part, pbr } from './kit.js';
 import { shelf } from './tools.js';
+import { makeProbe } from './instrument.js';
 export const IW = 0, GR = 1, TO = 2, LN = 3, XR = 4, PU = 5;
 export const GEAR = [ // fire: 'ask' 焊的时候算电焊；机器把 G.fire 设成真，就算烧（切、烧红），声音和震动跟着换
   { name: '冲击扳手', by: 'turn', verb: '画圈拧', col: '#e8ecdf' }, { name: '机械抓钳', by: 'drag', verb: '夹住拖', col: '#ffd23a' }, { name: '焊割枪', by: 'trace', fire: 'ask', verb: '沿线划', col: '#8fe6ff' },
@@ -25,17 +26,22 @@ const skin = (a, own) => { const m = pbr(a), f = m.onBeforeCompile; m.onBeforeCo
 export function buildGear() {
   const D = loadGear.D; if (!D) throw new Error('先 await loadGear()'); const S = skin(D.a), G = k => D.g[k] = D.g[k] || nodeGeo(D.m, k), glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: .04, transparent: true, opacity: .14, depthWrite: false, envMapIntensity: 2.4 });
   const P = (k, m = S, at) => { const o = part(G('gear' + k), m, false); if (at) { o.position.set(...at); o.geometry.userData.moved || (o.geometry.translate(-at[0], -at[1], -at[2]), o.geometry.userData.moved = 1); } return o; };
-  const L = GEAR.map((_, i) => { const m = skin(D.a), g = grp(); g.userData.i6 = i; g.userData.pose = POSE[i]; const mv = g.userData.mv = { led: m.u.uGlow.value }, put = (k, at, q = m) => { const o = P(i + k, q, at); g.add(o); return o; };
+  const L = GEAR.map((_, i) => {
+    if(i===XR){
+      const instrument=makeProbe();
+      Object.assign(instrument.userData,{i6:i,pose:POSE[i]});
+      return instrument;
+    }
+    const m = skin(D.a), g = grp(); g.userData.i6 = i; g.userData.pose = POSE[i]; const mv = g.userData.mv = { led: m.u.uGlow.value }, put = (k, at, q = m) => { const o = P(i + k, q, at); g.add(o); return o; };
     if (i === GR) { mv.body = put(''); mv.mid = put('m'); mv.inn = put('i'); mv.hose = put('x'); mv.f = FING.map(([p, a], k) => { const o = put('f' + k, p); o.userData.ax = V(...a); return o; }); } else put('');
     if (i === IW) mv.sock = put('s');
     if (i === TO) { const h = skin(D.a, 1); put('n', null, h); mv.hot = h.u.uGlow.value; mv.arc = 1; }
     if (i === LN) { mv.t = put('t', TRIG); mv.t.userData.push = 1; put('l'); const c = put('g', null, glass); c.renderOrder = 6; }
-    if (i === XR) { mv.view = grp(put('v')); g.add(mv.view); g.userData.win = { w: 1.09, h: .81 }; }
     if (i === PU) { mv.pist = put('p'); mv.oil = put('l', [OIL, 0, 0]); mv.oil.material = skin(D.a); const c = put('g', null, glass); c.renderOrder = 6; }
     const T = i === TO ? FIRE : i === LN ? NOZ : null; if (T) { const o = mv.tip = new THREE.Object3D(); o.position.set(...T[0]); o.quaternion.setFromUnitVectors(V(1, 0, 0), V(...T[1])); g.add(o); } mv.led.setRGB(.05, .52, .66); return g; }); return L;
 }
 // 工具栏图标。长的几件斜着放，缩到五十像素也看得清
-const SET = [[0, .45, .12], [.66, .45, .12], [.80, .30, .12], [0, .45, .12], [0, .30, .10], [.56, .40, .12]];
+const SET = [[0, .45, .12], [.66, .45, .12], [.80, .30, .12], [0, .45, .12], [0, .015, .02], [.56, .40, .12]];
 export function gearIcons(r, L, env, n = 176) {
   const s = new THREE.Scene(), c = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 20); c.position.set(0, 0, 8); s.environment = env; s.environmentIntensity = 1.15; const k = new THREE.DirectionalLight(0xfff6e8, 2.6), k2 = new THREE.DirectionalLight(0x9fe8ec, .9); k.position.set(-3, 5, 6); k2.position.set(5, 1, 2); s.add(k, k2); const rt = new THREE.WebGLRenderTarget(n, n, { samples: 4 }), px = new Uint8Array(n * n * 4), b = new THREE.Box3(), was = r.getRenderTarget(), cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha();
   const out = L.map((t, i) => { const h = new THREE.Group(), o = t.parent, [z, y, x] = SET[i], sv = [t.position.clone(), t.quaternion.clone(), t.scale.clone(), t.visible]; h.add(t); s.add(h); t.visible = true; t.position.set(0, 0, 0); t.scale.setScalar(1); t.quaternion.setFromEuler(new THREE.Euler(x, y, z, 'ZYX')); h.updateMatrixWorld(true);

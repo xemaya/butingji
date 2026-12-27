@@ -3,3 +3,99 @@
 body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;color:#ece8d6;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 #app{position:fixed;inset:0;overflow:hidden;touch-action:none}#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
 #boot{position:absolute;inset:0;z-index:9;display:grid;place-content:center;text-align:center;padding:20px;background:#0c1413;transition:opacity .4s,visibility 0s .4s}#boot.ok{opacity:0;visibility:hidden;pointer-events:none}
+
+/* 距离、航道、舵键始终同列。修理手换边时不搬动这组控件和托盘。 */
+.clock-hud {
+  --helm-x:calc(16px + var(--sl));
+  --helm-y:calc(12px + var(--sb)*.6);
+  --helm-w:132px; --helm-h:104px; --key-h:58px;
+  --lan:56px;
+}
+.clock-hud.on .h-mini {pointer-events:none;cursor:default}
+.clock-hud .h-mini {
+  left:var(--helm-x);right:auto;top:auto;
+  bottom:calc(var(--helm-y) + var(--key-h) + 10px);
+  width:var(--helm-w)!important;height:var(--helm-h)!important;
+  border-radius:8px;box-shadow:0 0 0 2px #ab9062,0 0 0 5px #111e1e,0 6px 14px #050c0aaa;
+}
+.clock-hud.reef .h-mini {box-shadow:0 0 0 3px #ff7450,0 0 0 6px #231e18,0 0 15px #f4413399}
+.clock-helm {
+  position:absolute;left:var(--helm-x);bottom:var(--helm-y);width:var(--helm-w);height:var(--key-h);
+  display:flex;gap:8px;z-index:3;
+}
+.clock-hud .clock-helm.off button{pointer-events:none}
+.clock-hud .clock-helm button {
+  flex:1;position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;
+  background:linear-gradient(#406163,#233c3e 52%,#183234);
+  box-shadow:inset 0 2px #b1cdc34a,inset 0 0 0 1.5px #73918a,0 3px 0 1px #090f10,0 0 0 3px #0f1e1e,0 6px 9px #060c0cbc;
+  border-radius:8px;color:#fff7dd;font-size:14px;line-height:1.15;letter-spacing:.04em;
+}
+.clock-helm button *{pointer-events:none}
+.clock-hud .clock-helm svg {margin:0 auto 2px;width:30px;height:22px;stroke-width:3.8}
+.clock-helm [data-helm="1"] svg {transform:scaleX(-1)}
+.clock-hud .clock-helm button.guide {
+  color:#251c0c;background:linear-gradient(#ffe792,#f1b849 70%,#d89534);
+  box-shadow:inset 0 2px #fff4bc,inset 0 0 0 1.5px #ffe486,0 3px 0 1px #45320d,0 0 0 3px #26241b,0 1px 15px #ffb843a8;
+}
+.clock-hud.reef .clock-helm button.guide {
+  color:#fff;background:linear-gradient(#ff8451,#d54324 78%,#ac311d);
+  box-shadow:inset 0 2px #ffc694,inset 0 0 0 1.5px #ff9a73,0 3px 0 1px #632119,0 0 0 3px #241a16,0 1px 15px #f3431fab;
+}
+.clock-hud .clock-helm button.pushed {
+  background:linear-gradient(#6dcabf,#8ff1d9);color:#0c302b;box-shadow:inset 0 3px 5px #16493f6e,0 0 0 3px #162d2c;
+}
+.clock-hud .clock-helm button.pushed > * {position:relative;top:2px}
+.clock-hud .clock-helm button.pushed.guide::after {content:"";position:absolute;top:4px;left:25%;width:50%;height:3px;background:#fffcac;border-radius:3px}
+.clock-hud .h-pal {
+  --d:var(--lan);top:calc(9px + var(--st));right:calc(74px + var(--sr));left:auto;bottom:auto;
+  height:var(--d);cursor:default;pointer-events:none!important;
+}
+.clock-hud .h-pal .ring{padding:2px;background:#d5b878}
+.clock-hud .h-pal .ring i,.clock-hud .h-pal b,.clock-hud .h-pal::after{display:none}
+.clock-hud .h-say {
+  position:fixed;top:calc(16px + var(--lan) + var(--st));left:auto;right:calc(82px + var(--sr));
+  bottom:auto;margin:0;width:max-content;max-width:160px;text-wrap:pretty;
+}
+.clock-lesson {
+  display:none;position:absolute;top:46%;left:50%;transform:translate(-50%,-50%);text-align:center;
+  padding:15px 22px 16px;background:#10231fee;border:1px solid #cca76a;border-radius:9px;
+  color:#fff4d8;font-size:17px;box-shadow:0 6px 18px #0c1212ae;white-space:nowrap;
+}
+.clock-lesson b {display:block;margin-bottom:5px;color:#ffd073;font-size:20px}
+.helm-lesson .clock-lesson {display:block}
+.helm-lesson .h-rail {opacity:.46}
+@media(max-width:700px){
+  .clock-hud {--helm-x:calc(10px + var(--sl));--helm-w:110px;--helm-h:87px;--key-h:54px}
+  .clock-hud .h-say{max-width:135px;font-size:14px}
+}
+@media(max-height:329px){
+  .clock-hud {--helm-w:116px;--helm-h:91px;--key-h:48px;--helm-y:calc(10px + var(--sb)*.4);--lan:44px}
+  .clock-hud .clock-helm svg{margin-bottom:1px;width:28px;height:20px}
+  .clock-hud.left .h-tip {left:var(--sl);right:var(--sr);top:calc(54px + var(--st));margin:auto}
+  .clock-hud .h-say,.clock-hud.left.tip .h-say{bottom:auto;max-width:160px;font-size:14px}
+}
+@media(min-height:480px){
+  .clock-hud{--helm-x:calc(23px + var(--sl));--helm-y:calc(23px + var(--sb)*.6);--helm-w:211px;--helm-h:166px;--key-h:82px;--lan:88px}
+  .clock-hud .h-pal{right:calc(87px + var(--sr))}
+  .clock-hud .h-say{max-width:245px;font-size:18px}
+  .clock-hud .clock-helm button{font-size:19px}
+  .clock-hud .clock-helm svg{width:44px;height:32px}
+  .clock-lesson{font-size:22px;padding:20px 29px}
+  .clock-lesson b{font-size:28px}
+}
+
+@media (min-height:330px) and (max-height:479px) {
+  .clock-hud.left .h-tip {left:calc(182px + var(--sl));right:auto}
+  .clock-hud .h-mate .h-face {width:38px;height:38px}
+}
+@media (max-height:329px) {
+  .clock-hud .h-mate {width:199px;margin-top:0}
+  .clock-hud .h-mate p {font-size:13px;padding:6px 8px}
+  .clock-hud .h-mate .h-face {display:none}
+}
+
+/* 最矮屏同时有手势时，优先保留操作、海图和左右舵，暂停页仍能查当前步骤。 */
+@media(max-height:329px){
+  .clock-hud.tip:not(.left) .h-mate{visibility:hidden;margin-top:0}
+  .clock-hud.left .h-mate p{padding:4px 6px;line-height:1.15;max-width:192px}
+}

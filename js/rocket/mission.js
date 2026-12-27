@@ -11,13 +11,13 @@ const S = 'assets/rocket/story/', PIC = { photo: 'assets/story/door.webp', city:
 export function* opening() {
   const H = G.hard, T = G.ui.told, s = G.sim, first = !H && !T.gas; G.shy = first;
   if (!T.open) {
-    G.hud.call([{ who: 'partner', text: '校时收到了。我在火箭上。', mood: 'calm', img: PIC.photo }, { who: 'partner', text: '鸦牌要让火箭坠进城里！', mood: 'alert', img: PIC.city }, { who: 'partner', text: '我拆了点火器上的遥控。', mood: 'calm', img: PIC.key }, { who: 'partner', text: '火一灭，谁也点不着了。', mood: 'panic', img: PIC.fire }, { who: 'partner', text: '徒弟，你修。我管降温。', mood: 'alert', img: PIC.fire }], () => { });
+    G.hud.call([{ who: 'partner', text: '校时收到了。我在火箭上。', mood: 'calm', img: PIC.photo }, { who: 'partner', text: '鸦牌要让火箭坠进城里！', mood: 'alert', img: PIC.city }, { who: 'partner', text: '我拆了点火器上的遥控。', mood: 'calm', img: PIC.key }, { who: 'partner', text: '自动点火也失灵了。', mood: 'panic', img: PIC.fire }, { who: 'partner', text: '徒弟，你修。我管降温。', mood: 'alert', img: PIC.fire }], () => { });
     G.ui.tell('open'); yield .1;
   } else { yield .9; G.yell('火别灭，看你的了！'); }
   yield 1;
   if (first) {
     G.say('省油飞得远，喷管会越来越红。', 'alert'); const T0 = s.T.slice(); let k = 0; yield d => { k += d / 3; [.70, .87, .74].forEach((v, i) => { s.T[i] = T0[i] + (v - T0[i]) * Math.min(1, k); }); return k >= 1.1; };
-    const f0 = s.fuel; G.hud.lesson({ text: '点降温', done: () => s.hot < .66 && s.fuel < f0 - 5, after: '油掉得快，阀也结冰。点省油' }); yield () => !G.hud.les; G.ui.tell('gas'); G.shy = false; yield 1.2;
+    const f0 = s.fuel; G.hud.lesson({ text: '喷管发红，点「降温」', done: () => s.hot < .66 && s.fuel < f0 - 5, after: '阀门结霜了，点「省油」' }); yield () => !G.hud.les; G.ui.tell('gas'); G.shy = false; yield 1.2;
   }
 }
 
@@ -29,7 +29,13 @@ export function on(k) {
   else if (k === 'ice') { yell('推力在掉！'); if (first('ice')) G.later(2.6, () => { const f = G.has('Ice'); if (f && !f.p) say('用火烤，别烤太久。'); }); }
   else if (k === 'pump') { yell(pn() + '在抖，外面看不出来！'); if (first('probe')) G.later(2.6, () => { if (!G.close && G.has('Pump')) { say('拿X光探针，在泵上找一找。'); G.hud.flash(4, 'ask'); } }); }
   else if (k === 'tube') yell('是那半片打断的！');
-  else if (k === 'block') { yell('管里堵了！'); A.choke(); G.jolt(.8); if (!G.hard) G.later(2.6, () => { say('液氮枪能先压住红的。'); if (first('cold')) G.hud.flash(3, 'ask'); }); }
+  else if (k === 'block') {
+    yell('降温失灵，冷却管堵了！'); A.choke(); G.jolt(.8);
+    if (!G.hard) {
+      G.later(.65,()=>{if(G.has('Clog')?.blind) {say('用探针找出堵点。'); G.hud.flash(4,'ask');}});
+      G.later(4.5,()=>{if (G.has('Clog') && G.sim.hot>.91 && !G.cur && G.tool!==4 && first('cold'))say('喷管太红，先用液氮降温。');});
+    }
+  }
   else if (k === 'clear') { yell('通了！又能降温了。', 'joy'); A.valve(true); }
   else if (k === 'seam') yell('刚才烧太红了！');
   else if (k === 'tilt') { const key = () => G.hud.once('关火', () => G.shut()); G.jolt(1.2); A.alarm(); if (first('tilt') || G.hard && !T.tilt) { G.ui.tell('tilt'); G.later(.7, () => { if (G.state !== 'play') return; G.cancel(); G.hud.call([{ who: 'partner', text: '火偏了！那半片卡在点火口！', mood: 'panic' }, { who: 'partner', text: '要拿出来，就得先关火。', mood: 'alert' }, { who: 'partner', text: '再用你的焊割枪点着。', mood: 'alert' }], key); }); } else { yell('得关火，把那半片拿出来！'); G.later(.5, key); } }

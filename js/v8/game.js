@@ -37,7 +37,7 @@ export const G = {
   },
   fitAll(B) { // 全景：在界面让出来的地方里找最大的摆法，没有一处坏的贴着小图、按钮、工具栏
     const r = V(0, 1, 0).cross(FACE).normalize(), u = FACE.clone().cross(r), F = this.h / 2 / TN, Q = this.hud.box.solid, P = this.body.sites, W = this.w; let b = null; const ok = (s, m) => P.every(p => { const o = p.clone().sub(s.look), k = F / (s.d - o.dot(FACE)), x = s.ox + o.dot(r) * k, y = s.oy - o.dot(u) * k; return x > m && x < W - m && y > m && Q.every(q => Math.hypot(Math.max(q.l - x, 0, x - q.r), Math.max(q.t - y, 0, y - q.b)) > m); });
-    for (const m of this.h < 330 ? [16, 10, 0] : [24, 18, 10, 0]) { for (let l = 60; l < W * .34; l += W * .02) for (let R = W - 40; R > W * .62; R -= W * .02) for (let t = B.t - 20; t < B.b - 90; t += 8) { const s = this.frame(P, FACE, { l, r: R, t, b: B.b - m + 6 }); if ((!b || s.d < b.d) && ok(s, m)) b = s; } if (b) return b; } return this.frame(P, FACE, B);
+    for (const m of this.h < 330 ? [27, 24, 20, 16, 10, 0] : [29, 26, 22, 18, 10, 0]) { for (let l = 60; l < W * .34; l += W * .02) for (let R = W - 40; R > W * .62; R -= W * .02) for (let t = B.t - 20; t < B.b - 90; t += 8) { const s = this.frame(P, FACE, { l, r: R, t, b: B.b - m + 6 }); if ((!b || s.d < b.d) && ok(s, m)) b = s; } if (b) return b; } return this.frame(P, FACE, B);
   },
   fitBank(B, duct) { // 拿探针找的时候：整排缸盖横着铺开。矮屏放不下整段高度，就只认要找的那一排，屏在故障牌下面、手指在工具栏上面
     const w = this.w, h = this.h, low = h < 300, x = h * (low ? .8 : .94), l = Math.max(80, w * .5 - x), r = Math.min(w - 80, w * .5 + x), y = h * (duct ? .40 : .27);
@@ -117,7 +117,7 @@ export const G = {
     let b = null, bd = 1e9; const lim = grip.t ? 40 : this.hud.REACH; for (const f of shots.open(this.tool) ? [...this.faults, shots.aid] : this.faults) { if (f.done || f.blind || f.view !== this.view) continue; const s = this.scr(f.a()); let d = far(f, x, y); if (d > Math.max(lim, size(f) * s.k + 24)) continue; d -= this.fits(f) ? 14 : 0; if (d < bd) { bd = d; b = f; } } return b;
   },
   // 新坏的一处要离已经坏的远一点，手指才点得开。算的是在最矮的手机（750×270）全景里差多少像素，别的屏幕只会更宽
-  gap(a, b) { const r = V(0, 1, 0).cross(FACE).normalize(), u = FACE.clone().cross(r), C = this.mid ||= this.body.sites.reduce((a, p) => a.add(p), V()).multiplyScalar(1 / this.body.sites.length), q = p => { const o = p.clone().sub(C), k = 135 / TN / (LOW - o.dot(FACE)); return [o.dot(r) * k, o.dot(u) * k]; }, A = q(a), B = q(b); return hyp(A[0] - B[0], A[1] - B[1]); },
+  gap(a, b) { const r = V(0, 1, 0).cross(FACE).normalize(), u = FACE.clone().cross(r), C = this.mid ||= this.body.sites.reduce((a, p) => a.add(p), V()).multiplyScalar(1 / this.body.sites.length), q = p => { const o = p.clone().sub(C), k = 135 / TN / (Math.max(LOW, this.h<330 && this.shots?.all ? this.shots.all.d*270/this.h : 0) - o.dot(FACE)); return [o.dot(r) * k, o.dot(u) * k]; }, A = q(a), B = q(b); return hyp(A[0] - B[0], A[1] - B[1]); },
   apart(f) { const pts = q => [q.a(), ...(q.L ? [q.L[0], q.L[q.L.length - 1]] : []), ...(q.constructor.name === 'Belt' ? [q.pos] : [])], P = pts(f); return Math.min(999, ...this.open_().filter(x => x.view === 'all' && !x.blind).flatMap(x => pts(x).flatMap(b => P.map(p => this.gap(p, b))))); }, // 焊缝算上头尾，断皮带算上断头和张紧轮
 
   gather(skip) { const e = blank(); e.cut = this.m.lever > .5; for (const f of this.faults) if (!f.done && f !== skip && f.fx) f.fx(e); return e; },
@@ -126,7 +126,7 @@ export const G = {
     const H = this.hud, talk = H.calling, ice = this.state === 'play' && !talk && H.frozen; this.now += dt; const sl = this.slow = ice ? .05 : this.rv || this.calm || this.mo > 0 ? .3 : 1, gd = dt * sl, m = this.m, s = this.sim; this.sayT += dt; this.mo = Math.max(0, this.mo - dt); this.fire = lit(); this.flash *= Math.exp(-dt * 5.5);
     for (const w of this.tweens.slice()) { w.t = Math.min(1, w.t + (ice ? 0 : dt) / w.d); w.o[w.k] = lerp(w.a, w.b, sm(0, 1, w.t)); if (w.t >= 1) { this.tweens = this.tweens.filter(x => x !== w); w.f && w.f(); } }
     this.machines(gd); this.camera(dt); this.spray = 0; /* 按着喷、烧的那件是第几件，没有就是 0 */ if (this.rv) this.show_(dt);
-    if (this.state !== 'play') { this.tt += dt; this.fogs(dt); if (this.state === 'win') { this.wt += dt; s.step(gd, blank()); s.T = Math.min(s.T, .7); s.d = Math.min(D0 * 1.6, s.d + dt * 6); this.az = Math.sin(this.wt * .25) * .25; if (this.wt > 1.6 && !this.shown) { this.shown = 1; H.call([{ who: 'partner', text: '师傅，赢了。', mood: 'joy' }, { who: 'mate', text: '证据也有了。', mood: 'joy' }], () => this.ui.result(this.res)); } } else s.s = (s.s + dt) % LAP; this.loops(); return; }
+    if (this.state !== 'play') { this.tt += dt; this.fogs(dt); if (this.state === 'win') { this.wt += dt; s.step(gd, blank()); s.T = Math.min(s.T, .7); s.d = Math.min(D0 * 1.6, s.d + dt * 6); this.az = Math.sin(this.wt * .25) * .25; if (this.wt > 1.6 && !this.shown) { this.shown = 1; H.call([{ who: 'partner', text: '师傅，赢了。', mood: 'joy' }, { who: 'mate', text: '厂区塌了，有人困在地下！', mood: 'joy' }], () => this.ui.result(this.res)); } } else s.s = (s.s + dt) % LAP; this.loops(); return; }
     if (this.over) { this.ot += dt; this.fogs(dt); if (this.ot > 2.7 && !this.shown) { this.shown = 1; this.ui.fail(); } this.loops(); return; }
     if (talk || ice) { H.step(dt); this.loops(); return; } // 说话的时候、教学还没点的时候，比赛停在原地
     this.time += gd; s.age = Math.min(1, this.age / 24);
@@ -138,7 +138,7 @@ export const G = {
     this.grips(dt); this.steam(dt, gd); if (this.held && this.held.hold && grip.touch) this.held.hold(gd, this.vp.x, this.vp.y, dt); this.think(gd); if (s.d <= 0) { this.lose(); return; }
     const c = s.next < 0; if (c && !this.inb && !this.hard && !s.slow && s.T > .66 && this.ease() && this.bends < 3 && this.sayT > 2.5 && !this.calm && !this.hush) { this.bends++; this.yell('进弯了，减速不亏！'); } this.inb = c; // 弯里减速丢得最少，前几次提醒一声
     if (!this.hard && !this.ui.told.shot && this.doses === SHOTS && this.sayT > 2.5 && !this.hush && !this.calm && !grip.t && this.view === 'all' && !this.cur && (s.T > .92 || this.open_().length > 1 && s.vs < -2.5 && s.d < 60)) { this.ui.tell('shot'); this.say('撑不住就打一针。', 'alert'); this.hud.flash(PU, 'ask'); } // 头一回快撑不住的时候，指一下总注油口
-    if (!this.hard && !this.ui.told.part && !this.got && !grip.t && this.sayT > 1.2 && this.offer && (this.cur ? this.cur.want : 1) && !this.shown_().some(f => { const p = this.scr(f.a()); return p.x > this.w - 175 && p.x < this.w && p.y > this.h - 225 && p.y < this.h - 140; })) { this.ui.tell('part'); this.say('新的，用抓钳夹。', 'alert'); } // 第一次递零件，说一声；话从右下角冒出来，那里正好有坏处就等一等
+    if (!this.hard && !this.ui.told.part && !this.got && !grip.t && this.sayT > 1.2 && this.offer && (this.cur ? this.cur.want : 1)) { this.ui.tell('part'); this.say('用抓钳点右上角的新件。', 'alert'); } // 第一次递件时提醒玩家看右上方。
     if (s.d < 25 && !s.gap && !this.warned) { this.warned = 1; this.yell('他贴上来了！', 'panic'); A.alarm(); } if (s.d > 40) this.warned = 0; this.loops(dt);
   },
   // 毛病攒满了就再坏一处，来得多快由档位和水温定（sim.js）；满了几处就先等着。到顶就开锅，自己断油；开三次锅，发动机就烧坏了

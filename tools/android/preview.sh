@@ -21,7 +21,7 @@ cp web/app.js "$W/app.js"
 if [[ "${JH_METRICS:-0}" = 1 || "${JH_LAB:-0}" = 1 ]]; then cat web/measure.js >> "$W/app.js"; fi
 if [[ "${JH_LAB:-0}" = 1 ]]; then
   mkdir -p "$W/test"
-  cp "$ROOT"/tools/test/{look,thumb,play}.js "$W/test/"
+  cp "$ROOT"/tools/test/{look,thumb,play,helm}.js "$W/test/"
   cat web/bench.js >> "$W/app.js"
   echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>设备回归</title><style>*{margin:0;border:0}main,iframe{position:fixed;inset:0;width:100%;height:100%;background:#0c1413;color:white}</style><main id="lab"></main>' > "$W/lab.html"
 fi

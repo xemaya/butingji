@@ -47,5 +47,4 @@ with sync_playwright() as pw:
         for s in body.splitlines():
             if s.startswith('不过') or '评级' in s:print(s[:230],flush=True)
         c.close()
-    app.close()
 sys.exit(bool(nfail))

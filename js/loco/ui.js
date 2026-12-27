@@ -73,9 +73,10 @@ export const UI={
     const requested=s.dump?(s.crest<=0&&!s.release):s.release?s.press<.53:s.press>=s.red;
     const loose=G.offer,scan=G.scan,aid=shots.look(!off&&G.port);
     G.hud.frame(dt,{
-      main:s.v,rate:shots.still?0:s.rate,bar:s.ratio,low:s.ratio<.24,
+      instruction:s.dump?(s.crest>0?'先上坡，别提前放空':s.release?'等汽压归零，再拆主阀':'点放汽，排空才能拆阀'):'',
+      main:s.v,mile:s.stage,objective:s.dump?(s.crest>0?'等到坡顶':'排空锅炉'):s.empty?'滑行换阀':undefined,rate:shots.still?0:s.rate,bar:s.ratio,low:s.ratio<.24,
       drop:!shots.still&&s.rate<-5.65,mini:g=>this.mini(g),
-      act:off?null:{busy:s.dump&&s.crest<=0&&s.release?'放空中':'',v:s.press,line:s.red,on:s.release,want:requested,returnCue:true,stuck:s.empty?'已经放空了！':''},
+      act:off?null:{busy:s.dump&&s.crest<=0&&s.release?'放空中':'',v:s.press,line:s.red,on:s.release,want:requested,dump:s.dump,returnCue:true,stuck:s.empty?'已经放空了！':''},
       part:loose&&!off?{icon:'assets/loco/valve.svg',name:'阀芯',t:loose.t,held:!!G.got}:null,
       cards:off?[]:G.faults.filter(f=>!f.done).map(f=>({text:f.label,w:G.gain(f),t:f})),
       spots,tip:tip(bit),shots:shots.pips(),aid,

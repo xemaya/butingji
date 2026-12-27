@@ -40,10 +40,10 @@ test('画面调节只在有余量时改变。菜单、暂停和拖动不改分�
  assert.equal(resting({...still,show:{active:true}}),false);
 });
 
-test('航海钟已正确压舵，标准档不会在回正前再扣一次擦礁距离',()=>{
+test('航海钟向左修正时，标准档不会在回正前再扣一次擦礁距离',()=>{
   const demo=hard=>{
     const s=new Clock(hard);
-    Object.assign(s,{pressed:true,anchor:1,delta:.89,lock:.05,rub:3.699});
+    s.x=1.42; s.locate(); s.steer(-1); s.rub=3.699;
     s.step(1/60,[]);
     return s;
   };

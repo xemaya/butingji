@@ -27,10 +27,11 @@
 //   机位：拿起探针时自己把镜头靠近要找的那一片，要找的那一片（面的下沿、竖线的下头）要留在工具栏上面，不然手指按下去按到的是工具。手指在屏下面，矮屏上屏会离手指近一点，下沿也够得着
 import { THREE, clamp, lerp } from './kit.js';
 import { XR } from './gear.js';
+import { APERTURE, paintScope } from './instrument.js';
 import { host, here } from './chain.js';
 
 const HOLD = .8, STILL = 12, SLIP = .3, DEAF = 1.2, NAG = 12, EASY = 18, PASS = 24, D2 = (a, x, y) => Math.hypot(x - a.x, y - a.y); // 停多久算数，手抖多少像素还算停住，抖出去多久还不算挪开，停错了关多久；找了多久以后提醒、放宽、滑过就算
-export const WIN = { w: 1.09, h: .81 }; // 探针那块屏多大，和 gear.js 里一样
+export const WIN = APERTURE; // 探针那块屏多大，和 gear.js 里一样
 
 // 一段圆弧或者椭圆弧上的点。u v 是从圆心到 0 度、90 度那两点的向量，角度写度；转满一圈（loop）就写 0 到 360，最后一点不重复
 export const arc = (o, u, v, from = 0, to = 360, n = 24) => Array.from({ length: n + (Math.abs(to - from) < 360 ? 1 : 0) }, (_, i) => { const a = lerp(from, to, i / n) * Math.PI / 180; return o.clone().addScaledVector(u, Math.cos(a)).addScaledVector(v, Math.sin(a)); });
@@ -102,9 +103,18 @@ export class Xray {
   get wait() { return this.tw > EASY ? HOLD / 2 : HOLD; }
   wrong(P) { const p = { ...P }, H = host.G.hud; this.miss++; this.f.bad += .5; this.deaf = DEAF; this.no = p; this.from = null; this.still = 0; host.A.slip(); H.buzz([14, 40, 14]); H.note(() => p, '不是这儿', 1); }
   hit() { host.G.ui.tell('hold'); this.v = 1; this.found = true; this.o = this.keep ? 1 : 0; host.A.bite(); host.G.hud.buzz([20, 30, 60]); return true; }
-  // 停住了，屏的外框跟着走满。屏里什么都不画
+  // 对齐和停留直接由镜框刻线反馈，金属内部不叠大字。
+  readout(p) {
+    const q=this.q||this.rest();
+    const G=host.G;
+    paintScope(p.g,q,this,G.now||0,G.hud.log.reduced,G.hard);
+    if(this.still>.12 && !this.hinted && !G.hard){
+      this.hinted=1;
+      if(!G.ui.told.hold)G.hud.buzz(9);
+    }
+  }
   draw(p) {
-    const q = this.q, g = p.g; if (q && this.still > .12) { const w = this.w + 5, h = this.h + 5, L = [[0, -h], [w, -h], [w, h], [-w, h], [-w, -h], [0, -h]], all = 4 * (w + h); let n = all * clamp(this.still / this.wait); g.beginPath(); g.moveTo(q.x, q.y - h); for (let i = 1; i < L.length && n > 0; i++) { const [x0, y0] = L[i - 1], [x1, y1] = L[i], l = Math.abs(x1 - x0) + Math.abs(y1 - y0), k = Math.min(1, n / l); g.lineTo(q.x + lerp(x0, x1, k), q.y + lerp(y0, y1, k)); n -= l; } p.ink(5, '#ffd25e'); const G = host.G; if (!G.hard && !G.ui.told.hold && !this.hinted) { this.hinted = 1; const y = this.h + 26; G.hud.note(() => ({ x: this.q ? this.q.x : q.x, y: (this.q ? this.q.y : q.y) - y }), '停住', 3); } }
+    this.readout(p);
     if (!host.G.hard && !this.touched) { const c = this.rest(), S = this.span, up = S.up || !!(S.c || S.L) && this.by(S, this.tall(S)); if (this.loop && S.L) { p.ghost({ ...S.m, r: Math.max(30, S.R * this.hold) }, 'turn', 1); return; } p.ghost(up ? { x: c.x + this.th * (this.w + 38), y: c.y, r: 60 } : { x: c.x, y: c.y + this.h + 30, r: 80 }, 'drag', up ? Math.PI / 2 : 0); }
   }
   frame(p) { const w = this.found && this.win; if (!w) return; p.g.beginPath(); p.g.roundRect(w.x - w.w, w.y - w.h, w.w * 2, w.h * 2, 7); p.ink(3, '#35c9a5'); }
@@ -125,20 +135,45 @@ const weave = (m, code, key) => {
   const f = m.onBeforeCompile, k = m.customProgramCacheKey(), at = '#include <emissivemap_fragment>', at2 = '#include <alphatest_fragment>'; m.onBeforeCompile = (s, r) => { f.call(m, s, r); s.uniforms.uW = uW; const t = s.fragmentShader.includes(at) ? at : at2; s.fragmentShader = 'uniform vec4 uW;\n' + s.fragmentShader.replace(t, t + '\n' + code); }; m.customProgramCacheKey = () => k + key; return m;
 };
 export const shell = m => weave(m, CUT, '|cut');
-export const inner = (m, [r, g, b] = [.20, .23, .24]) => weave(m, KEEP + (m.isShaderMaterial || m.isMeshBasicMaterial ? '' : `totalEmissiveRadiance+=vec3(${r.toFixed(3)},${g.toFixed(3)},${b.toFixed(3)})*pow(saturate(normal.z),2.);`), `|in${r},${g},${b}`);
-export function plate(w, h) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uW }, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec4 uW;void main(){vec2 e=abs(gl_FragCoord.xy-uW.xy)/max(vec2(1.),uW.zw);float d=max(e.x,e.y);if(d>1.)discard;gl_FragColor=vec4(vec3(.012,.040,.050)+vec3(.02,.10,.12)*pow(d,7.),1.);}' })); m.frustumCulled = false; return m; }
+const reading={value:0};
+export function inner(m,[r,g,b]=[.20,.23,.24]) {
+  const lit=m.isMeshStandardMaterial||m.isMeshPhysicalMaterial;
+  weave(m,KEEP+(lit?`totalEmissiveRadiance+=vec3(${r.toFixed(3)},${g.toFixed(3)},${b.toFixed(3)})*pow(saturate(normal.z),2.);`:''),`|in${r},${g},${b}`);
+  if(!lit)return m;
+  const old=m.onBeforeCompile,key=m.customProgramCacheKey();
+  m.onBeforeCompile=(s,renderer)=>{
+    old.call(m,s,renderer); s.uniforms.uReading=reading;
+    s.fragmentShader='uniform float uReading;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+      if(uReading>.001){
+        float rim=pow(1.-abs(dot(normalize(normal),normalize(vViewPosition))),1.72);
+        float density=dot(outgoingLight,vec3(.26,.59,.15));
+        float relief=.55+.18*normal.y-.14*normal.x;
+        vec3 film=vec3(.005,.018,.024)+vec3(.55,.81,.91)*(density*relief+rim*.55);
+        // 保留本来就有的过热、锈蚀和裂纹颜色，不能把坏件磨成一样。
+        float hot=smoothstep(.02,.27,outgoingLight.r-outgoingLight.b);
+        outgoingLight=mix(outgoingLight,film,uReading*(.76-.43*hot));
+      }
+      #include <opaque_fragment>
+    `);
+  };
+  m.customProgramCacheKey=()=>key+'|probe-film';
+  return m;
+}
+export function plate(w, h) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uW }, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec4 uW;void main(){vec2 e=abs(gl_FragCoord.xy-uW.xy)/max(vec2(1.),uW.zw);float d=max(e.x,e.y);if(d>1.)discard;vec2 t=fract((gl_FragCoord.xy-uW.xy)/max(uW.z*.25,1.)+.5);float grid=1.-smoothstep(.0,.044,min(abs(t.x-.5),abs(t.y-.5)));gl_FragColor=vec4(vec3(.003,.009,.016)+vec3(.005,.016,.02)*(grid+.8*(1.-d)),1.);}' })); m.frustumCulled = false; return m; }
 
 // ================= 手里的探针 =================
-// 方屏正对着玩家，屏里就是壳子里面的东西。探针开着的时候，屏那一块连模型自己也挖空，才看得见后面切开的壳子
+// 方屏正对玩家。仪器本身是空心镜架，透过它直接看到实际工作中的零件。
 export class Probe {
   constructor(r, tools, parts, { show, front = 1 } = {}) { // front：探针画在坏处前面多远，世界单位
-    Object.assign(this, { r, tools, parts, show, front, see: { value: 0 }, was: null }); const had = new Set(), see = this.see;
-    tools[XR].traverse(o => { const m = o.isMesh && o.material; if (!m || !m.onBeforeCompile || had.has(m)) return; had.add(m); const f = m.onBeforeCompile, k = m.customProgramCacheKey(); m.onBeforeCompile = s => { f(s); s.uniforms.uSee = see; s.fragmentShader = 'uniform float uSee;\n' + s.fragmentShader.replace('#include <color_fragment>', '').replace('diffuseColor.rgb*=uTint;', `if(uSee>.5&&length(max(abs(vO.xy)-vec2(${(WIN.w / 2 - .12).toFixed(3)},${(WIN.h / 2 - .12).toFixed(3)}),0.))<.12)discard;diffuseColor.rgb*=uTint;`); }; m.customProgramCacheKey = () => k + 'see'; m.needsUpdate = true; });
+    Object.assign(this,{ r, tools, parts, show, front });
   }
   // live：正在修，没有暂停也没有结束。返回真：手里拿着的就是探针
   step(dt, faults, live) {
-    const G = host.G, f = faults.find(f => f.x && (!f.done || f.x.o > 0)), x = f && live ? f.x : null, W = x ? x.win : null, pr = this.r.getPixelRatio(); aim(W, pr, Math.floor(G.h * pr) / pr); const on = W && W.w > .5; this.show && this.show(x && x.kind, !!on, f);
-    if (!x || !x.on || G.paused) return false; const q = x.q || x.rest(), t = this.tools[XR]; this.tools.forEach((o, i) => o.visible = i === XR); this.parts.idle(dt, { on: true, tool: XR, held: x.held, bad: x.deaf > 0 }); t.userData.mv.view.visible = !(this.see.value = W && x.o > .3 ? 1 : 0);
+    const G = host.G, f = faults.find(f => f.x && (!f.done || f.x.o > 0)), x = f && live ? f.x : null, W = x ? x.win : null, pr = this.r.getPixelRatio(); aim(W, pr, Math.floor(G.h * pr) / pr); const on = W && W.w > .5; reading.value=on && x.on && !x.found ? x.o : 0; this.show && this.show(x && x.kind, !!on, f);
+    if (!x || !x.on || G.paused) return false; const q = x.q || x.rest(), t = this.tools[XR]; this.tools.forEach((o, i) => o.visible = i === XR); this.parts.idle(dt, { on: true, tool: XR, held: x.held, bad: x.deaf > 0 }); const view=t.userData.mv.view;
+    view.visible=!(W && x.o>.3);
+    view.material.uniforms.time.value=G.now||0;
+    view.material.uniforms.fault.value=x.deaf>0?1:0;
     const k = 2 * x.w / WIN.w, D = G.scr(x.pos).d - this.front; t.position.copy(G.wld(q.x, q.y, D)); t.quaternion.copy(G.cam.quaternion); t.scale.setScalar(k / (G.h / 2 / Math.tan(G.cam.fov * Math.PI / 360) / D)); G.tip = t.position; return true;
   }
 }

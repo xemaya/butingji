@@ -201,7 +201,11 @@ const actors = []; let last = 0;
 const wake = (a, ms) => { a.up = Math.max(a.up || 0, performance.now() + ms); };
 function asleep(a, now) { if (now < a.up || a.hop > .002 || a.en || a.tw) return false; if (a.m === 'panic') return a.sk = !a.sk; if (!a.nap) a.nap = now + rnd(1400, 2900); if (now < a.nap) return true; a.nap = 0; a.nb = .12; a.up = now + 1300; return false; }
 // 刚露面或者换了地方：贴着屏幕边的从屏幕外滑进来，不然从旁边一小段路外滑过来
-function arrive(a, b) { const w = b.width, R = innerWidth - b.right, L = b.left, near = Math.min(L, R) < w * 1.3; a.base = b.left + w / 2 > innerWidth / 2 ? -.35 : .35; a.tight = +getComputedStyle(a.el).getPropertyValue('--tight') || 0; if (calmMotion) return; a.far = !near; a.frame(a.w, a.h); const F = parseFloat(getComputedStyle(a.el).getPropertyValue('--from')), px = F ? F * w : near ? (L < R ? -(L + w) : R + w) : w * 1.1; /* 样式里的 --from：从几个身位外滚进来，负的是左边 */ a.enter(px * a.px * (a.h / a.el.clientHeight)); wake(a, 2200); }
+function arrive(a, b) { const w = b.width, R = innerWidth - b.right, L = b.left, near = Math.min(L, R) < w * 1.3; a.base = b.left + w / 2 > innerWidth / 2 ? -.35 : .35; a.tight = +getComputedStyle(a.el).getPropertyValue('--tight') || 0; if (a.el.closest('.h-part')) {
+    // 零件已经出现，助手应同时在场，不能再从屏幕边走进来。
+    a.ox=0; a.en=null; a.tw=0; a.base=-.1; wake(a,600); return;
+  }
+  if (calmMotion) return; a.far = !near; a.frame(a.w, a.h); const F = parseFloat(getComputedStyle(a.el).getPropertyValue('--from')), px = F ? F * w : near ? (L < R ? -(L + w) : R + w) : w * 1.1; /* 样式里的 --from：从几个身位外滚进来，负的是左边 */ a.enter(px * a.px * (a.h / a.el.clientHeight)); wake(a, 2200); }
 function tick(now) {
   requestAnimationFrame(tick); if (now - last < (lite ? 48 : 30)) return; last = now;
   for (const a of actors) {

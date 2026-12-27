@@ -22,6 +22,7 @@ with sync_playwright() as pw:
     for dim in args.sizes.split(','):
         w,h=map(int,dim.split('x'))
         c=browser.new_context(viewport={'width':w,'height':h},has_touch=not args.desktop,device_scale_factor=1)
+        c.route('**/favicon.ico',lambda route:route.fulfill(status=204))
         p=c.new_page(); p.set_default_timeout(14000)
         p.on('response',check)
         p.on('pageerror',lambda e:errors.append(str(e)))
@@ -49,6 +50,13 @@ with sync_playwright() as pw:
                 if margin<4: errors.append((key,dim,'title outside panel',margin))
         try:
             snap('title')
+            tap('[data-action="practice"]')
+            home.wait_for_function("document.querySelectorAll('.bench nav img').length===6 && [...document.querySelectorAll('.bench nav img')].every(x=>x.naturalWidth)")
+            snap('practice')
+            tap('[data-instrument="4"]')
+            snap('practice-scan')
+            p.keyboard.press('Escape')
+            home.locator('.bench').wait_for(state='detached')
             for what in ['options','badges','case','grid']:
                 tap('[data-action="'+what+'"]')
                 snap(what)
@@ -79,5 +87,4 @@ with sync_playwright() as pw:
             p.screenshot(path=str(args.out/f'error-{dim}.png'));raise
         p.goto('about:blank',wait_until='commit')
         c.close()
-    browser.close()
 if errors: sys.exit(1)

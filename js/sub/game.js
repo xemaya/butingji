@@ -145,7 +145,7 @@ export const G = {
     if (!s.shut && !s.stuck && big > .1 && run > .03 && s.air < .5 && T.spill < 3) { T.spill++; T.t = 14; this.say('水漫到隔壁了，先关门。', 'alert'); this.cue = 1; }
     else if (s.shut && big < .1 && !e.fire && all > .4 && s.shutT > 4 && s.air > .3 && T.pump < 3) { T.pump++; T.t = 14; this.say('漏堵住了，开门抽水。', 'alert'); this.cue = 2; }
     else if (!this.ui.told.shot && this.doses === SHOTS && !grip.t && !this.cur && this.port && s.d < 700 && this.open_().length > 1 && s.vs < -6) { this.ui.tell('shot'); this.say('撑不住就打一针。', 'alert'); this.hud.flash(PU, 'ask'); } // 头一回快撑不住的时候，指一下总注油口
-    else if (!this.ui.told.part && !this.got && !grip.t && this.offer && (this.cur ? this.cur.want : 1)) { this.ui.tell('part'); this.say('新的，用抓钳夹。', 'alert'); }
+    else if (!this.ui.told.part && !this.got && !grip.t && this.offer && (this.cur ? this.cur.want : 1)) { this.ui.tell('part'); this.say('用抓钳点右上角的新件。', 'alert'); }
   },
   // 泵、电机的转动，以及柱塞到顶的那一响
   machines(gd) {
@@ -177,7 +177,7 @@ export const G = {
   // 浮到亮处，机械臂把铁盒举到窗前
   ashore(dt) {
     const s = this.sim; this.wt += dt; s.d = Math.min(D0 * 1.6, s.d + dt * 60); s.vs = damp(s.vs, 6, 1, dt); this.az = Math.sin(this.wt * .22) * .18; for (let k = 0; k < 5; k++) s.lv[k] = Math.max(0, s.lv[k] - dt * .12);
-    if (this.wt > 2.4 && !this.shown) { this.shown = 1; this.hud.call([{ who: 'mate', text: '里面是鸦牌的账本封皮。', mood: 'alert', img: 'assets/sub/box.webp' }, { who: 'partner', text: '账本在鸦牌厂的金库里。', mood: 'alert' }, { name: '小野', face: 'assets/v8/ye-calm.webp', text: '我是小野，开赛车的。', mood: 'calm', on: () => A.phone && A.phone() }], () => this.ui.result(this.res)); }
+    if (this.wt > 2.4 && !this.shown) { this.shown = 1; this.hud.call([{ who: 'mate', text: '里面是鸦牌的账本封皮。', mood: 'alert', img: 'assets/sub/box.webp' }, { who: 'partner', text: '账本在鸦牌厂的地下。', mood: 'alert' }, { name: '小野', face: 'assets/v8/ye-calm.webp', text: '我是小野。赢了就能进厂。', mood: 'calm', on: () => A.phone && A.phone() }], () => this.ui.result(this.res)); }
   },
 
   // ---- 声音跟着状态走 ----

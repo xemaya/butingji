@@ -1,5 +1,7 @@
 import { CHAPTERS, Shift, relic, capture, clock, pad } from './shift.js';
 import { WORD } from './words.js';
+import { GUIDE, nextAction } from './guidance.js';
+import { openPractice, practiceMode } from './practice.js';
 
 // 在结算画面保留这一局的真实走势。横轴为操作时间，每格 0.6 秒。
 function line(samples) {
@@ -24,16 +26,32 @@ export class Debrief {
     this.rail=h.root.querySelector('.h-rail');
     this.breakdown=document.createElement('header');this.breakdown.className='h-reminder';
     h.pz.prepend(this.breakdown);
+    const practice=document.createElement('button');
+    practice.className='h-o learn-tools';practice.type='button';practice.textContent='练习工具';
+    practice.addEventListener('click',()=>{
+      if(!h.paused)return;
+      const spot=h.reading?.spots?.find(q=>q.top);
+      const slot=h.tool>=0?h.tool:spot?[].concat(h.host.need(spot.t))[0]:0;
+      openPractice(h.app,{tools:h.o.tools,slot,action:practiceMode(h.grip),
+        feedback:done=>h.buzz(done?[12,35,16]:7)});
+    });
+    h.pz.querySelector('.h-row:last-child').append(practice);
     this.ready();
   }
   remind() {
     const c=this.chapter;
     if(!c)return;
-    const tools=['画圈拧紧，卡点敲击','夹住拖动，接件后拖入','沿线切焊，按住加热','按住降温，趁冷处理','按住滑动，对准后停稳','向右下拉吸走，向左上推打入'];
-    const tool=this.h.tool;
-    const hint=tool<0?'先选工具，再点坏处。咬住后可以挪开手。':tools[tool];
-    const label=tool<0?'操作':this.h.o.tools[tool].name;
-    this.breakdown.innerHTML=`<b>${c.title}　·　${this.h.hard?'严苛':'标准'}</b><p>${this.h.hard?'观察机器，听清节拍后再动手。':c.hint}</p><small>${label}　${hint}</small>`;
+    const h=this.h, current=GUIDE[this.id];
+    const live=nextAction(h,h.reading);
+    this.breakdown.replaceChildren();
+    for(const [tag,text] of [
+      ['b',c.title+'　·　'+(h.hard?'严苛':'标准')],
+      ['p',current.goal],
+      ['small',live || current.controls],
+    ]){
+      const node=document.createElement(tag);
+      node.textContent=text;this.breakdown.append(node);
+    }
   }
   ready() {
     this.run=new Shift(); this.lastAct=undefined; this.seen=new Set(); this.hint=null; this.lastTool=-1;

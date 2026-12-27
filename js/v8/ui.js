@@ -38,8 +38,8 @@ export const UI = {
     if (G.state !== 'play') { this.hud.frame(dt, {}); return; } const s = G.sim, dark = G.dark, f = G.cur, near = !!f, see = dark || G.over ? [] : G.shown_(), top = dark ? null : G.lead(), spots = see.filter(x => (x !== f || !grip.t) && G.fog.of(x) < .6).map(x => { const p = O.at(x); return { t: x, x: p.x, y: p.y, r: G.view === 'all' && !near ? 22 : O.R(p, x), top: x === top }; }), bit = grip.t;
     const k = G.offer, sc = G.scan, aid = shots.look(!dark && !G.over && G.view === 'all'); // 蒸汽盖住的坏处不画圈，照样点得中
     this.hud.frame(dt, {
-      main: G.led, rate: s.vs, bar: G.led / D0, low: G.led < 25, drop: s.slow && s.vs < -.2, mini: g => this.mini(g), spots,
-      act: G.over || G.shy ? null : { v: Math.min(1, s.T), line: WARN, on: s.slow, stuck: G.e.stuck ? '油门卡死，减不了速！' : s.cut > 0 ? '发动机断了，等等！' : '' }, // 头像那一圈就是水温
+      main: G.led, mile: G.mile, rate: s.vs, bar: G.led / D0, low: G.led < 25, drop: s.slow && s.vs < -.2, mini: g => this.mini(g), spots,
+      act: G.over || G.shy ? null : { v: Math.min(1, s.T), line: WARN, on: s.slow, bend:s.bend>.35 || s.next<.8, stuck: G.e.stuck ? '油门卡死，减不了速！' : s.cut > 0 ? '发动机断了，等等！' : '' }, // 头像那一圈就是水温
       part: k && !G.over && !dark ? { icon: this.parts[k.k], name: NAME[k.k], t: k.t, held: !!G.got } : null, // 小机器人手里拿着的新零件；夹走以后 held 为真
       cards: G.open_().map(x => ({ text: x.label, w: Math.max(1e-6, G.gain(x) * (x.fx ? 1 : .01)), t: x })), tip: tip(bit), shots: shots.pips(),
       fog: G.fog.look(see), hunt: sc && sc.x.on ? sc.x.look : null, aid, // fog、hunt、aid 界面不用，自动测试看它们

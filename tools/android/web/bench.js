@@ -12,7 +12,7 @@ if (location.search === '?bench') {
     const root=document.getElementById('lab');
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
     const budget=35000;
-    for(const id of ['v8','engine','sub','vault','cipher','loco','clock','rocket']){
+    for(const id of ['v8','engine','sub','tbm','fan','loco','clock','rocket']){
       if(document.hidden)break;
       const f=document.createElement('iframe'), begin=performance.now();
       f.src=id+'.html?bench#full-0';
@@ -32,7 +32,7 @@ if (location.search === '?bench') {
         win.JH_HOLD=false;win.JH_BOT=false;
         const stop = Symbol('stop');
         player.step=async function(n=1){
-          this.k+=n; this.time+=n/60;this.thumb.since+=n/60;
+          this.k+=n; this.time+=n/60;this.thumb.since+=n/60;this.helm?.step(n/60);
           const due=start+this.time*1000;
           while(performance.now()<due)await new Promise(r=>requestAnimationFrame(r));
           if(performance.now()-start>=budget || document.hidden) throw stop;

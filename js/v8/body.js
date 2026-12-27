@@ -62,7 +62,10 @@ export class Body {
     { const g = one('spring'); g.position.set(...L.spring); g.userData.p0 = g.position.clone(); g.userData.q0 = g.quaternion.clone(); }
     L.nut.forEach((x, i) => { const g = n['nut' + i] = grp(part(geo('nut'), this.mN)); g.position.set(x, L.cover + .02 - L.deck, L.half); g.rotation.x = -TAU / 4; head.add(g); });
     this.p = new Parts(root, env, { map: this.bt, len: BELT.len, at: BELT.at });
-    this.seams = new Seams(root); // 裂缝和焊道
+    this.seams = new Seams(root);
+    // 已焊好的外壳不能遮住探针里的内层冷却管。
+    shell(this.seams.b.material);
+    this.seams.b.material.color.setHex(0x798086);
 
     root.updateMatrixWorld(true); this.sites = [BK(0, -1.25, L.deck + .62, L.duct[1]), BK(0, 1.25, L.deck + .62, L.duct[1]), V(...L.clamp[0]), V(...L.clamp[1]), V(...L.belt), ...L.core.map(p => V(...p)), V(...L.mud), V(...L.cap), V(...L.chain), V(...L.oil), V(...L.spring), V(L.lever[0], L.lever[1] + .3, L.lever[2]), V(L.lever[0], L.lever[1] - .4, L.lever[2]), V(L.damper[0], L.damperR, 0), V(L.damper[0], -.2, 0), ...L.near.flatMap(x => { const h = BK(0, x, ...L.coil); return [h, h.clone().add(V(...L.loose))]; }), ...L.far.flatMap(x => { const h = BK(1, x, ...L.lead); return [h, h.clone().add(V(...L.loose))]; }), ...L.nut.map(x => BK(0, x, L.cover + .1, 0)), ...L.header.map(x => BK(0, x, 2.02, L.pipe[1])), V(0, -.2, .6)];
   }
@@ -80,6 +83,11 @@ export class Body {
   mud(v) { this.n.mud.visible = v > .01; this.mudm.opacity = clamp(v * 1.3); this.n.mud.scale.set(1, .55 + .45 * v, .55 + .45 * v); }
   reset() { this.seams.clear(); this.mud(0); this.oil(0); this.duct.q = 0; for (let k = 0; k < 8; k++) { const g = this.n['lead' + k]; g.position.copy(g.userData.p0); g.userData.burn = 0; } this.n.spring.position.copy(this.n.spring.userData.p0); this.n.spring.visible = true; this.fr.forEach(f => f.r = f.h = f.c = 0); this.fl.fill(0); this.p.reset(); }
   frame(dt) { // 每帧摆好会动的零件
+    // 只在修外部零件时压低后面活塞和连杆的反光。判断活塞行程时恢复全亮。
+    const shade=G.state==='play' && G.cur && !G.headOpen && G.view!=='head';
+    this.backlight=damp(this.backlight??1,shade?.49:1,9,dt);
+    this.mP.u.uTint.value.setScalar(1.12*this.backlight);
+    this.mQ.u.uTint.value.setScalar(1.50*this.backlight);
     const m = G.m, n = this.n, s = G.sim, play = G.state === 'play' || G.state === 'win', o = this.o ||= new THREE.Object3D(), t0 = this.t0 ||= M4(), q = this.q ||= [0, 0], w = this.w ||= [0, 0], col = this.col ||= new THREE.Color(), r = L.crank, U = this.k; n.crank.rotation.x = m.ang;
     const put = (I, i, x, y, z, rx, B) => { o.position.set(x, y, z); o.rotation.set(rx, 0, 0); o.scale.setScalar(1); o.updateMatrix(); I.setMatrixAt(i, B ? t0.multiplyMatrices(B, o.matrix) : o.matrix); };
     for (let k = 0; k < 8; k++) { const b = k > 3 ? 1 : 0, i = k % 4, d = this.dl(i, b), c = r * Math.cos(d), z = r * Math.sin(d), t = c + Math.sqrt(L.rod ** 2 - z * z), B = b ? FB : NB; put(this.rods, k, (b ? L.far : L.near)[i], c, z, Math.atan2(-z, t - c), B); const f = this.fl[k] *= Math.exp(-dt * 13 * G.slow);
@@ -101,8 +109,55 @@ export class Body {
 function pipe() {
   const R = .085, u = { uW, t: { value: 0 }, X: { value: 0 }, q: { value: 0 } }, vs = 'varying vec3 p,n,N,E;void main(){p=position;n=normal;vec4 m=modelViewMatrix*vec4(position,1.);N=normalMatrix*normal;E=-m.xyz;gl_Position=projectionMatrix*m;}', S = (f, o = {}) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: 'uniform vec4 uW;uniform float t,X,q;varying vec3 p,n,N,E;' + f, ...o });
   const g = new THREE.CylinderGeometry(R, R, 4.2, 22, 1).rotateZ(TAU / 4), stub = mg([-1.98, -1, 0, 1, 1.98].map(x => at(new THREE.CylinderGeometry(.05, .05, .5, 14, 1, true), x, -.27, 0)));
-  const water = S(`void main(){float h=dot(normalize(n),vec3(0.,${Math.cos(LN).toFixed(4)},${(-Math.sin(LN)).toFixed(4)})),d=smoothstep(X+.05,X-.05,p.x),l=mix(1.4,mix(1.4,-.30,q),d),w=smoothstep(l+.08,l-.08,h+.10*sin(p.x*21.+t*11.)*d*q),k=floor((h+1.)*5.),a=fract(p.x*1.5+t*(1.5-.5*d*q)+k*.37),s=smoothstep(0.,.10,a)*smoothstep(.50,.14,a),f=abs(dot(normalize(N),normalize(E))),e=pow(1.-f,2.);vec3 c=mix(vec3(.010,.030,.036),vec3(.03,.36,.56)+vec3(.34,.62,.68)*s,w)*(.30+.70*f);float z=abs(h-.62-.22*sin(p.x*47.)-.10*sin(p.x*113.)),r=smoothstep(.10,.03,z)*step(abs(p.x-X),.15);c=mix(c,vec3(.0),r*smoothstep(.02,.2,q));gl_FragColor=vec4(c+vec3(.42,.52,.55)*e,1.);}`), steel = S('void main(){float f=abs(dot(normalize(N),normalize(E)));gl_FragColor=vec4(vec3(.03,.10,.13)+vec3(.30,.40,.43)*pow(1.-f,2.),1.);}');
-  const back = plate(9, 2.6), jet = S('float h(vec2 v){v=fract(v*vec2(123.34,456.21));v+=dot(v,v+45.32);return fract(v.x*v.y);}void main(){vec2 e=abs(gl_FragCoord.xy-uW.xy)/max(vec2(1.),uW.zw);if(max(e.x,e.y)>1.)discard;float r=length(p.xy)/.42,a=atan(p.x,p.y),k=floor(a*9.+.5),s=h(vec2(k,3.)),v=fract(r*1.3-t*(2.6+s)+s*7.),c=smoothstep(.5,.0,abs(a*9.-k))*smoothstep(0.,.3,v)*smoothstep(1.,.5,v),g=smoothstep(1.05,.75,abs(a))*smoothstep(1.,.35,r)*smoothstep(0.,.06,r);gl_FragColor=vec4(vec3(.50,.85,1.)*(c*1.5+.22)*g*q,1.);}', { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  // 中空金属管的透视层。把管壁、压接环和内部带气泡的冷却液分开读。
+  const water=S(`
+    void main(){
+      float h=dot(normalize(n),vec3(0.,${Math.cos(LN).toFixed(4)},${(-Math.sin(LN)).toFixed(4)}));
+      float face=abs(dot(normalize(N),normalize(E)));
+      float rim=pow(1.-face,2.);
+      float branch=1.-smoothstep(X-.07,X+.07,p.x);
+      float stress=q*branch;
+      float along=fract(p.x+0.5)-.5;
+      float joint=1.-smoothstep(.035,.065,abs(along));
+      float seam=1.-smoothstep(.002,.009,abs(abs(along)-.046));
+      float grain=sin(160.*p.x+10.*h)*.03+cos(94.*h)*.025;
+      float layer=mix(1.2,-.3,stress)+.066*stress*sin(p.x*28.+t*9.);
+      float liquid=1.-smoothstep(layer-.12,layer+.12,h);
+      float noise=fract(7.1*(p.x+t*(.46-.22*stress))+.2*sin(h*15.+t*7.));
+      float flow=exp(-noise*3.)*smoothstep(.00,.17,noise)*(.43+.57*cos(h*11.+p.x*4.+t));
+      vec3 tint=vec3(.037,.19,.265)*(1.+.76*face)+vec3(.14,.36,.45)*flow;
+      vec3 c=mix(vec3(.007,.027,.038),tint,liquid);
+      c+=vec3(.48,.65,.72)*(rim*.95+.11*pow(max(0.,1.-abs(h-.62)),11.));
+      c=mix(c,vec3(.41,.57,.62)*(.23+.5*face+.36*rim+grain),joint*.65);
+      c+=vec3(.48,.62,.68)*seam*.70;
+      float crack=abs(h-.62-.22*sin(p.x*47.)-.10*sin(p.x*113.));
+      c*=1.-.92*(1.-smoothstep(.025,.12,crack))*step(abs(p.x-X),.15)*smoothstep(.02,.2,q);
+      gl_FragColor=vec4(c,1.);
+    }`);
+  const steel=S(`void main(){
+    float f=abs(dot(normalize(N),normalize(E)));
+    float a=1.-smoothstep(.012,.022,abs(p.y+.15));
+    gl_FragColor=vec4(vec3(.027,.081,.10)+vec3(.33,.49,.56)*(pow(1.-f,1.4)+.43*a+.17*f),1.);
+  }`);
+  const back=plate(9,2.6),jet=S(`
+    float h(vec2 v){v=fract(v*vec2(123.34,456.21));v+=dot(v,v+45.32);return fract(v.x*v.y);}
+    void main(){
+      vec2 e=abs(gl_FragCoord.xy-uW.xy)/max(vec2(1.),uW.zw);
+      if(max(e.x,e.y)>1.)discard;
+      vec2 a=p.xy/.42;
+      float y=a.y,w=.029+y*.29;
+      float x=(a.x-.09*y*y)/w;
+      if(abs(x)>2.)discard;
+      float jet=exp(-2.6*x*x)*(1.-smoothstep(.21,.94,y));
+      vec2 cell=vec2(x*9.,y*13.-t*17.);
+      cell.y-=h(vec2(floor(cell.x),2.))*9.;
+      vec2 j=fract(cell)-.5;
+      float drop=1.-smoothstep(.041,.126,length(j*vec2(1.,.38)));
+      float mist=h(floor(a*vec2(146.,168.)-vec2(0.,t*45.)));
+      float spray=(1.-smoothstep(.53,1.85,abs(x)))*(1.-smoothstep(.45,.99,y));
+      float flow=(jet*(1.26+.71*mist)+spray*(.19*mist+drop*.87))*q;
+      gl_FragColor=vec4(vec3(.63,.88,1.)*flow,1.);
+    }`,{transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
   back.geometry.rotateX(-TAU / 4).translate(0, -.20, .15); const M = (g, m, o = 0) => { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.renderOrder = o; return q; }, o = grp(M(g, water), M(stub, steel), back), j = o.jet = M(new THREE.PlaneGeometry(.84, .42).translate(0, .21, 0), jet, 5); j.rotation.x = -.62; j.position.set(0, .05, .06); o.add(j); o.position.set(0, .62, L.duct[1] + L.half); o.u = u; return o;
 }
 // 凸轮轴：只在探针照着时看得见。桃子尖离轴心 .20，圆的那边 .07，所以气门最多开 .13

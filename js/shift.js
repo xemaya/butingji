@@ -2,14 +2,14 @@
 export const CHAPTERS = {
   engine: { code: 'T', title: '迟到的邮件', name: '阿岚', face: 'lan', meter: '高度', role: '邮航飞行员', hook: '雷雨里的邮机上，有一只寄给你的旧箱子。', proof: '师傅的工具箱里，压着一张海图。', hint: '先把风送到过热的一边。焊后趁红吹凉。' },
   sub:    { code: 'A', title: '海沟来电', name: '老周', face: 'zhou', meter: '余深', role: '潜航员', hook: '海图的尽头，老周捞起一只铁盒。深潜器却浮不起来了。', proof: '铁盒里只有账本的封皮，完整的账在鸦牌厂。', hint: '先抢回供电。水跨过黄线前，隔开进水舱。' },
-  v8:     { code: 'K', title: '最后五圈', name: '小野', face: 'ye', meter: '领先', role: '赛车手', hook: '鸦牌厂只请冠军入场。小野要赢下这场比赛。', proof: '小野带着冠军通行证进了厂，铜圈证明师傅的车被动过手脚。', hint: '弯里点减速让水温回落，出弯立刻加速。' },
-  vault:  { code: 'E', title: '门外的人', name: '小野', face: 'ye', meter: '氧气', role: '赛车手', hook: '小野拿到了账本。有人从外面锁上了金库。', proof: '门开了。纸上只有一行行字母，送去找林姐。', hint: '震动逼近红线时点别抖，等回落再退栓。' },
-  cipher: { code: 'O', title: '天亮之前', name: '林姐', face: 'lin', meter: '余时', role: '报务员', hook: '林姐认得师傅的笔迹。天亮前，她得把滚筒修好。', proof: '账本最后一行只有四个字。末班，海港。', hint: '快转能追回时间，修不好时先点慢转。' },
+  v8:     { code: 'K', title: '最后五圈', name: '小野', face: 'ye', meter: '领先', role: '赛车手', hook: '鸦牌厂只请冠军入场。小野要赢下这场比赛。', proof: '铜圈证明师傅的车被动过手脚。小野带着冠军通行证，冲进了塌方的厂区。', hint: '弯里点减速让水温回落，出弯立刻加速。' },
+  tbm:    { code: 'E', title: '地下回声', name: '小野', face: 'ye', meter: '地面稳定度', role: '救援队员', hook: '厂区地面开裂了。林姐和工友被困在另一头，小野要给他们打通一条路。', proof: '刀盘破开最后一层岩壁。林姐抱着账本，赶上了最后一架运输机。', hint: '指针偏低就推进，偏高就排土。尽量留在中间。' },
+  fan:    { code: 'O', title: '穿过风暴', name: '林姐', face: 'lin', meter: '速度余量', role: '运输机驾驶员', hook: '雷暴吞没了运输机。一台引擎已经停了，另一台也在剧烈颤动。', proof: '飞机穿出了云层。林姐翻到账本最后一页，港口的末班车马上发车。', hint: '速度低就加速，温度高就减速。等扇叶转进窗口。' },
   loco:   { code: 'V', title: '火线过桥', name: '石叔', face: 'shi', meter: '火距', role: '火车司机', hook: '通往海港的最后一班车，正被山火追上。', proof: '阀里藏着船名。阿岚去接船了，她缺一只准钟。', hint: '一手修，一手放汽。过坡顶再放空滑行。' },
-  clock:  { code: 'E', title: '丢失的一拍', name: '阿岚', face: 'lan', meter: '礁距', role: '领航员', hook: '礁群里，两声滴答对不上。领航船正在偏离航道。', proof: '晨雾散了。发射船传来师傅的声音。', hint: '一手跟着摆轮敲，一手稳舵。回正就放舵。' },
+  clock:  { code: 'E', title: '丢失的一拍', name: '阿岚', face: 'lan', meter: '距礁石', role: '领航员', hook: '礁群里，两声滴答对不上。领航船正在偏离航道。', proof: '晨雾散了。发射船传来师傅的声音。', hint: '船会向前走。点左或右绕开礁石，空出另一只手修钟。' },
   rocket: { code: 'R', title: '交班', name: '师傅', face: 'master', meter: '燃料', role: '急诊室创办人', hook: '三年没响过的频道接通了。师傅正在火箭上。', proof: '“以后急诊室归你。门口那盏灯，记得留给我。”', hint: '霜重就省油，喷管变红再降温。关火后先救点火口。' },
 };
-const FACES={lan:'engine/lan-calm',zhou:'sub/zhou-calm',ye:'v8/ye-calm',lin:'cipher/lin-calm',shi:'crew/shi',master:'rocket/story/shifu-calm'};
+const FACES={lan:'engine/lan-calm',zhou:'sub/zhou-calm',ye:'v8/ye-calm',lin:'crew/lin-calm',shi:'crew/shi',master:'rocket/story/shifu-calm'};
 export const portrait = c => 'assets/'+FACES[c.face]+'.webp';
 export const relic = id => CHAPTERS[id] ? `assets/crew/ring-${CHAPTERS[id].code.toLowerCase()}.svg` : '';
 export const pad = n => String(n).padStart(2, '0');

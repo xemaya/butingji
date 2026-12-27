@@ -1,0 +1,29 @@
+/* 一块可以操作的检修台。只有练习期间覆盖暂停页或值班台。 */
+.bench{--steel:#c5d4cc;position:absolute;inset:0;z-index:24;display:flex;flex-direction:column;gap:3vh;background:radial-gradient(70% 85% at 60% 14%,#1a3733,#0b1918 85%);padding:calc(4vh + var(--st,0px)) max(5vw,calc(14px + var(--sr,0px))) calc(5vh + var(--sb,0px)) max(5vw,calc(14px + var(--sl,0px)));color:#f0eeda;font:700 clamp(14px,3.6vh,19px)/1.24 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;user-select:none;touch-action:none;box-sizing:border-box;text-align:left;cursor:default}
+.bench *{box-sizing:border-box}
+.bench header{display:flex;gap:1.4em;align-items:center}
+.bench h2{font-size:1.5em;font-weight:900;letter-spacing:.07em;margin:0}
+.bench header small{margin-left:auto;color:#b6ccc5;font-size:.92em}
+.bench button{border:0;min-height:42px;color:#f0eeda;background:#304641;font:inherit;cursor:pointer;border-radius:5px;touch-action:manipulation;padding:0 .85em;text-shadow:none}
+.bench button:focus-visible{outline:2px solid #86ecc8;outline-offset:2px}
+.bench button:active{transform:translateY(1px)}
+.bench .bench-main{display:grid;grid-template-columns:29% minmax(0,1fr);grid-template-rows:minmax(0,1fr);flex:1;min-height:0;gap:3.5vw}
+.bench nav{display:grid;min-height:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:clamp(5px,1.1vh,13px)}
+.bench nav button{position:relative;display:flex;align-items:center;flex-direction:column;justify-content:center;gap:.12em;min-height:0;min-width:0;background:linear-gradient(160deg,#314943,#172b29);box-shadow:inset 0 0 0 1px #b5c7bc42;padding:3px;font-size:.98em;white-space:nowrap}
+.bench nav img{height:65%;min-height:0;object-fit:contain;filter:drop-shadow(0 3px 2px #0006);max-width:92%}
+.bench nav button[aria-pressed=true]{background:linear-gradient(150deg,#f8f4dd,#aebeb6);color:#091514;box-shadow:inset 0 0 0 2px #fff6d6}
+.bench nav button[aria-pressed=true]::after{content:"";position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:#ea522c;box-shadow:0 0 0 1.5px #171c1b}
+.bench-work{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:clamp(5px,1.9vh,16px);min-width:0;min-height:0}
+.bench-choices{display:flex;gap:.4em}
+.bench-choices button{min-height:40px;border-radius:4px;background:#263a36}
+.bench-choices [aria-pressed=true]{background:#ff784d;color:#1e1611}
+.bench-choices [data-repeat]{margin-left:auto;background:transparent;box-shadow:inset 0 0 0 1px #73938a}
+.bench-view{position:relative;min-width:0;min-height:0;border-radius:7px;background-color:#0e191a;background-image:linear-gradient(#9fc5c409 1px,transparent 1px),linear-gradient(90deg,#9fc5c409 1px,transparent 1px),radial-gradient(ellipse,#233539,transparent);background-size:21px 21px,21px 21px,100% 100%;box-shadow:inset 0 0 0 1px #89a89b77,inset 0 2px 11px #01060666}
+.bench-view canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.bench-view::after{content:"";position:absolute;bottom:0;left:0;right:0;height:4px;pointer-events:none;border-radius:2px;background:linear-gradient(90deg,#70e1ca var(--filled,0%),#57767173 var(--filled,0%))}
+.bench-feedback{display:flex;align-items:center;gap:.8em;min-height:2.7em}
+.bench-feedback b{font-size:.95em;white-space:nowrap;color:#ffcf77;letter-spacing:.1em}
+.bench[data-state="done"] .bench-feedback b{color:#8bedd1}
+.bench-feedback span{font-size:.96em}
+@media(max-height:310px){.bench{gap:6px;padding-top:max(6px,var(--st,0px));padding-bottom:max(7px,var(--sb,0px))}.bench nav img{height:62%}.bench-choices button{min-height:37px}.bench-feedback{min-height:31px}}
+@media(min-height:520px){.bench{padding:6vh 8vw;gap:5vh}.bench button{min-height:50px}.bench .bench-main{gap:4vw}}

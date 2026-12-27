@@ -1,6 +1,8 @@
-// 船越过边缘红线会擦礁。小图同时画航向和礁带余量，红圈与阿岚的稳舵提示同步。
-import { TAU, clamp } from '../kit.js';
-import { Hud, store, link, scores } from '../hud.js';
+// 海图、左右舵灯、计分都引用同一份实时偏航。
+import { clamp } from '../kit.js';
+import { store, link, scores } from '../hud.js';
+import { ClockHud } from './helm.js';
+import { chart, WIDTH, HEIGHT } from './chart.js';
 import { S as A } from './audio.js';
 import { START, WARN } from './sim.js';
 import { TOOLS, GR, PU } from './tools.js';
@@ -8,9 +10,7 @@ import { draw, tip, shots } from '../chain.js';
 import { G } from './game.js';
 import { grip, size } from './bite.js';
 
-const W = 118,
-  H = 58,
-  R = (f, s) => clamp(size(f) * s.k * 1.2 + 7, 22, Math.min(52, G.h * 0.127));
+const R = (f, s) => clamp(size(f) * s.k * 1.2 + 7, 22, Math.min(52, G.h * 0.127));
 export const home = link('clock', {
   start(hard, best) {
     UI.best = best || 0;
@@ -35,18 +35,18 @@ export const UI = {
         home.send('next', { hard: G.hard });
       };
     const app = (this.app = document.getElementById('app'));
-    G.hud = new Hud({
+    G.hud = new ClockHud({
       app,
       cv: document.getElementById('gl'),
       grip,
       unit: '米',
-      mini: [W, H],
+      mini: [WIDTH, HEIGHT],
       host: G.host,
       tools: TOOLS.map((t, i) => ({ name: t.name, icon: icons[i] })),
       parts: GR,
       partner: {
         name: '阿岚',
-        flip: ['放舵', '稳舵'],
+        steer: true,
         face: {
           calm: 'assets/engine/lan-calm.webp',
           alert: 'assets/engine/lan-shout.webp',
@@ -72,6 +72,7 @@ export const UI = {
   },
   quit() {
     if (!home.inside && !window.JH_BOT) {
+      G.hud.clearHelm();
       location.href = 'index.html' + location.search;
       return;
     }
@@ -82,7 +83,7 @@ export const UI = {
     if (G.state === 'lost') {
       const f = G.scan || G.first();
       G.hud.fail(
-        G.lossOversteer ? '稳舵太久，船撞礁了' : G.sim.misses >= 3 ? '没踩准拍子，船撞礁了' : (f ? f.label + '，' : '') + '船撞礁了'
+        G.sim.err > 0.73 ? '偏出航道，船撞礁了' : G.sim.misses >= 3 ? '没踩准拍子，船撞礁了' : (f ? f.label + '，' : '') + '船撞礁了'
       );
       return;
     }
@@ -129,15 +130,18 @@ export const UI = {
       scan = G.scan?.x,
       cut = G.faults.find(f => f.x?.found && f.x.win)?.x;
     const aid = shots.look(!G.rv && !G.scanning && !c);
-    const want = s.pressed ? s.err < 0.22 || s.lock > 2.28 : s.err >= WARN;
     G.hud.frame(dt, {
       main: s.v,
       rate: s.rate,
       bar: s.v / START,
       low: s.v < START * 0.24 || (G.finale && s.v < START * 0.39),
-      drop: s.over,
-      mini: g => this.mini(g),
-      act: G.steer && !G.rv ? { v: s.err, line: WARN, on: s.pressed, want, returnCue: true } : null,
+      progress: G.progress,
+      drop: s.err > 0.73,
+      mini: g => chart(g, s),
+      act: G.steer && !G.rv ? {
+        steer: true, v: s.err, line: WARN, on: !!s.dir, dir: s.dir,
+        guide: s.guide, delta: s.delta, lesson: !!s.lesson, stuck: false,
+      } : null,
       cards: G.rv ? [] : G.faults.filter(f => !f.done).map(f => ({ text: f.label, w: G.gain(f), t: f })),
       spots: bit
         ? []
@@ -160,62 +164,5 @@ export const UI = {
         if (!G.rv && (!bit || (!bit.done && G.fl >= 1))) draw(pen, bit);
       },
     });
-  },
-  mini(g) {
-    const s = G.sim,
-      w = W / 2,
-      c = clamp(s.v / START),
-      hot = s.err >= WARN || c < 0.24 || (G.finale && c < 0.39);
-    const reach = 19 + 27 * c;
-    g.save();
-    g.beginPath();
-    g.roundRect(0, 0, W, H, 7);
-    g.clip();
-    g.fillStyle = '#09222aec';
-    g.fillRect(0, 0, W, H);
-    g.translate(w, 0);
-    // 岸线向下移动，逼近时水道会变窄。与左上距离使用同一份数据。
-    for (const sign of [-1, 1]) {
-      g.save();
-      g.scale(sign, 1);
-      g.beginPath();
-      g.moveTo(w, 0);
-      for (let y = -4; y <= H + 6; y += 4) {
-        const a = y - G.time * 8;
-        g.lineTo(reach + 4 * Math.sin(a * 0.28) + 2.4 * Math.sin(a * 0.76), y);
-      }
-      g.lineTo(w, H);
-      g.closePath();
-      g.fillStyle = hot ? '#793c28' : '#405450';
-      g.fill();
-      g.strokeStyle = hot ? '#fa7055' : '#83bab7';
-      g.lineWidth = 1.6;
-      g.stroke();
-      g.restore();
-    }
-    g.strokeStyle = '#b8d3d1';
-    g.setLineDash([3, 4]);
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(0, H);
-    g.stroke();
-    g.setLineDash([]);
-    const x = s.delta * (reach - 7),
-      y = 36;
-    g.translate(x, y);
-    g.rotate(s.delta * 0.39);
-    g.fillStyle = s.pressed ? '#82fff2' : hot ? '#ff775b' : '#fcf0c8';
-    g.beginPath();
-    g.moveTo(0, -12);
-    g.lineTo(7, 8);
-    g.lineTo(0, 5);
-    g.lineTo(-7, 8);
-    g.closePath();
-    g.fill();
-    g.beginPath();
-    g.arc(0, 0, 10 + 4 * Math.abs(Math.cos(G.turn * TAU)), 0, TAU);
-    g.strokeStyle = 'rgba(200,239,226,.35)';
-    g.stroke();
-    g.restore();
   },
 };

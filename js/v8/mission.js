@@ -26,6 +26,7 @@ export function* mission() {
   const next = function* (n) { let t = 0; yield d => G.open_().length < s.cap && (opts(n).length || (t += d) > 5); s.roll(); return make(n); }; // 同时最多坏几处看档位：加速三处（严苛四处），减速一处；五秒都没地方放就跳过这一处
   const lull = function* (sec) { yield within(H ? 5 : 40, () => G.open_().length < 2); yield sec; }; // 两件大事中间喘口气。这时候坏多少，看水温
 
+  G.mile = 1;
   // 一、开场：师傅当年输在这里，后面就是当年那个人。第一次才放，重玩直接开始
   G.shy = first('gas'); G.hush = true;
   G.unlit = !T.open; // 说到渡鸦以前，它的灯没开
@@ -36,34 +37,46 @@ export function* mission() {
   yield .9;
   // 试一次键：先看着指针进红区，再点减速，看水温退、领先掉，再点回来
   if (G.shy) {
-    mate('加速能甩开他，过红线就爱坏。'); s.hot = WARN + .03; yield 1; yield within(9, () => s.T > WARN + .015); G.shy = false;
-const T0 = s.T, d0 = s.d; G.hud.lesson({ text: '点减速', done: () => s.T < T0 - .2 && s.d < d0 - 5, after: '减速坏得少，但他会追上来。点加速' }); yield () => !G.hud.les; G.ui.tell('gas'); G.bends = 1; yield 1.2;
+    mate('弯里减速，直道加速。'); s.hot = WARN + .03; yield 1; yield within(9, () => s.T > WARN + .015); G.shy = false;
+const T0 = s.T, d0 = s.d; G.hud.lesson({ text: '水温红了，点「减速」降温', done: () => s.T < T0 - .2 && s.d < d0 - 5, after: '他追上来了。点「加速」' }); yield () => !G.hud.les; G.ui.tell('gas'); G.bends = 1; yield 1.2;
   }
 
+  G.mile = 2;
   // 二、卡箍松了：教点工具、点坏处
   make('Clamp'); A.burst(); yield .5; if (first('fix')) { mate('点扳手，再点亮圈。'); G.ui.tell('fix'); yield clear(); yield 4; /* 头一回先让人修完这一处，再开始乱 */ } else say('水管松了！', 'panic'); G.hush = false; yield* lull(8);
 
+  G.mile = 3;
   // 三、渡鸦撞上来：排气管松了，轮胎皮卷进风扇
   say('渡鸦冲上来了！', 'panic'); G.ram(.06, 1.7); yield 1.75; yield* next('Header'); yield .5; say('他撞我！', 'panic'); yield 1.6; yield* next('Fan'); say('轮胎皮卷进风扇了！', 'panic'); if (H) { yield 2; yield* next('Lead'); } yield* lull(9);
 
+  G.mile = 4;
   // 四、被挤进沙地：泥沙糊住水箱，沙子进了轴承
   say('他把我往沙地里挤！', 'panic'); G.ram(.10, 1.2); yield 1.3; yield* next('Mud'); yield 2.5; yield* next('Bearing'); if (H) { yield 2; yield* next('Lead'); say('点火线断了！', 'panic'); yield 2; yield* next('Header'); } yield* lull(9);
 
+  G.mile = 5;
   // 五、皮带断了，水泵停了；缸盖罩子震裂，漏了一摊油
   yield within(12, () => opts('Belt').length); if (yield* next('Belt')) say('水泵停了！', 'panic'); yield 3; if (yield* next('Grease')) say('见火就着，快吸走！', 'panic'); yield* lull(9);
 
+  G.mile = 6;
   // 六、油门弹簧掉了，减不了速，水箱又震裂；水箱焊好了水温还在涨，漏的是罩子里面
   yield* next('Spring'); A.clang(.7); yield .3; say('减不了速了！', 'panic'); yield 2.4; if (yield* next('Core')) say('水箱震裂了！', 'panic'); if (H) { yield 2; yield* next('Header'); } yield* lull(5);
   yield within(40, clear()); G.hush = true; const dk = add(new Duct()); yield .5; say('外面没漏，水去哪了？', 'panic'); yield () => !dk.blind; G.hush = false; yield over(dk); yield* lull(4);
 
+  G.mile = 7;
   // 七、气门断在缸里：找到是哪一缸，拧开缸盖停一排，切断，趁活塞下去夹出来。杆上套着一只不该有的铜圈。装回去不用玩家动手
   yield within(30, clear()); A.clang(1); G.shake = 14; G.hush = true; const kn = add(new Knock()); yield .7; say('找出是哪一缸！', 'panic');
-  yield over(kn); s.hunt = H ? 0 : 30; yield 1.1; G.go('all', .7); yield .6; G.found = null; yield () => !G.open_().some(row) && [0, 1].every(i => G.apart(new Nut(i)) >= GAP); const nut = [0, 1].map(i => add(new Nut(i))); say(`${G.body.p.jk * 2 + 1}缸气门断了，拆开它！`, 'panic');
-  yield () => nut.every(f => f.done); yield .25; G.tween(G.m, 'open', 1, .7); G.headOpen = true; A.creak(); yield .5; const v = add(new Valve()); G.go('head', .8); yield .6; say('就靠四个缸撑着，快！', 'alert'); yield over(v);
+  yield over(kn); s.hunt = H ? 0 : 30; yield 1.1; G.go('all', .7); yield .6; G.found = null; yield () => !G.open_().some(row) && [0, 1].every(i => G.apart(new Nut(i)) >= GAP); const nut = [0, 1].map(i => add(new Nut(i))); say(`${G.body.p.jk * 2 + 1}缸断了！拆盖就少四缸！`, 'panic');
+  let warning=0;
+  yield dt=>{
+    if(!H && warning<1.9 && (warning+=dt)>=1.9 && !nut.some(f=>f.done) && !G.cur)
+      mate('先拉开距离，再动扳手。');
+    return nut.every(f=>f.done);
+  };
+  yield .25; G.tween(G.m, 'open', 1, .7); G.headOpen = true; A.creak(); yield .5; const v = add(new Valve()); G.go('head', .8); yield .6; say('就靠四个缸撑着，快！', 'alert'); yield over(v);
   yield () => !G.rv; G.calm = true; const p = G.body.p, seat = G.body.seat(), PIN = BK(0, .1, 1.1, 1.3); let w = 0; yield d => { w += d / .30; p.fresh = w >= 1 ? 'in' : seat.clone().addScaledVector(PIN, 1 - sm(0, .9, w)); return w >= 1; }; A.seat(); yield .12; // 慢动作里新气门落位
   s.s = LAP - 20; /* 小地图收着的时候挪一下，回来正好赶上最后一圈 */ G.headOpen = false; G.tween(G.m, 'open', 0, .26); G.go('all', .8); A.creak(); yield .28; p.miss = false; p.fresh = null; for (const i of [0, 1]) { G.tween(G.m, 'nut' + i, 0, .16); G.spin -= 2; } A.clink(); yield .2;
   G.calm = false; s.hunt = 0; s.bank += 16; /* 装回去就往前窜一截 */ G.tween(G.m, 'lever', 0, .2); G.flash = .3; G.shake = 14; A.alive(); say('八个缸都回来了！', 'joy'); G.hush = false; yield 2.6;
 
   // 八、最后一圈：渡鸦贴上来又撞一下，水温也快到顶
-  yield within(6, () => s.s < 9); const lap = s.lap + (s.s > LAP * .6 ? 1 : 0); say('最后一圈，他来了！', 'panic'); A.alarm(); s.gap = 32; s.hot = .82; yield 3; G.ram(.3, .9); yield 1; say('他又撞！', 'panic'); yield* next('Clamp'); yield within(8, clear()); yield 1.5; yield* next('Lead'); if (H) { yield 3; yield* next('Core'); } yield () => s.lap > lap; G.done = true; G.win();
+  yield within(6, () => s.s < 9); const lap = s.lap + (s.s > LAP * .6 ? 1 : 0); G.mile = 8; say('最后一圈，他来了！', 'panic'); A.alarm(); s.gap = 32; s.hot = .82; yield 3; G.ram(.3, .9); yield 1; say('他又撞！', 'panic'); yield* next('Clamp'); yield within(8, clear()); yield 1.5; yield* next('Lead'); if (H) { yield 3; yield* next('Core'); } yield () => s.lap > lap; G.done = true; G.win();
 }

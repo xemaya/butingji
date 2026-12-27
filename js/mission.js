@@ -22,6 +22,7 @@ export function* mission() {
   const next = function* (n, L) { if (!H && count(n) >= MOST) return null; let t = 0; yield d => G.open_().length < G.cap && (room(n, L).length || (t += d) > 5); return make(n, L) || make(n); };
   const lull = function* (sec, n = 1) { yield within(H ? 6 : 40, () => G.open_().length < n); yield sec; };
 
+  G.mile = 1;
   // 一、单缸。第一次先接电话，再试一次换边
   G.hush = true; s.breed = false; G.cap = 1;
   if (!T.open) {
@@ -31,32 +32,38 @@ export function* mission() {
   } else { yield .9; say('前面是山，看你的了！', 'alert'); yield 1.2; }
   if (first('wind')) {
     const a1 = s.alt; G.shy = true; /* 教完以前键先收着，免得玩家自己点了又被叫去反着点 */ yield .4; say('雨太大，只能侧着飞！', 'alert'); s.T[1] = .62; yield 1.8; mate('风只吹一边，另一边会烫。'); yield 1.2; G.rush = .06; yield within(5, () => s.T[1] > WARN + .01); G.rush = 0; G.shy = false; const a0 = s.alt;
-    G.hud.lesson({ text: '点吹右边。修理时也能换边', done: () => s.side === 1 && s.T[1] < .68 && s.alt < a0 - 15, after: '右边凉了，高度掉了。点吹左边' }); yield () => !G.hud.les; G.ui.tell('wind'); G.tween(s, 'alt', a1, .7); yield .9; G.low = s.alt;
+    G.hud.lesson({ text: '右边过热，点「吹右边」', done: () => s.side === 1 && s.T[1] < .68 && s.alt < a0 - 15, after: '换边会掉高度。点「吹左边」' }); yield () => !G.hud.les; G.ui.tell('wind'); G.tween(s, 'alt', a1, .7); yield .9; G.low = s.alt;
   }
   make('Union', [2]); if (!teach('fix', '点扳手，再点漏油的地方。')) say('昨天没拧紧！'); yield clear(); yield 2;
-  make('Wet', half(s.side)); if (!teach('blow', '用气压枪，往前推。')) say('雨打进来了！'); yield clear(); yield 2;
-  { const f = make('Plug', [6]); say('新换的火花塞炸了！'); if (first('plug')) { yield 1.6; if (!f.done) mate('先拧下来，再换新的。'); yield () => f.st > 0 || f.done; if (!f.done && !G.got) mate('用抓钳夹新的。'); G.ui.tell('plug'); } yield clear(); yield 2.2; }
+  make('Wet', half(s.side)); if (!teach('blow', '气压枪往左上推，吹干它。')) say('雨打进来了！'); yield clear(); yield 2;
+  { const f = make('Plug', [6]); say('新换的火花塞炸了！'); if (first('plug')) { yield 1.6; if (!f.done) mate('先拧下来，再换新的。'); yield () => f.st > 0 || f.done; if (!f.done && !G.got) mate('用抓钳点右上角的新件。'); G.ui.tell('plug'); } yield clear(); yield 2.2; }
 
+  G.mile = 2;
   // 二、没风那边着火
   G.hush = false; s.breed = true; { const l = s.lee; make('Fire', half(l)); say('没风那边烧起来了！'); if (first('fire')) { yield 1.6; teach('fire', '用液氮枪，按住灭火。'); } yield clear(); yield 1.4; }
   G.cap = H ? 3 : 2; yield* next('Seam'); say('窗缝烧裂了！'); if (first('seam')) { yield 1.8; teach('seam', '沿着缝焊，焊完吹凉。'); } yield H ? 4 : 8; yield* next('Union'); yield 3; if (H) yield* next('Plug'); yield* lull(3);
 
+  G.mile = 3;
   // 三、漏的油流到最底下
   { const f = yield* next('Flood'); if (f) G.whoosh(f.k), say('漏的油流到底下了！'); } yield H ? 3 : 6; if (yield* next('Valve')) say('气门粘住了！'); if (first('ice')) { yield 1.8; teach('ice', '冻住再敲，三下就开。'); } yield H ? 3 : 7; yield* next('Wet', half(s.side)); yield* lull(4); yield within(25, clear()); yield 1.5;
 
+  G.mile = 4;
   // 四、找不出毛病：九个缸都好好的，还是掉
   yield clear(); G.hush = true; { let k; do k = pick(ALL); while (k === G.rodk); G.rodk = k; const r = G.add(new Rod(k, Math.random() < .5 ? 0 : 1)); yield .6; say('九个缸都在响，还是没劲！'); yield over(r); yield .5; mate('推杆是软铁，有人换过零件！', 'panic'); yield 3; }
 
+  G.mile = 5;
   // 五、雷暴正中：最多三处一起
   G.hush = false; G.cap = H ? 4 : 3; G.strike(); say('雷暴中间了，抓稳！'); yield 1.4; if (H || G.time < 185) { if (yield* next('Plug')) yield 1.2, say('又一个火花塞！'); yield H ? 3 : 5; } // 手慢的人到这里已经三分多钟了，后面少修一两处
   yield* next('Seam'); G.strike(); yield H ? 3 : 6; if (H || G.time < 190) { yield* next('Flood'); yield H ? 3 : 6; } if (H || G.time < 225) yield* next('Valve'); if (H) { yield 3; yield* next('Seam'); yield 3; yield* next('Valve'); } yield* lull(3); yield within(30, clear());
 
+  G.mile = 6;
   // 六、停机
   yield clear(); G.hush = true; yield 1; G.strike(); A.burst(); G.shake = 12; const c = G.add(new Core()); yield .7; say('还在抖，哪儿还裂着？'); yield over(c); yield .5; say('曲轴裂了？那得停下来焊！'); G.go('open', 1); yield .5; yield* G.lid(true); yield .3;
   const g = G.add(new Gears()); mate('一抽，九个缸全停。'); yield 2; if (!g.done && !G.cur) say('准备好了就抽，我撑着！', 'alert'); yield over(g); yield 1.3; say('我往下冲，让风把桨吹转！'); G.go('crank', 1.2); yield 1.1;
   G.calm = true; G.strike(); const h = G.add(new Hoop()), n0 = G.now, ok = over(h); yield () => { if (G.calm && !h.done && !G.held && G.now - n0 > 14) { G.calm = false; say('快夹出来，要撞山了！', 'panic'); } return ok(); }; yield () => !G.rv; G.calm = false; // 最多静十四秒，之后照样往下掉
   yield over(G.add(new Crack(c.i))); yield .35; G.go('open', .8); G.tween(e, 'gearOut', .44, .8); yield .8; const w = G.add(new Gate()); mate('黄点到顶上就敲。'); yield over(w); yield .2; G.revive(); yield .8; say('九个缸都回来了！', 'joy'); yield* G.lid(false); G.go('all', 1); yield 1.8;
 
+  G.mile = 7;
   // 七、翻山
   G.hush = false; G.strike(); { const l = s.lee; make('Fire', half(l)); yield 1; say('山脊到了，再给我一口气！'); } yield H ? 2.5 : 4; if (H || G.time < 270) yield* next('Union'); yield clear(); G.hush = true; yield 1.2; G.win();
 }
