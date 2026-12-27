@@ -21,7 +21,20 @@ const mob = (!!globalThis.APP || matchMedia('(hover:none) and (pointer:coarse)')
 let fk = ''; // 尺寸没变就不重设：重设会清掉画面，转屏时会闪
 const budget = new FrameBudget(mob, .73);
 q = budget.scale;
-function fit(force) { const a = el('app'); if (!a) return; const w = a.clientWidth, h = a.clientHeight, key = [w, h, devicePixelRatio, q].join(); if (!w || !h || key === fk && !force) return false; fk = key; G.w = w; G.h = h; const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt((mob ? 1.2e6 : 3.2e6) / (w * h * d * d))) * q; r.setPixelRatio(d * k); r.setSize(w, h, false); post.size(w, h, d * k); G.pw = Math.floor(w * d * k); if (G.hud) G.hud.room(); return true; }
+let preview;
+function fit(force) {
+  const a = el('app'); if (!a) return false;
+  preview = G.state === 'menu';
+  const w = a.clientWidth, h = a.clientHeight, key = [w,h,devicePixelRatio,q,preview].join();
+  if (!w || !h || key === fk && !force) return false;
+  fk = key; G.w = w; G.h = h;
+  const d = Math.min(devicePixelRatio || 1, 2);
+  // 舱内掠过的细管在低像素密度屏上容易断线。预览复用相同像素上限和动态帧预算。
+  const scale = mob && preview ? Math.min(1.24, q * 1.52) : q;
+  const k = Math.min(scale, Math.sqrt((mob ? 1.2e6 : 3.2e6)/(w*h*d*d)) * Math.min(1, scale));
+  r.setPixelRatio(d*k); r.setSize(w,h,false); post.size(w,h,d*k);
+  G.pw = Math.floor(w*d*k); if (G.hud) G.hud.room(); return true;
+}
 async function boot() {
   if (!home.inside && !home.title && home.full == null) { location.replace('index.html' + location.search); return; } // 直接打开这一页：回主界面，从那里进来
   if (home.title) el('boot').remove(); // 主界面自己盖着静态图，这里什么都不出
@@ -31,7 +44,7 @@ async function boot() {
   const on = n => { got += n; const p = Math.min(99, got / all * 100 | 0); if (p > pc) { pc = p; bar(p + '%'); home.send('load', { p: p / 100 }); } }; let model;
   try { [model] = await Promise.all([loadRocket(r, mob, on), loadGear(on)]); } catch (e) { console.error(e); bar('没有下载完，刷新再试。'); return; }
   G.model = model; G.body = new Body(model); scene.add(G.body.root); G.fx = new Fx(scene); G.fog = new Fog(scene, { face: V(.05, .08, 1), col: [.50, .57, .61], thick: .74, size: .74, wide: 1.25, tall: .82, up: .10, grow: .22, late: 1.5, gap: .9, fade: .25, dry: 7, flow: [.10, -.05], from: f => f.hole().add(V(0, 0, .1)) }); post = new Post(r, scene, cam); G.ui = UI; const fire = new THREE.PointLight(0xffa04a, 0, 7, 1.4), arc = new THREE.PointLight(0x9fdcff, 0, 5, 1.4), head = new THREE.DirectionalLight(0xfff0dc, .5); K = { ...rig(scene), fire, arc, head }; scene.add(fire, arc, head, head.target); scene.background = new THREE.Color(.004, .006, .011);
-  tools = buildGear(); parts = new Hand({ tools, table: TOOLS, cam }); probe = new Probe(r, tools, parts, { show: (kind, on, f) => G.body.bits.window(on ? kind : null, f) }); const ic = gearIcons(r, tools, env), N = G.body.bits.icons(), pi = icons(r, Object.values(N), env); tools.forEach(t => { t.visible = false; scene.add(t); }); UI.init(ic, Object.fromEntries(Object.keys(N).map((k, i) => [k, pi[i]]))); fit(); G.show = new Show({ G, cam, tool: tools[2], q0: new THREE.Quaternion(), e0: new THREE.Euler() }); G.menu(); UI.st('menu'); window.JH = { G, UI, A, r, P: v => v, frame, V, tools, scene, post, grip, L };
+  tools = buildGear(); parts = new Hand({ tools, table: TOOLS, cam }); probe = new Probe(r, tools, parts, { show: (kind, on, f) => G.body.bits.window(on ? kind : null, f) }); const ic = gearIcons(r, tools, env), N = G.body.bits.icons(), pi = icons(r, Object.values(N), env); tools.forEach(t => { t.visible = false; scene.add(t); }); UI.init(ic, Object.fromEntries(Object.keys(N).map((k, i) => [k, pi[i]]))); fit(); G.show = new Show({ G, cam, post, mob, K, tool: tools[2], q0: new THREE.Quaternion(), e0: new THREE.Euler() }); G.menu(); UI.st('menu'); window.JH = { G, UI, A, r, P: v => v, frame, V, tools, scene, post, grip, L };
   await Promise.race([Promise.all([document.fonts.load('900 60px "Noto Sans SC"', '机械急诊室火箭发动机吨燃料降温省油关火师傅第一章完'), document.fonts.load('700 40px B612', '0123')]), new Promise(k => setTimeout(k, 2500))]).catch(() => { }); await r.compileAsync(scene, cam).catch(() => { }); requestAnimationFrame(tick); G.show.onend = () => { UI.hush(); home.send('showend'); };
   setTimeout(() => { const b = el('boot'); if (home.full != null) UI.go(!!home.full); if (b) b.classList.add('ok'); G.tt = 0; requestAnimationFrame(() => home.send('ready')); setTimeout(() => loadGear.sharpen(), 3000); }, 160);
 }
@@ -46,7 +59,7 @@ function hand(dt) {
 let dof = 0; function lights(dt) {
   const s = G.sim, m = G.m, f = G.flash, x = G.dark, near = !!G.cur, u = post.u, sw = G.show.active; K.key.intensity = (3.1 + f * 4) * (sw ? .15 + .85 * U.uKy.value : 1); K.rim.intensity = 2.4 + f * 3; scene.environmentIntensity = .62; K.fire.position.set(1.2, .15, .55); K.fire.intensity = m.flame * (3.2 + .5 * Math.sin(G.now * 27) * Math.sin(G.now * 17)); /* 手里的橙火和电焊 */ const hd = G.held; K.head.position.copy(cam.position); K.head.target.position.copy(cam.position).add(V(0, 0, -1).applyQuaternion(cam.quaternion)); K.head.target.updateMatrixWorld();
   if (G.weld && G.weld.L && G.weld.s.m === 'trace') { K.arc.color.setHex(0x9fdcff); K.arc.position.copy(G.weld.at(G.weld.i)).z += .3; K.arc.intensity = rnd(1, 3); } else if (G.fire && hd) { K.arc.color.setHex(0xff8a3a); K.arc.position.copy(hd.a()).z += .4; K.arc.intensity = rnd(1.2, 1.7); } else K.arc.intensity *= Math.exp(-dt * 20); const c = near ? G.cur.a() : V(-.2, 0, 0); aim(K, c, near ? 2.2 : 5.6); dof = damp(dof, x || mob || !near && !sw ? 0 : .3, 5, dt); post.focus(G.dist, dof < .02 ? 0 : dof);
-  u.t.value = G.now; u.ao.value = x || mob ? 0 : 1; u.fc.value = damp(u.fc.value, x ? .45 : 0, 8, dt); u.dg.value = damp(u.dg.value, G.state === 'play' ? clamp((s.hot - .86) * 6) * .30 : 0, 3, dt); u.fl.value = f * f * .16; u.bl.value = sw ? G.show.fade : G.over ? clamp((G.ot - .6) / 2) * .72 : 0; u.lb.value = sw ? G.show.lb : 0;
+  u.t.value = G.now; u.ao.value = x || mob ? 0 : 1; u.fc.value = damp(u.fc.value, x ? .45 : 0, 8, dt); u.dg.value = damp(u.dg.value, G.state === 'play' ? clamp((s.hot - .86) * 6) * .30 : 0, 3, dt); u.fl.value = f * f * .16; u.bl.value = !sw && G.over ? clamp((G.ot - .6) / 2) * .72 : 0; u.lb.value = 0;
   // 热浪：喷管发红时，它上方的空气在抖
   const z = u.hz.value, hot = !x && !mob && s.hot > .6 ? clamp((s.hot - .6) * 2) : 0, p = G.scr(V(2.3, .8, .2)); z[0].set(p.x / G.w, 1 - p.y / G.h, p.k * .9 / G.h, hot * .7); for (let i = 1; i < 4; i++) z[i].w = 0;
 }
@@ -60,8 +73,27 @@ function flows(gd) {
   if (!grip.t || G.fl < 1) return; const f = grip.t, p = f.a(); if (G.spray === LN) { if (Math.random() < .4) F.steam(p, 1, { a: .16, s1: .34, life: .35 }); } else if (G.spray === TO) { if (Math.random() < .25) F.spark(p, 1, 2); } else if (G.weld && G.held === f) { F.pop(p, .12, [2.6, 3.4, 4.6]); if (Math.random() < gd * 40) F.spark(p, 2, 2.6); }
 }
 function frame(dt, draw = true) {
-  if (G.show.active) { tools.forEach(t => t.visible = false); G.show.step(dt); if (!G.show.active) return; if (!draw) return; G.body.frame(G, dt); lights(dt); paint(); return; }
-  if (!G.paused) { G.step(dt); const gd = dt * G.slow; if (draw) flows(gd); G.fx.step(gd); } if (!draw) return; const d = G.paused ? 0 : dt; G.body.frame(G, d); lights(d); hand(dt); paint(); UI.frame(d);
+  if (preview !== (G.state === 'menu') && draw) fit();
+  if (G.show.active) {
+    tools.forEach(t => t.visible = false);
+    G.show.step(dt);
+    if (!G.show.active || !draw) return;
+    G.body.frame(G, dt); lights(dt); G.show.grade(); paint(); G.show.labels();
+    return;
+  }
+  if (G.state !== 'menu') G.show.leave();
+  if (!G.paused) {
+    G.step(dt);
+    const gd = dt * G.slow;
+    if (draw) flows(gd);
+    G.fx.step(gd);
+  }
+  if (!draw) return;
+  const d = G.paused ? 0 : dt;
+  if (G.state === 'menu') G.show.title();
+  G.body.frame(G, d); lights(d);
+  if (G.state === 'menu') G.show.grade();
+  hand(dt); paint(); UI.frame(d);
 }
 function paint() { G.fx.flush(); G.fog.draw(); r.info.reset(); post.c.render(); }
 function tick(now) {

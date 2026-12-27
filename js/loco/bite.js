@@ -41,7 +41,7 @@ export const grip=new Grip({
 // 手柄朝右下，套筒在枪身里转，冲击一下后坐一截。
 const ANGLE=[-.42,-.45,-.33,-.42,-.10,-PUMP];
 export function pose(f,tool){
-  const p=G.scr(f.a());
+  const p=grip.nozzle(G.scr(f.a()));
   if(tool===GR&&G.held===f){
     const q=G.scr(f.hole());p.x=lerp(q.x,G.vp.x,f.s.k2||1);p.y=lerp(q.y,G.vp.y,f.s.k2||1);
   }

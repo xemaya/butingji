@@ -9,7 +9,7 @@ import { G } from './game.js';
 
 const TURN = { k: IW, m: 'turn', n: 1.65, h: '顺时针画圈' };
 const SUCK = { k: PU, m: 'pump', dir: 1, oil: 'old', h: '↘' };
-const COLD = { k: LN, m: 'hold', v: 0.68, h: '按住，冻脆' };
+const COLD = { k: LN, m:'paint', v: 0.68, h: '涂满，冻脆' };
 const HIT = { k: IW, m: 'tap', n: 3, h: '圈合拢就敲' };
 const SCAN = { k: XR, m: 'scan', h: '' };
 const xyz = p => V(...p);

@@ -34,5 +34,5 @@ export function pose(f, tool) {
   const t = T[kind(f)], h = HOLD[tool], v = f.a(), q = { s: t.s, a: h.a, tx: 0, ty: h.tilt, up: Math.max(.34, .80 - v.z) }; // 藏在支架后面的零件，工具画到支架前面来
   if (tool === GR && G.held === f) { const c = G.scr(f.hole()), k = f.s.k2 || 1; q.p = { ...c, x: lerp(c.x, G.vp.x, k), y: lerp(c.y, G.vp.y, k), d: c.d - .2 }; return q; }
   if (tool === TO && G.weld === f && f.s.m === 'trace') { const s = G.scr(v), x = G.vp.x - s.x, y = G.vp.y - s.y, l = Math.hypot(x, y) || 1, m = Math.min(1, 46 / l); q.p = { x: s.x + x * m, y: s.y + y * m, d: s.d }; return q; }
-  q.p = G.scr(v); if (tool === IW && f.s.m === 'tap' && G.kick > 0) { const k = 26 * G.kick; q.p.x += Math.cos(-h.a) * k; q.p.y += Math.sin(-h.a) * k; } return q; // 敲一下，枪身往后顿
+  q.p = grip.nozzle(G.scr(v)); if (tool === IW && f.s.m === 'tap' && G.kick > 0) { const k = 26 * G.kick; q.p.x += Math.cos(-h.a) * k; q.p.y += Math.sin(-h.a) * k; } return q; // 敲一下，枪身往后顿
 }

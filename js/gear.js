@@ -16,7 +16,7 @@ import { makeProbe } from './instrument.js';
 export const IW = 0, GR = 1, TO = 2, LN = 3, XR = 4, PU = 5;
 export const GEAR = [ // fire: 'ask' 焊的时候算电焊；机器把 G.fire 设成真，就算烧（切、烧红），声音和震动跟着换
   { name: '冲击扳手', by: 'turn', verb: '画圈拧', col: '#e8ecdf' }, { name: '机械抓钳', by: 'drag', verb: '夹住拖', col: '#ffd23a' }, { name: '焊割枪', by: 'trace', fire: 'ask', verb: '沿线划', col: '#8fe6ff' },
-  { name: '液氮枪', by: 'hold', verb: '按住喷', col: '#7fd0ff' }, { name: 'X光探针', by: 'scan', verb: '滑着找', col: '#74e4f2' }, { name: '气压枪', by: 'pump', verb: '拉是吸，推是打', col: '#e2a04a' }];
+  { name: '液氮枪', by: 'paint', verb: '来回涂', col: '#7fd0ff' }, { name: 'X光探针', by: 'scan', verb: '滑着找', col: '#74e4f2' }, { name: '气压枪', by: 'pump', verb: '拉是吸，推是打', col: '#e2a04a' }];
 export const loadGear = shelf('g', 'gear');
 // 下面的数字由 game.py 打印出来
 const FING = [[[.5695, 0, .187], [0, 1, 0]], [[.5695, -.1619, -.0935], [0, -.5, .866]], [[.5695, .1619, -.0935], [0, -.5, -.866]]], FIRE = [[.1121, .1435, 0], [-.6157, -.788, 0]], NOZ = [[.272, 0, 0], [-1, 0, 0]], TRIG = [1.3898, -.306, 0], OIL = .935;

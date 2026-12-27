@@ -8,7 +8,7 @@ import { IW, GR, TO, LN, XR, PU } from './tools.js';
 import { G } from './game.js';
 
 const turn=(n=1.6)=>({k:IW,m:'turn',n,h:'顺时针画圈'});
-const frost={k:LN,m:'hold',v:.72,h:'按住，冻脆'};
+const frost={k:LN,m:'paint',v:.72,h:'涂满，冻脆'};
 const scan={k:XR,m:'scan',h:''};
 const pull={k:GR,m:'pull',d:87,way:0,h:'向外拉'};
 const tap={k:IW,m:'tap',n:3,h:'圈缩到底时敲'};
@@ -32,8 +32,8 @@ export class Nut extends Part {
 }
 
 export class Block extends Part {
-  constructor(){super('Block','轴箱起火',1.55,[{k:LN,m:'hold',v:.48,hot:true,h:'按住，喷灭火'}],{fire:true});}
-  hold(gd,x,y,dt){super.hold(gd,x,y,dt*(G.sim.release?1.46:1));}
+  constructor(){super('Block','轴箱起火',1.55,[{k:LN,m:'paint',v:.48,hot:true,h:'涂满火区，灭火'}],{fire:true});}
+  get sprayBoost(){return G.sim.release?1.46:1;}
   upd(dt){super.upd(dt);if(G.held!==this&&!this.done)this.p=Math.max(0,this.p-.07*dt);}
 }
 

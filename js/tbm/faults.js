@@ -64,7 +64,7 @@ export class Plate extends Part{
 // 泥饼堵住螺旋机。敲击只在冷冻后奏效，回温再冻仍保留已敲破的部分。
 export class Clay extends Hot{
   constructor(){super({label:'螺旋机结泥',load:1.42,bias:.025,pos:V(...L.Clay),secs:G.hard?5.64:8.5,late:'泥又软了',
-    steps:[{k:LN,m:'hold',v:.68,h:'按住，冻脆'},{...tap,n:2,h:'敲碎泥饼'}]});}
+    steps:[{k:LN,m:'paint',v:.68,h:'涂满，冻脆'},{...tap,n:2,h:'敲碎泥饼'}]});}
   part(){return G.body.mud;}
   born(){this.part().visible=true;this.part().scale.setScalar(1);}
   tint(){

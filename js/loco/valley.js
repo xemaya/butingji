@@ -56,13 +56,13 @@ function plume(root, tex, count, color, mix) {
 }
 export class Valley {
   constructor(root) {
-    this.sky=ridge(false); this.wood=ridge(true);
+    this.sky=ridge(false); this.wood=ridge(true);this.backdrops=[];
     // 环形远景。纹理首尾同高，三分之四机位沿轨道望去也没有幕布边缘。
     this.sky.repeat.set(3,1);this.wood.repeat.set(4,1);
     for(const [map,r,h,y] of [[this.sky,31,64,-1.3],[this.wood,25,52,1.65]]){
       const geo=new T.CylinderGeometry(r,r,h,84,1,true);
       const p=new T.Mesh(geo,new T.MeshBasicMaterial({map,side:T.BackSide,transparent:map===this.wood,toneMapped:false}));
-      p.renderOrder=-20;p.position.set(0,y,0);root.add(p);
+      this.backdrops.push(p.material);p.renderOrder=-20;p.position.set(0,y,0);root.add(p);
     }
     const box=(x,y,z,w,h,d)=>at(new T.BoxGeometry(w,h,d),x,y,z);
     root.add(mesh(mg([1,-1].flatMap(z=>[box(0,-2.09,z,82,.18,.16),box(0,-2.177,z,82,.048,.27)])),new T.MeshStandardMaterial({ color:0x333a3d,roughness:.47,metalness:.8 }),false));
@@ -123,6 +123,10 @@ export class Valley {
     }));
     v.position.set(0,.72,-3.3);v.renderOrder=-10;root.add(v);
   }
+  preview(sky,land) {
+    this.backdrops[0].color.set(sky);
+    this.backdrops[1].color.set(land);
+  }
   frame(G) {
     const t=G.now,s=G.sim,close=G.state==='lost'?1:G.state==='win'?-.55:G.state==='play'?clamp(.16+.84*(1-s.ratio)):G.show?.active?G.show.threat:.4;
     this.haze.material.uniforms.t.value=t;this.haze.material.uniforms.close.value=close;
@@ -130,8 +134,9 @@ export class Valley {
     this.sleepers.position.x=-((G.turn*2*Math.PI*L.radius)%1.19);
     this.foot.position.x=-((G.turn*2*Math.PI*L.radius)%4.76);
     this.wood.offset.x=-G.turn*.017;this.sky.offset.x=-G.turn*.003;
-    const atBridge=G.state==='play'&&s.stage===6?s.since:G.show?.active&&G.show.t>34?G.show.t-34:0;
-    this.bridge.visible=atBridge>0;this.bridge.position.x=Math.max(0,46-atBridge*8)-((G.turn*2*Math.PI*L.radius)%7.2);
+    const atBridge=G.state==='play'&&s.stage===6?s.since:G.show?.active?G.show.bridge:0;
+    this.bridge.visible=atBridge>0;this.bridge.position.x=G.show?.active
+      ?44-atBridge:Math.max(0,46-atBridge*8)-((G.turn*2*Math.PI*L.radius)%7.2);
     this.stack([4.28,2.48,0],G.state==='lost'?.44:.88,t*.54,-5.31,2.42,2.12);
     const leak=G.faults.find(f=>f.jet&&!f.done&&!f.blind);
     this.cloud(leak?leak.a().toArray():[0,0,0],leak?(.96-.79*leak.p)*(G.cur?.5:1):0,t*1.62,-.84,1.32,1.035);

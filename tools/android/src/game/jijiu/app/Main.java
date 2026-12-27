@@ -30,7 +30,7 @@ public class Main extends Activity {
   static final String HOST = "appassets.androidplatform.net", HOME = "https://" + HOST + "/index.html";
   static final Map<String, String> MIME = new HashMap<>();
   static {
-    String[] m = { "html", "text/html", "js", "text/javascript", "css", "text/css", "json", "application/json", "webp", "image/webp", "png", "image/png", "jpg", "image/jpeg", "svg", "image/svg+xml", "woff2", "font/woff2" };
+    String[] m = { "html", "text/html", "js", "text/javascript", "css", "text/css", "json", "application/json", "webp", "image/webp", "png", "image/png", "jpg", "image/jpeg", "svg", "image/svg+xml", "woff2", "font/woff2", "mp3", "audio/mpeg" };
     for (int i = 0; i < m.length; i += 2) MIME.put(m[i], m[i + 1]);
   }
   WebView web;

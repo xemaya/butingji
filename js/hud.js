@@ -63,6 +63,7 @@
 import { Debrief } from './debrief.js';
 import { GUIDE, objective, crewAdvice } from './guidance.js';
 import { mountMate } from './mate.js';
+import { Delivery, bindDelivery } from './delivery.js';
 import { shell } from './shell.js';
 import { WORD } from './words.js';
 
@@ -86,7 +87,7 @@ export class Hud {
     this.o = o; this.host = o.host; this.grip = o.grip; this.app = o.app; this.cv = o.cv; this.REACH = 56; this.now = 0; this.tool = -1; this.hard = false; this.on = false; this.paused = false; this.seen = {}; this.ord = []; this.pops = []; this.last = {}; this.p = { x: 0, y: 0, mv: 0 }; this.id = null; this.rest = 0; this.idle = 0; this.touch = false; this.sayT = 0; this.left = false;
     const T = o.tools, r = this.root = make('div', 'hud'); this.ov = make('canvas', 'h-ov'); this.g = this.ov.getContext('2d'); this.pen = new Pen(this);
     r.innerHTML = `<div class="h-left"><div class="h-num"><b></b><span>${o.unit || ''}</span><em></em><i></i></div><div class="h-gas off"><span></span><i></i></div><div class="h-mate off"><p aria-live="polite"></p><div class="h-face"></div></div></div><div class="h-cards" role="group" aria-label="故障"></div><div class="h-tip off"><img alt=""><b></b></div><canvas class="h-mini"></canvas><button class="h-pz" type="button" aria-label="暂停">${ICON.pause}</button>
-<div class="h-rail" role="group" aria-label="工具">${T.map((t, i) => `<button type="button" class="h-tool" data-k="${i}" aria-label="${t.name}" aria-pressed="false"><span class="bay"><img class="dent" src="${t.icon}" alt=""></span><img class="it" src="${t.icon}" alt=""><i class="tag" aria-hidden="true"></i><kbd>${i + 1}</kbd><b>${t.name}</b></button>`).join('')}</div><button class="h-act off" type="button"></button><button class="h-eye off" type="button">看穿</button><button class="h-part off" type="button"><span class="face"></span><span class="plate"><img alt=""></span><b></b></button><div class="h-ask off"></div><div class="h-veil off"></div><button class="h-pal" type="button"><span class="ring"><img alt=""><i></i></span><b></b></button><p class="h-say off" aria-live="polite"></p>`;
+<div class="h-rail" role="group" aria-label="工具">${T.map((t, i) => `<button type="button" class="h-tool" data-k="${i}" aria-label="${t.name}" aria-pressed="false"><span class="bay"><img class="dent" src="${t.icon}" alt=""></span><img class="it" src="${t.icon}" alt=""><i class="tag" aria-hidden="true"></i><kbd>${i + 1}</kbd><b>${t.name}</b></button>`).join('')}</div><button class="h-act off" type="button"></button><button class="h-eye off" type="button">看穿</button><div class="h-courier" aria-hidden="true" hidden><canvas></canvas></div><button class="h-part off" type="button" disabled><span class="plate"><img alt="" draggable="false"></span><b></b></button><div class="h-ask off"></div><div class="h-veil off"></div><button class="h-pal" type="button"><span class="ring"><img alt=""><i></i></span><b></b></button><p class="h-say off" aria-live="polite"></p>`;
     const q = s => r.querySelector(s); this.e = { left: q('.h-left'), num: q('.h-num'), v: q('.h-num b'), unit: q('.h-num span'), d: q('.h-num em'), bar: q('.h-num i'), gas: q('.h-gas'), mate: q('.h-mate'), line: q('.h-mate p'), cards: q('.h-cards'), tip: q('.h-tip'), mini: q('.h-mini'), pz: q('.h-pz'), rail: q('.h-rail'), act: q('.h-act'), eye: q('.h-eye'), part: q('.h-part'), ask: q('.h-ask'), veil: q('.h-veil'), pal: q('.h-pal'), say: q('.h-say') };
     this.pz = make('section', 'h-page', `<div class="h-row"><button type="button" class="h-b">继续</button><button type="button" class="h-o">重来</button><button type="button" class="h-o">退出</button></div><div class="h-row"><button type="button" class="h-i snd" aria-label="声音"></button><button type="button" class="h-i buz" aria-label="震动"></button></div>`, { 'aria-label': '暂停' });
     this.end = make('section', 'h-page', `<div class="h-top"><div class="h-rank"></div><img class="h-find gone" alt=""></div><p></p><div class="h-row"><button type="button" class="h-b h-next">下一台</button><button type="button" class="h-o h-re">再来</button><button type="button" class="h-o">退出</button></div>`);
@@ -98,7 +99,7 @@ export class Hud {
     this.tools.forEach((b, i) => { b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.pick(i); }); b.addEventListener('click', e => { if (!e.detail) this.pick(i); }); });
     const H = this.host, go = (s, f, n = this.pz) => press(n.querySelectorAll('button')[s], f), out = f => () => { this.shut(); f && f(); };
     go(0, () => this.pause(false)); go(1, out(() => H.again())); go(2, out(() => H.quit())); go(3, () => this.sound()); go(4, () => this.shake()); go(0, out(() => H.next && H.next()), this.end); go(1, out(() => H.again()), this.end); go(2, out(() => H.quit()), this.end);
-    press(this.e.pz, () => this.pause(true)); press(this.e.part, () => this.grab()); press(this.e.act, () => this.live() && H.act && H.act()); press(this.e.cards, v => { const b = v.target.closest('button'); if (b && b.t && this.live()) {
+    press(this.e.pz, () => this.pause(true)); bindDelivery(this); press(this.e.act, () => this.live() && H.act && H.act()); press(this.e.cards, v => { const b = v.target.closest('button'); if (b && b.t && this.live()) {
       H.see(b.t);
       if(!this.hard && b.t.blind && b.t.x && this.tool!==4){
         this.flash(4,'ask'); if(this.sayT<=0) this.say('外面看不到，试试探针。','alert');
@@ -157,7 +158,7 @@ export class Hud {
   // 小机器人手里的新零件：拿钳子点
   grab() {
     if (!this.live() || !this.pt || this.got) return;
-    if(this.tool!==this.o.parts){if(!this.hard)this.say('先选抓钳，再点右上角。','alert');return this.nudge();}
+    if(this.tool!==this.o.parts){if(!this.hard)this.say('先选抓钳，再点新件。','alert');return this.nudge();}
     const t=this.pt.t;
     this.buzz(14); this.idle=0; if(!this.pals)this.sayT=0;
     this.host.take();
@@ -168,7 +169,7 @@ export class Hud {
   }
   nudge() { const b = this.e.part; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); this.buzz([14, 40, 14]); if (this.tool !== this.o.parts) this.flash(this.o.parts, 'ask'); }
   sight() { if (this.live() && !this.e.eye.classList.contains('off')) this.host.sight && this.host.sight(); }
-  cancel() { this.id = null; this.p.done = true; this.p.free = false; this.grip.up(); }
+  cancel() { this.palStart=null; this.id = null; this.p.done = true; this.p.free = false; this.grip.up(); }
   step(dt) { this.rest += dt; this.idle += dt; const G = this.grip; if (G.touch && G.mode === 'hold') this.idle = 0; G.step(dt); }
 
   bind() {
@@ -191,19 +192,19 @@ export class Hud {
   }
 
   // ================= 场次 =================
-  start(hard) { this.buz=store.get('buzz',true); this.icons(); this.log.ready(); this.palBusy='';this.reading=null;this.probed=new WeakSet();this.tools.forEach(b=>b.classList.remove('ask','bad')); this.shotTarget=null; this.arm=null; this.scanning=null; this.fogHint=false; this.shut(); this.once(); this.hold(false); this.les = null; this.endCall(); this.hard = !!hard; this.on = true; this.tool = -1; this.ord = []; this.pops = []; this.last = {}; this.knew = {}; this.wk = ''; this.wt = 0; this.sayT = 0; this.rest = this.idle = 0; this.key = null; this.pt = null; this.got = false; this.e.cards.replaceChildren(); this.root.classList.add('on'); this.mood('calm'); for (const k of ['mate', 'tip', 'gas', 'act', 'eye']) this.e[k].classList.add('off'); this.room(); }
+  start(hard) { this.audioScene=''; this.buz=store.get('buzz',true); this.icons(); this.log.ready(); this.palBusy='';this.reading=null;this.probed=new WeakSet();this.tools.forEach(b=>b.classList.remove('ask','bad')); this.shotTarget=null; this.arm=null; this.scanning=null; this.fogHint=false; this.shut(); this.once(); this.hold(false); this.les = null; this.endCall(); this.hard = !!hard; this.on = true; this.tool = -1; this.ord = []; this.pops = []; this.last = {}; this.knew = {}; this.wk = ''; this.wt = 0; this.sayT = 0; this.rest = this.idle = 0; this.key = null; this.pt = null; this.got = false; this.e.cards.replaceChildren(); this.root.classList.add('on'); this.mood('calm'); for (const k of ['mate', 'tip', 'gas', 'act', 'eye']) this.e[k].classList.add('off'); this.room(); }
   stop() { this.shut(); this.once(); this.hold(false); this.les = null; this.endCall(); this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); } // 收起全部界面，标题画面用
   shut() { this.paused = false; this.root.classList.remove('resting'); this.pz.classList.remove('on'); this.end.classList.remove('on'); }
-  pause(on) { if (on === this.paused || on && !(this.on && this.host.live())) return; this.paused = on; if (on) { this.log.remind(); this.cancel(); if (!(this.P && this.P.flip)) this.hold(false); } this.pz.classList.toggle('on', on); this.root.classList.toggle('resting',on); this.host.hold && this.host.hold(on); }
+  pause(on) { if (on === this.paused || on && !(this.on && this.host.live())) return; this.paused = on; this.score(on?'paused':'play'); if (on) { this.log.remind(); this.cancel(); if (!(this.P && this.P.flip)) this.hold(false); } this.pz.classList.toggle('on', on); this.root.classList.toggle('resting',on); this.host.hold && this.host.hold(on); }
   win({ rank, score, best, find, text, note, next = true }) { const i = this.end.querySelector('.h-find'); i.classList.toggle('gone', !find); if (find) i.src = find; this.over(); this.end.className = 'h-page on win'; this.end.querySelector('.h-rank').textContent = rank; const improve = note?.split('\n')[1];
     this.end.querySelector('p').textContent = [text, score+' 分', best?'新纪录':'', improve].filter(Boolean).join('　'); this.log.show(true,score,rank); this.lead(next && !!this.host.next); }
   fail(why) { this.end.querySelector('.h-find').classList.add('gone'); this.over(); this.end.className = 'h-page on'; this.end.querySelector('.h-rank').textContent = ''; this.end.querySelector('p').textContent = why; this.log.show(false); this.lead(false); }
-  over() { this.once(); this.hold(false); this.les = null; this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); }
+  over() { this.score('result'); this.once(); this.hold(false); this.les = null; this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); }
   lead(next) { const e = this.end; e.querySelector('.h-next').classList.toggle('gone', !next); e.querySelector('.h-re').className = next ? 'h-o h-re' : 'h-b h-re'; }
   setMute(v) { if (this.mute !== !!v) this.sound(); }
-  sound() { this.mute = !this.mute; store.set('mute', this.mute); this.icons(); this.host.sound && this.host.sound(this.mute); }
+  sound() { this.mute = !this.mute; store.set('mute', this.mute); this.icons(); this.host.sound && this.host.sound(this.mute); if(this.on)this.score(this.paused?'paused':'play',true); }
   shake() { this.buz = !this.buz; store.set('buzz', this.buz); this.icons(); this.touch = true; this.buzz(24); }
-  icons() { const s = this.pz.querySelector('.snd'), b = this.pz.querySelector('.buz'); s.innerHTML = ICON.snd[+this.mute]; s.setAttribute('aria-pressed', !this.mute); b.innerHTML = ICON.buz[+!this.buz]; b.setAttribute('aria-pressed', this.buz); b.classList.toggle('gone', !('vibrate' in navigator) || !matchMedia('(pointer:coarse)').matches); this.host.sound && this.host.sound(this.mute); } // 震不了的设备不放这个图标
+  icons() { const s = this.pz.querySelector('.snd'), b = this.pz.querySelector('.buz'); s.innerHTML = ICON.snd[+this.mute]; s.setAttribute('aria-pressed', !this.mute); b.innerHTML = ICON.buz[+!this.buz]; b.setAttribute('aria-pressed', this.buz); b.classList.toggle('gone', !('vibrate' in navigator) || !matchMedia('(pointer:coarse)').matches); this.host.sound && this.host.sound(this.mute); if(this.on)this.score(this.paused?'paused':'play',true); } // 震不了的设备不放这个图标
   buzz(v) { if (this.buz && this.touch) shell.buzz(v); }
 
   // ================= 助手、字 =================
@@ -212,8 +213,38 @@ export class Hud {
   // ================= 现场的人 =================
   setPal() {
     const b = this.e.pal, P = this.P; this.face('calm'); this.palText();
-    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!this.live()) return; this.pid = e.pointerId; try { b.setPointerCapture(e.pointerId); } catch (x) { } this.touch = e.pointerType === 'touch'; this.tapPal(); });
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, e => { if (e.pointerId === this.pid) { this.pid = null; if (!P.flip) this.hold(false); } }); this.e.veil.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault();e.stopPropagation();
+      if(!this.live()||this.pid!=null)return;
+      this.pid=e.pointerId;
+      try{ b.setPointerCapture(e.pointerId); }catch{}
+      this.touch=e.pointerType==='touch';
+      // 另一只手正在修理时，左拇指按下立刻换挡。单指在头像起笔，区分点按与跨区拖动。
+      if(P.flip&&!this.one&&!this.les&&this.id==null&&this.grip.t&&
+         ['turn','paint','trace','drag','pump'].includes(this.grip.mode)){
+        this.palStart={x:e.clientX,y:e.clientY,t:this.grip.t};
+      }else this.tapPal();
+    });
+    b.addEventListener('pointermove',e=>{
+      const p=this.palStart;
+      if(!p||this.pid!==e.pointerId||hyp(p.x-e.clientX,p.y-e.clientY)<10)return;
+      this.palStart=null;
+      if(!this.live()||this.id!=null||this.grip.t!==p.t)return;
+      const rect=this.cv.getBoundingClientRect();
+      this.id=e.pointerId;
+      this.down(p.x-rect.left,p.y-rect.top);
+      // 该事件继续冒泡到 bind()，位移从原始按下位置起算。
+    });
+    for(const evt of ['pointerup','pointercancel','lostpointercapture']){
+      b.addEventListener(evt,e=>{
+        if(e.pointerId!==this.pid)return;
+        const tap=this.palStart;
+        this.pid=null;this.palStart=null;
+        if(tap&&evt==='pointerup'&&this.live())this.tapPal();
+        if(!P.flip)this.hold(false);
+      });
+    }
+    this.e.veil.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
   }
   tapPal() { if(this.P?.steer)return; if(this.palBusy && !this.one){this.buzz(10);return;} if (this.now - (this.oneT ?? -9) < .35) return; const o = this.one; if (!o) { this.hold(this.P.flip ? !this.held : true); return; } this.once(); this.buzz([16, 30, 40]); o.f && o.f(); } // 刚换过字的一小会儿不认，免得连着点
   once(text, f) { if (!this.P || !text && !this.one) return; if (text) this.hold(false); this.one = text ? { text, f } : null; this.oneT = this.now; this.e.pal.classList.toggle('once', !!text); this.palText(); }
@@ -245,6 +276,13 @@ export class Hud {
     if(c==='ask') for (const t of this.tools) if(t!==b && t.classList.contains('ask'))t.classList.remove('ask');
     b.classList.remove(c); void b.offsetWidth; b.classList.add(c); clearTimeout(b['t' + c]); b['t' + c] = setTimeout(() => b.classList.remove(c), c === 'bad' ? 480 : 1400); }
 
+  score(mode,refresh=false){
+    if(!refresh&&mode===this.audioScene)return;
+    this.audioScene=mode;
+    if(parent!==window)parent.postMessage({from:this.log.id,type:'mix',mode,muted:this.mute},
+      location.origin==='null'?'*':location.origin);
+  }
+
   // ================= 每帧 =================
   set(k, v, f) { if (this.last[k] !== v) { this.last[k] = v; f(v); } }
   frame(dt, d) {
@@ -271,6 +309,11 @@ export class Hud {
     }
      if (this.lines && !this.paused && (this.lineT += dt) > this.lineD) this.nextLine(); g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.W, this.H); if (!this.on) return; const cls = (e, c, on) => e.classList.toggle(c, on);
     this.reading=d;
+    this.set('scanning',!!d.hunt,active=>this.root.classList.toggle('scanning',active));
+    const cue=G.t||d.tip?.target;
+    this.score(this.paused?'paused':this.calling||this.les?'brief':
+      d.hunt || cue?.s?.m==='tap' || d.seeing ? 'listen':
+      d.instruction?'instruction':G.t?'work':d.low?'alarm':'play');
     const frozen=d.shots?.v>0;
     if (E.course) {
       const status=objective(this.log.id,d);
@@ -296,12 +339,43 @@ export class Hud {
       else {delete E.cards.dataset.guide;E.cards.removeAttribute('aria-label');}
     });
     this.set('eye', !note && !d.seeing && !this.les && (!!d.look || (d.sight || 0) >= 1), v => cls(E.eye, 'off', !v)); this.set('look', !!d.look, v => cls(E.eye, 'look', v)); this.parts(d.part); this.shots(d.shots); this.set('drop', !!d.drop, v => cls(E.num, 'drop', v)); if (this.P) this.pal(d.act, d.seeing); this.set('act', !this.P && d.act && (!G.t || d.act.keep) && !note ? d.act.text : '', v => { cls(E.act, 'off', !v); if (v) E.act.textContent = v; });
-    const top = this.hard ? null : (d.spots || []).find(s => s.top), n = top && !G.t ? [].concat(H.need(top.t)) : null, need = n && n[0] !== this.tool ? n[0] : -1, wk = n ? top.t.constructor.name + n[0] : ''; if (wk !== this.wk) { this.wk = wk; this.wt = 0; } this.wt += dt; if (n && need < 0) this.knew[wk] = 1; /* 这种毛病用对过一次，下回先让玩家自己想两秒半 */ const want = this.knew[wk] && (!this.log.assist || this.wt < 2.5) ? -1 : need; this.set('on', this.tool, k => this.tools.forEach((b, i) => { cls(b, 'on', i === k); if (i===k) cls(b,'ask',false); b.setAttribute('aria-pressed', i === k); })); this.set('want', want, k => this.tools.forEach((b, i) => cls(b, 'want', i === k)));
-    // 提示：同一种活前两次给，之后停手三秒才给
-    const t = !this.hard && d.tip ? d.tip : null, id = t ? t.key : null; this.arm = !G.t && d.tip ? d.tip.arm : null; if (G.t !== this.ht || id !== this.hk) { if (id && id !== this.hk) this.seen[id] = (this.seen[id] || 0) + 1; this.ht = G.t; this.hk = id; this.idle = 0; } const show = t && (this.seen[id] < 3 || this.idle > 3); this.set('tip', show ? this.tool + t.text : '', v => { cls(E.tip, 'off', !v); cls(this.root, 'tip', !!v); if (v) { E.tip.firstChild.src = this.o.tools[this.tool].icon; E.tip.lastChild.textContent = t.text; } });
+    // 已经推近的那处优先。连续维修每次换工具都提示，不能被另一张故障牌抢走。
+    const t=!this.hard&&!this.calling&&!this.les&&!note&&!d.seeing ? d.tip : null;
+    const top=this.hard?null:d.spots?.find(s=>s.top);
+    const focus=t?.target || top?.t;
+    const n=focus&&!G.t?[].concat(H.need(focus)):null;
+    const need=n&&!n.includes(this.tool)?n[0]:-1;
+    const wk=n?focus.constructor.name+'/'+(focus.st||0)+'/'+n[0]:'';
+    if(wk!==this.wk || this.whose!==focus){this.wk=wk;this.whose=focus;this.wt=0;}
+    this.wt+=dt;
+    if(n && need<0 && !t?.waiting)this.knew[wk]=1;
+    const prompt=t?.waiting || focus?.st>0 || need===this.o.parts && this.giving;
+    const want=this.knew[wk] && (!this.log.assist || !prompt && this.wt<2.5)?-1:need;
+    this.set('on',this.tool,k=>this.tools.forEach((b,i)=>{
+      cls(b,'on',i===k);if(i===k)cls(b,'ask',false);
+      b.setAttribute('aria-pressed',i===k);
+    }));
+    this.set('want',want,k=>this.tools.forEach((b,i)=>cls(b,'want',i===k)));
+    const id=t?.key;
+    this.arm=!G.t?d.tip?.arm:null;
+    if(G.t!==this.ht||id!==this.hk||this.htarget!==focus){
+      if(id&&(id!==this.hk||this.htarget!==focus))this.seen[id]=(this.seen[id]||0)+1;
+      this.ht=G.t;this.hk=id;this.htarget=focus;this.idle=0;
+    }
+    const show=t && (this.log.assist || this.seen[id]<=1);
+    const tk=t?.tool??this.tool;
+    this.set('tip',show?tk+'/'+t.text:'',v=>{
+      cls(E.tip,'off',!v);cls(this.root,'tip',!!v);
+      if(v){E.tip.firstChild.src=this.o.tools[tk].icon;E.tip.lastChild.textContent=t.text;}
+    });
+    if(t&&this.log.assist){
+      for(let i=0;i<this.tools.length;i++)if(i!==tk && this.tools[i].classList.contains('ask'))this.tools[i].classList.remove('ask');
+    }
+    if(show && (this.giving || this.got) && !this.pals && this.sayT>0 &&
+       /助手递来|先选抓钳，再点新件/.test(E.line.textContent))this.sayT=0;
     if (this.sayT > 0) this.sayT -= dt; this.set('say', this.sayT > 0 ? this.pals ? 2 : 1 : 0, v => { cls(E.mate, 'off', v !== 1); cls(E.say, 'off', v !== 2); if (v !== 1) this.mood('calm'); if (v !== 2 && this.P) this.face('calm'); });
     if (d.mini) { const m = this.mg, k = E.mini.width / this.o.mini[0]; m.setTransform(k, 0, 0, k, 0, 0); m.clearRect(0, 0, ...this.o.mini); d.mini(m); }
-    g.lineCap = g.lineJoin = 'round'; if (note) this.spread(d.notes); else { if (!this.hard && !G.t) for (const s of d.spots || []) this.pen.ring(s.x, s.y, s.r, !!s.top && !(this.giving && s.t === this.pt.t)); d.draw && d.draw(this.pen); if (show && G.t && !G.touch && !(this.left && this.sayT > 0)) { const m = this.box.thumb; this.pen.ghost(this.left ? { ...m, x: this.W - m.x } : m, G.mode, t.way); } } this.floats(dt);
+    g.lineCap = g.lineJoin = 'round'; if (note) this.spread(d.notes); else { if (!this.hard && !G.t) for (const s of d.spots || []) this.pen.ring(s.x, s.y, s.r, !!s.top && !(this.giving && s.t === this.pt.t)); d.draw && d.draw(this.pen); if (show && G.t && !G.touch && !(this.left && this.sayT > 0) && (this.seen[id]<3 || this.idle>1.4)) { const m = this.box.thumb; this.pen.ghost(this.left ? { ...m, x: this.W - m.x } : m, G.mode, t.way); } } this.floats(dt);
   }
   // 续命针：每支一小管，用掉的那支慢慢流干
   shots(d) {
@@ -309,9 +383,29 @@ export class Hud {
     [...q.children].forEach((e, i) => { const v = i < d.n ? 1 : i === d.n ? clamp(d.v || 0) : 0, k = v.toFixed(2) + !v; if (e.k !== k) { e.k = k; e.firstChild.style.transform = `scaleY(${v.toFixed(2)})`; e.classList.toggle('no', !v); } });
   }
   parts(p) {
-    const E = this.e, b = E.part; this.pt = p || null; this.got = !!(p && p.held); this.giving = !!p && !this.got && !this.grip.t; this.set('give', this.giving, v => this.root.classList.toggle('delivering',v)); // 递件始终在右上，提示仍从左上冒出。
-    this.set('part', p ? p.icon : '', v => { b.classList.toggle('off', !v); if (v) { b.querySelector('img').src = v; b.lastChild.textContent = p.name; b.setAttribute('aria-label', '用机械抓钳接取' + p.name); this.pm ||= mountMate(b.querySelector('.face')); this.pm.mood('calm');this.pm.look(-.18,.35,1.2); } });
-    this.set('got', this.got ? p.icon : '', v => { b.classList.toggle('empty', !!v); const t = this.tools[this.o.parts]; if (!t) return; let i = t.querySelector('.bit'); if (v && !i) { i = make('img', 'bit'); i.alt = ''; t.append(i); } if (i) { if (v) i.src = v; i.classList.toggle('gone', !v); } });
+    const b=this.e.part;
+    this.pt=p||null;
+    this.got=!!p?.held;
+    this.giving=!!p&&!this.got&&!this.grip.t&&!this.calling&&!this.les;
+    this.set('give',this.giving,on=>{
+      this.root.classList.toggle('delivering',on);
+      b.classList.toggle('off',!on);b.disabled=!on;
+    });
+    this.set('part',p?.icon||'',icon=>{
+      if(!icon)return;
+      b.querySelector('img').src=icon;
+      b.lastChild.textContent=p.name;
+      b.setAttribute('aria-label','用机械抓钳接取'+p.name);
+    });
+    this.set('got',this.got?p.icon:'',icon=>{
+      b.classList.toggle('empty',!!icon);
+      const t=this.tools[this.o.parts];if(!t)return;
+      let i=t.querySelector('.bit');
+      if(icon&&!i){i=make('img','bit');i.alt='';t.append(i);}
+      if(i){if(icon)i.src=icon;i.classList.toggle('gone',!icon);}
+    });
+    if(this.giving)this.delivery ||= new Delivery(this);
+    this.delivery?.tick(p);
   }
   pal(a, seeing) {
     const busy=a?.busy||'';
@@ -376,7 +470,13 @@ export class Pen {
   level(x, y, q, m) { const g = this.g, H = 132, W = 24, T = y - H / 2, Y = v => T + H * (1 - v), ok = Math.abs(q - m) < .085; g.beginPath(); g.roundRect(x, T, W, H, 5); g.fillStyle = 'rgba(12,20,19,.86)'; g.fill(); g.fillStyle = 'rgba(255,75,43,.5)'; g.fillRect(x + 3, Y(1) + 3, W - 6, H * (1 - m - .085) - 3); g.fillStyle = ok ? '#ffe9a8' : '#e2a04a'; g.fillRect(x + 3, Y(clamp(q)), W - 6, H * clamp(q) - 3); g.beginPath(); g.roundRect(x, T, W, H, 5); this.ink(2.5); g.beginPath(); g.moveTo(x - 7, Y(m)); g.lineTo(x + W + 13, Y(m)); this.ink(ok ? 5 : 3.5, ok ? '#fff' : '#ffd77a'); } // 油位，m 是刻度线
   beat(x, y, r, q, n, m, hot) { const g = this.g; if (hot) { this.arc(x, y, r); g.fillStyle = 'rgba(255,75,43,.45)'; g.fill(); } this.arc(x, y, r + 70 * q); this.ink(4, '#ff8a66', clamp(1.15 - q * .8)); this.hot = hot; for (let i = 0; i < m; i++) { this.arc(x + (i - (m - 1) / 2) * 20, y + r + 20, 6); g.fillStyle = i < n ? '#ffd77a' : 'rgba(12,20,19,.8)'; g.fill(); g.strokeStyle = BONE; g.lineWidth = 2; g.stroke(); } } // 踩点：q 从 1 缩到 0 时敲，一共 m 下，敲了 n 下
   ghost(at, mode, way = 0) { // 示范的手指
-    const g = this.g, t = this.now, { x, y, r } = at; let X = x, Y = y, z = 1; if (mode === 'turn') { const d = way || 1, a = t * 4.2 * d; X += Math.cos(a) * r; Y += Math.sin(a) * r; this.arc(x, y, r, a - 2.4 * d, a, d < 0); this.ink(3, BONE, .55); } else if (mode === 'drag' || mode === 'trace' || mode === 'pump') { const u = t * .8 % 1, e = u * u * (3 - 2 * u) - .5, l = r * 2, c = Math.cos(way), s = Math.sin(way); X += c * l * e; Y += s * l * e; g.beginPath(); g.moveTo(x - c * l / 2, y - s * l / 2); g.lineTo(X, Y); this.ink(3, BONE, .55); z = u > .85 ? (1 - u) / .15 : 1; } else z = mode === 'tap' ? this.hot ? 1 : .5 : .75 + .25 * Math.sin(t * 4);
+    const g = this.g, t = this.now, { x, y, r } = at; let X = x, Y = y, z = 1; if(mode==='paint'){
+      const u=t*.65%1;
+      const move=k=>[x-Math.cos(k*Math.PI*3)*r*.9,y+(k-.5)*r*1.12];
+      g.beginPath();
+      for(let n=0;n<=16;n++){[X,Y]=move(u*n/16);g.lineTo(X,Y);}
+      this.ink(3,'#9aebff',.68);
+    } else if (mode === 'turn') { const d = way || 1, a = t * 4.2 * d; X += Math.cos(a) * r; Y += Math.sin(a) * r; this.arc(x, y, r, a - 2.4 * d, a, d < 0); this.ink(3, BONE, .55); } else if (mode === 'drag' || mode === 'trace' || mode === 'pump') { const u = t * .8 % 1, e = u * u * (3 - 2 * u) - .5, l = r * 2, c = Math.cos(way), s = Math.sin(way); X += c * l * e; Y += s * l * e; g.beginPath(); g.moveTo(x - c * l / 2, y - s * l / 2); g.lineTo(X, Y); this.ink(3, BONE, .55); z = u > .85 ? (1 - u) / .15 : 1; } else z = mode === 'tap' ? this.hot ? 1 : .5 : .75 + .25 * Math.sin(t * 4);
     g.globalAlpha = .9 * z; g.fillStyle = 'rgba(255,244,210,.35)'; g.strokeStyle = BONE; g.lineWidth = 2.5; this.arc(X, Y, mode === 'tap' && this.hot ? 20 : 16); g.fill(); g.stroke(); g.globalAlpha = 1;
   }
 }

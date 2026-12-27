@@ -463,7 +463,7 @@ export const G = {
     }
     if (!this.hard && !grip.t && this.offer && !this.got && !this.ui.told.part) {
       this.ui.tell('part');
-      this.say('用抓钳点右上角的新轴。');
+      this.say('用抓钳点助手递来的新轴。');
     }
     const hush = this.scanning ? 0.16 : this.silent ? 0.055 : 1;
     A.loop('wind', (0.16 + 0.1 * Math.sin(this.time * 1.2) + 0.25 * s.err) * hush);

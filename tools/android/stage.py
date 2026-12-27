@@ -14,7 +14,7 @@ assert not (DEST / 'assets').exists(), 'Stage into an empty work directory'
 def mobile(path):
     bank, *parts = path.parts
     file = path.name
-    if file.startswith('.') or path.suffix not in ('.webp', '.png', '.svg', '.json', '.jpg'):
+    if file.startswith('.') or path.suffix not in ('.webp', '.png', '.svg', '.json', '.jpg', '.mp3'):
         return False
     if bank == 'cards':
         return file.endswith('-wide.webp')

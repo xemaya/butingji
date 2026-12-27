@@ -9,7 +9,7 @@ import L from './layout.js';
 import { ELEC, GAS, MOTOR, PUMP, CREW } from './sim.js';
 import { G, P, NAME, COMPS, CORE, wall } from './game.js';
 
-const TURN = '顺时针画圈', FROST = '按住，冻住水柱', SEAM = '顺着虚线拖，别快';
+const TURN = '顺时针画圈', FROST = '涂满，冻住水柱', SEAM = '顺着虚线拖，别快';
 const PULL = { k: PU, m: 'pump', dir: 1, h: '往回拉，吸掉' }, PUSH = { k: PU, m: 'pump', dir: -1, h: '往前推，打进去' };
 // 拔下来的零件夹在钳口：点换算到零件自己的坐标，null 是放回原处
 const seat = (n, p) => { if (n) n.position.copy(p ? n.parent.worldToLocal(p.clone()) : n.userData.p0); };
@@ -26,7 +26,7 @@ export class Flange extends Leak { // 接头松了：拧紧
 const ICE = 9, HARD = 3; // 冰撑几秒；不冻硬焊慢几倍
 export class Rift extends Leak { // 耐压壳裂了：冻住水柱，趁冰没断焊上。冰断了，焊好的那一截还在。不冻也能顶着水柱硬焊，慢三倍，最多算合格
   constructor(k, alt = Math.random() < .5) {
-    super(k, { q0: .340, cause: '船壳擦到岩壁，裂了', w: 2, steps: [{ k: LN, m: 'hold', v: .66, h: FROST }, { k: TO, m: 'trace', v: 25, h: SEAM }], raw: 0 }); const [a, r] = (alt ? L.rift2 : L.rift)[k];
+    super(k, { q0: .340, cause: '船壳擦到岩壁，裂了', w: 2, steps: [{ k: LN, m:'paint', v: .66, h: FROST }, { k: TO, m: 'trace', v: 25, h: SEAM }], raw: 0 }); const [a, r] = (alt ? L.rift2 : L.rift)[k];
     this.cutline(a.map((q, i) => { const x = Math.cos(q * Math.PI / 180) * r[i], y = Math.sin(q * Math.PI / 180) * r[i], z = wall(k, x, y); return P(k, x, y, z).addScaledVector(V(x, y, z).normalize(), -.03); }), .0125);
   }
   born() { this.mesh = G.boat.crack(this.L); A.burst(); G.jolt(9); } gone() { this.mesh && this.mesh.removeFromParent(); this.ice = this.ft = 0; if (G.state === 'play') { G.fx.shards(this.mid(), 14); A.crackle(); } }
@@ -65,14 +65,14 @@ export class Fuse extends Fault { // 接线盒里有水，保险烧了：吸干�
   upd(dt) { super.upd(dt); if (!this.done && !this.out && Math.random() < dt * 3) { G.fx.spark(this.hole(), 4, 1.6, [2, 4, 7]); A.nz(.02, 5200, 3, .10); } }
 }
 export class Cell extends Fault { // 电池起火：压住火，吸走黑烟
-  constructor() { super({ k: ELEC, label: '起火了', cause: '泡过水的电池短路', w: 1.6, pos: P(ELEC, ...L.cell), steps: [{ k: LN, m: 'hold', v: .55, h: '按住，喷到灭' }, { ...PULL, oil: 'mud' }], hp: 1 }); }
+  constructor() { super({ k: ELEC, label: '起火了', cause: '泡过水的电池短路', w: 1.6, pos: P(ELEC, ...L.cell), steps: [{ k: LN, m:'paint', v: .55, h: '涂满火区，灭火' }, { ...PULL, oil: 'mud' }], hp: 1 }); }
   fx(e) { e.fire = this.st ? .5 * G.bits.soot : 1; } part() { return G.boat.n.cell; } born() { A.whoomp(); G.bits.soot = 1; } gone() { G.bits.soot = 0; } on(dk) { if (!this.st) { this.hp = 1 - this.p; if (Math.random() < .4) G.fx.steam(this.hole(), 1, { s1: .5, a: .4 }); } else { G.bits.soot = 1 - this.p; } } left(i) { if (!i) { this.label = '一舱黑烟'; A.ice(); } }
   upd(dt) { super.upd(dt); if (this.done || this.st) return; if (G.held !== this) { this.hp = Math.min(1, this.hp + dt * .06); this.p = 1 - this.hp; } if (Math.random() < dt * 34 * (.4 + this.hp)) G.fx.flame(this.hole().add(V(rnd(-.32, .32), rnd(.06, .16), rnd(-.05, .14))), .5 + this.hp * .7); if (Math.random() < dt * 16) G.fx.smoke(this.hole().add(V(rnd(-.3, .3), .45, 0)), 1, .03, { s0: .10, s1: .55, vy: rnd(.5, 1), a: .6 }); }
 }
 
 // ================= 泵舱 =================
 export class Rope extends Fault { // 尼龙绳缠住曲轴：冻脆，敲碎，夹走
-  constructor() { super({ k: PUMP, label: '主泵快停了', cause: '吸进一截拖网的尼龙绳', w: 1.8, pos: P(PUMP, ...L.crank), steps: [{ k: LN, m: 'hold', v: .60, h: '按住，冻脆' }, { k: IW, m: 'tap', n: 3, h: '敲碎' }, { k: GR, m: 'pull', d: 96, h: '夹走' }] }); }
+  constructor() { super({ k: PUMP, label: '主泵快停了', cause: '吸进一截拖网的尼龙绳', w: 1.8, pos: P(PUMP, ...L.crank), steps: [{ k: LN, m:'paint', v: .60, h: '涂满，冻脆' }, { k: IW, m: 'tap', n: 3, h: '敲碎' }, { k: GR, m: 'pull', d: 96, h: '夹走' }] }); }
   fx(e) { e.pump *= .25; } born() { this.v = G.bits.rope = { frost: 0, hit: 0, at: null }; A.groan(); } gone() { G.bits.rope = null; } put(p) { this.v.at = p; } left(i) { if (!i) { this.v.frost = 1; A.ice(); } }
   on(n) { if (!this.st) { this.v.frost = this.p; return; } if (this.st === 1) { this.v.hit = n; G.fx.shards(this.hole(), 12); G.fx.spark(this.hole(), 8, 2.4, [2.4, 3.4, 4.2]); G.jolt(4); A.hit(n); } }
 }
@@ -120,7 +120,7 @@ export class Foam extends Hidden(Fault) { // 浮力块进了水：找到里面�
 const COLD = 8, BEAT = 2; // 铜圈冻缩以后几秒里要夹出来；老周多久推一次抛载
 export class Core extends Hidden(Fault) { // 主阀：找出哪只阀芯不到底，拧开盖子（老周拉总闸），冻缩铜圈，夹出来
   constructor() {
-    const S = L.spools, i = spool0 = pick(4, spool0), at = j => V(CORE.x + S.x[j], CORE.y + S.y, S.z + .06), pos = at(i); super({ k: -1, i0: i, boss: 1, blind: 1, view: 'core', label: '四个舱都在进水', cause: '主阀的阀芯被顶住了', w: 4, cold: 0, pos, steps: [{ k: XR, m: 'scan', h: '' }, { k: IW, m: 'turn', dir: -1, n: 2, h: '逆时针画圈' }, { k: LN, m: 'hold', v: .42, h: '按住，冻到它缩' }, { k: GR, m: 'pull', d: 110, k2: .7, t: [3, 5, 8], h: '夹出来' }] });
+    const S = L.spools, i = spool0 = pick(4, spool0), at = j => V(CORE.x + S.x[j], CORE.y + S.y, S.z + .06), pos = at(i); super({ k: -1, i0: i, boss: 1, blind: 1, view: 'core', label: '四个舱都在进水', cause: '主阀的阀芯被顶住了', w: 4, cold: 0, pos, steps: [{ k: XR, m: 'scan', h: '' }, { k: IW, m: 'turn', dir: -1, n: 2, h: '逆时针画圈' }, { k: LN, m:'paint', v: .42, h: '涂满，让它冷缩' }, { k: GR, m: 'pull', d: 110, k2: .7, t: [3, 5, 8], h: '夹出来' }] });
     this.x = new Xray(this, { view: 'core', kind: 'core', a: at(0), b: at(3), pos, half: .13, near: .16, keep: .105, hint: '四个舱都通着主阀，拿X光探针照。', hint2: '看哪只阀芯推不到底。', beat: v => { this.loud = v; } });
   }
   fx(e) { if (this.st < 2) e.seep = .030; else { e.sea = true; e.black = true; } }

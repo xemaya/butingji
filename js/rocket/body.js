@@ -68,6 +68,6 @@ export class Body {
     n.needle.rotation.z = -(-1.9 + 3.6 * (G.e.press < 1 ? .18 + .1 * Math.sin(G.now * 9) : .8)); for (const k in n) n[k].userData.o[0] = 0; if (G.cur && G.cur.inHand) G.cur.inHand.userData.o[0] = 1; /* 夹在钳口里的新管子提亮，不和后面的旧管混在一起 */
     const w = G.weld, h = G.held; if (w && w.L && w.s && w.s.m === 'trace') { const p = w.at(w.i); U.uAr.value.set(p.x, p.y, p.z + .22, rnd(.5, 1.4)); U.uAc.value.setRGB(.62, .86, 1); } else if (G.fire && h) { const p = h.a(); U.uAr.value.set(p.x, p.y, p.z + .34, rnd(.45, .62)); U.uAc.value.setRGB(1, .45, .12); } else U.uAr.value.w = U.uAr.value.w > .01 ? U.uAr.value.w * Math.exp(-dt * 20) : 0;
     const fell = s.off && G.state === 'play' ? .5 + .5 * Math.min(1, s.fallT / 14) : 0; this.near = damp(this.near || 0, fell, fell ? 1.6 : .7, dt); U.uCi.value.set(lerp(.050 - .014 * s.v, .150, this.near), lerp(.55, 1.5, this.near)); // 尾巴后面那座城：越飞越小，关火以后往上涌
-    this.globe.position.y = lerp(this.globe.position.y, -53.2 - 3.4 * s.v * (1 - this.near) + 1.6 * this.near + (G.over ? G.ot * .5 : 0), Math.min(1, dt * 2)); this.beads(dt); this.bits.frame(G, dt); this.model.frame();
+    this.globe.position.y = lerp(this.globe.position.y, -53.2 - 3.4 * s.v * (1 - this.near) + 1.6 * this.near + (G.over ? G.ot * .5 : 0), Math.min(1, dt * 2)); this.beads(dt); this.bits.frame(G, dt); if (G.show?.active) G.show.motion(this); this.model.frame();
   }
 }

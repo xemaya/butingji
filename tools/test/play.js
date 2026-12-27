@@ -36,10 +36,28 @@ export class Player {
     const h = this.hud, L = this.look, T = this.thumb, tip = () => L.d.tip ? L.d.tip.key : '', k0 = tip(), same = () => h.on && L.t === t && !t.done && this.fits(t) && tip() === k0 && !this.near(), c = this.home(), v = 1 / this.slow; L.pen = {}; await this.step(2); if (!same()) return; const m = L.mode, way = (L.d.tip && L.d.tip.way) || 0;
     if (m === 'turn') { const d = (L.pen.turn && L.pen.turn[3]) || way || 1; let a = -1, x = 0, y = 0; T.down(c.x + Math.cos(a) * 36, c.y + Math.sin(a) * 36); for (let i = 0; i < 900 && same(); i++) { a += d * DT * TAU * (this.rev ? this.rev(t) : 1.6) * v; x += (er(20) - x) * .1; y += (er(20) - y) * .1; T.move(c.x + Math.cos(a) * 36 + x, c.y + Math.sin(a) * 36 + y); await this.step(); } }
     else if (m === 'drag' || m === 'pump') { const a = L.pen.arrow ? L.pen.arrow[3] : way, l = 150, n = Math.ceil(l / (420 * v) / DT), x = c.x - Math.cos(a) * l / 2, y = c.y - Math.sin(a) * l / 2; T.down(x, y); for (let i = 1; i <= n && same(); i++) { T.move(x + Math.cos(a) * l * i / n + er(4), y + Math.sin(a) * l * i / n + er(4)); await this.step(); } }
+    else if (m === 'paint') await this.coat(same,c,v);
     else if (m === 'trace') await this.trace(same, c, v);
     else if (m === 'tap') await this.beat(same, c);
     else { T.down(c.x, c.y); const e = er(.04 * this.slow); for (let i = 0; i < 720 && same(); i++) { const q = L.pen.level; if (q && q[2] >= q[3] + e) break; await this.step(); } }
     T.up(); await this.step(m === 'drag' ? 18 : m === 'pump' ? 6 : 3);
+  }
+  async coat(same,c,v) {
+    // 与玩家一样从空处起手，横扫后挪一排。只读取工位半径，不读取覆盖遮罩。
+    const r=this.hud.grip.spec.radius(), T=this.thumb;
+    let x=c.x,y=c.y;
+    T.down(x,y); await this.step(3);
+    for(let j=0;j<3&&same();j++){
+      for(const [a,b] of [[-.85,-.33],[.85,-.33],[.85,.33],[-.85,.33],[-.85,0],[.85,0]]){
+        if(!same())break;
+        const x0=x,y0=y,x1=c.x+a*r,y1=c.y+b*r;
+        const n=Math.max(3,Math.ceil(Math.hypot(x1-x0,y1-y0)/(246*v*DT)));
+        for(let i=1;i<=n&&same();i++){
+          x=x0+(x1-x0)*i/n;y=y0+(y1-y0)*i/n;
+          T.move(x+er(1.2),y+er(1.2));await this.step();
+        }
+      }
+    }
   }
   async trace(same, c, v) { // 看着亮点往虚线前面一点的地方推，像用触控板
     const { hud: h, look: L, thumb: T } = this, g = () => { const k = h.grip.spec.gain; return (typeof k === 'function' ? k() : k) || 1; }; let { x, y } = c, idle = 0; T.down(x, y);
@@ -77,7 +95,7 @@ export class Player {
   // rev(t) 一秒画几圈，平常 1.6；快慢有讲究的机器（画快会冲）由子类给
   near() { const a = this.look.d.act; return !!(a && a.rise && a.v > a.line * .74); } // 快到线了，手上先停
   async flip() { const h = this.hud, b = this.look.rect(h.e.pal.querySelector('.ring')), was = h.held; await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); if (h.held === was && !h.stuck && h.host.live()) this.look.worst('点左下角的键没反应'); } // 点一下换一档；键正锁着、这局刚结束，都不算没反应
-  async grab() { const h = this.hud, b = this.look.rect(h.e.part.querySelector('.plate')); await this.sec(.4 * this.slow); await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); if (!h.got && h.pt && h.host.live()) this.look.worst('点了新零件没拿到'); }
+  async grab() { const h = this.hud; await this.sec(.4 * this.slow); const b = this.look.rect(h.e.part.querySelector('.plate')); await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); if (!h.got && h.pt && h.host.live()) this.look.worst('点了新零件没拿到'); }
   // 坏在哪没有圈，要拿探针找：机器在这一帧的数据里给 hunt { a b 能滑的一段的两头, ox oy 看的地方离手指多远, see 窗里看得见的坏处在哪（没有就是空）, deaf 窗关着 }。一头滑到另一头，看见了就回去停住。竖着找的 kind 是 up；在一块面上找的多给 path 一行一行该经过的点、hand(点) 屏要在那儿时手指放哪
   async hunt() {
     const T = this.thumb, q = () => this.look.d.hunt, at = k => { const l = q(); return l && { x: l.a.x + (l.b.x - l.a.x) * k - l.ox, y: l.a.y + (l.b.y - l.a.y) * k - l.oy + 6 }; }, to = async (g, v, f) => { for (let i = 0; i < 600; i++) { const p = g(); if (!p) return; const dx = p.x - T.x, dy = p.y - T.y, d = hyp(dx, dy), s = Math.min(1, v * DT / (d || 1)); T.move(T.x + dx * s, T.y + dy * s); await this.step(); if (d < 3 || f && f()) return; } }; await this.sec(.5 * this.slow); const t0 = this.time; let way = 1, i = 0; const end = () => { const l = q(); return l && (l.path ? l.hand(l.path[i]) : at(way ? 1.02 : -.02)); }; let p = q() && q().path ? end() : at(-.02); if (!p) return; T.down(p.x, p.y); await this.sec(.3);

@@ -24,6 +24,8 @@ export const S = Object.assign(Object.create(Base), {
   thump(i, eff) { if (!this.on) return; if (eff <= .02) { this.nz(.035, 1900 + i * 160, 5, .16, 0, 0, 0, this.eng); return; } const f = 66 - i * 4; this.tn(f, .2, .5 * (.45 + .55 * eff), 'sine', f * .56, 0, this.eng); this.nz(.13, 300, .9, .34 * eff, 110, 'lowpass', 0, this.eng); this.nz(.028, 1300 + i * 150, 3, .10, 0, 0, this.T(.045), this.eng); },
   // ---- 配乐：每四分之一转一步。泵停了就只剩心跳和一根长音 ----
   step(i, inten, dead) {
+    if (window.parent!==window) return; // 正式游戏的配乐由主界面统一混音
+
     if (!this.on) return; const B = 36.71, sc = [0, 3, 5, 7, 10, 12, 14, 15], bar = i >> 4, root = [0, -4, -2, -5][(bar >> 1) & 3], h = n => B * Math.pow(2, (n + root) / 12);
     if (dead) { if (i % 6 === 0) { this.tn(52, .16, .5, 'sine', 34, 0, this.mus); this.tn(48, .2, .34, 'sine', 30, this.T(.24), this.mus); } if (i % 18 === 0) for (const n of [12, 24, 27]) this.tn(h(n), 6, .06, 'triangle', h(n) * .985, 0, this.mus, 1); return; }
     const pat = [0, 9, 4, 9, 0, 9, 9, 3, 0, 9, 4, 9, 6, 9, 3, 9][i & 15]; if (pat < 9) this.tn(h(12 + sc[pat]), .26, .14 + .05 * inten, 'sawtooth', 0, 0, this.mus);

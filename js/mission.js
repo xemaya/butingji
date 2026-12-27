@@ -36,16 +36,16 @@ export function* mission() {
   }
   make('Union', [2]); if (!teach('fix', '点扳手，再点漏油的地方。')) say('昨天没拧紧！'); yield clear(); yield 2;
   make('Wet', half(s.side)); if (!teach('blow', '气压枪往左上推，吹干它。')) say('雨打进来了！'); yield clear(); yield 2;
-  { const f = make('Plug', [6]); say('新换的火花塞炸了！'); if (first('plug')) { yield 1.6; if (!f.done) mate('先拧下来，再换新的。'); yield () => f.st > 0 || f.done; if (!f.done && !G.got) mate('用抓钳点右上角的新件。'); G.ui.tell('plug'); } yield clear(); yield 2.2; }
+  { const f = make('Plug', [6]); say('新换的火花塞炸了！'); if (first('plug')) { yield 1.6; if (!f.done) mate('先拧下来，再换新的。'); yield () => f.st > 0 || f.done; if (!f.done && !G.got) mate('用抓钳点助手递来的新件。'); G.ui.tell('plug'); } yield clear(); yield 2.2; }
 
   G.mile = 2;
   // 二、没风那边着火
-  G.hush = false; s.breed = true; { const l = s.lee; make('Fire', half(l)); say('没风那边烧起来了！'); if (first('fire')) { yield 1.6; teach('fire', '用液氮枪，按住灭火。'); } yield clear(); yield 1.4; }
-  G.cap = H ? 3 : 2; yield* next('Seam'); say('窗缝烧裂了！'); if (first('seam')) { yield 1.8; teach('seam', '沿着缝焊，焊完吹凉。'); } yield H ? 4 : 8; yield* next('Union'); yield 3; if (H) yield* next('Plug'); yield* lull(3);
+  G.hush = false; s.breed = true; { const l = s.lee; make('Fire', half(l)); say('没风那边烧起来了！'); if (first('fire')) { yield 1.6; teach('fire', '点液氮枪，来回涂满火区。'); } yield clear(); yield 1.4; }
+  G.cap = H ? 3 : 2; yield* next('Seam'); say('窗缝烧裂了！'); if (first('seam')) { yield 1.8; teach('seam', '沿缝焊好，换液氮枪涂满。'); } yield H ? 4 : 8; yield* next('Union'); yield 3; if (H) yield* next('Plug'); yield* lull(3);
 
   G.mile = 3;
   // 三、漏的油流到最底下
-  { const f = yield* next('Flood'); if (f) G.whoosh(f.k), say('漏的油流到底下了！'); } yield H ? 3 : 6; if (yield* next('Valve')) say('气门粘住了！'); if (first('ice')) { yield 1.8; teach('ice', '冻住再敲，三下就开。'); } yield H ? 3 : 7; yield* next('Wet', half(s.side)); yield* lull(4); yield within(25, clear()); yield 1.5;
+  { const f = yield* next('Flood'); if (f) G.whoosh(f.k), say('漏的油流到底下了！'); } yield H ? 3 : 6; if (yield* next('Valve')) say('气门粘住了！'); if (first('ice')) { yield 1.8; teach('ice', '来回涂冻，再敲三下。'); } yield H ? 3 : 7; yield* next('Wet', half(s.side)); yield* lull(4); yield within(25, clear()); yield 1.5;
 
   G.mile = 4;
   // 四、找不出毛病：九个缸都好好的，还是掉

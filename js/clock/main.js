@@ -74,7 +74,8 @@ async function boot() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x1b2624);
   scene.environment = Sky.env(r);
-  const { key, rim } = rig(scene);
+  const lights = rig(scene);
+  const { key, rim } = lights;
   mainLight = key;
   sideLight = rim;
   taskLight = new THREE.SpotLight(0xffebc9, 0, 0, 0.32, 0.84, 2);
@@ -120,7 +121,7 @@ async function boot() {
     scene.add(t);
   });
   G.ui = UI;
-  G.show = new Show(G, () => home.send('showend'));
+  G.show = new Show(G, () => home.send('showend'), { r, scene, lamps: lights, hand, tools, taskLight });
   fit();
   G.menu();
   feel(G, A, { table: TOOLS, way: spin, hot: heat });
@@ -187,8 +188,14 @@ function hold(dt) {
 }
 // 测试调用 frame(dt,false) 推时间时只更新规则。
 function frame(dt, draw = true) {
-  if (G.show.active) G.show.step(dt);
-  else if (!G.paused) {
+  if (G.state === 'menu') {
+    if (G.show.active) G.show.step(dt);
+    else { G.step(dt); G.show.poster(dt); }
+    if (draw) G.show.draw(dt);
+    return;
+  }
+  G.show.leave();
+  if (!G.paused) {
     G.step(dt);
     G.fx.step(dt);
   }

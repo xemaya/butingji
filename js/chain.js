@@ -55,6 +55,7 @@
 //   点哪处   far(f, x, y) 离它几个像素，有缝的沿着缝量
 import { THREE, V, TAU, clamp, lerp, rnd, grp } from './kit.js';
 import { GR, TO, LN, PU } from './gear.js';
+import { FrostPatch, frostRadius, paintFrost } from './frost.js';
 
 export const host = {}; let G, A, grip, O; // host 给 xray.js、fog.js 用
 export function wire(g, a, o) {
@@ -73,6 +74,29 @@ export const ACT = {
       if (d < 0) { f.wr -= d; if (f.wr > 2.2) { f.wr = 0; G.note('反了', f.a(), 1); A.slip(); } } else f.wr = 0; const p0 = f.p; f.p = clamp(f.p + d * O.quick() / TAU / n); f.ac += Math.abs(f.p - p0) * n * 12; if (f.ac > 1) { f.ac = 0; A.click(.6 + f.p * .4); }
       const q = f.part && f.part(); if (q) q.rotation.z -= (f.p - p0) * n * TAU * dir; f.on && f.on(); if (f.p >= 1) f.next(qt(f.tw, t));
     }, draw(f, o) { o.turn(o.at(f), f, f.s.dir || 1); },
+  },
+  paint: {
+    move(f){
+      const patch=f.coat;
+      if(!patch || f.done)return;
+      f.idle=0;
+      if(patch.burst>0)G.spray=LN;
+      if(patch.progress<=f.p)return;
+      f.p=patch.progress;
+      f.on?.(0);
+      const mark=Math.floor(f.p*4);
+      if(mark>patch.pips&&mark<4){patch.pips=mark;A.click(.36);buzz(6);}
+      if(f.p>=1){
+        G.spray=0;
+        f.next(qt(f.tw,f.s.t||[1.25/f.s.v,2.4/f.s.v,5/f.s.v]));
+      }
+    },
+    hold(f){G.spray=f.coat?.burst>0?LN:0;},
+    draw(f,o){
+      if(grip.t!==f||!f.coat)return;
+      const a=o.at(f);
+      paintFrost(o.p.g,f.coat,a.x,a.y,frostRadius(G.hud.H),G.now,G.hud.log.reduced,!G.hard);
+    },
   },
   hold: { hold(f, gd, x, y, rd) { f.idle = 0; f.p = Math.min(1, f.p + rd * f.s.v * O.quick()); G.spray = f.s.k; f.on && f.on(rd); if (f.p >= 1) f.next(qt(f.tw, f.s.t || [1.25 / f.s.v, 2.4 / f.s.v, 5 / f.s.v])); }, draw(f, o) { if (f.touched) o.gauge(o.at(f), f.p, f); else o.mark(o.at(f), f); } },
   pump: { down(f) { f.idle = 0; }, stroke(f, k, dk) { f.idle = 0; f.p = lerp(f.p0 || 0, 1, k); f.on && f.on(dk); if (k >= 1) f.next(qt(f.tw, f.s.t || [1.4, 2.6, 5])); }, draw(f, o) { o.pump(f); } }, // 松手停在原处，再按接着来
@@ -109,14 +133,14 @@ export class Fault {
   constructor(o) { Object.assign(this, { t: 0, tw: 0, st: 0, p: 0, bad: 0, qs: [], done: false, dead: false, idle: 0, view: 'all' }, o); this.fix ??= 1 + 2.4 * this.steps.length; }
   get s() { return this.steps[this.st]; } get want() { return this.s.want || null; } need() { return this.s.k; } hint() { return [this.s.k, this.s.h]; }
   hole() { return this.pos.clone(); } a() { return this.want ? this.jaw ? this.jaw.clone() : grip.t === this ? this.hole().add(this.off) : this.hole() : this.hole(); } // 正在装新零件时，画圈的地方跟着零件走
-  put() { } part() { return null; } upd(dt) { this.t += dt; if (this.touched) this.tw += dt; if (this.pin > 0) this.pin -= dt; if (this.want && !this.done) this.carry(G.got === this.want && grip.t === this); if (this.done) this.dead = true; }
+  put() { } part() { return null; } upd(dt) { this.t += dt; if(this.coat && this.s?.m==='paint' && !this.done)this.coat.sync(this.p); if (this.touched) this.tw += dt; if (this.pin > 0) this.pin -= dt; if (this.want && !this.done) this.carry(G.got === this.want && grip.t === this); if (this.done) this.dead = true; }
   carry(on) { this.put(on ? G.fl < 1 && G.tip ? G.tip.clone() : this.a() : null); if (!on) this.jaw = null; } // 新零件还在小机器人手里时，坏处空着
   stroke(k, dk) { ACT.pump.stroke(this, k, dk); }
   cutline(P, step) { this.L = seam(P, step); this.i = this.dev = this.dn = this.cut = 0; } at(i) { return this.L[Math.max(0, Math.min(this.L.length - 1, Math.floor(i)))].clone(); }
   down(x, y) { this.touched = 1; this.idle = 0; const f = ACT[this.s.m].down; return f && f(this, x, y); } move(x, y) { const f = ACT[this.s.m].move; f && f(this, x, y); } up() { const f = ACT[this.s.m].up; f && f(this); } hold(...a) { const f = ACT[this.s.m].hold; f && f(this, ...a); } draw(o) { ACT[this.s.m].draw(this, o); }
   // 这一步做完：还有下一步就停在原处等换工具，没有了才算修好
   next(q) {
-    const i = this.st; this.qs.push(clamp(Math.round(q - Math.min(2, this.bad)), 1, 4)); this.bad = 0; this.left && this.left(i); if (i < this.steps.length - 1) {
+    const i = this.st; this.coat=null; this.qs.push(clamp(Math.round(q - Math.min(2, this.bad)), 1, 4)); this.bad = 0; this.left && this.left(i); if (i < this.steps.length - 1) {
       G.hud.log?.moveToNext(this,i,G.hud.tool,this.qs[this.qs.length-1]);
       this.st++; this.p = this.tw = this.q = this.hit = 0; this.touched = 0; this.jaw = null; stepped(this); return; }
     this.done = true; if (G.held === this || G.weld === this) G.drop(.25); A.seat(); this.gone && this.gone(); G.rate(Math.round(this.qs.reduce((a, b) => a + b, 0) / this.qs.length), this.hole(), { w: this.w || .55 + .5 * this.steps.length });
@@ -127,7 +151,7 @@ export class Fault {
 // 裂缝焊上，八秒没吹凉，从中间又裂开。P 是裂缝的几个点，ws 是第几步焊，下一步就是吹凉；前面、后面都可以再接别的步
 //   class Core extends Weld { constructor() { super({ label: '水箱漏水', steps: [WELD, CHILL] }, [点, 点, …]); } fx(e) { … } born() { this.split(); } }
 // born 里调 split() 才看得见裂缝：先吸掉油才露出来的，等到那时候再调。step 每小段多长，机器大就写大
-export const WELD = { k: TO, m: 'trace', h: '顺着裂缝拖，别快' }, CHILL = { k: LN, m: 'hold', v: .66, h: '按住，吹凉', hot: 1 };
+export const WELD = { k: TO, m: 'trace', h: '顺着裂缝拖，别快' }, CHILL = { k: LN, m:'paint', v: .66, h: '来回涂，降温', hot: 1 };
 let uid = 0; const COOL = 8;
 // 只在进入最后两秒时给一个短促的机械预警，不能盖掉当前手势。
 function warnWindow(f) {
@@ -199,7 +223,16 @@ export function begin(f, k = G.hud.tool) { f.use && f.use(k); f.p0 = f.s.m === '
 export function stepped(f) { G.held = G.weld = null; grip.free(); f.no = 0; A.seat(); buzz(24); G.fx.pop(f.hole(), .5); tell(f); if (G.cur === f && !f.want && !f.done && O.stay(f)) { f.p0 = 0; f.touched = 1; grip.take(f, spec(f)); } }
 export const axis = () => ({ x: Math.cos(O.pump), y: Math.sin(O.pump) }); // 气压枪的手柄朝哪边：往这边拉是吸，反过来推是打
 export function spec(f) {
-  const m = f.s.m; if (m === 'hold' || m === 'light') return { mode: 'hold' }; if (m === 'turn' || m === 'tap') return { mode: m }; if (m === 'pump') return { mode: 'pump', dir: f.s.dir, axis }; if (m === 'trace') return { mode: 'trace', gain: 1, base: () => G.scr(f.L[0]) };
+  const m = f.s.m;
+  if(m==='paint'){
+    if(!f.coat || f.coat.step!==f.st){
+      f.coat=new FrostPatch(f.s.v);
+      f.coat.step=f.st;
+    }
+    f.coat.sync(f.p);
+    return {mode:'paint',patch:f.coat,radius:()=>frostRadius(G.hud.H),boost:()=>(f.sprayBoost||1)*O.quick()};
+  }
+  if (m === 'hold' || m === 'light') return { mode: 'hold' }; if (m === 'turn' || m === 'tap') return { mode: m }; if (m === 'pump') return { mode: 'pump', dir: f.s.dir, axis }; if (m === 'trace') return { mode: 'trace', gain: 1, base: () => G.scr(f.L[0]) };
   if (m === 'pull') return { mode: 'drag', gain: 1.25 };
   return { mode: 'drag', gain: 1.25, max: 140, from: () => { const { x, y } = O.flat(f, f.off), l = Math.hypot(x, y) || 1, m = clamp(l, 72, 128) / l; return { x: x * m, y: y * m }; } };
 }
@@ -254,14 +287,31 @@ const armed=()=>{
   const f=G.cur;
   return f && !grip.t && !f.done && !f.dead && !G.airy && fits(f) && G.hud.host.ready() ? f : null;
 };
+// 换手中间也保留本工位的信息。只有选对的工具能得到 arm，切工具本身不会咬合。
 export function tip(bit) {
-  const f=bit||armed(), h=f && !f.done ? f.hint():null;
-  if(!h || !h[1] || ![].concat(h[0]).includes(G.hud.tool))return null;
+  const f=bit || G.cur;
+  if(!f || f.dead || f.done || !f.hint || (!bit && (f.blind || G.airy || !G.hud.host.ready())))return null;
+  const chosen=G.hud.tool;
+  const need=[].concat(f.need());
+  const primary=need[0];
+  if(!Number.isInteger(primary))return null;
+  const part=!!f.want && G.got!==f.want;
+  const waiting=!bit && (!need.includes(chosen)||part);
+  const tool=waiting ? primary : chosen;
+  if(!G.hud.o.tools[tool])return null;
+  const prefix=f.constructor.name+'/'+f.st+'/'+tool+'/';
+  if(waiting){
+    const text=part&&chosen===GR?'点助手递来的新件':
+      (chosen<0?'选':'换')+G.hud.o.tools[tool].name;
+    return {key:prefix+'pick',tool,text,target:f,waiting:true,arm:null};
+  }
+  const h=f.hint();
+  if(!h||!h[1])return null;
   const m=grip.mode;
   const text=h[1]==='↘' ? '向右下拉，吸走' : h[1]==='↖' ? '向左上推，打入' :
-    f.force ? (m==='tap'?'硬敲较慢':'硬拧较慢') : h[1];
-  const direction=m==='turn'? spin(f) : m==='drag'||m==='pump'?way(f) : m==='trace'?along(f):0;
-  return {key:f.constructor.name+f.st+h[1],text,arm:bit?null:{t:f,...G.scr(f.a())},way:direction};
+    f.force && bit ? (m==='tap'?'硬敲较慢':m==='turn'?'硬拧较慢':h[1]) : h[1];
+  const direction=m==='turn'?spin(f):m==='drag'||m==='pump'?way(f):m==='trace'?along(f):0;
+  return {key:prefix+text,text,tool,target:f,waiting:false,arm:bit?null:{t:f,...G.scr(f.a())},way:direction};
 }
 export const heat = () => { const f = grip.t; return f && !f.done && f.s.hot ? 1 - f.p * .9 : 0; }; // 喷的地方多烫。不降到零：做完自己会叮两声，不用提前再叮一遍
 export const lit = () => !!(grip.t && grip.t.s && grip.t.s.fire); // 手里是橙火

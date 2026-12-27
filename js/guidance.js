@@ -12,9 +12,9 @@ export const GUIDE = {
 
 export const GESTURES = [
   '顺着箭头画圈。出现收缩的圆环时，合圈就敲。',
-  '按住拖动。换件时，用抓钳点右上角的新零件。',
+  '按住拖动。换件时，用抓钳点助手递来的新零件。',
   '沿焊缝慢慢拖动。要烧红零件就按住。',
-  '按住喷到变色。冻脆后趁冷敲碎。',
+  '来回涂满虚线内的区域。漏掉的地方可以补涂。',
   '按住滑动，把异常移到小窗中央，停到黄框走满。',
   '向右下拉能吸走，向左上推能打入。清雾直接拉。',
 ];
@@ -53,7 +53,8 @@ export function nextAction(h,d) {
   if (d.act?.steer && d.act.guide && !h.hard) return '船偏了，点「'+(d.act.guide<0?'左':'右')+'」回到航道。';
   if (h.hard) return chapter.controls;
   if(d.hunt)return GESTURES[4];
-  if(d.part && !d.part.held) return '用机械抓钳点右上角的'+d.part.name+'。';
+  if(d.part && !d.part.held) return '用机械抓钳点助手递来的'+d.part.name+'。';
+  if (d.tip?.waiting && d.tip.text)return d.tip.text+'，再点要修的地方。';
   if (h.grip.t && d.tip?.text) return d.tip.text+'。咬住后，手指可以挪到旁边。';
   if (h.grip.t && h.tool>=0) return GESTURES[h.tool];
   if (d.fog?.at?.some(f=>f.v>.6) && !d.spots?.length) return '拿气压枪，直接向右下拉，吸走遮挡。';

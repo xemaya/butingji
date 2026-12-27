@@ -40,7 +40,7 @@ export class Pump extends Part {
 }
 export class Burn extends Part {
   constructor(){super('jet','喷口起火',1.58,[{...CHILL,v:.46,h:'按住，灭火'}],{fire:1,cooling:.19});}
-  hold(gd,x,y,dt){super.hold(gd,x,y,dt*(G.sim.ease?1.47:1));}
+  get sprayBoost(){return G.sim.ease?1.47:1;}
   upd(dt){
     super.upd(dt);if(this.done)return;
     if(G.held!==this)this.p=Math.max(0,this.p-.073*dt);
@@ -66,7 +66,7 @@ export class Lip extends Part {
 export class Jam extends Hot {
   constructor(){
     super({id:'jam',label:'碎片堵住',load:1.27,pos:V(...L.jam),secs:G.hard?5.8:8.5,late:'又热了',steps:[
-      {k:LN,m:'hold',v:.67,h:'按住，冻脆'},{k:IW,m:'tap',n:2,h:'趁冷敲两下'},pull,
+      {k:LN,m:'paint',v:.67,h:'涂满，冻脆'},{k:IW,m:'tap',n:2,h:'趁冷敲两下'},pull,
     ]});
   }
   part(){return G.body.jam;}

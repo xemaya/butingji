@@ -27,7 +27,7 @@ export class Mud extends Fault { // 泥沙糊住水箱：吸走
   on(dk) { G.body.mud(Math.max(0, 1 - this.p)); for (let i = 0, n = dk * 60; i < n; i++) { const a = rnd(TAU), r = rnd(.35, .75), u = V(-.12, Math.sin(a) * r, Math.cos(a) * r); G.fx.smoke(this.hole().add(u), 1, .10, { c: [.16, .11, .065], vx: 0, vy: -u.y * 3.2, vz: -u.z * 3.2, s0: .12, s1: .03, life: .3, a: .6, w: 0 }); } } // 往枪口缩
 }
 export class Fan extends Fault { // 轮胎皮缠住风扇：冻脆，敲碎，剩下的风扇自己甩干净
-  constructor() { super({ label: '风扇卡住', cause: '轮胎皮缠住了', pos: WRAP.clone(), steps: [{ k: LN, m: 'hold', v: .60, h: '按住，冻硬' }, { k: IW, m: 'tap', n: 3, h: '敲碎' }] }); } fx(e) { e.cool *= .60; }
+  constructor() { super({ label: '风扇卡住', cause: '轮胎皮缠住了', pos: WRAP.clone(), steps: [{ k: LN, m:'paint', v: .60, h: '涂满，冻硬' }, { k: IW, m: 'tap', n: 3, h: '敲碎' }] }); } fx(e) { e.cool *= .60; }
   born() { G.body.p.chip.forEach(c => { c.userData.gone = 0; }); G.body.p.fly = []; this.v = G.body.p.wrap = { frost: 0, hit: 0 }; } gone() { G.body.p.smash(4); G.body.p.wrap = null; } on(n) { if (!this.st) { this.v.frost = this.p; return; } this.v.hit = n; G.body.p.smash(n); G.fx.spark(this.hole(), 8, 2.4, [2.4, 3.4, 4.2]); G.shake = Math.max(G.shake, 4); A.hit(n); } left(i) { if (!i) { this.v.frost = 1; A.ice(); } }
 }
 const HOOK = V(-.30, .30, .34);
@@ -51,11 +51,11 @@ export class Header extends Hot { // 排气管松了，螺栓锈死。烧红了�
   strain() { G.shake = Math.max(G.shake, 3); } cooled() { A.nz(.18, 2600, 1.2, .3, 900); }
 }
 export class Bearing extends Fault { // 轴承干磨：先降温，吸出烧黑的脏油，打进新油
-  constructor() { super({ label: '轴承干磨', cause: '曲轴头上没油了', pos: BEAR.clone(), steps: [{ k: LN, m: 'hold', v: .72, h: '按住，吹凉', hot: 1 }, { k: PU, m: 'pump', dir: 1, oil: OLD, h: '往回拉，吸油' }, { k: PU, m: 'pump', dir: -1, oil: NEW, h: '往前推，打油' }] }); } fx(e) { e.pow *= this.st ? .95 : .89; e.hot *= this.st ? 1.03 : 1.12; } born() { this.v = G.body.p.bear; this.v.hot = this.v.dry = this.v.dirt = 1; } gone() { this.v.hot = this.v.dry = this.v.dirt = 0; } on() { if (!this.st) this.v.hot = 1 - this.p; else if (this.st === 1) this.v.dirt = 1 - this.p; else this.v.dry = 1 - this.p; }
+  constructor() { super({ label: '轴承干磨', cause: '曲轴头上没油了', pos: BEAR.clone(), steps: [{ k: LN, m:'paint', v: .72, h: '来回涂，降温', hot: 1 }, { k: PU, m: 'pump', dir: 1, oil: OLD, h: '往回拉，吸油' }, { k: PU, m: 'pump', dir: -1, oil: NEW, h: '往前推，打油' }] }); } fx(e) { e.pow *= this.st ? .95 : .89; e.hot *= this.st ? 1.03 : 1.12; } born() { this.v = G.body.p.bear; this.v.hot = this.v.dry = this.v.dirt = 1; } gone() { this.v.hot = this.v.dry = this.v.dirt = 0; } on() { if (!this.st) this.v.hot = 1 - this.p; else if (this.st === 1) this.v.dirt = 1 - this.p; else this.v.dry = 1 - this.p; }
   upd(dt) { super.upd(dt); if (this.done) return; if (!this.st && Math.random() < dt * 14) G.fx.spark(this.hole().add(V(-.04, rnd(-.1, .1), .12)), 3, 2.4); if (Math.random() < dt * (this.st ? 2 : 9) * (1 - this.p * .6)) G.fx.smoke(this.hole(), 1, .06, { s0: .07, s1: .5, life: .9, a: .35, vx: .6, vy: .7, vz: .3, w: 0 }); }
 }
 // ================= 缸盖罩上的两处 =================
-const OIL0 = [0, L.deck + .75, .06], GREASE = L.grease.map(([x, z]) => BK(0, x, L.deck + .745, z)), FIRE = { k: LN, m: 'hold', v: .85, h: '按住，灭火' }, LIGHT = { k: TO, m: 'light', h: '' };
+const OIL0 = [0, L.deck + .75, .06], GREASE = L.grease.map(([x, z]) => BK(0, x, L.deck + .745, z)), FIRE = { k: LN, m:'paint', v: .85, h: '涂满火区，灭火' }, LIGHT = { k: TO, m: 'light', h: '' };
 export class Grease extends Weld { // 罩子上一摊油，底下是裂缝。先吸干净，才看得见裂在哪；没吸干净就拿火去点，会顺着油烧开
   constructor() { super({ label: '缸盖上全是油', cause: '罩子裂了，往外冒油', pos: BK(0, ...OIL0), steps: [{ k: PU, m: 'pump', dir: 1, oil: OLD, h: '往回拉，吸油' }, WELD, CHILL], suck: 0, fire: 0, soot: 0, dark: 1 }, GREASE, 1); }
   fx(e) { if (this.fire) { e.dead += 1; e.hot *= 1.2; e.drag += .5; } else if (!this.st) { e.pow *= .94; e.hot *= 1.10; } else e.pow *= this.st > 1 ? .985 : .96; }

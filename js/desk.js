@@ -22,7 +22,8 @@ const b = (cmd, text, cls='') => `<button class="${cls}" type="button" data-acti
 const onoff = v => v ? '开' : '关';
 const grade = value => value ? value.rank : '—';
 const options = [
-  ['sound','声音','机器、工具与呼叫声'],
+  ['sound','总声音','一键开关所有声音'],
+  ['music','背景音乐','保留工具声，单独开关配乐'],
   ['buzz','震动','拿起、咬合和工具落点'],
   ['assist','工具提示','关闭后，标准模式只在首次和失误时提示'],
   ['motion','精简动效','减少切页与连修闪光'],
@@ -38,34 +39,30 @@ export function makeDesk({app, get, save, rec, storyIndex, current, choose, star
   const back = text=>b('close',svg('back') + text, 'desk-back');
   const heading = (a,suffix) => `<header>${back('返回')}<h2>${a}</h2><span>${suffix}</span></header>`;
   scene.innerHTML = `<div class="desk-copy">
-    <div class="station-id"><i></i><span>夜班急诊</span><em></em><b>MECHANICAL ER</b></div>
     <div class="desk-logo">${logo}</div>
-    <div id="casestrip"></div>
     <div class="desk-keys">${b('start',svg('go')+'<span></span>','desk-play')}${b('grid',svg('grid')+'<span>选关</span><small></small>','desk-grid')}</div>
     <div class="desk-foot">${b('practice',svg('book')+'练手')}${b('case',svg('cases')+'档案')}${b('badges',svg('medal')+'成就')}${b('options',svg('gear')+'设置')}</div>
     </div>
     <div class="desk-corner">${b('volume',svg('sound'))}</div>
-    ${b('film',svg('go')+'<span>观摩</span>','desk-show')}
     ${b('home',svg('back')+'<span>主界面</span>','desk-return')}
-    <div class="desk-caption"></div>`;
+    `;
   const ui = q => scene.querySelector(q);
   const settings = {
     sound: () => !get('mute',false),
+    music: () => get('music',true),
     buzz: () => get('buzz',true),
     assist: () => get('assist',true),
     motion: () => get('motion',matchMedia('(prefers-reduced-motion:reduce)').matches),
   };
   function sync() {
-    const k = current(), m=MACHINES[k], c=CHAPTERS[m.id], list=rows(), done=list.filter(won).length;
+    const k = current(), m=MACHINES[k], list=rows(), done=list.filter(won).length;
     const volumeBtn=ui('[data-action="volume"]');
     volumeBtn.innerHTML=svg(settings.sound()?'sound':'mute'); volumeBtn.setAttribute('aria-label','声音'); volumeBtn.setAttribute('aria-pressed',settings.sound());
     document.documentElement.classList.toggle('quiet',settings.motion());
     ui('.desk-play span').textContent = won(list[k]) ? '再次挑战' : done || get('shift.attempt','')===m.id ? '继续故事' : '开始游戏';
     ui('.desk-grid small').textContent=pad(MACHINES.length);
-    scene.classList.toggle('completed',done===MACHINES.length);
-    ui('.station-id span').textContent=done===MACHINES.length?'交班完成':'夜班急诊';
-    ui('.desk-caption').textContent = `${pad(k+1)}   /   ${m.name}`;
-    ui('#casestrip').innerHTML = `<b>${pad(k+1)}</b><span>${c.title}</span><i></i><strong>${m.name}</strong>`;
+    ui('.desk-play').setAttribute('aria-description',MACHINES[k].name);
+    scene.dataset.current=m.id;
   }
   function show(what) {
     if (!sheet) opener=document.activeElement;
@@ -113,12 +110,14 @@ export function makeDesk({app, get, save, rec, storyIndex, current, choose, star
   function machine(i){ if(sheet) close(); app.dataset.view=mode='machine'; choose(i); sync(); }
   function backKey(){ if(closePractice())return true; if(sheet){ close(); return true; } if(mode==='machine'){home();return true;}return false; }
   function exec(e){
+    // 标题右侧直接点机器也能看镜头，保留原有选关海报上的入口。
+    if (mode==='home' && !sheet && e.target===scene && e.clientX>scene.clientWidth*.54 &&
+        e.clientY>scene.clientHeight*.13 && e.clientY<scene.clientHeight*.88) return film();
     const target=e.target.closest('[data-action]'); if(!target) return;
     e.stopPropagation();
     const [action,v]=target.dataset.action.split('-');
     if(action==='confirmHard'){ save('hard.read',true);close();start(true);return; }
     if(action==='start'){start(false);return;}
-    if(action==='film'){film();return;}
     if(action==='volume'){volume(settings.sound());sync();tick();return;}
     tick();
     if(action==='practice'){

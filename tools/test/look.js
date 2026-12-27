@@ -4,7 +4,7 @@ const hit = (a, b, g = 0) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > g && Math
 const disc = (p, r, f) => { let n = 0, k = 0; for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) { const x = i / 6 * r, y = j / 6 * r; if (x * x + y * y > r * r) continue; n++; f(p.x + x, p.y + y) && k++; } return k / n; }; // 圆里有百分之几满足 f
 const over = (b, f) => { let k = 0; for (let i = 0; i <= 10; i++) for (let j = 0; j <= 4; j++) f(b.l + (b.r - b.l) * i / 10, b.t + (b.b - b.t) * j / 4) && k++; return k / 55; };
 
-const HOW = { turn: '画圈', drag: '拖', trace: '描线', hold: '按住', tap: '敲', pump: '拉推' };
+const HOW = { turn: '画圈', drag: '拖', trace: '描线', paint: '片区涂抹', hold: '按住', tap: '敲', pump: '拉推' };
 
 export class Look {
   constructor(win) {

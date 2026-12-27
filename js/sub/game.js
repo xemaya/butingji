@@ -145,7 +145,7 @@ export const G = {
     if (!s.shut && !s.stuck && big > .1 && run > .03 && s.air < .5 && T.spill < 3) { T.spill++; T.t = 14; this.say('水漫到隔壁了，先关门。', 'alert'); this.cue = 1; }
     else if (s.shut && big < .1 && !e.fire && all > .4 && s.shutT > 4 && s.air > .3 && T.pump < 3) { T.pump++; T.t = 14; this.say('漏堵住了，开门抽水。', 'alert'); this.cue = 2; }
     else if (!this.ui.told.shot && this.doses === SHOTS && !grip.t && !this.cur && this.port && s.d < 700 && this.open_().length > 1 && s.vs < -6) { this.ui.tell('shot'); this.say('撑不住就打一针。', 'alert'); this.hud.flash(PU, 'ask'); } // 头一回快撑不住的时候，指一下总注油口
-    else if (!this.ui.told.part && !this.got && !grip.t && this.offer && (this.cur ? this.cur.want : 1)) { this.ui.tell('part'); this.say('用抓钳点右上角的新件。', 'alert'); }
+    else if (!this.ui.told.part && !this.got && !grip.t && this.offer && (this.cur ? this.cur.want : 1)) { this.ui.tell('part'); this.say('用抓钳点助手递来的新件。', 'alert'); }
   },
   // 泵、电机的转动，以及柱塞到顶的那一响
   machines(gd) {

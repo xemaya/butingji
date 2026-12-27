@@ -4,7 +4,7 @@ import { THREE as T, clamp, sm } from '../kit.js';
 const vert=`varying vec2 coord;
 void main(){coord=uv;gl_Position=vec4(position.xy,.99999,1.);}`;
 const frag=`varying vec2 coord;
-uniform float dist, danger, flash, clear, tilt;
+uniform float dist, danger, flash, clear, tilt, film, sunX;
 float hash(vec2 p){
   vec3 s=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
   s+=dot(s,s.yzx+33.33);
@@ -43,6 +43,24 @@ void main(){
   dawn=mix(dawn,peaks,.71*(1.-smoothstep(ridge-.005,ridge+.001,y)));
   float fog=smoothstep(-.22,.04,belt*.41-y-.062);
   dawn=mix(dawn,vec3(.62,.76,.85)*(.68+1.18*w),fog);
+  // 观摩走 HDR 路径，补上云底的逆光和远处的低日。操作时保留原有亮度与颜色。
+  if(film>.5){
+    float vapour=cloud(uv*vec2(9.,26.)-vec2(.15*dist,1.13));
+    float ledge=.043+.035*c+.106*belt-.36*y;
+    night*=vec3(.21,.34,.49);
+    night+=vec3(.035,.073,.127)*vapour*smoothstep(.0,.135,ledge);
+    night+=flash*vec3(.26,.57,.91)*w;
+    vec2 sunlight=vec2((uv.x-sunX)*1.85,y-.134);
+    float radius=length(sunlight);
+    vec3 pink=mix(vec3(.116,.216,.337),vec3(1.58,.696,.197),exp(-abs(y-.14)*10.));
+    float ray=exp(-radius*7.5);
+    float bank=smoothstep(.053,.118,ledge+.048*vapour);
+    vec3 clouds=mix(vec3(.093,.183,.267),vec3(.85,.489,.265),pow(belt,2.1));
+    clouds+=vec3(.222,.227,.244)*vapour;
+    dawn=mix(pink+ray*vec3(4.,2.,.81),clouds,bank);
+    dawn+=vec3(4.9,3.61,1.89)*(1.-smoothstep(.035,.046,radius))*(1.-bank);
+    dawn+=.47*vec3(1.,.573,.23)*exp(-abs(ledge+.048*vapour-.084)*77.)*(.38+ray);
+  }
   vec3 col=mix(night,dawn,smoothstep(.0,.99,clear));
   col=mix(col,vec3(.24,.038,.01),danger*(1.-edge)*.62);
   gl_FragColor=vec4(col*edge,1.);
@@ -62,7 +80,7 @@ const streakFrag=`varying float opacity;
 void main(){gl_FragColor=vec4(.68,.89,1.,opacity);}`;
 export class Storm {
   constructor(g){
-    this.u={dist:{value:0},danger:{value:0},clear:{value:0},tilt:{value:0},flash:{value:0}};
+    this.u={film:{value:0},sunX:{value:0},dist:{value:0},danger:{value:0},clear:{value:0},tilt:{value:0},flash:{value:0}};
     const bg=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({depthWrite:false,uniforms:this.u,vertexShader:vert,fragmentShader:frag}));
     bg.frustumCulled=false;bg.renderOrder=-77;g.add(bg);
     let k=7371;const rand=()=> (k=k*16807%2147483647)/2147483647;

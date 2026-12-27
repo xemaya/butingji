@@ -1,5 +1,6 @@
 // 练习台与关卡共用手势解析，完全不接触关卡里的零件、得分、计时和存档。
 import { Grip } from './grip.js';
+import { FrostPatch, paintFrost } from './frost.js';
 
 const TAU=2*Math.PI;
 const cap=x=>Math.min(1,Math.max(0,x));
@@ -7,7 +8,7 @@ const modes=[
   [['turn','拧紧','顺时针画一圈。手可以挪到旁边。'],['tap','敲击','亮圈合拢时点一下，连敲三次。']],
   [['drag','取出','向右拖出旧件。'],['fit','装回','向左拖，把新件推入空槽。']],
   [['trace','焊接','从左向右沿裂缝拖，斜着的地方跟着拐。'],['heat','加热','按住烧红螺母，趁热换扳手拧。']],
-  [['hold','冷却','按住喷到变蓝。结冰后可换扳手敲。']],
+  [['paint','涂抹','来回涂满虚线内的区域。没变蓝的地方可以补涂。']],
   [['scan','探测','按住滑动，找到断口后停到黄条走满。']],
   [['pull','吸走','往右下方拉，吸走积油。清雾时直接拉。'],['push','打入','往左上方推，打进新油或使用缓冲针。']]
 ];
@@ -41,7 +42,7 @@ export class Rehearsal {
   }
   select(index,action) {
     this.grip.up();this.grip.free();
-    this.index=index;
+    this.index=index;this.patch=index===3?new FrostPatch():null;
     [this.mode,this.title,this.text]=taskFor(index,action);
     this.pressed=false;this.progress=this.turn=this.time=this.hits=this.recent=this.scanX=0;
     this.armed=this.mode==='scan'; this.done=false;this.message='';
@@ -81,7 +82,7 @@ export class Rehearsal {
       if(Math.hypot(p.x-x,p.y-y)>48){this.message='先点白圈';return;}
       this.armed=true;this.message='';this.last=-2;
       const mapping={heat:'hold',fit:'drag',pull:'pump',push:'pump'};
-      this.grip.take(this,{mode:mapping[this.mode]||this.mode,dir:this.mode==='push'?-1:1,travel:95,axis:()=>({x:.866,y:.5})});
+      this.grip.take(this,{mode:mapping[this.mode]||this.mode,patch:this.patch,radius:()=>56,dir:this.mode==='push'?-1:1,travel:95,axis:()=>({x:.866,y:.5})});
       this.signal(false);
     }
     this.pressed=true;
@@ -103,7 +104,10 @@ export class Rehearsal {
   move(x,y){
     if(this.done)return;
     const m=this.mode;
-    if(m==='turn'){
+    if(m==='paint'){
+      this.advance(this.patch.progress);
+      this.message=this.progress>.45?'哪儿没变蓝，往哪儿涂':'来回扫，涂满虚线内';
+    }else if(m==='turn'){
       const a=Math.atan2(y,x), d=a-this.angle;this.angle=a;
       const step=d-TAU*Math.round(d/TAU);
       this.turn+=step;this.advance(this.progress+step/TAU);
@@ -208,13 +212,17 @@ function paint(g,t) {
     }
     disk(tip.x,tip.y,4,gold);
     if(!t.done)arrow(-62,-29,62,-29,gold);
-  } else if(m==='heat'||m==='hold') {
-    const active=m==='heat'?v:1-v;
+  } else if(m==='paint'){
+    rail(0);screw(0,0,23,.14);
+    disk(0,0,24,'rgba(255,75,20,'+(.58*(1-v))+')');
+    paintFrost(g,t.patch,0,0,56,t.time,false,true);
+  } else if(m==='heat') {
+    const active=v;
     rail(0);screw(0,0,26,.14);
     disk(0,0,24,'rgba(255,81,19,'+(.74*active)+')');
     disk(0,0,24,'rgba(75,203,250,'+(.56*(1-active))+')');
     disk(0,0,38,grey,false,4);
-    if(v>0)disk(0,0,38,m==='heat'?'#ff8750':ice,false,5,-TAU/4,-TAU/4+v*TAU);
+    if(v>0)disk(0,0,38,'#ff8750',false,5,-TAU/4,-TAU/4+v*TAU);
   } else if(m==='scan') {
     rail(0);
     const x=t.scanX;g.fillStyle='#0b2531';g.fillRect(x-39,-35,78,70);g.strokeStyle='#97a9ad';g.lineWidth=5;g.strokeRect(x-39,-35,78,70);

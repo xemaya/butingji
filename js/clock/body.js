@@ -164,6 +164,8 @@ function navigationBackdrop(root, M) {
   navy.metalness = 0.48;
   const polys = [at(boxG(78, 12, 0.18), 0, -4.63, -2.1), at(boxG(78, 7, 0.18), 0, 7.05, -2.1)];
   for (let i = -2; i <= 2; i++) polys.push(at(boxG(0.19, 4, 0.23), i * 5.9, 2.25, -2.1, 0, 0, 0.17));
+  // 长焦分层时极斜视线会落到舱室另一端，沿原窗框补远侧壁。
+  sea.userData.wall = navy;
   add(mg(polys), navy);
   add(
     mg([at(boxG(78, 0.04, 0.16), 0, 1.34, -1.9), at(boxG(78, 0.12, 0.14), 0, 1.24, -1.9), at(boxG(78, 0.1, 0.08), 0, 3.55, -1.9)]),
@@ -331,7 +333,7 @@ export class Body {
     // 拨出一颗齿时，轮系同一拍前进，摆轮在两边的回摆点切换方向。
     this.wheels = [];
     // 相邻轮的一只齿始终对着下一只的齿隙。齿数不同，角速度按齿数之比反转。
-    const chain = [];
+    const chain = [], trainStart = face.children.length;
     for (const [x, y, r, n, dir] of [
       [-0.49, 0.42, 0.342, 24, 1],
       [0.115, 0.53, 0.27, 19, -1],
@@ -352,6 +354,7 @@ export class Body {
       this.wheels.push({ g, dir, n, zero });
       put(circle(0.042, 0.13), steel, x, y, 0.307, face);
     }
+    const train = face.children.slice(trainStart);
     const bal = (this.balance = grp());
     bal.position.set(...L.pivot);
     face.add(bal);
@@ -377,7 +380,7 @@ export class Body {
       blue,
       bal
     );
-    put(mg([at(box(1.16, 0.107, 0.056, 0.018), -0.44, 0, 0), circle(0.19, 0.072, 0, 32)]), steel, 0, -0.13, 0.665, face, true);
+    const bar = put(mg([at(box(1.16, 0.107, 0.056, 0.018), -0.44, 0, 0), circle(0.19, 0.072, 0, 32)]), steel, 0, -0.13, 0.665, face, true);
     this.Pin = pivot('Pin', mg([circle(0.135, 0.095, -0.075, 24), circle(0.074, 0.05, -0.008, 16)]), cherry);
     this.Catch = pivot(
       'Catch',
@@ -409,7 +412,7 @@ export class Body {
       cannon
     );
     this.seconds.position.z = 0.114;
-    add(tor(0.73, 0.014, 0.39), bronze, face);
+    const innerRim = add(tor(0.73, 0.014, 0.39), bronze, face);
     add(
       mg([
         tor(0.089, 0.01, 0.13, 32),
@@ -427,7 +430,7 @@ export class Body {
       at(box(0.76, 0.015, 0.008, 0.003), -0.57, -0.15, 0.696),
       at(box(0.76, 0.009, 0.008, 0.003), -0.57, -0.108, 0.696),
     ]);
-    add(bridge, blue, face);
+    const stripe = add(bridge, blue, face);
     // 总注油口放在外刻度上，不和三处并发故障争位置。
     const cap = put(bezel(0.103, 0.042, 0.053, -0.045, 32), goldM, ...L.oil);
     add(circle(0.061, 0.029, 0, 18), blue, cap);
@@ -557,6 +560,8 @@ export class Body {
       )
     );
     this.highlight = put(tor(0.197, 0.009, 0, 48), relief(0xa9815b), 0, -0.13, 0.714, face);
+    // 观摩按实体分层。保留轴心和原始父子关系，退出观摩可原位归还。
+    this.layers = { train, regulator: [bal, bar, this.Pin, innerRim, stripe, ...this.pulses, this.highlight], hands: [cannon] };
     // 只有探针方屏里的材料开窗。共享的材质先克隆，避免一件零件同时被内外裁剪。
     const coupe = new Set();
     for (const node of [this.face, this.Pin]) {

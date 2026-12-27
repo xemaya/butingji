@@ -221,3 +221,66 @@ export function mountMate(el) {
   return { name: '助手', mood(m) { if (!a) return; if (m !== a.m) wake(a, 2600); a.setMood(m); }, talk(s) { if (!a) return; a.talk = Math.max(0, s || 0); wake(a, a.talk * 1000 + 700); },
     look(x, y = 0, s = 1.5) { if (!a) return; a.eye = { x, y, t: s }; wake(a, s * 1000 + 500); }, cheer(s = 1.7, ms = 0) { if (!a) return; clearTimeout(a.ch); a.ch = setTimeout(() => { this.mood('joy'); a.ch = setTimeout(() => this.mood('calm'), s * 1000); }, ms); }, actor: a };
 }
+
+// 递件时复用同一套机器人、脸和夹爪。身体稍向零件倾斜，前臂、上臂各绕销轴旋转。
+// 正交相机的单位由托盘位置给定。夹爪在屏幕上的落点与可接取的金属柄使用同一个坐标。
+function armLink(m){
+  const g=grp();
+  const rod=mesh(tint(new THREE.CylinderGeometry(.088,.088,1,12),DARK),m.rub);
+  const shell=mesh(tint(new THREE.CylinderGeometry(.122,.122,1,16),WHITE),m.paint);
+  const band=mesh(tint(puck(.133,-.044,.044,.012,16),GREEN),m.paint);
+  g.add(rod,shell,band);
+  return {g,set(a,b){
+    // 连杆长度由屏幕决定，伸手过程中保持恒定。肩肘角变化使腕部向外移动。
+    const d=b.clone().sub(a),len=d.length();
+    rod.scale.y=len;rod.position.y=len*.5;
+    shell.scale.y=len*.54;shell.position.y=len*.49;
+    band.position.y=len*.682;
+    g.position.copy(a);g.quaternion.setFromUnitVectors(_y.set(0,1,0),d.normalize());
+  }};
+}
+function pin(m){
+  const parts=[[.194,-.101,.095,DARK],[.158,.073,.137,GREEN],[.096,.125,.168,WHITE],[.05,.155,.179,DARK]];
+  return mesh(mergeGeometries(parts.map(([r,l,h,c])=>tint(puck(r,l,h,.011,18).rotateX(TAU/4),c))),m.paint);
+}
+export function mountCourier(cv){
+  let a;
+  try{
+    stage.init();a=new Actor();
+  }catch(e){
+    // 取件事件由按钮独立处理，设备没有额外的 WebGL 上下文仍能继续。
+    console.warn('递件助手没有载好',e);return null;
+  }
+  const model=a.look,m=mats(model.u),arm=model.arms[0];
+  const l=armLink(m),r=armLink(m),pivot=pin(m),elbow=pin(m),hand=arm.hand;
+  arm.hose.visible=false;
+  a.scene.add(l.g,r.g,pivot,elbow,hand);
+  hand.scale.setScalar(1.68);
+  const cam=a.cam=new THREE.OrthographicCamera(-1,1,1,-1,1,40);
+  cam.position.set(0,0,10);a.cv=cv;a.base=-.38;a.na=Infinity;a.amp=0;a.tight=.6;
+  const shoulder=V(),wrist=V(),hinge=V(),delta=V();
+  const actor={actor:a,arm,l:l.g,r:r.g,pivot,elbow,hand};
+  actor.pose=({width,height,unit,bodyX,bodyY,wristX,wristY,reach,release,length,dt,reduced})=>{
+    const dpr=clamp(devicePixelRatio||1,1.5,2);
+    const w=Math.round(width*dpr),h=Math.round(height*dpr);
+    // 原演员负责眨眼和滚轮。手臂用两根定长连杆单独求解，不能把托盘拉离爪子。
+    a.eye={x:-.82,y:.06,t:.27};
+    a.step(clamp(dt,.001,.041));
+    model.lean.rotation.z=(reduced?0:.074)*reach;
+    model.yawer.rotation.y=-.36-.12*reach;
+    model.root.updateMatrixWorld(true);
+    shoulder.set(-SH.x,SH.y,0).applyMatrix4(model.turn.matrixWorld);shoulder.z=.04;
+    wrist.set((wristX-bodyX)/unit,EY+(bodyY-wristY)/unit,.04);
+    const span=delta.copy(wrist).sub(shoulder).length();
+    const distance=Math.sqrt(Math.max(0,(length/unit)**2-span*span*.25));
+    hinge.copy(shoulder).lerp(wrist,.5).addScaledVector(_x.set(-delta.y,delta.x,0),distance/Math.max(span,.01));
+    pivot.position.copy(shoulder);elbow.position.copy(hinge);l.set(shoulder,hinge);r.set(hinge,wrist);
+    hand.position.copy(wrist);hand.rotation.set(0,0,TAU/4+.24*release);
+    arm.f[0].rotation.z=.226+.37*release;arm.f[1].rotation.z=-.226-.37*release;
+    cam.left=-bodyX/unit;cam.right=(width-bodyX)/unit;
+    cam.top=EY+bodyY/unit;cam.bottom=cam.top-height/unit;
+    cam.updateProjectionMatrix();
+    stage.draw(a,w,h,cv);
+  };
+  return actor;
+}

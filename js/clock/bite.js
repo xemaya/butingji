@@ -52,7 +52,7 @@ export const grip = new Grip({
 export function pose(f, k) {
   const a = -[0.42, 0.48, 0.3, 0.42, 0.1, PUMP][k],
     tilt = [0.92, 0.2, 0.12, 0.42, 0.1, 0.3][k];
-  const p = G.scr(f.a());
+  const p = grip.nozzle(G.scr(f.a()));
   if (k === GR && G.held === f) {
     const q = G.scr(f.hole()),
       weight = f.s.k2 || 1;

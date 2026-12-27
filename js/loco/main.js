@@ -55,7 +55,7 @@ async function boot() {
   tools.forEach(t=>{t.visible=false;scene.add(t);});
   hand=new Hand({tools,table:TOOLS,cam:G.cam});
   probe=new Probe(r,tools,hand,{show:(k,on,f)=>G.body.window(on,f)});
-  G.ui=UI;G.show=new Show(G,()=>home.send('showend'));fit();G.menu();
+  G.ui=UI;G.show=new Show(G,()=>home.send('showend'),{r,scene,lamps,hand,tools});fit();G.menu();
   feel(G,A,{table:TOOLS,way:spin,hot:heat,nth:()=>grip.t?.hit||1});
   if (home.full != null) UI.go(!!home.full); window.JH = { G, UI, A, r, frame, grip }; frame(1 / 60); el('boot').classList.add('ok'); requestAnimationFrame(tick); home.send('load', { p: 1 }); home.send('ready'); loadGear.sharpen();
 }
@@ -89,7 +89,15 @@ function hold(dt){
 }
 
 function frame(dt, draw = true) { // 测试用它手动走一帧；draw 为假只算不画
-  if (G.show.active) G.show.step(dt); else if (!G.paused) G.step(dt); if (!draw) return;
+  if (G.state==='menu') {
+    if (G.show.active) G.show.step(dt);
+    else { G.step(dt); G.show.poster(dt); }
+    if (draw) G.show.draw(dt);
+    return;
+  }
+  G.show.leave();
+  if (!G.paused) G.step(dt);
+  if (!draw) return;
   const d=G.paused?0:dt;
   G.body.frame(G,d);hold(d);G.fog.draw();G.fx.step(d);G.fx.flush();
   r.render(scene,G.cam);UI.frame(d);

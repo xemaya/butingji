@@ -67,6 +67,25 @@ void main(){XC
  if(fr>0.)col+=fr*vec3(.05,.09,.12)*(li+.2)*(.5+D.r);
  if(dt==16)col=m0.rgb*m1.z*mix(.02,1.,uLw);else if(dt==17)col=m0.rgb*m1.z*step(.30,fract(h1(floor(vP.xy*31.))*7.+t*(.2+.6*h1(floor(vP.yx*29.)))));
  col+=vec3(1.,.32,.06)*vO.z*(1.6+1.2*D.r)+vec3(1.6,.34,.03)*rim*rim*(1.-vO.x);if(vO.x>0.)col=mix(col,col*1.9+vec3(.10,.085,.06),vO.x);
+ // 只有演出带动的冷顶光、掠射暖光和窄条反光。常规检修仍只用原烘焙。
+ if(uFilm.x>0.){
+   float sw=(vP.x-uFilm.y)*.84+.36*vP.y;
+   float beam=exp(-sw*sw*.72),strip=exp(-pow(abs(R.x+sw*.38-.16),2.)*14.);
+   float fres=pow(1.-nv,2.);
+   vec3 fill=mix(vec3(.47,.75,1.18),vec3(1.11,.76,.52),uFilm.z);
+   vec3 sun=normalize(vec3(-.57,.68,-.45));
+   vec3 sky=vec3(.16,.39,.79)*max(.0,N.y+.2);
+   col*=mix(vec3(.51,.64,.76),vec3(.95,1.,1.045),ao);
+   col+=sky*(.09+.19*fres)*ao;
+   col+=fill*beam*(.21*df+.31*fres+strip*(.07+.39*me))*ao;
+   col+=vec3(1.04,.52,.19)*max(dot(N,sun),0.)*(.074+.32*fres)*ao;
+   if(dt==12)col*=vec3(.55,.51,.44);
+   if(dt==13){
+     float b=max(dot(N,vec3(-.48,.57,.67)),0.);
+     col=col*vec3(.60,.78,1.)+al*(.082+.31*b)+vec3(.76,.42,.16)*fres*(.35+.65*b);
+   }
+   if(dt==7||dt==8)col*=vec3(.98,.81,.69);
+ }
  float dm=dimk();oC=vec4(min(col,vec3(24.))*(dt==12?dm*dm:dm),1.);}`;
 
 const get = (u, tick, as) => get1(u, tick, as).catch(() => get1(u, () => { }, as)), get1 = async (u, tick, as) => { const r = await fetch(u); if (!r.ok) throw Error(u + ' ' + r.status); const rd = r.body && r.body.getReader(); if (!rd) return r[as](); const q = []; for (; ;) { const { done, value } = await rd.read(); if (done) break; q.push(value); tick(value.length); } const b = new Blob(q); return as === 'json' ? JSON.parse(await b.text()) : b; };

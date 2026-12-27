@@ -152,7 +152,8 @@ export class Body{
     const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
     const p=paint(m),g=this.root=grp(),hull=this.hull=grp();
     this.ground=new Ground(p);
-    g.add(tunnel(p,random),hull,this.ground.root);
+    this.tunnel=tunnel(p,random);
+    g.add(this.tunnel,hull,this.ground.root);
     this.head=cutter(p);this.head.position.x=3.08;this.head.rotation.x=.17;
     this.screw=auger(p,4.78);this.screw.position.set(-4.79,-.7,1.485);
     this.housing=shellHalf(p);

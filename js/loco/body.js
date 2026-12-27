@@ -236,6 +236,8 @@ function chest(P,self) {
   for(const o of [cover,self.Cart,self.Nut,self.bezel])o.traverse(q=>{
     if(q.isMesh)q.material=cut(q.material.clone());
   });
+  // 观摩时整组阀门会露出来，保留相同的几何与原色。正片下方另接探针着色器。
+  self.previewChest=ins.clone();
   self.carrier=self.valves[0].clone();g.add(self.carrier);
   ins.traverse(q=>{if(q.isMesh)q.material=inner(q.material.clone(),[.08,.15,.18]);});
   const back=plate(6.6,1.22);back.position.set(0,L.boreY,1.055);ins.add(back);

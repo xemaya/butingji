@@ -54,38 +54,40 @@
 .h-pal.on.return-now b::before{right:100%;border-left:7px solid #ffdc80;filter:drop-shadow(0 1px 1px #131410)}
 .h-pal.on.return-now b::after{left:100%;border-right:7px solid #ffdc80;filter:drop-shadow(0 1px 1px #131410)}
 .h-say{position:absolute;left:calc(18px + var(--sl));bottom:calc(112px + var(--sb)*.6);width:max-content;max-width:178px;margin:0;padding:7px 11px 8px;border-radius:4px;background:var(--bone);color:var(--ink);font-size:15px;line-height:1.36;text-wrap:pretty;box-shadow:0 5px 14px rgba(0,0,0,.4);z-index:4}.h-say.panic{background:var(--red);color:#fff}.h-say:not(.off){animation:h-in .2s}
-.left .h-pal{left:auto;right:calc(18px + var(--sr))}.left .h-say{left:auto;right:calc(18px + var(--sr))}
+/* 指令键是左拇指的固定落点，换手只移动操作提示和气泡。 */
+.left .h-say{left:auto;right:calc(18px + var(--sr))}
 /* 第一次教：别处都压暗，只剩这个人 */
 .h-veil{position:absolute;inset:0;z-index:3;background:rgba(3,7,8,.7);display:flex;align-items:flex-end;padding:0 0 calc(40px + var(--sb)*.6) calc(116px + var(--sl));font-size:24px;font-weight:900;transition:opacity .2s}.hud.on .h-veil:not(.off){pointer-events:auto}.les .h-pal:not(.on)::before,.les2 .h-pal.flip.on::before,.h-pal.once::before,.h-pal.ask:not(.stuck)::before{content:"";position:absolute;left:0;top:0;width:var(--d);height:var(--d);border-radius:50%;border:4px solid var(--bone);animation:h-ping 1s infinite ease-out}@keyframes h-ping{to{transform:scale(1.6);opacity:0}}.les .h-rail,.les .h-cards,.les .h-mate{opacity:0;transition:opacity .2s}.held .h-veil{background:rgba(3,7,8,.18);text-shadow:0 2px 10px #000,0 0 3px #000}.h-veil{transition:opacity .2s,background .25s}.left .h-veil{justify-content:flex-end;padding:0 calc(116px + var(--sr)) calc(40px + var(--sb)*.6) 0}
-/* 右下：小机器人端着新零件，拿钳子点。夹走以后盘子空着 */
-/* 在暂停键下方留出一条专用的递件区，换手时它也不换边。 */
-.hud .h-part{--d:54px;--f:44px;position:absolute;right:calc(7px + var(--sr));top:calc(80px + var(--st));width:54px;height:95px;z-index:3;transition:opacity .14s,transform .2s ease-out}
-.hud .h-part.off{transform:translateY(-5px)}
-/* 递件时暂停热区不向下延伸。上沿留一段空隙，拇指轻微偏上也不会暂停。 */
+/* 托盘是唯一的接件按钮。助手和手臂都不截获触摸。 */
+.hud .h-courier{position:absolute;inset:var(--st) var(--sr) var(--sb) var(--sl);pointer-events:none;z-index:3}
+.hud .h-courier[hidden]{display:none}
+.hud:not(.on) .h-part,.hud:not(.on) .h-courier{visibility:hidden;pointer-events:none}
+.hud .h-courier canvas{position:absolute;right:0;pointer-events:none;filter:drop-shadow(0 2px 1px #0614149c) drop-shadow(0 0 4px #0614149c)}
+.hud .h-part{--d:54px;position:absolute;right:calc(7px + var(--sr));top:0;width:var(--d);height:calc(var(--d) + 9px);z-index:2;border-radius:10px}
 .hud.delivering .h-pz::after{bottom:0}
-.hud.delivering .h-part::after{content:"";position:absolute;inset:-6px -3px -3px -3px}
+.hud.delivering .h-part::after{content:"";position:absolute;inset:-5px -4px -3px -4px}
 .hud.resting{opacity:0;visibility:hidden;transition:none}
 .hud.resting button,.hud.resting .h-mini{pointer-events:none}
 .h-cards[data-guide]::after{content:attr(data-guide);display:flex;align-items:center;min-height:32px;padding:0 11px;background:#102523ef;border:1px solid #f8cf74a8;color:#ffe097;white-space:nowrap;border-radius:5px;font-size:14px;line-height:1.18}
-.h-part .face,.h-part .plate{position:absolute;left:50%;pointer-events:none}
-.h-part .face{top:-5px;width:var(--f);height:var(--f);margin-left:calc(var(--f)/-2)}
-.h-part .plate{bottom:9px;width:var(--d);height:var(--d);margin-left:calc(var(--d)/-2);border-radius:8px;background:linear-gradient(155deg,#fefdf1,#b5c9c2);box-shadow:0 0 0 2px #16231e,0 0 0 3px #b0beb6,0 4px 8px #040b08a6}
-.h-part .plate img{position:absolute;inset:4px 4px 8px;width:calc(100% - 8px);height:calc(100% - 12px);object-fit:contain;filter:drop-shadow(0 2px 2px #0006)}
-.h-part b{position:absolute;left:50%;bottom:0;transform:translateX(-50%);padding:2px 4px 3px;border-radius:3px;background:#ffcc72;color:#191c17;font-weight:850;font-size:13px;line-height:1.18;white-space:nowrap;box-shadow:0 2px 5px #0007;pointer-events:none}
-.h-part.no{animation:h-no .42s}
-.hud .h-part.empty,.hud.bite .h-part{opacity:0;pointer-events:none!important;visibility:hidden}
-.hud .h-part:not(.empty) .plate::before{content:"";position:absolute;inset:-3px;border:2px solid #ffd272;border-radius:10px;animation:h-part-in 1s ease-out infinite}
-@keyframes h-part-in{to{transform:scale(1.16);opacity:0}}
+.h-part .plate{position:absolute;top:0;left:0;width:var(--d);height:var(--d);border-radius:9px;background:linear-gradient(150deg,#fffcdf,#e1ece8 45%,#a2babd);box-shadow:0 0 0 2px #16231e,0 0 0 4px #f8c95e,0 4px 10px #000b;pointer-events:none}
+.h-part .plate::after{content:"";position:absolute;top:calc(50% - 3px);right:-10px;width:10px;height:8px;border-radius:2px;background:linear-gradient(to bottom,#e2f4f1,#80989c 50%,#37464b);box-shadow:0 0 0 1px #142826}
+.h-part .plate img{position:absolute;inset:3px 3px 10px;width:calc(100% - 6px);height:calc(100% - 13px);object-fit:contain;filter:drop-shadow(0 2px 2px #0006)}
+.h-part b{position:absolute;left:50%;bottom:-1px;transform:translateX(-50%);padding:2px 5px 3px;border-radius:4px;background:#ffd06a;color:#191c17;font-weight:900;font-size:13px;line-height:1.18;white-space:nowrap;box-shadow:0 2px 5px #0007;pointer-events:none}
+.h-part.no .plate{animation:h-part-no .37s}
+@keyframes h-part-no{25%,75%{box-shadow:0 0 0 2px #541e10,0 0 0 5px #ff7951,0 4px 12px #000b}}
+.hud .h-part:disabled,.hud .h-part.empty,.hud.bite .h-part{opacity:0;pointer-events:none!important;visibility:hidden}
+.hud .h-part:not(.empty):not(.off) .plate::before{content:"";position:absolute;inset:-4px;border:1.5px solid #ffd272;border-radius:12px;animation:h-part-in 1.32s ease-out infinite}
+@keyframes h-part-in{to{transform:scale(1.17);opacity:0}}
+.hud.reduced .h-part .plate::before{animation:none!important}
 .hud.delivering .h-mate .h-face{display:none}
-.hud.delivering.left .h-say{right:calc(83px + var(--sr))}
+.hud.delivering.left:not(.clock-hud) .h-say{right:auto;left:calc(18px + var(--sl))}
 @media(max-height:329px){
-  .hud .h-part{top:calc(76px + var(--st));height:82px;--f:34px;--d:50px}
-  .hud.delivering.left .h-tip{right:calc(79px + var(--sr))}
+  .hud .h-part{--d:48px}
+  .hud.delivering.left:not(.clock-hud) .h-tip{top:calc(55px + var(--st));left:calc(182px + var(--sl));right:auto}
 }
 @media(min-height:480px){
-  .hud .h-part{top:calc(max(114px,var(--mh,0px)*1.6 + 19px) + var(--st));height:122px;--f:57px;--d:68px;width:70px;right:calc(14px + var(--sr))}
+  .hud .h-part{--d:68px;right:calc(14px + var(--sr))}
   .hud .h-part b{font-size:16px}
-  .hud.delivering.left .h-say{right:calc(94px + var(--sr))}
   .h-tool .bit{width:40px;height:40px}
 }
 .h-tool .bit{left:auto;right:1px;top:-9px;width:30px;height:30px;margin:0;border-radius:50%;background:#f1eedd;box-shadow:0 0 0 2px var(--key),0 3px 8px rgba(0,0,0,.5);object-fit:contain;padding:3px}.h-tool .bit.gone{display:none}
@@ -172,7 +174,6 @@
 .h-course small{font:700 12px/1 var(--num);font-variant-numeric:tabular-nums;color:#b6eddd}
 .h-pal .h-condition{position:absolute;left:calc(100% + 5px);bottom:17px;background:#10201bea;padding:2px 5px 3px;color:#fff4d9;font-weight:800;font-size:12px;border-radius:3px;line-height:1.1;white-space:nowrap;pointer-events:none}
 .h-condition:empty{display:none}
-.left .h-pal .h-condition{left:auto;right:calc(100% + 5px)}
 @media(max-width:722px){
   .h-pal .h-condition{max-width:29px;line-height:1.2;padding:2px;white-space:normal}
 }
@@ -191,6 +192,16 @@
 .h-rail{left:var(--sl);right:var(--sr)}
 .hud[data-tight-controls] .h-pal .h-condition{display:none}
 .hud[data-tight-controls] .h-pal::after{left:-5px;right:-5px}
+/* 工具就位后把按钮上方的拖动区还给修理手指。 */
+.hud.bite .h-pal::after{top:0;left:-3px;right:-3px}
+.hud.bite .h-pal .h-condition{pointer-events:none}
+/* 挖孔将固定按钮向中间推。矮屏上，探头的指尖通路可以擦过头像顶部，
+   头像中心和文字仍可同时用于开门、加速等指令。 */
+@media (max-height:329px){
+  .hud.on.scanning:not(.clock-hud) .h-pal.flip,
+  .hud.on.scanning:not(.clock-hud) .h-pal.flip *{pointer-events:none}
+  .hud.on.scanning:not(.clock-hud) .h-pal.flip::after{pointer-events:auto;inset:15px -2px -5px}
+}
 @media(max-height:329px){.h-pal .h-condition{bottom:16px;font-size:11px}}
 @media(min-height:480px){
   .h-num.guided{height:68px;gap:6px}

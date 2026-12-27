@@ -82,7 +82,7 @@ export class Clog extends Fault { // 冷却管里冻着一整块冰，外面一�
 
 // ================= 最险的一段：半片叶子卡在点火口，关了火才能拿 =================
 export class Port extends Fault {
-  constructor() { super({ blind: 1, boss: 1, w: 5, label: '火偏了', pos: xyz(L.jet), steps: [{ k: LN, m: 'hold', v: .5, h: '按住，冻脆' }, { k: IW, m: 'tap', n: 3, h: '敲碎' }, { k: GR, m: 'pull', d: 88, way: 0, h: '夹出来' }, { k: TO, m: 'hold', v: .60, fire: 1, h: '伸进去，按住' }] }); }
+  constructor() { super({ blind: 1, boss: 1, w: 5, label: '火偏了', pos: xyz(L.jet), steps: [{ k: LN, m:'paint', v: .5, h: '涂满，冻脆' }, { k: IW, m: 'tap', n: 3, h: '敲碎' }, { k: GR, m: 'pull', d: 88, way: 0, h: '夹出来' }, { k: TO, m: 'hold', v: .60, fire: 1, h: '伸进去，按住' }] }); }
   open() { this.blind = 0; this.t = 1; this.label = '火灭了'; this.steps[0] = { ...this.steps[0], v: 1 / G.sim.frost }; const b = G.body.bits.port; Object.assign(b, { open: 1, frost: 0, hit: 0, ring: 1, glow: 1, fire: 0 }); A.pull(); A.clang(.5); }
   fx() { } on(n) { const b = G.body.bits.port; if (!this.st) { b.frost = this.p; if (Math.random() < .08) A.crackle(); } else if (this.st === 1) { b.hit = n; A.hit ? A.hit(n) : A.shatter(); G.fx.spark(this.pos, 10, 2, [2.4, 3.4, 4.2]); G.shake = 4; } else if (this.st === 3) { b.fire = this.p; A.hiss(this.p); } }
   put(p) { if (this.st !== 2) return; const r = G.body.bits.ring; r.visible = true; r.position.copy(p || this.pos.clone().add(V(0, 0, -.03))); } left(i) { const b = G.body.bits.port; if (!i) A.ice(); if (i === 1) { A.shatter(); b.hit = 3; this.st = 2; this.put(null); this.st = 1; } if (i === 2) { b.ring = 0; G.reveal('ring'); } }
@@ -91,6 +91,6 @@ export class Port extends Fault {
 
 // 液氮枪压红的：不算一处坏，不出牌子。拿着液氮枪点哪一段红的，就压哪一段
 export class Red extends Fault {
-  constructor(z) { const [x, y] = L.seams[z]; super({ z, aid: 1, red: 1, label: '', t: 1, pos: skin(x, y, .02), steps: [{ k: LN, m: 'hold', v: 1.05, h: '按住，压住红的', hot: 1 }] }); }
+  constructor(z) { const [x, y] = L.seams[z]; super({ z, aid: 1, red: 1, label: '', t: 1, pos: skin(x, y, .02), steps: [{ k: LN, m:'paint', v: 1.05, h: '涂满红区，降温', hot: 1 }] }); }
   get live() { const s = G.sim; return s.T[this.z] > .62 && !s.off && !G.has('Hole', this.z) && !(G.has('Seam', this.z) || {}).st; } next() { this.done = true; G.held = null; G.sim.press(this.z); A.ice(); G.fx.steam(this.pos, 8, { s1: .5, a: .25 }); } on() { G.sim.hold[this.z] = Math.max(G.sim.hold[this.z], .1); }
 }

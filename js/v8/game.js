@@ -138,7 +138,7 @@ export const G = {
     this.grips(dt); this.steam(dt, gd); if (this.held && this.held.hold && grip.touch) this.held.hold(gd, this.vp.x, this.vp.y, dt); this.think(gd); if (s.d <= 0) { this.lose(); return; }
     const c = s.next < 0; if (c && !this.inb && !this.hard && !s.slow && s.T > .66 && this.ease() && this.bends < 3 && this.sayT > 2.5 && !this.calm && !this.hush) { this.bends++; this.yell('进弯了，减速不亏！'); } this.inb = c; // 弯里减速丢得最少，前几次提醒一声
     if (!this.hard && !this.ui.told.shot && this.doses === SHOTS && this.sayT > 2.5 && !this.hush && !this.calm && !grip.t && this.view === 'all' && !this.cur && (s.T > .92 || this.open_().length > 1 && s.vs < -2.5 && s.d < 60)) { this.ui.tell('shot'); this.say('撑不住就打一针。', 'alert'); this.hud.flash(PU, 'ask'); } // 头一回快撑不住的时候，指一下总注油口
-    if (!this.hard && !this.ui.told.part && !this.got && !grip.t && this.sayT > 1.2 && this.offer && (this.cur ? this.cur.want : 1)) { this.ui.tell('part'); this.say('用抓钳点右上角的新件。', 'alert'); } // 第一次递件时提醒玩家看右上方。
+    if (!this.hard && !this.ui.told.part && !this.got && !grip.t && this.sayT > 1.2 && this.offer && (this.cur ? this.cur.want : 1)) { this.ui.tell('part'); this.say('用抓钳点助手递来的新件。', 'alert'); } // 第一次递件时提醒玩家看右上方。
     if (s.d < 25 && !s.gap && !this.warned) { this.warned = 1; this.yell('他贴上来了！', 'panic'); A.alarm(); } if (s.d > 40) this.warned = 0; this.loops(dt);
   },
   // 毛病攒满了就再坏一处，来得多快由档位和水温定（sim.js）；满了几处就先等着。到顶就开锅，自己断油；开三次锅，发动机就烧坏了

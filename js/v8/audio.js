@@ -46,6 +46,8 @@ export const S = Object.assign(Object.create(Base), {
   shot() { this.nz(.30, 900, .8, .6, 260, 'lowpass'); this.tn(74, .5, .7, 'sine', 150); [392, 587, 784].forEach((f, i) => this.tn(f, .5, .12, 'triangle', f * 1.01, this.T(.08 + i * .07), 0, 1)); }, // 续命针打进去：咕咚一口，发动机喘匀了
   // 配乐：每四分之一个工作循环走一步，比发动机慢一档
   step(i, inten) {
+    if (window.parent!==window) return; // 正式游戏的配乐由主界面统一混音
+
     if (!this.on) return; const B = 41.2, sc = [0, 3, 5, 7, 10, 12, 15], bar = i >> 4, root = [0, 0, 3, -2][(bar >> 1) & 3], h = n => B * Math.pow(2, (n + root) / 12), pat = [0, 9, 0, 4, 9, 0, 3, 9, 0, 9, 0, 5, 9, 4, 3, 1][i & 15];
     if (pat < 9) this.tn(h(12 + sc[pat % 7]), .15, .14 + .05 * inten, 'sawtooth', 0, 0, this.mus); if (i % 4 === 0) this.tn(58, .10, .28 * Math.min(1, .5 + inten * .4), 'sine', 36, 0, this.mus); if (inten > .7 && i % 2) this.nz(.025, 8200, 1, .05 * inten, 0, 'highpass', 0, this.mus); if (inten > 1.4) this.tn(h(36 + sc[(i * 3) % 7]), .10, .028 * inten, 'square', 0, 0, this.mus, 1); if (i % 32 === 0) for (const n of [24, 31, 34]) this.tn(h(n), 4.5, .032, 'sawtooth', 0, 0, this.mus, 1);
   },

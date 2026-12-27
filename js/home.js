@@ -7,6 +7,7 @@ import { makeDesk } from './desk.js';
 import { storyTarget } from './shift.js';
 import { mark } from './title.js';
 import { ignition } from './ignition.js';
+import { Score } from './score.js';
 const loading = ignition();
 let desk;
 import { TITLE } from './words.js';
@@ -24,6 +25,14 @@ const S = {
   tick() { this.hiss(3200, .03, .22); this.tone(420, 250, .05, .10); }, clunk() { this.tone(150, 52, .20, .5); this.hiss(900, .07, .35); }, slide() { this.hiss(520, .34, .16); }, stamp(at) { this.tone(190, 70, .12, .5, at); this.hiss(1500, .05, .4, at); },
   chirp() { const f = 880 * (1 + Math.floor(Math.random() * 4) * .06); this.tone(f, f * 1.5, .08, .10, 0, 'triangle'); this.tone(f * 1.5, f * 1.26, .13, .10, .10, 'triangle'); },
 };
+const score=new Score(()=>S.wake(),store.get);
+// 浏览器首触解锁。独立安卓壳已允许媒体播放，在标题真正就绪后再起奏。
+for (const evt of ['pointerdown','keydown'])addEventListener(evt,()=>{
+  if(!score.enabled || score.ctx?.state==='suspended')score.activate();
+},{capture:true});
+addEventListener('visibilitychange',()=>score.hide(document.hidden));
+addEventListener('pagehide',()=>score.dispose());
+addEventListener('pageshow',e=>{if(e.persisted)score.hide(false);});
 const buzz = ms => { if (store.get('buzz', true) && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) shell.buzz(ms); };
 
 // ---------------- 成绩 ----------------
@@ -135,16 +144,26 @@ const cancel = () => { if (want) { want = null; prog(); } };
 function ask(w) { P[cur].bad = false; want = w; if (pr && !(drag && drag.on)) { prog(); return; } fire(); }
 function fire() { // 要开始或要演示：没载入就载入，载好了就走
   if (!want || pr) return; if (!live) load(); if (!live || !live.ready) return prog(); const w = want, m = L[cur]; want = null; prog(); P[cur].e.classList.add('out'); state = app.dataset.s = w.k === 'show' ? 'show' : 'play';
+  score.change(m.id,w.k==='show'?'preview':'brief');
   if (w.k === 'show') return post({ type: 'show' }); store.set('shift.attempt',m.id); const r = rec(m)[SEG(w.hard)]; post({ type: 'start', hard: w.hard, best: r ? r.score : 0 }); live.f.contentWindow.focus();
 }
 function start(hard) { if(state!=='title'||desk?.overlay) return; S.wake(); if (want && want.k === 'start' && want.hard === hard) return cancel(); S.clunk(); buzz(12); shell.land(); ask({ k: 'start', hard }); } // 等的时候再点一次就是不等了
 function film() { if(state!=='title'||desk?.overlay) return; S.wake(); S.tick(); nudge(); ask({ k: 'show' }); }
 let st = 0; function stop() { post({ type: 'stop' }); clearTimeout(st); st = setTimeout(() => state === 'show' && back(), 900); }
-function back() { if (state === 'title') return; clearTimeout(st); state = app.dataset.s = 'title'; P[cur].e.classList.remove('out'); mute(!!store.get('mute', false), true); desk.sync(); if (fresh) { seal(P[cur], fresh); fresh = ''; S.stamp(.5); mate && mate.cheer(2.4, 700); } else mate && mate.look(1, .1, 1.6); window.focus(); document.activeElement && document.activeElement.blur(); }
+function back() { if (state === 'title') return; clearTimeout(st); state = app.dataset.s = 'title'; score.change('','menu'); P[cur].e.classList.remove('out'); mute(!!store.get('mute', false), true); desk.sync(); if (fresh) { seal(P[cur], fresh); fresh = ''; S.stamp(.5); mate && mate.cheer(2.4, 700); } else mate && mate.look(1, .1, 1.6); window.focus(); document.activeElement && document.activeElement.blur(); }
 addEventListener('message', e => {
   const d = e.data, me = live; if (!me || e.source !== me.f.contentWindow || !d || d.from !== L[me.i].id) return; me.heard = true; const m = L[me.i];
+  if(d.type==='mix'){
+    if(state!=='play')return;
+    if(typeof d.muted==='boolean' && S.mute!==d.muted){
+      S.mute=d.muted;
+      score.configure();
+    }
+    score.change(m.id,d.mode);
+    return;
+  }
   if (d.type === 'load') { me.p = clamp(+d.p || 0, me.p, 1); loading.load(Math.min(.98, me.p)); if (want) prog(); }
-  else if (d.type === 'ready') { if (me.ready) return; me.ready = true; clearTimeout(me.w); me.f.classList.add('ok'); requestAnimationFrame(()=>loading.ready()); prog(); if (want) setTimeout(() => live === me && fire(), calm ? 0 : 300); } // 先淡进来，再滑开
+  else if (d.type === 'ready') { if (me.ready) return; me.ready = true; if(window.APP&&!score.enabled&&!document.hidden)score.activate(); clearTimeout(me.w); me.f.classList.add('ok'); requestAnimationFrame(()=>loading.ready()); prog(); if (want) setTimeout(() => live === me && fire(), calm ? 0 : 300); } // 先淡进来，再滑开
   else if (d.type === 'showend') { if (state === 'show') back(); }
   else if (state !== 'play') return;
   else if (d.type === 'done') { if (good(d)) { fresh = save(m, !!d.hard, { rank: d.rank, score: Math.max(0, Math.round(d.score)) }) || fresh; store.set('shift.active',L[storyIndex()].id); } seal(P[me.i]); }
@@ -158,10 +177,10 @@ addEventListener('message', e => {
 
 // ---------------- 按钮、助手、开机 ----------------
 go.addEventListener('click', () => start(false)); hardB.addEventListener('click', () => {if (!store.get('hard.read',false) && !rec(L[aim]).h) { cancel(); desk.show('hard'); } else start(true);});
-function mute(v, quiet) { S.mute = v; if (!quiet) store.set('mute', v); const b = el('snd'); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.500 9.500z"/><path d="${v ? 'M16 9.500l5 5M21 9.500l-5 5' : 'M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11'}"/></svg>`; b.setAttribute('aria-pressed', !v); if (live && !quiet) post({ type: 'mute', on: v }); }
+function mute(v, quiet) { S.mute = v; if (!quiet) store.set('mute', v); if(!quiet||score.enabled)score.configure(); const b = el('snd'); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.500 9.500z"/><path d="${v ? 'M16 9.500l5 5M21 9.500l-5 5' : 'M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11'}"/></svg>`; b.setAttribute('aria-pressed', !v); if (live && !quiet) post({ type: 'mute', on: v }); }
 el('snd').addEventListener('click', () => { mute(!S.mute); S.tick(); }); mute(S.mute, true);
 el('mate').addEventListener('click', () => { S.chirp(); buzz(8); mate && mate.cheer(1.7); });
-desk=makeDesk({app,get:store.get,save:store.set,rec,storyIndex,current:()=>aim,choose:i=>{if(i!==aim)to(i);},start,film,tick:()=>S.tick(),volume:v=>mute(v),logo:mark(),practiceTools:()=>live?.f?.contentWindow?.JH?.G?.hud?.o?.tools});
+desk=makeDesk({app,get:store.get,save:(k,v)=>{store.set(k,v);if(k==='music')score.configure();},rec,storyIndex,current:()=>aim,choose:i=>{if(i!==aim)to(i);},start,film,tick:()=>S.tick(),volume:v=>mute(v),logo:mark(),practiceTools:()=>live?.f?.contentWindow?.JH?.G?.hud?.o?.tools});
 P[cur].e.classList.add('on'); fit(); near(cur); dots(); arm(true); addEventListener('resize', fit); shell.watch(() => fit()); document.fonts && document.fonts.ready.then(fit);
 setTimeout(() => import('./mate.js').then(M => { mate = M.mountMate(el('mate')); }).catch(e => console.warn('助手没画出来', e)), 60); // 助手要等 three，先让海报出来
-window.HOME = { to, start, film, stop, cancel, desk, get s() { return { cur, aim, state, live: live && { i: live.i, p: live.p, ready: live.ready }, want, frames: document.querySelectorAll('iframe').length }; } };
+window.HOME = { score,to, start, film, stop, cancel, desk, get s() { return { cur, aim, state, live: live && { i: live.i, p: live.p, ready: live.ready }, want, frames: document.querySelectorAll('iframe').length }; } };
