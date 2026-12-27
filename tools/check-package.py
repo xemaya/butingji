@@ -237,6 +237,43 @@ try:
         for ix in range(a.start-1,a.stop):
             stage=names[ix]
             print('playing',stage,flush=True)
+            if stage=='v8' and 'assets/www/js/v8/paddock.js' in files:
+                p.wait_for_function("frames[0].HOME.s.cur===2 && frames[0].HOME.s.state==='play' && frames[0].frames[0]?.JH?.UI.screen==='select'")
+                game=next(f for f in p.frames if '/v8.html' in f.url)
+                choice=game.locator('[data-pk=choose][data-ready="1"]')
+                choice.wait_for()
+                assert choice.locator('[data-race]').count()==5
+                shot('v8-meet')
+                choice.locator('[data-act=go]').tap()
+                for race_id in range(1,6):
+                    game.wait_for_function("id=>JH.G.hud.on && JH.G.raceId===id",arg=race_id)
+                    r=game.evaluate("""async ({side,slow})=>{
+                        const {Player}=await import('/tools/test/play.js');
+                        const player=new Player(window,{side,slow,raceCrew:true});
+                        const a=await player.game(500), {G}=JH, s=G.sim;
+                        const bad=player.look.bad;
+                        player.free(true);
+                        JH.frame(1/60,true);
+                        return {...a,bad,summary:G.hud.log.run.summary(),passes:s.passes,shifts:player.dualTaps,overlaps:player.overlaps,pit:s.pitTime,other:s.other,player:s.distance};
+                    }""",dict(side=a.side,slow=a.slow))
+                    print(stage,race_id,r['win'],r['rank'],r['delta'],r['bad'],flush=True)
+                    report.append({'id':f'v8-{race_id}',**r});dump()
+                    panel=game.locator('[data-pk=finish][data-ready="1"]')
+                    panel.wait_for()
+                    shot('v8-'+str(race_id)+'-result',480)
+                    assert r['end'] and r['win'] and r['delta']>0,r
+                    assert abs(r['player']-r['other']-r['delta'])<=.101
+                    assert panel.locator('.pk-stamp').text_content()==r['rank']
+                    assert panel.locator('.pk-cards').text_content()=='+'+format(r['delta'],'.1f')+'米'
+                    assert panel.evaluate("""e=>[...e.querySelectorAll('button')].every(b=>{
+                     const r=b.getBoundingClientRect();return r.top>=0 && r.bottom<=innerHeight+1 && r.left>=-1 && r.right<=innerWidth+1
+                    })""")
+                    if r['bad']: errors.append([stage,race_id,r['bad']])
+                    if race_id<5:
+                        assert not game.evaluate("!!JSON.parse(localStorage.getItem('butingji.best.v8'))")
+                    cmd='exit' if race_id==5 and ix==a.stop-1 else 'next'
+                    panel.locator('[data-act='+cmd+']').tap()
+                continue
             p.wait_for_function("""i=>{
                 const m=frames[0], game=m.frames[0]?.JH?.G;
                 return m.HOME.s.cur===i && m.HOME.s.state==='play' && game?.hud?.on;

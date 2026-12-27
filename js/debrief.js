@@ -43,10 +43,12 @@ export class Debrief {
     if(!c)return;
     const h=this.h, current=GUIDE[this.id];
     const live=nextAction(h,h.reading);
+    const race=this.id==='v8' ? h.reading?.race : null;
+    const title=race ? '03–'+race.id+'　'+race.title : c.title;
     this.breakdown.replaceChildren();
     for(const [tag,text] of [
-      ['b',c.title+'　·　'+(h.hard?'严苛':'标准')],
-      ['p',current.goal],
+      ['b',title+'　·　'+(h.hard?'严苛':'标准')],
+      ['p',race ? race.goal : current.goal],
       ['small',live || current.controls],
     ]){
       const node=document.createElement(tag);
@@ -93,7 +95,7 @@ export class Debrief {
     if(!r.rate(q,tool,combo))return WORD[q]+(combo>1?' ×'+combo:'');
     r.cool=.42; h.root.classList.add('h-link');
     h.buzz([9,34,16]);
-    return '连修 +'+Math.min(200,40*r.chain);
+    return this.id==='v8' ? '连修 ×'+r.chain : '连修 +'+Math.min(200,40*r.chain);
   }
   show(win,score,rank){
     const {h,stats,id,run:r,chapter:c,store}=this;

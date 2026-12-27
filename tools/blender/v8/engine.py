@@ -117,12 +117,11 @@ def head(P):
     for (a, b), i in zip(WIN, NEAR):
         th = math.asin(.047 / .142); o = [(b - .008, .047), (b - .008, .398, .02), (a + .008, .398, .02), (a + .008, .047)] + [(i - .372 * cos(q), .142 * sin(q)) for q in np.linspace(th, pi - th, 26)]
         P('headv', 'cutr', prism([tuple(p) for p in fillet(o, 3, True)][::-1], [[(i + s * .172 + cos(q) * .076, .215 + sin(q) * .056) for q in np.linspace(0, tau, 24, endpoint=False)] for s in (-1, 1)] + [[(i + cos(q) * .030, .255 + sin(q) * .055) for q in np.linspace(0, tau, 16, endpoint=False)]], CZ - .010, CZ + .010, .003, 1), d=1.2)
-    # 燃烧室里的气门：第二、三缸各断了一只，只剩一截杆
-    for k, i in enumerate(NEAR):
+    # 完整缸盖。剧情中的弯气门由游戏按受损气缸单独显示。
+    for i in NEAR:
         for s in (-1, 1):
             for r, dz, m in ((.150, -.165, 'valve'), (.122, .175, 'valvx')):
                 M = T(i + s * .172, .062, HF + dz) @ RX(-.22 if dz < 0 else .22) @ Z2Y
-                if (k, s, dz > 0) in ((1, 1, False), (2, -1, False)): P('head', 'steel', lathe([(.026, 0), (.030, .008), (.026, .05), (.0, .05)][::-1], 12, 1), [M @ T(0, 0, .02)], d=1.); P('head', 'mach', lathe([(.118, 0), (.156, 0, .006), (.150, .03), (.112, .03), (.118, 0)], 32, 1), [M], d=1.); continue
                 P('head' if dz < 0 else 'headv', m, lathe([(0, .004), (r * .55, .004, .01), (r * .60, -.004, .006), (r - .008, -.004, .004), (r, .008, .004), (r - .02, .03), (0, .03)], sg(36, 20), 2), [M], d=1.6); P('head' if dz < 0 else 'headv', 'mach', lathe([(r + .001, -.002), (r + .022, -.002, .005), (r + .018, .03), (r - .005, .03), (r + .001, -.002)], sg(36, 20), 1, *((0, tau) if dz < 0 else (.12, pi - .12))), [M], d=1.)
                 if dz > 0:  # 外侧这只气门正好在切面上：气门杆、导管、弹簧和压盖都露着
                     P('headv', 'bright', lathe([(0, .02), (.034, .03, .02), (.017, .075, .02), (.017, .335, .004), (0, .335)][::-1], 14, 2), [M], d=1.2); P('headv', 'bronze', lathe([(.017, .100), (.032, .100, .004), (.032, .195, .004), (.017, .195)], 16, 1), [M], d=1.)

@@ -2,7 +2,7 @@
 export const GUIDE = {
   engine: { meter:'高度', goal:'修好发动机，别让飞机撞上山脊。', controls:'哪边的气缸发红，就给哪边吹风。换边会掉高度。', steps:['恢复点火','灭火补窗','清掉积油','查找弯杆','穿过雷暴','修复曲轴','飞越山脊'] },
   sub: { meter:'距压溃', goal:'堵住渗水，抛掉压载铁，浮出水面。', controls:'关门能挡水。漏点堵好就开门抽水，让老周换气。', steps:['堵住进水','恢复供电','重开水泵','查找漏气','隔水灭火','恢复换气','抛压载铁','堵漏出水'] },
-  v8: { meter:'领先', goal:'守住领先距离，先于渡鸦冲线。', controls:'过弯减速降温，出弯加速。白点是小野，红点是对手。', steps:['控制水温','拧紧卡箍','稳住引擎','清掉泥沙','恢复水泵','寻找暗漏','接回四缸','最后一圈'] },
+  v8: { meter:'领先', goal:'五场各自计时。就算被超，也能追回来。', controls:'过弯减速降温，出弯加速。白点是小野，红点是对手。', steps:['控制水温','拧紧卡箍','稳住引擎','清掉泥沙','恢复水泵','寻找暗漏','接回四缸','最后一圈'] },
   tbm: { meter:'地面', goal:'在地面塌陷前，打通通往避难舱的路。', controls:'压力低就点推进，压力高就点排土。指针留在中间。', route:'打通隧道' },
   fan: { meter:'距失速', goal:'守住飞行速度，靠剩下的引擎穿过风暴。', controls:'速度低就加速。温度逼近红线时减速，降温再加速。', route:'飞出风暴' },
   loco: { meter:'火距', goal:'别让山火追上车尾，安全过桥。', controls:'放汽降压，蓄汽提速。过坡顶后要放空，等车滑过去。', steps:['甩开山火','润滑车轴','稳住锅炉','爬上山坡','放空滑行','冲过大桥'] },
@@ -24,6 +24,7 @@ export function objective(id,d) {
   if(!item)return null;
   const step=Number.isInteger(d.mile) ? Math.max(1,Math.min(d.mile,item.steps?.length||1)) : 1;
   const fraction=Number.isFinite(d.progress) ? Math.min(1,Math.max(0,d.progress)) : 0;
+  if(id==='v8' && Number.isFinite(d.progress)) return {name:d.objective||item.steps[step-1],at:Math.floor(fraction*100),length:100};
   if(item.steps) return {name:d.objective||item.steps[step-1], at:step, length:item.steps.length};
   return {name:d.objective||item.route, at:Math.floor(fraction*100+.00001), length:100};
 }
@@ -34,6 +35,7 @@ export function crewAdvice(id, act, held) {
   const high=act.line!=null && act.v>=act.line;
   if (id==='engine') return high ? held?'左侧过热':'右侧过热' : '';
   if (id==='sub') return act.want ? held ? (act.v>=.68?'需换气':'抽水') : '挡住水' : '';
+  if (id==='v8' && act.oilTurn) return held?'':'左弯减速';
   if (id==='v8') return held ? act.v<=.49?'已降温':'' : high?'水温高':act.bend&&act.v>=.72?'弯道':'';
   if (id==='rocket') return held ? act.v<=.58?'已降温':'' : high?'喷管热':'';
   if (id==='tbm') return act.want ? held ? '压力低':'压力高' : '';
@@ -47,9 +49,11 @@ export function nextAction(h,d) {
   const id=h.log.id, chapter=GUIDE[id];
   if(!d||!chapter)return '';
   if (h.les) return h.les.st?h.les.after:h.les.text;
-  if (d.instruction&&!h.hard)return d.instruction;
-  if (h.one) return '点「'+h.one+'」继续。';
-  if (d.act?.busy)return d.act.busy+'，等它完成。';
+  if(id==='v8' && d.act?.busy==='发车')return '绿灯亮起后自动起步。';
+  if (d.instruction&&!h.hard&&(id!=='v8'||!d.cards?.length))return d.instruction;
+  if (h.one) return '点「'+(h.one.text||h.one)+'」继续。';
+  if (id==='v8' && d.act?.busy==='停站' && h.hard)return '按正时记号装复，点火后才能离开维修区。';
+  if (d.act?.busy && id!=='v8')return d.act.busy+'，等它完成。';
   if (d.act?.steer && d.act.guide && !h.hard) return '船偏了，点「'+(d.act.guide<0?'左':'右')+'」回到航道。';
   if (h.hard) return chapter.controls;
   if(d.hunt)return GESTURES[4];

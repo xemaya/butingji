@@ -6,14 +6,43 @@ const TAU = Math.PI * 2, DT = 1 / 60, er = a => (Math.random() - .5) * a, hyp = 
 let ch; const breathe = () => new Promise(r => { ch ||= new MessageChannel(); ch.port1.onmessage = r; ch.port2.postMessage(0); }); // 网页在后台时 setTimeout 一秒才响一次，用它代替
 
 export class Player {
-  constructor(win, { side = 1, slow = 1, watch = false } = {}) {
-    Object.assign(this, { w: win, slow, watch, time: 0, taps: 0, k: 0 }); win.JH_HOLD = win.JH_BOT = true; win.navigator.vibrate = () => true; this.look = new Look(win); this.hud = this.look.hud; if (this.hud.P?.steer) this.helm = new Helm(this); this.thumb = new Thumb(win, side); this.render = win.JH.r.render;
+  constructor(win, { side = 1, slow = 1, watch = false, raceCrew = false } = {}) {
+    Object.assign(this, { w: win, slow, watch, time: 0, taps: 0, k: 0, raceCrew, reaction:0, dualTaps:0, overlaps:0 }); win.JH_HOLD = win.JH_BOT = true; win.navigator.vibrate = () => true; this.look = new Look(win); this.hud = this.look.hud; if (this.hud.P?.steer) this.helm = new Helm(this); this.thumb = new Thumb(win, side); this.render = win.JH.r.render;
     const b = win.document.getElementById('boot'); if (b) b.style.display = 'none'; // 载入画面
     const s = win.document.createElement('style'); s.textContent = '*,*::before,*::after{transition:none!important;animation:none!important}'; win.document.head.append(s); // 淡入淡出都跳过，量到的才是停稳的样子
     if (!watch) win.JH.r.render = () => { }; win.JH.A && (win.JH.A.on = false);
   }
-  free(hold) { this.helm?.release(); this.thumb.up(); this.look.undo.forEach(f => f()); this.w.JH.r.render = this.render; this.w.JH_HOLD = !!hold; } // 还原，hold 为真就停在原处
-  async step(n = 1) { for (let i = 0; i < n; i++) { this.w.JH.frame(DT, true); this.helm?.step(DT); this.time += DT; this.thumb.since += DT; if (++this.k % 3 === 0) this.look.check(this.thumb, DT * 3); if (this.watch) { this.thumb.draw(); await new Promise(r => this.w.requestAnimationFrame(r)); } else if (this.k % 120 === 0) await breathe(); } }
+  // 另一只拇指只看仪表提示、颜色与换挡文字。维修手继续原动作，不直接调游戏指令。
+  crewStep(release = false) {
+    const h=this.hud, node=h.e.pal, f=this.finger;
+    if (f) {
+      if(!release && (f.left-=DT)>0)return;
+      f.target.dispatchEvent(new this.w.PointerEvent('pointerup',{...f.e,buttons:0}));
+      this.finger=null;return;
+    }
+    if (release || !h.live() || h.one || h.stuck || h.les || h.calling || h.palBusy || h.pid!=null) {
+      this.reaction=0;return;
+    }
+    const act=this.look.d.act;
+    const flip=act && (h.held ? !act.oilTurn && act.v<.48 : act.oilTurn || act.v>=act.line || act.bend&&act.v>=.66);
+    if(!flip){this.reaction=0;return;}
+    if((this.reaction+=DT)<.43*this.slow)return;
+    this.reaction=0;
+    const r=node.querySelector('.ring').getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+    const target=this.w.document.elementFromPoint(x,y);
+    if(!node.contains(target)){this.look.worst('左下换挡被遮住');return;}
+    const e={pointerId:8,pointerType:'touch',isPrimary:!this.thumb.on,button:0,buttons:1,
+      bubbles:true,cancelable:true,clientX:x,clientY:y};
+    const held=h.grip.t;
+    this.finger={target,e,left:.066};this.dualTaps++;
+    target.dispatchEvent(new this.w.PointerEvent('pointerdown',e));
+    if(this.thumb.on && held) {
+      this.overlaps++;
+      if(h.grip.t!==held)this.look.worst('换挡时维修脱手');
+    }
+  }
+  free(hold) { if(this.raceCrew)this.crewStep(true); this.helm?.release(); this.thumb.up(); this.look.undo.forEach(f => f()); this.w.JH.r.render = this.render; this.w.JH_HOLD = !!hold; } // 还原，hold 为真就停在原处
+  async step(n = 1) { for (let i = 0; i < n; i++) { this.w.JH.frame(DT, true); this.helm?.step(DT); if(this.raceCrew)this.crewStep(); this.time += DT; this.thumb.since += DT; if (++this.k % 3 === 0) this.look.check(this.thumb, DT * 3); if (this.watch) { this.thumb.draw(); await new Promise(r => this.w.requestAnimationFrame(r)); } else if (this.k % 120 === 0) await breathe(); } }
   sec(s) { return this.step(Math.max(1, Math.round(s * 60))); }
   async until(f, s) { for (let i = 0; i < s * 60; i++) { if (f()) return true; await this.step(); } return false; }
 
@@ -84,7 +113,7 @@ export class Player {
     if (h.P && h.P.flip && !h.held && !h.stuck && h.e.pal.classList.contains('ask')) { await this.sec(.3 * this.slow); await this.flip(); return true; } // 键闪了：手上这处正被带得拿不稳，换到后一档再接着修，修完再换回来
     { const a = this.look.d.act; if (h.P && h.P.flip && a && a.want && !a.stuck && !h.stuck) { await this.sec(.4 * this.slow); const b = this.look.d.act; if (b && b.want && !b.stuck) await this.flip(); return true; } } // 机器说得清什么时候该换档的，在 act 里给 want：画面上已经看得出来该换了
     if (this.look.d.seeing) { await this.sec(2 * this.slow); const o = h.host.odd && h.host.odd(); if (o && this.look.d.seeing) await this.tap(o.x + er(20), o.y + er(20)); await this.sec(.5); return true; } if (this.look.t) return false;
-    const a = this.look.d.act; if (h.P && h.P.flip) { if (a && a.want == null && !a.stuck && !a.rise && (h.held && !a.even ? a.v < a.line - .30 : a.v >= a.line)) { await this.sec(.3 * this.slow); await this.flip(); return true; } } else if (a && !a.steer && a.line != null && a.v >= a.line && !a.stuck) { await this.sec(.3 * this.slow); await this.press(() => { const b = this.look.d.act; return !b || b.stuck || b.v < b.line - .20; }); return true; }
+    const a = this.look.d.act; if (h.P && h.P.flip) { if (!this.raceCrew && a && a.want == null && !a.stuck && !a.rise && (h.held && !a.even ? a.v < a.line - .30 : a.v >= a.line)) { await this.sec(.3 * this.slow); await this.flip(); return true; } } else if (a && !a.steer && a.line != null && a.v >= a.line && !a.stuck) { await this.sec(.3 * this.slow); await this.press(() => { const b = this.look.d.act; return !b || b.stuck || b.v < b.line - .20; }); return true; }
     if (this.look.d.look) { await this.sec(.6 * this.slow); const b = this.look.rect(h.e.eye); await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); if (!this.look.d.seeing) await this.sec(.3); if (!this.look.d.seeing) this.look.worst('点了看穿没反应'); return true; } return false;
   }
   // 圈跟着手上的活涨、按下那一档也让它涨的机器（act 里给 rise）：涨到线的六成就停手，换到不涨的那一档，等它退下去；退到四分之一再换回来。拿探针找东西时一直用不涨的那一档
@@ -120,6 +149,18 @@ export class Player {
       await this.step(6); if (!(L.d.cards || []).length || !h.host.ready() || L.t) { none = 0; continue; } // 有故障牌，却没有点得到的圈：先点牌，再不行就点空白退回去
       none++; if (none === 6 || none === 40) { await this.card(); const k = this.asked(); if (k >= 0 && !this.spot()) { await this.sec(.4 * this.slow); await this.tool(k); await this.sec(.9); none = 0; } } else if (none === 16 || none === 24 || none === 32) await this.blank(); else if (none > 56) { L.worst('有故障牌，却找不到地方点', 1, L.d.cards[0].text); none = 0; }
     }
-    const time = this.time - t0; await this.until(() => end.classList.contains('on') || h.calling, 12); while (h.calling) await this.story(); await this.until(() => end.classList.contains('on'), 12); const win = end.classList.contains('win'); return { win, rank: end.querySelector('.h-rank').textContent, note: end.querySelector('p').textContent, time: Math.round(time), taps: this.taps - tap0, end: end.classList.contains('on') };
+    const time = this.time - t0;
+    // 赛车用独立赛后计时牌。必须等到真正进入赛后页面，不能只检查后台胜负。
+    if (this.w.JH.G.raceId) {
+      const {G,UI}=this.w.JH;
+      for(let i=0; i<900 && UI.screen!=='result';i++){
+        if(h.calling) await this.story();
+        else await this.step();
+      }
+      const ready=UI.screen==='result';
+      return {win:ready && !!G.res?.won,rank:G.res?.rank||'',note:G.res?.reason||'',
+        time:Math.round(time),taps:this.taps-tap0,end:ready,delta:G.res?.delta};
+    }
+    await this.until(() => end.classList.contains('on') || h.calling, 12); while (h.calling) await this.story(); await this.until(() => end.classList.contains('on'), 12); const win = end.classList.contains('win'); return { win, rank: end.querySelector('.h-rank').textContent, note: end.querySelector('p').textContent, time: Math.round(time), taps: this.taps - tap0, end: end.classList.contains('on') };
   }
 }

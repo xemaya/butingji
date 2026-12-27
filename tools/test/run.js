@@ -65,8 +65,23 @@ async function flow(id, size, o) { // 从外壳页一路点进去
     say('点选关，看得到机器', H.s.state==='title' && H.desk.mode==='machine');
     say('滑得到这一台', !!(await till(() => H.s.cur === i && H.s.aim === i, 8000)), MACHINES[i].name);
     for (const again of [0, 1]) {
-      await till(() => false, 500); el('#go').click(); const m = await till(c => H.s.state === 'play' && c && c.JH && c.JH.G.hud.on && c); say(again ? '退出以后再进来' : '点开始进得去', !!m); if (!m) return; const p = new Player(m, o);
-      if (!again) { const r = await p.game(); say('打完，出结算', r.win, `评级 ${r.rank}，${r.time} 秒`); const E = p.hud.end.querySelectorAll('button'), last = E[0].classList.contains('gone'); say(last ? '有“再来、退出”，没有下一台' : '有“下一台、再来、退出”', [...E].every(b => last && b === E[0] || p.look.seen(b))); E[2].click(); } else { p.hud.pause(true); await p.step(2); p.hud.pz.querySelectorAll('button')[2].click(); } p.free();
+      await till(() => false, 500); el('#go').click();
+      if (id==='v8'){
+        const board=await till(c=>H.s.state==='play' && c?.document?.querySelector('.pk-choose[data-ready="1"]'),18000);
+        say('看得见五场比赛',board?.querySelectorAll('[data-race]').length===5);
+        board?.querySelector('[data-act=go]').click();
+      }
+      const m = await till(c => H.s.state === 'play' && c && c.JH && c.JH.G.hud.on && c); say(again ? '退出以后再进来' : '点开始进得去', !!m); if (!m) return; const p = new Player(m, o);
+      if (!again && id==='v8') {
+        // 弹层延迟接收触摸，防止最后一敲穿透结算。
+        for(let n=1;n<=5;n++){
+          const race=m.JH.G.raceId, r=await p.game();
+          say('第'+race+'场冲线',r.win,r.delta+' 米');
+          const result=await till(c=>c?.document.querySelector('.pk-finish[data-ready="1"]'),6000);
+          if (!r.win || !result){p.free();return;}
+          result.querySelector('[data-act='+(n===5?'exit':'next')+']').click();
+        }
+      } else if (!again) { const r = await p.game(); say('打完，出结算', r.win, `评级 ${r.rank}，${r.time} 秒`); const E = p.hud.end.querySelectorAll('button'), last = E[0].classList.contains('gone'); say(last ? '有“再来、退出”，没有下一台' : '有“下一台、再来、退出”', [...E].every(b => last && b === E[0] || p.look.seen(b))); E[2].click(); } else { p.hud.pause(true); await p.step(2); p.hud.pz.querySelectorAll('button')[2].click(); } p.free();
       say(again ? '修到一半退出，回主界面' : '退出，回主界面', !!(await till(() => H.s.state === 'title', 5000))); if (!again) say('评级盖在名字旁边', !!el('.po.on .bd')); await till(() => false, 1200);
     } noErr();
   } finally { for (const k of Object.keys(localStorage)) if(k.startsWith('butingji.') && !(k in keep))localStorage.removeItem(k); for (const k in keep) if(k.startsWith('butingji.'))localStorage.setItem(k, keep[k]); } // 测试打出来的成绩不留下

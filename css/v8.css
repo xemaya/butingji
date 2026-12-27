@@ -5,3 +5,25 @@ body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif
 #app.lost .hud{opacity:0;transition:opacity .5s}#app.gone .h-page{visibility:hidden}
 #gone,#boot{position:absolute;inset:0;z-index:9;display:grid;place-content:center;justify-items:center;text-align:center;padding:20px;transition:opacity .4s,visibility 0s .4s}#gone{background:rgba(8,13,12,.86);opacity:0;visibility:hidden}#app.gone #gone{opacity:1;visibility:visible}#gone button{font:inherit;color:#101816;background:var(--bone);border:0;border-radius:4px;padding:13px 24px;cursor:pointer}
 #boot{background:var(--deep)}#boot.ok{opacity:0;visibility:hidden}
+
+/* 过线的第一秒先公布实测差距，再出现计时牌。 */
+.race-banner{position:absolute;top:22%;left:50%;z-index:3;display:flex;align-items:center;opacity:0;
+  white-space:nowrap;transform:translateX(-50%) skewX(-9deg);color:#eef3dd;background:#0b1516f5;
+  pointer-events:none;border-bottom:3px solid #76e4c4;font-weight:900;font-size:clamp(20px,6vh,44px);
+  box-shadow:0 6px 26px #0008}
+.race-banner::before,.race-banner::after{content:"";width:1.75em;height:1.4em;
+  background:repeating-conic-gradient(#f6f1d9 0% 25%,transparent 25% 50%) 0 0/.7em .7em}
+.race-banner strong{padding:0 .65em;font-size:.82em}
+.race-banner b{font-size:1.2em;font-family:B612,"PingFang SC",sans-serif;color:#a7f3d8;padding:.14em .6em .14em 0}
+.race-banner.behind{border-color:#ff6947}
+.race-banner.behind b{color:#ff9977}
+.race-banner.on{opacity:1;animation:chequered .23s ease-out}
+@keyframes chequered{from{opacity:0;transform:translateX(-80%) skewX(-9deg)}}
+@media(prefers-reduced-motion:reduce){.race-banner.on{animation:none}}
+
+/* 矮屏左列还要给小野和实时油压提示让位，递件手臂仍用原尺寸。 */
+@media(max-height:329px){
+  .hud .h-mate .h-face{width:36px;height:36px}
+  .hud .h-mate p{font-size:13px;padding:6px 9px;line-height:1.32}
+  .hud .h-say{max-width:218px}
+}

@@ -3,6 +3,7 @@ import { CHAPTERS, achievements, portrait, relic, pad, clock } from './shift.js'
 import { openPractice, closePractice } from './practice.js';
 import { MACHINES } from './machines.js';
 import { TITLE } from './words.js';
+import {recordsFor} from './v8/races.js';
 
 const path = {
   go: 'M7 4l13 8-13 8z',
@@ -32,6 +33,16 @@ export function makeDesk({app, get, save, rec, storyIndex, current, choose, star
   const scene = document.createElement('div'), panel = document.createElement('section');
   scene.id = 'desk'; panel.id = 'drawer'; panel.hidden = true; panel.setAttribute('role','dialog'); panel.setAttribute('aria-modal','true');
   app.append(scene, panel);
+  const gradeLine=(m,r,hard)=>{
+    if (m.id==='v8') {
+      const record=recordsFor({get},hard);
+      const n=Object.values(record).filter(x=>x.rank).length;
+      if (n===5) return '+'+record[5].delta.toFixed(1)+' 米';
+      if (n) return n+' / 5 场';
+      if (r) return '旧版通关';
+    }
+    return r?Number(r.score).toLocaleString():'未完成';
+  };
   const read = id => get('shift.'+id,null);
   const rows = () => MACHINES.map(m=>({...rec(m),stats:read(m.id)}));
   const won = row => !!(row.n||row.h);
@@ -80,8 +91,8 @@ export function makeDesk({app, get, save, rec, storyIndex, current, choose, star
       html=heading('修理档案',`铜圈　${completed} / ${MACHINES.length}`)+
         '<div class="rings">'+MACHINES.map((x,i)=>b('ring-'+i,won(R[i])?`<img src="${relic(x.id)}" alt="第${i+1}关铜圈">`:`<i>${pad(i+1)}</i>`,chapter===i?'active':'')).join('')+'</div>'+
         `<article class="case-paper"><img class="case-portrait" src="${portrait(c)}" alt=""><div><small>${c.name}　/　${c.role}</small><h3>${pad(chapter+1)}　${c.title}</h3><p>${won(r)?c.proof:c.hook}</p></div>
-        <aside><div>标准　<b>${grade(r.n)}</b><span>${r.n ? Number(r.n.score).toLocaleString() : '未完成'}</span></div>
-        <div>严苛　<b>${grade(r.h)}</b><span>${r.h ? Number(r.h.score).toLocaleString() : '未完成'}</span></div>
+        <aside><div>标准　<b>${grade(r.n)}</b><span>${gradeLine(m,r.n,false)}</span></div>
+        <div>严苛　<b>${grade(r.h)}</b><span>${gradeLine(m,r.h,true)}</span></div>
         ${b('pick-'+chapter, m.name + svg('arrow'))}</aside></article>
         <footer>${completed===8?'T A K E　 O V E R　 ·　 八枚铜圈集齐，轮到你接班了。':last?`上次用时 ${clock(last.time)}　　　精准 ${last.perfect} 次　　　换手连修 ${last.links} 次`:'每关结束自动保存成绩和线索。'}</footer>`;
     } else if(what==='badges') {

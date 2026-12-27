@@ -9,6 +9,9 @@ const TN = Math.tan(18 * Math.PI / 180), kind = f => f.constructor.name;
 export const buzz = v => G.hud.buzz(v);
 // r 推近后画面半宽是多少，p 零件半径，s 工具大小（都是世界单位），d 镜头在哪一边
 const FRONT = V(-.86, .20, .48), COVER = V(-.12, .62, .78), T = {
+  Refill: { r:.73, p:.19, s:.36, d: V(-.55,.62,.4) },
+  Oil: { r: .25, p: .058, s: .18, d: V(-.25, .20, .95) },
+  Timing: { r: .35, p: .11, s: .19, d: V(-.85, .20, .49) },
   Clamp: { r: .60, p: .13, s: .30, d: V(-.30, .28, .91) }, Mud: { r: 1.0, p: .40, s: .46, d: FRONT }, Core: { p: .05, s: .40, d: FRONT }, Fan: { r: .66, p: .17, s: .34, d: V(.10, .26, .96) }, Belt: { r: .84, p: .15, s: .38, d: V(-.62, .20, .75) }, Bearing: { r: .60, p: .19, s: .32, d: V(-.40, .30, .87) },
   Lead: { r: .82, p: .10, s: .38, d: V(-.32, .46, .83) }, Spring: { r: .74, p: .13, s: .38, d: V(-.40, .50, .77) }, Header: { r: .60, p: .13, s: .34, d: V(-.30, .12, .95) },
   Grease: { r: .78, p: .20, s: .40, d: COVER }, Duct: { r: .72, p: .08, s: .36, d: COVER }, Shot: { r: .70, p: .12, s: .34, d: V(-.10, .52, .85) },

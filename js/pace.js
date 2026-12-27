@@ -1,7 +1,7 @@
 // 只改变三维画面的像素数。手势、故障计时和判定仍然读同一时钟，界面保持原分辨率。
 // 工具和零件接触时不重建渲染缓冲，避免在一次有效操作中出现黑帧。
 export function resting(game) {
-  return !game.show?.active && (game.paused || game.state==='title' || game.state==='menu' || game.hud?.end?.classList.contains('on'));
+  return !game.show?.active && (game.paused || game.state==='done' || game.state==='title' || game.state==='menu' || game.hud?.end?.classList.contains('on'));
 }
 export function skipIdle(game,ms) {
   if(!resting(game))return false;

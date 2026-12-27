@@ -5,6 +5,7 @@
 import { MACHINES as L } from './machines.js';
 import { makeDesk } from './desk.js';
 import { storyTarget } from './shift.js';
+import { chapterScore } from './v8/races.js';
 import { mark } from './title.js';
 import { ignition } from './ignition.js';
 import { Score } from './score.js';
@@ -37,9 +38,28 @@ const buzz = ms => { if (store.get('buzz', true) && (!navigator.userActivation |
 
 // ---------------- 成绩 ----------------
 const keys = m => m.best || ['best.' + m.id], recs = {}, good = r => r && typeof r.rank === 'string' && r.rank.length === 1 && K.includes(r.rank) && Number.isFinite(r.score);
-function rec(m) { if (recs[m.id]) return recs[m.id]; const r = {}; for (const k of keys(m)) { const o = store.get(k, null) || {}; for (const s of ['n', 'h']) if (good(o[s])) r[s] = top(r[s], o[s]); } return recs[m.id] = r; }
+function rec(m) {
+  if (recs[m.id]) return recs[m.id];
+  const r = {};
+  for (const k of keys(m)) {
+    const o = store.get(k, null) || {};
+    for (const s of ['n','h']) if (good(o[s])) r[s] = top(r[s], o[s]);
+  }
+  if (m.id==='v8') {
+    for (const s of ['n','h']) {
+      const best=chapterScore(store,s==='h',r[s]);
+      if(best) r[s]=best;
+    }
+  }
+  return recs[m.id]=r;
+}
 const top = (a, b) => a ? { score: Math.max(a.score, b.score), rank: K.indexOf(a.rank) > K.indexOf(b.rank) ? a.rank : b.rank } : { score: b.score, rank: b.rank };
-function save(m, hard, r) { const q = rec(m), s = SEG(hard), was = q[s]; q[s] = top(was, r); store.set(keys(m)[0], q); return !was || was.rank !== q[s].rank ? s : ''; } // 章换了才再盖一次
+function save(m, hard, r) {
+  const q=rec(m), s=SEG(hard), was=q[s];
+  if(m.id==='v8') q[s]=chapterScore(store,hard,was);
+  else { q[s]=top(was,r); store.set(keys(m)[0],q); }
+  return q[s] && (!was || was.rank!==q[s].rank) ? s : '';
+}
 const seals = (m, fresh) => { const r = rec(m); return r.n || r.h ? `<div class="bd" role="img" aria-label="${[r.n && '标准 ' + r.n.rank, r.h && '严苛 ' + r.h.rank].filter(Boolean).join('，')}">${['n', 'h'].map(s => r[s] ? `<b class="${s}${fresh === s ? ' new' : ''}">${r[s].rank}</b>` : '').join('')}</div>` : ''; };
 // 进度从有效成绩还原。选关、试看、失手不替玩家跳过未过的关。
 function storyIndex(){ return storyTarget(L.map(m => ({id:m.id,...rec(m)})), store.get('shift.last','')); }

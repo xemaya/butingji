@@ -31,7 +31,7 @@ cp -R res "$D/"
 sed -i '' 's/>机械急诊室</>机械急诊室·试</' "$D/res/values/values.xml"
 sed -e 's/package="game.jijiu.app"/package="game.jijiu.eight"/' -e 's/android:name="\.Main"/android:name="game.jijiu.app.Main"/' -e '/android.permission.INTERNET/d' AndroidManifest.xml > "$D/AndroidManifest.xml"
 CODE=$(date +%y%j%H%M)
-NAME=0.2.$(date +%m%d.%H%M)
+NAME=0.3.$(date +%m%d.%H%M)
 "$BT/aapt2" compile --dir "$D/res" -o "$D/res.zip"
 "$BT/aapt2" link -o "$D/base.apk" -I "$JAR" --manifest "$D/AndroidManifest.xml" --java "$D/gen" -A "$D/assets" --version-code "$CODE" --version-name "$NAME" "$D/res.zip"
 javac --release 11 -Xlint:-options -cp "$JAR" -d "$D/cls" src/**/*.java "$D"/gen/**/*.java
@@ -43,7 +43,7 @@ if [[ ! -f "$KEY" ]]; then
   echo '首次生成本地试玩签名。后续更新必须使用同一签名。'
   (umask 077; mkdir -p "${KEY:h}"; keytool -genkeypair -keystore "$KEY" -storepass android -keypass android -alias preview -keyalg RSA -keysize 2048 -validity 4000 -dname 'CN=Local Game Preview')
 fi
-LABEL=八关试玩
+LABEL=V8五场试玩
 if [[ "${JH_LAB:-0}" = 1 ]]; then LABEL=本机测量; fi
 APK="$PWD/out/机械急诊室-$LABEL-$NAME.apk"
 "$BT/apksigner" sign --ks "$KEY" --ks-pass pass:android --key-pass pass:android --ks-key-alias preview --out "$APK" "$D/aligned.apk"

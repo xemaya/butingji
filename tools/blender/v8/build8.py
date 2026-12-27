@@ -56,8 +56,11 @@ class Bake8(bake.Bake):
                     for m in MS:
                         for n in m.node_tree.nodes:
                             if n.type == 'AMBIENT_OCCLUSION' and n.samples == 24: n.inputs['Distance'].default_value = dist
+                print(f'  {at}/{ps} {" + ".join(nodes)}  {len(L)} 件',flush=True)
                 pick([p['ob'] for p in L]); bpy.ops.object.bake(type='NORMAL' if ps == 'nrm' else 'EMIT', use_clear=False, margin=0)
-            px = np.empty(res * res * 4, np.float32); I.pixels.foreach_get(px); px = px.reshape(res, res, 4)[..., :3]; ok = px[..., 0] > -1; bpy.data.images.remove(I); np.save(f'{out}/{at}_{ps}.npy', fill(px, ok).astype(np.float16)); print(f'  bake {ps} {time.time() - t:.0f}s 画到 {ok.mean() * 100:.0f}%', flush=True)
+            px = np.empty(res * res * 4, np.float32); I.pixels.foreach_get(px); px = px.reshape(res, res, 4)[..., :3]; ok = px[..., 0] > -1; bpy.data.images.remove(I)
+            if not np.isfinite(px).all() or ok.mean() < .10: raise RuntimeError(f'{at} {ps} 烘焙不完整')
+            np.save(f'{out}/{at}_{ps}.npy', fill(px, ok).astype(np.float16)); print(f'  bake {ps} {time.time() - t:.0f}s 画到 {ok.mean() * 100:.0f}%', flush=True)
 B = Bake8(sc, R, M, ST); B.mesh(OUT)
 if RES > 1: B.run(OUT, RES)
 if RES: convert8(ST)

@@ -5,6 +5,8 @@ import { G } from './game.js';
 import L from './layout.js';
 import { GY, mob } from './body.js';
 import { Rival } from './rival.js';
+import { garage } from './garage.js';
+import { LAP } from './sim.js';
 const NOISE = 'float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}';
 // 反射环境：几块看不见的大灯箱，夜空和路面是暗的
 function env(r) {
@@ -17,14 +19,19 @@ void main(){vec3 q=normalize(d);float y=q.y,a=atan(q.x,q.z);vec3 c=mix(vec3(.030
 export class Night {
   static env = env;
   constructor(scene) {
-    this.scene = scene; const K = this.K = rig(scene); K.key.color.set(.88, .95, 1); K.key.shadow.radius = 2.6; K.rim.color.set(.62, .80, 1); K.rim.position.set(6, 3.5, -6);
+    this.bay=garage(scene,GY); this.scene = scene; const K = this.K = rig(scene); K.key.color.set(.88, .95, 1); K.key.shadow.radius = 2.6; K.rim.color.set(.62, .80, 1); K.rim.position.set(6, 3.5, -6);
     this.street = new THREE.DirectionalLight(0xffc48a, 0); // 头顶的暖光；一盏盏扫过去的路灯也是它
     this.pit = new THREE.SpotLight(0xffeedd, 0, 9, .52, .85, 1.4); this.pit.position.set(-.6, -1.15, 5.2); this.pit.target.position.set(.05, .62, .5); // 下前方专门照活塞、连杆、曲轴的一盏
     this.cam = new THREE.PointLight(0xfff4e4, 0, 9, 1.6); scene.add(this.street, this.street.target, this.pit, this.pit.target, this.cam); this.c0 = new THREE.Color(.62, .80, 1); this.c1 = new THREE.Color(1, .93, .82); // 近景跟着镜头的一盏；轮廓光平时发青，后车追上来就换成它的大灯
     // ---- 路和看台：两块大平面，花纹全在着色器里算，跟着速度拉长 ----
-    const U = this.u = Object.fromEntries(Object.entries({ r: 0, b: .3, v: 1, k: 0, e: 1, s: 0, cx: V(), wet: 1 }).map(([k, value]) => [k, { value }])), VS = 'varying vec3 w;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}', H = `varying vec3 w;uniform float r,b,v,k,e,s;uniform vec3 cx;${NOISE}\nfloat bx(float x,float c,float w){return clamp((w+b-abs(x-c))/(2.*b+.001),0.,1.)*min(1.,w/(b+.001)+step(b,w));}float sq(float x,float f,float q){float a=fract(x*f),m=max(.012,b*f);return smoothstep(.5-q*.5-m,.5-q*.5+m,a)*(1.-smoothstep(.5+q*.5-m,.5+q*.5+m,a));}\n`; // b 是一格快门里跑过的距离：花纹顺着它糊开
+    const U = this.u = Object.fromEntries(Object.entries({ r: 0, b: .3, v: 1, k: 0, e: 1, s: 0, cx: V(), finish: 99 }).map(([k, value]) => [k, { value }])), VS = 'varying vec3 w;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}', H = `varying vec3 w;uniform float r,b,v,k,e,s,finish;uniform vec3 cx;${NOISE}\nfloat bx(float x,float c,float w){return clamp((w+b-abs(x-c))/(2.*b+.001),0.,1.)*min(1.,w/(b+.001)+step(b,w));}float sq(float x,float f,float q){float a=fract(x*f),m=max(.012,b*f);return smoothstep(.5-q*.5-m,.5-q*.5+m,a)*(1.-smoothstep(.5+q*.5-m,.5+q*.5+m,a));}\n`; // b 是一格快门里跑过的距离：花纹顺着它糊开
     const road = this.road = new THREE.Mesh(new THREE.PlaneGeometry(120, 26).rotateX(-TAU / 4), new THREE.ShaderMaterial({ uniforms: U, vertexShader: VS, fragmentShader: H + `void main(){float x=w.x-r,z=w.z;float g=n(vec2(x*.12,z*9.))*.6+n(vec2(x*.5,z*34.))*.4;vec3 c=mix(vec3(.010,.012,.014),vec3(.040,.043,.047),smoothstep(.3,.7,g));
 float ln=smoothstep(.12,.07,abs(z+6.2));c=mix(c,vec3(.44,.44,.40),ln*.8);float cb=smoothstep(8.2,8.25,-z)*smoothstep(9.7,9.65,-z);c=mix(c,mix(vec3(.36,.34,.30),vec3(.34,.030,.016),sq(x,.22,.5)),cb);c=mix(c,vec3(.006,.010,.008)*(.6+g),smoothstep(9.7,9.8,-z));
+// 过起终点时棋盘格从前轮下掠过。近景的标记仍服从车速，不按镜头或回合时间跳变。
+if(abs(w.x-finish)<1.6 && abs(z)<10.0){
+  float flag=mod(floor((w.x-finish)/.8)+floor(z/.8),2.0);
+  c=mix(c,mix(vec3(.009),vec3(.61,.6,.5),flag),.90);
+}
 vec3 vw=normalize(w-cx);float gl=pow(1.-abs(vw.y),3.);float a=fract((w.x-r)*.055)-.5;vec3 li=vec3(.75,.95,1.15)*.55;li+=vec3(1.7,1.32,.86)*s*exp(-a*a*26.)*exp(-abs(z+2.)*.10);li+=vec3(.9,.76,.58)*.6*exp(-pow((z+10.)*.24,2.));
 float bm=smoothstep(26.,-6.,w.x)*exp(-pow((z-4.6)*.42,2.))+smoothstep(4.,-30.,w.x)*exp(-pow((z+5.6-w.x*.06)*.30,2.));li+=vec3(5.2,4.7,3.7)*k*k*bm;c*=li;c+=gl*(.5+.7*g)*(vec3(.020,.028,.038)+vec3(.30,.19,.09)*s*exp(-a*a*34.)*.5+vec3(.55,.48,.36)*k*k*bm*.4);
 vec2 q=max(vec2(max(-7.1-w.x,w.x-60.),max(-5.-w.z,w.z-2.55)),0.);float d=length(q);c*=mix(.16,1.,smoothstep(0.,1.1,d));c=mix(c,vec3(.006,.009,.013),smoothstep(16.,46.,abs(w.x)));gl_FragColor=vec4(c*e,1.);}` })); road.position.y = GY; scene.add(road);
@@ -40,18 +47,50 @@ c=mix(c,vec3(.008,.012,.018),smoothstep(26.,60.,abs(w.x)));gl_FragColor=vec4(c*e
   }
   // 每帧：路往后跑，路灯扫过去，后车的光越来越亮。o 是演示里临时改的几个量
   step(dt, cam, o = {}) {
-    const s = G.sim, m = G.m, play = G.state === 'play' || G.state === 'win', show = !!o.show, xr = G.dark, dim = xr ? (G.rv ? .02 : .22) : o.dim ?? 1, f = show ? null : G.cur, U = this.u, K = this.K, sc = this.scene, nn = this.nn = damp(this.nn || 0, G.near2 ? 1 : 0, 2.2, dt), far = o.far ?? lerp(play ? G.led : 90, 14, nn), /* near2：开场说到渡鸦时，后车的灯亮起来 */ near = this.near = clamp(1 - far / 100), over = !show && G.over ? clamp(G.ot / 1.9) : 0, p = o.p || (f ? (f.look || f.a()) : V(-.8, .4, .3)), head = f && f.view === 'head' || !show && G.view === 'head';
-    const v = o.v ?? (5 + 15 * (play ? lerp(1, .55, s.bend) : .7)) * G.slow; U.r.value = m.road; U.b.value = damp(U.b.value, .004 + v * .010, 8, dt); U.k.value = damp(U.k.value, over ? 1.2 * (1 - over) : near * near, 5, dt); U.v.value = 1; U.cx.value.copy(cam.position); U.e.value = xr ? (G.rv ? .02 : .10) : o.bg ?? 1; sc.background.setRGB(.008, .012, .018).multiplyScalar(U.e.value);
+    const s = G.sim, m = G.m, play = G.state === 'play' || G.state === 'win', show = !!o.show, xr = G.dark, dim = xr ? (G.rv ? .02 : .22) : o.dim ?? 1, f = show ? null : G.cur, U = this.u, K = this.K, sc = this.scene, nn = this.nn = damp(this.nn || 0, G.near2 ? 1 : 0, 2.2, dt), far = o.far ?? lerp(play ? G.led : 90, 14, nn), /* near2：开场说到渡鸦时，后车的灯亮起来 */ near = this.near = clamp(1 - Math.abs(far) / 100), over = !show && G.over ? clamp(G.ot / 1.9) : 0, p = o.p || (f ? (f.look || f.a()) : V(-.8, .4, .3)), head = f && f.view === 'head' || !show && G.view === 'head';
+    const v = o.v ?? (play ? s.speed * .30 : 15) * G.slow; U.r.value = m.road; U.b.value = damp(U.b.value, .004 + v * .010, 8, dt); U.k.value = damp(U.k.value, over ? 1.2 * (1 - over) : near * near, 5, dt); U.v.value = 1; U.cx.value.copy(cam.position); U.e.value = xr ? (G.rv ? .02 : .10) : o.bg ?? 1; sc.background.setRGB(.008, .012, .018).multiplyScalar(U.e.value);
     const a = mod(m.road * .055, 1), w = Math.exp(-(((a - .5) * 5.2) ** 2)); U.s.value = .75; this.street.position.set(lerp(3, (a - .5) * 22, w), 7, lerp(2.5, 4.5, w)); this.street.intensity = ((o.street ?? (head ? .5 : 1.15)) + 1.5 * w * (o.sweep ?? (f || head ? .3 : 1)) * (o.street === 0 ? 0 : 1)) * dim; // 路灯一盏盏从车头扫到车尾
     aim(K, p, o.R || (f ? 2.2 : 6)); K.key.intensity = (o.key ?? (head ? 1.7 : 2.5)) * dim + G.flash * 5; const kk = clamp(U.k.value); K.rim.color.lerpColors(this.c0, this.c1, kk); K.rim.position.set(lerp(6, 8, kk), lerp(3.5, 1.4, kk), lerp(-6, 3.2, clamp(kk * 3))); K.rim.intensity = ((o.rim ?? .85) + 3.8 * kk) * dim; this.pit.intensity = (o.pit ?? (f ? 40 : 96)) * dim;
     this.cam.color.setHex(0xfff4e4); this.cam.position.copy(cam.position).lerp(p, .30).add(V(-1.1, .9, 0)); this.cam.intensity = (f ? (head ? 1.6 : 3.4) * dim : 0); sc.environmentIntensity = damp(sc.environmentIntensity, (o.env ?? 1.3) * dim, 8, dt);
     // ---- 渡鸦的车 ----
-    // ex：全景里画面右边缘落在它那条道上的位置，屏幕宽窄都从这里算；领先越少越往里，也越大。撞上来（ram）再往里挤一截，小机器人端着盘子（tuck）就让开
-    if (G.view === 'all' && !f && G.ct >= 1 && !show && Math.abs(G.az || 0) < .02) { const a = V(1, -.55, .5).unproject(cam).sub(cam.position); if (a.z < -.01) this.ex = damp(this.ex, clamp(cam.position.x + a.x * (3.6 - cam.position.z) / a.z, 3, 9), 6, dt); }
-    const R = this.riv, C = this.car, hit = !show && play ? 1 - m.ram : 0, tk = this.tuck = damp(this.tuck, !show && play && G.offer && hit < .1 ? 1 : 0, 4, dt), lit = this.lit = damp(this.lit, !show && G.unlit ? 0 : 1, 7, dt), sz = over || show ? 1 : lerp(.60, 1, Math.sqrt(near));
-    const x = over ? lerp(6.5, -15, over * over) : show ? 6 + far * .22 : this.ex - lerp(.1, 3.1, near) - .9 * hit + 1.7 * tk * near, z = over ? 3.6 : show ? 4.9 : 2.78 + 1.0 * sz - .16 * hit;
-    R.position.set(x, GY + .012 * Math.sin(G.now * 31) * (.3 + hit), z); R.rotation.y = .05 * hit; R.scale.setScalar(sz); C.light(lit * (o.lamp ?? 1));
-    const c = cam.position; R.visible = (play || show) && !xr && near > .02 && !(c.x > x - 1.6 && c.x < x + 5.5 && Math.abs(c.z - z) < 2 && c.y < GY + 3); // 镜头推到它身边时不画，免得钻进车里
-    this.lamp.forEach(q => { q.scale.setScalar(lerp(.8, 2.0, near) * (over ? 1.5 : 1 + .7 * nn)); q.material.color.setScalar((.35 + .75 * near + 1.2 * nn) * lit * (1 - .6 * tk) * (o.lamp ?? 1)); });
+    const stripe=s.distance-Math.round(s.distance/LAP)*LAP;
+    U.finish.value=play && !show ? -6+stripe*.30 : 99;
+    this.bay(s,!!o.inBay);
+    // 发车灯、夏夜热浪、左弯冷光和维修区顶灯分别影响实物照明。
+    const tone = play ? s.race.id : 0;
+    if (tone===2) {
+      this.street.color.setHex(0xff994d);
+      this.street.intensity *= 1.55;
+      K.key.color.setRGB(1,.92,.83);
+    } else {
+      this.street.color.setHex(0xffc48a);
+      K.key.color.setRGB(.88,.95,1);
+    }
+    if (tone===3 && s.left>0) {
+      this.street.color.setHex(0x62c7ff);
+      this.street.intensity *= 1.6;
+    }
+    if (s.stopped || o.inBay) {
+      K.key.intensity *= 1.27;
+      this.street.color.setHex(0xc2ecff);
+      this.street.intensity = 1.55;
+    }
+    if (tone===5 && s.remaining<600) {
+      this.street.intensity += .72 * (1+Math.sin(G.now*15));
+    }
+    // 同一地面上的远车道。只压缩纵向车距，渡鸦超车时从车头前方掠过，不挡手。
+    const R=this.riv, C=this.car;
+    const lane=show? -9.1 : -8.2-.45*s.bend;
+    const scale=4.55;
+    const x=show? -7+(far-10)*.55 : -8.9 + far*.68;
+    const lit = this.lit = damp(this.lit, !show && G.unlit ? 0 : 1, 7, dt);
+    R.position.set(x,GY+.012*Math.sin(G.now*31),lane);
+    R.rotation.y=show?0:.013*m.lean;
+    R.scale.setScalar(scale);
+    R.visible=(play||show) && !o.inBay && !xr && (show||!(s.stopped||s.rivalWait)) && x<24 && x>-48;
+    if(R.visible){
+      C.rotate(show?m.road:s.other);C.light(lit*(o.lamp??1));
+      this.lamp.forEach(q=>{q.scale.setScalar(.76);q.material.color.setScalar(.62*lit*(o.lamp??1));});
+    }
   }
 }

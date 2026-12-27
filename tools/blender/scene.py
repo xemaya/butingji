@@ -21,7 +21,12 @@ def ob(name, me, col, m=None):
     if m is not None: o.matrix_world = m
     return o
 def reset():
-    bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.engine = 'CYCLES'; pr = bpy.context.preferences.addons['cycles'].preferences; pr.compute_device_type = 'METAL'; pr.refresh_devices()
+    bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.engine = 'CYCLES'
+    if os.environ.get('JH_BAKE_CPU') == '1':
+        sc.cycles.device = 'CPU'
+        print('Cycles CPU', flush=True)
+        return sc
+    pr = bpy.context.preferences.addons['cycles'].preferences; pr.compute_device_type = 'METAL'; pr.refresh_devices()
     for d in pr.devices: d.use = d.type == 'METAL'
     sc.cycles.device = 'GPU'; return sc
 def emit(col, w, h, c, k, p, at=(0, 0, 0)):

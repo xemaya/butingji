@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>V8 两处剧情故障的测试</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Oil（油路）和 Timing（正时）单独的测试：把它们各自加进真的 V8 场景，用一根拇指走正确的做法和几种错的做法。只在本地用，不发布。
+怎么用：python3 tools/serve.py 8808，打开 http://localhost:8808/tools/test/special.html?go ，跑完网页标题变成“全部通过”或“N 处不过”，明细看 window.report()
+  size  画面大小，不写就是 750x270,650x390,844x390
+  side  1 右手，-1 左手，不写就两只都跑
+  only  只跑名字里带这几个字的，比如 only=正时
+  此页使用项目本身的 v8.html、模型和手势。 -->
+<style>
+body{margin:0;padding:16px;background:#14201d;color:#ece8d6;font:15px/1.5 "PingFang SC","Microsoft YaHei",sans-serif}
+table{border-collapse:collapse;margin:12px 0}td,th{border:1px solid #46544f;padding:4px 10px;text-align:left;vertical-align:top}th{color:#a9b7b0}.no{color:#ff8a66;font-weight:700}.ok{color:#9fd08a}
+#box{position:relative;overflow:hidden;width:0;height:0}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+</style>
+</head>
+<body>
+<p id="now"></p><div id="out"></div><div id="box"></div>
+<script type="module" src="./special.js"></script>
+</body>
+</html>
