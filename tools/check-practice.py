@@ -46,7 +46,8 @@ with sync_playwright() as pw:
             assert not bad,(size,bad)
         def saved():
             return p.evaluate('Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.startsWith("butingji.")))')
-        assert desk.locator('#casestrip b').inner_text()=='04'
+        assert desk.locator('#desk').get_attribute('data-current')=='tbm'
+        assert desk.locator('.station-id,#casestrip,.desk-show').count()==0
         assert desk.evaluate('HOME.s.cur')==3
         tap('.desk-grid')
         assert desk.locator('.desk-card em').count()==6
@@ -78,7 +79,7 @@ with sync_playwright() as pw:
             if delay:p.wait_for_timeout(delay)
             contact('End')
         completed=[]
-        for k,action,from_pt in ((0,'turn',(0,0)),(1,'drag',(-50,0)),(1,'fit',(50,0)),(2,'trace',(-66,8)),(2,'heat',(0,0)),(3,'hold',(0,0)),(4,'scan',None),(5,'pull',(0,0)),(5,'push',(0,0))):
+        for k,action,from_pt in ((0,'turn',(0,0)),(1,'drag',(-50,0)),(1,'fit',(50,0)),(2,'trace',(-66,8)),(2,'heat',(0,0)),(3,'paint',(0,0)),(4,'scan',None),(5,'pull',(0,0)),(5,'push',(0,0))):
             tap('[data-instrument="'+str(k)+'"]')
             tap('[data-motion="'+action+'"]')
             guard(desk)
@@ -91,7 +92,18 @@ with sync_playwright() as pw:
                 contact('End')
             elif action in ['drag','fit']:swipe(from_pt,(-from_pt[0],0))
             elif action=='trace':swipe(from_pt,(66,-6))
-            elif action in ['heat','hold']:
+            elif action=='paint':
+                contact('Start',(0,0))
+                p.wait_for_timeout(1450)
+                contact('End')
+                assert desk.locator('.bench').get_attribute('data-state')=='work'
+                swipe((-49,0),(49,0),450)
+                assert desk.locator('.bench').get_attribute('data-state')=='work'
+                snap('paint')
+                swipe((49,18),(-49,18),460)
+                if desk.locator('.bench').get_attribute('data-state')!='done':
+                    swipe((-48,-18),(49,-18),460)
+            elif action=='heat':
                 contact('Start',(2,2))
                 p.wait_for_timeout(1600)
                 contact('End')

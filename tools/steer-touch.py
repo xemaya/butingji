@@ -192,7 +192,10 @@ PLAY = """async ({hard,side,collect,retry}) => {
     const list=G.faults.filter(f=>!f.done);
     peak=Math.max(peak,list.length);
     if(G.time<30)first=Math.max(first,list.length);
-    if(!tray && h.giving)tray=l.rect(h.e.part);
+    if(h.giving){
+      const slot=l.rect(h.e.part.querySelector('.plate'));
+      if(!tray || slot.l<tray.l)tray=slot;
+    }
     if(G.sim.err>=.68)red+=G.time-time;
     time=G.time;
     if(!collect)return;
@@ -250,7 +253,10 @@ def play(page, w, side, hard=False):
     assert data['run']['win'] and data['made'] == 22 and data['progress'] == 1
     assert data['peak'] <= 3 and (hard or data['first'] == 1)
     assert data['turns'] and data['left'] and data['right']
-    assert data['tray']['l'] >= w - (85 if w >= 1000 else 66)
+    # 触点跟着夹爪伸出，检查送达位置和与海图、舵键间的间隔。
+    tray = data['tray']
+    assert .75 <= (tray['l']+tray['r'])/(2*w) <= .815, tray
+    assert tray['t'] > 55 and tray['r'] < w - 58, tray
     if config['retry']:
         assert data['attempt']['kept'] == (1 if hard else 2)
         if not hard:

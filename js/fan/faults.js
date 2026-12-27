@@ -39,7 +39,7 @@ export class Pump extends Part {
   gone(){super.gone();G.body.fill(1);}
 }
 export class Burn extends Part {
-  constructor(){super('jet','喷口起火',1.58,[{...CHILL,v:.46,h:'按住，灭火'}],{fire:1,cooling:.19});}
+  constructor(){super('jet','喷口起火',1.58,[{...CHILL,v:.46,h:'涂满火区，灭火'}],{fire:1,cooling:.19});}
   get sprayBoost(){return G.sim.ease?1.47:1;}
   upd(dt){
     super.upd(dt);if(this.done)return;

@@ -290,7 +290,7 @@ try:
                 p.reload(wait_until='domcontentloaded')
                 desk=waitMenu()
                 assert desk.evaluate('HOME.s.cur')==1
-                assert desk.locator('#casestrip b').text_content()=='02'
+                assert desk.locator('#desk').get_attribute('data-current')=='sub'
                 shot('after-detour')
                 print('Stage 6 detour did not skip the remaining story',flush=True)
                 desk.locator('.desk-play').tap()

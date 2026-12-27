@@ -61,7 +61,7 @@ with sync_playwright() as pw:
                 tap('[data-action="'+what+'"]')
                 snap(what)
                 if what=='options':
-                    for k in ['assist','buzz','sound','motion']:
+                    for k in ['assist','buzz','sound','music','motion']:
                         loc=home.locator('[data-action="toggle-'+k+'"]')
                         v=loc.get_attribute('aria-checked');click(loc)
                         assert v!=loc.get_attribute('aria-checked'), k

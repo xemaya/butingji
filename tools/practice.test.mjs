@@ -42,7 +42,7 @@ test('控制提示与高温、换边和放空互斥，暂停能指出下一件�
   assert.equal(crewAdvice('v8',{v:.48},true),'已降温');
   const h={log:{id:'v8'},grip:{},tool:-1,host:{need:()=>0},o:{tools:[{name:'冲击扳手'}]}},t={};
   assert.match(nextAction(h,{spots:[{t,top:true}],cards:[{t,text:'水管喷水'}]}),/冲击扳手.*水管喷水/);
-  assert.match(nextAction(h,{part:{name:'新件',held:false}}),/右上角/);
+  assert.match(nextAction(h,{part:{name:'新件',held:false}}),/助手递来的/);
 });
 test('实操练习沿用画圈和定时敲击，反转与过早敲击不能完成',()=>{
   const p=make(0,'turn');
@@ -62,8 +62,8 @@ test('取出与装回方向不同，焊割、加热、冷却各有手势',()=>{
     const p=make(tool,mode);
     p.down(-dx/2,0);p.pointer(dx/2,0);p.up();assert.ok(p.done,mode);
   }
-  for(const [tool,mode] of [[2,'heat'],[3,'hold']]){
-    const p=make(tool,mode);
+  {
+    const p=make(2,'heat');
     p.down(-42,0);step(p,12);p.up();const v=p.progress;
     step(p,25);assert.equal(p.progress,v);
     p.down(0,3);step(p,80);p.up();assert.ok(p.done);
@@ -77,4 +77,24 @@ test('探测停稳、吸和打，不按错方向给奖励',()=>{
     t.down(0,0);t.pointer(-90*mul,-48*mul);step(t,30);t.up();assert.equal(t.progress,0);
     t.down(-46*mul,-26*mul);t.pointer(46*mul,26*mul);step(t,30);t.up();assert.ok(t.done,mode);
   }
+});
+
+test('液氮只计新增覆盖。干按、轻微抖动与沿中线重复都无法完成，抬手能继续',()=>{
+  const t=make(3,'paint');
+  t.down(0,0);step(t,180);
+  for(let i=0;i<80;i++)t.pointer(i%3,0);
+  step(t,60);assert.equal(t.progress,0);
+  t.pointer(-51,0);t.pointer(51,0);t.up();
+  const part=t.progress;
+  assert.ok(part>.33&&part<.92);
+  t.down(51,0);t.pointer(-51,0);t.pointer(51,0);t.up();step(t,120);
+  assert.equal(t.progress,part);
+  t.down(46,19);t.pointer(-46,19);t.up();assert.ok(t.progress>part);
+  t.down(-46,-18);t.pointer(46,-18);t.up();assert.ok(t.done);
+});
+test('离开零件也能用相同的涂抹手势，低帧大步移动能扫出连续霜痕',()=>{
+  const t=make(3,'paint');
+  t.down(130,-15);
+  for(const [x,y]of [[-46,-18],[46,-18],[46,18],[-46,18],[-46,0],[46,0]])t.pointer(130+x,-15+y);
+  t.up();assert.ok(t.done);
 });

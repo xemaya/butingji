@@ -296,16 +296,20 @@ export function tip(bit) {
   const primary=need[0];
   if(!Number.isInteger(primary))return null;
   const part=!!f.want && G.got!==f.want;
-  const waiting=!bit && (!need.includes(chosen)||part);
+  // 允许额外补喷或强行拆卸，但切换提示必须指向新步骤的首选工具。
+  const waiting=!bit && (chosen!==primary||part);
   const tool=waiting ? primary : chosen;
   if(!G.hud.o.tools[tool])return null;
   const prefix=f.constructor.name+'/'+f.st+'/'+tool+'/';
   if(waiting){
     const text=part&&chosen===GR?'点助手递来的新件':
       (chosen<0?'选':'换')+G.hud.o.tools[tool].name;
-    return {key:prefix+'pick',tool,text,target:f,waiting:true,arm:null};
+    const arm=!part && need.includes(chosen) ? {t:f,...G.scr(f.a())} : null;
+    return {key:prefix+'pick',tool,text,target:f,waiting:true,arm};
   }
-  const h=f.hint();
+  let h=f.hint();
+  // 已停止强行操作、换回标准工具，但还没点工位时，use() 尚未更新 force。
+  if(!bit && h?.[0]!==chosen && f.steps?.[f.st]?.k===chosen) h=[chosen,f.steps[f.st].h];
   if(!h||!h[1])return null;
   const m=grip.mode;
   const text=h[1]==='↘' ? '向右下拉，吸走' : h[1]==='↖' ? '向左上推，打入' :

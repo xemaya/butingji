@@ -45,7 +45,7 @@ export function* mission() {
 
   G.mile = 3;
   // 三、漏的油流到最底下
-  { const f = yield* next('Flood'); if (f) G.whoosh(f.k), say('漏的油流到底下了！'); } yield H ? 3 : 6; if (yield* next('Valve')) say('气门粘住了！'); if (first('ice')) { yield 1.8; teach('ice', '来回涂冻，再敲三下。'); } yield H ? 3 : 7; yield* next('Wet', half(s.side)); yield* lull(4); yield within(25, clear()); yield 1.5;
+  { const f = yield* next('Flood'); if (f) G.whoosh(f.k), say('漏的油流到底下了！'); } yield H ? 3 : 6; if (yield* next('Valve')) say('气门粘住了！'); if (first('ice')) { yield 1.8; teach('ice', '涂满冻脆，再敲三下。'); } yield H ? 3 : 7; yield* next('Wet', half(s.side)); yield* lull(4); yield within(25, clear()); yield 1.5;
 
   G.mile = 4;
   // 四、找不出毛病：九个缸都好好的，还是掉

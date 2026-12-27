@@ -344,7 +344,7 @@ export class Hud {
     const top=this.hard?null:d.spots?.find(s=>s.top);
     const focus=t?.target || top?.t;
     const n=focus&&!G.t?[].concat(H.need(focus)):null;
-    const need=n&&!n.includes(this.tool)?n[0]:-1;
+    const need=n&&n[0]!==this.tool?n[0]:-1;
     const wk=n?focus.constructor.name+'/'+(focus.st||0)+'/'+n[0]:'';
     if(wk!==this.wk || this.whose!==focus){this.wk=wk;this.whose=focus;this.wt=0;}
     this.wt+=dt;
