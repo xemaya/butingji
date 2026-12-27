@@ -282,7 +282,15 @@ export const G={
       if(f.blind){G.hud.flash(XR,'ask');if(G.tool===XR)G.pick();}
       else if(!grip.t&&G.host.ready())G.aim(f);
     },
-    dial(){G.host.home();},
+    dial(x,y){
+      // 表下的两项和头像是同一套指令。点已选的档位不反转，也不中断另一只手的维修。
+      const h=G.hud;
+      if(!h.live()||h.calling||G.reveal||G.over||h.one)return;
+      if(y<27&&!h.les){if(!grip.t)G.host.home();return;}
+      const vent=x>=59;
+      if(h.les && (h.les.st===0)!==vent)return;
+      h.hold(vent);
+    },
     at(x,y){
       if(G.scanning)return true;
       if(G.airy){const f=G.find(x,y);if(f){G.hud.hit(f);return true;}}

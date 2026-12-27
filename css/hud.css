@@ -187,6 +187,10 @@
 .h-pal.dual-hot b,.h-pal.recommend b{background:#ff754c;color:#210f08}
 .h-pal.dual-hot .ring,.h-pal.recommend .ring{box-shadow:0 0 0 2px #ff8e5c}
 .hud .h-part:not(.empty):not(.off):active .plate{transform:scale(.95)}
+/* 横屏的中心是两侧安全区之间的中心。量好工具盘后镜头也会使用这个位置。 */
+.h-rail{left:var(--sl);right:var(--sr)}
+.hud[data-tight-controls] .h-pal .h-condition{display:none}
+.hud[data-tight-controls] .h-pal::after{left:-5px;right:-5px}
 @media(max-height:329px){.h-pal .h-condition{bottom:16px;font-size:11px}}
 @media(min-height:480px){
   .h-num.guided{height:68px;gap:6px}

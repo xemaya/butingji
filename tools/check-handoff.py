@@ -9,6 +9,7 @@ ap.add_argument('--base',default='http://127.0.0.1:8810')
 ap.add_argument('--ids',nargs='+',default='engine sub v8 tbm fan loco clock rocket'.split())
 ap.add_argument('--sizes',default='750x270,764x353,650x390,844x390,1360x800')
 ap.add_argument('--hands',default='RL')
+ap.add_argument('--inset',type=int,default=0,help='Simulate a cutout on the tested hand side, in CSS pixels')
 a=ap.parse_args()
 a.out.mkdir(parents=True,exist_ok=True)
 data=[]
@@ -50,10 +51,19 @@ with sync_playwright() as pw:
                 p.on('pageerror',lambda e:errors.append(str(e)))
                 p.on('response',lambda r:errors.append(str(r.status)+' '+r.url) if r.status>=400 else None)
                 name=id+'-'+size+'-'+hand
-                row={'id':id,'size':size,'hand':hand,'errors':errors}
+                sl,sr=(a.inset,0) if hand=='L' else (0,a.inset)
+                row={'id':id,'size':size,'hand':hand,'sl':sl,'sr':sr,'errors':errors}
                 try:
                     p.goto(a.base+'/'+id+'.html?phone#full-0',wait_until='domcontentloaded')
                     p.wait_for_function('window.JH?.G?.hud?.on && JH.G.state==="play"')
+                    if a.inset:
+                        p.evaluate("""async ([l,r])=>{
+                            const style=document.documentElement.style;
+                            style.setProperty('--sl',l+'px');
+                            style.setProperty('--sr',r+'px');
+                            await new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(f)));
+                            JH.G.hud.room();
+                        }""",[sl,sr])
                     p.evaluate("""side=>{("""+run+""")(side).then(x=>window.done=x).catch(e=>window.failed=String(e.stack));}""",1 if hand=='R' else -1)
                     p.wait_for_function('window.attention||window.done||window.failed',timeout=55000)
                     assert p.evaluate('!!window.attention'),p.evaluate('window.failed||window.done')
@@ -75,7 +85,7 @@ with sync_playwright() as pw:
                     if hand=='R' or size=='750x270':
                         p.screenshot(path=str(a.out/(name+'.png')))
                     assert sample['visible'] and sample['gap']>=14 and not sample['pauseMiss'] and not sample['overMap'],sample
-                    assert sample['x']>w*.83 and sample['y']<h*.50 and sample['right']<=w and sample['left']>=0,sample
+                    assert sample['x']>sl+(w-sl-sr)*.83 and sample['y']<h*.50 and sample['right']<=w-sr and sample['left']>=sl,sample
                     assert sample['near'],sample
                     p.touchscreen.tap(sample['x'],sample['top']-2 if hand=='L' else sample['y'])
                     row['picked']=p.evaluate("""()=>{

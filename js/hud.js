@@ -262,7 +262,7 @@ export class Hud {
         if(this.sayT<=0)this.say('没有亮圈，用探针找。');
       }
       if(d.hunt && !G.touch && this.scanning==null && this.sayT<=0) {
-        this.scanning=1;this.say(d.hunt.what==='rods'?'按住画圈，找弯杆。':'异常进窗后停稳。');
+        this.scanning=1;this.say(d.hunt.what==='rods'?'按住画圈，找弯杆。':'对准坏处，停住。');
       }
       if(!this.freePump) this.fogHint=false;
       else if(!this.fogHint && !G.touch && this.sayT<=0 && d.fog.at?.some(q=>q.v>.53)) {
@@ -347,6 +347,7 @@ export class Hud {
     const W = this.W = this.app.clientWidth, H = this.H = this.app.clientHeight, E = this.e; if (!W || !H) return; const d = this.dpr = Math.min(devicePixelRatio || 1, 2), w = Math.round(W * d), h = Math.round(H * d); if (this.ov.width !== w || this.ov.height !== h) { this.ov.width = w; this.ov.height = h; }
     const big = H >= 480 ? 1.6 : 1, [mw, mh] = this.o.mini, m = E.mini; m.style.width = mw * big + 'px'; m.style.height = mh * big + 'px'; const pw = Math.round(mw * big * d); if (m.width !== pw) { m.width = pw; m.height = Math.round(mh * big * d); }
     const R = e => { let l = 0, t = 0, n = e; while (n && n !== this.root) { l += n.offsetLeft; t += n.offsetTop; n = n.offsetParent; } return { l, t, r: l + e.offsetWidth, b: t + e.offsetHeight }; }, num = R(E.num), cards = R(E.cards), mini = R(m), pz = R(E.pz), rail = R(E.rail), eye = R(this.o.parts != null ? E.part : E.eye), act = R(this.P ? E.pal : E.act), tip = R(E.tip), short = H < 330, sink = parseFloat(getComputedStyle(E.rail).getPropertyValue('--sink')) || 0;
+    this.root.toggleAttribute('data-tight-controls',Math.min(rail.l-num.l,pz.r-rail.r)-(act.r-act.l)<72);
     const mate = { l: num.l, t: num.b + 8, r: num.l + (big > 1 ? 250 : 158), b: num.b + (big > 1 ? 170 : 122) }, solid = [num, cards, { ...mini, r: pz.r }, rail, eye, act, mate], top = Math.max(num.b, cards.b), l = Math.max(W * .2, short ? 200 : 0), b = { l, r: W - l, t: short ? cards.b + 8 : tip.t + 40, b: rail.t + sink - 6 }; b.x = (b.l + b.r) / 2; b.y = (b.t + b.b) / 2;
     const box = { W, H, solid, bite: b, open: { l: (this.P ? num.r - 20 : mate.r) + 8, r: Math.min(eye.l, W) - 8, t: top + 6, b: rail.t - 6 }, thumb: { x: W * .84, y: (mini.b + rail.t) / 2, r: clamp((rail.t - mini.b) / 2 - 16, 26, 44) } }, key = JSON.stringify(box, (k, v) => typeof v === 'number' ? Math.round(v) : v); if (key !== this.bk) { this.bk = key; this.box = { ...box, id: this.bn = (this.bn || 0) + 1 }; }
   }

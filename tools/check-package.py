@@ -156,7 +156,13 @@ try:
                     details.append(d)
                     if d.get('step')!=step or not d['fits'] or d['cue'] and step==0 or stage=='loco' and step and not d['cue']:
                         errors.append([stage,d])
-                    p.locator('.h-pal .ring').tap()
+                    if stage=='tbm':
+                        # The highlighted words directly under the dial are also real controls.
+                        dial=p.locator('.h-mini')
+                        box=dial.bounding_box()
+                        dial.tap(position={'x':box['width']*(29 if step else 89)/118,'y':box['height']*.75})
+                    else:
+                        p.locator('.h-pal .ring').tap()
                     p.evaluate('JH.frame(1/60,true)')
                 assert p.evaluate('!JH.G.hud.les && !JH.G.hud.e.pal.classList.contains("return-now")')
                 report.append({'id':stage,'steps':details})

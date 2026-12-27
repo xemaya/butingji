@@ -11,6 +11,20 @@ body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif
   --helm-w:132px; --helm-h:104px; --key-h:58px;
   --lan:56px;
 }
+/* 舵键总在左边，工具盘的居中位置要为它们留出至少 12px 的手指间隔。
+   屏幕可用宽度偏窄时只缩短工具盘空隙，图标的触控宽度保持不变。 */
+.clock-hud .h-rail{
+  --tray-width:calc(6*var(--w) + 29px);
+  left:max(var(--sl),calc(2*(var(--helm-x) + var(--helm-w) + 12px) + var(--tray-width) + var(--sr) - 100%));
+}
+@media(min-height:480px) and (min-width:940px){
+  .clock-hud .h-rail{--tray-width:calc(6*var(--w) + 48px)}
+}
+@media(min-height:480px) and (max-width:939px){
+  .clock-hud .h-rail{--w:58px;--h:60px;--i:43px;--up:-9px;--sink:34px;gap:3px;padding:7px}
+  .hud.clock-hud{--helm-w:136px;--helm-h:107px;--key-h:60px}
+  .clock-hud .h-tool b{font-size:14px}
+}
 .clock-hud.on .h-mini {pointer-events:none;cursor:default}
 .clock-hud .h-mini {
   left:var(--helm-x);right:auto;top:auto;
@@ -71,7 +85,9 @@ body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif
 @media(max-height:329px){
   .clock-hud {--helm-w:116px;--helm-h:91px;--key-h:48px;--helm-y:calc(10px + var(--sb)*.4);--lan:44px}
   .clock-hud .clock-helm svg{margin-bottom:1px;width:28px;height:20px}
-  .clock-hud.left .h-tip {left:var(--sl);right:var(--sr);top:calc(54px + var(--st));margin:auto}
+  /* 留出扳手与焊枪工作点上沿，短屏左手操作时也能看到完整的油封和铜圈。 */
+  .clock-hud.left .h-tip {left:var(--sl);right:var(--sr);top:calc(51px + var(--st));height:27px;margin:auto}
+  .clock-hud.left .h-tip img{height:21px;width:21px}
   .clock-hud .h-say,.clock-hud.left.tip .h-say{bottom:auto;max-width:160px;font-size:14px}
 }
 @media(min-height:480px){
