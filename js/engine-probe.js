@@ -18,14 +18,20 @@ export class Ring extends Xray {
   // 镜头：正对着看，圈上这一点刚好落在屏的正中
   shot() { const G = host.G, L = this.lay, d = G.h / 2 / TN / L.k, s = this.spot(), c = V(Math.cos(this.ph) * R, Math.sin(this.ph) * R, Z); return { at: c, d, sx: s.x, sy: s.y }; }
   upd(dt) {
+    this.aligned = false;
+    if (!this.held) this.edge = 0;
     const { G, A } = host, H = G.hud; if (this.found) { this.o = clamp(this.o + (this.shut ? -dt / .3 : dt / .2)); return false; }
     this.o = clamp(this.o + (this.held && !(this.deaf > 0) ? dt / .14 : -dt / .10));
     if (!this.on) { this.v = this.o = 0; this.still = 0; this.from = null; if (!G.hard && H.tool !== 4 && (this.ask -= dt) < 0 && host.quiet(4)) { this.ask = 9; this.asks = (this.asks || 0) + 1; this.asks < 3 && host.say(this.hint, 'alert'); H.flash(4, 'ask'); } return false; }
     this.tw += dt; if (!G.hard && this.tw > 12 && !this.told) { this.told = 1; host.say(this.hint2, 'alert'); }
     if (this.held) { const L = this.lay, x = H.p.x - L.X, y = L.Y - H.p.y; if (Math.hypot(x, y) > 9) this.go = Math.atan2(y, x); this.ph += cap(wrap(this.go - this.ph) * (1 - Math.exp(-dt * 14)), SPD * dt); } this.q = this.spot();
     if (this.deaf > 0) { this.deaf -= dt; this.v = 0; return false; } if (!this.held) { this.v = 0; this.from = null; this.still = 0; return false; } this.touched = 1;
-    const d = Math.abs(wrap(this.ph - th(this.k))) * R, m = d / HALF, sure = m < .86; this.v = this.loud(d); if ((this.nk -= dt) <= 0) { const v = this.v; this.nk = .5 - .375 * v; this.beat && this.beat(v); H.buzz(Math.round(5 + 23 * v)); }
-    if (this.no != null && Math.abs(wrap(this.no - this.ph)) < .30) { this.from = null; this.still = 0; return false; } this.no = null; if (this.tw > 24 && sure) return this.hit(); if(sure || m>=1.15)this.edge=0; if (!sure && m < 1.15) { this.edge=(this.edge||0)+dt; this.from = null; this.still = 0; return false; }
+    const d = Math.abs(wrap(this.ph - th(this.k))) * R, m = d / HALF; this.v = this.loud(d); if ((this.nk -= dt) <= 0) { const v = this.v; this.nk = .5 - .375 * v; this.beat && this.beat(v); H.buzz(Math.round(5 + 23 * v)); }
+    if (this.no != null && Math.abs(wrap(this.no - this.ph)) < .30) { this.from = null; this.edge = this.still = 0; return false; }
+    this.no = null;
+    const sure = this.track(m, .86, dt);
+    if (this.tw > 24 && sure) return this.hit();
+    if (this.edge) { this.from = null; this.still = 0; return false; }
     if (this.from == null || Math.abs(wrap(this.from - this.ph)) > STILL) { this.from = this.ph; this.still = 0; } else if ((this.still += dt) >= this.wait) { if (sure) return this.hit(); const a = this.ph; this.wrong(this.q); this.no = a; this.from = null; } return false;
   }
   draw(p) { if (!this.touched && !host.G.hard) { this.readout(p); const L = this.lay; p.ghost({ x: L.X, y: L.Y, r: L.r }, 'turn', 1); return; } super.draw(p); }

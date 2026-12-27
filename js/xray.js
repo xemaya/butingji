@@ -84,7 +84,20 @@ export class Xray {
   }
   // 壳子上现在切开的那一块：中心和半宽半高，像素。找到以后要接着修的，就一直开在坏处上，修好才合上
   get win() { if (this.found) { if (!this.keep || this.o < .02) return null; const s = host.G.scr(this.pos), w = Math.max(this.keep * s.k, 20); return { x: s.x, y: s.y, w: w * this.o, h: w * WIN.h / WIN.w * this.o }; } return this.q && this.o > .02 ? { x: this.q.x, y: this.q.y, w: this.w * this.o, h: this.h * this.o } : null; }
+  // 直线、曲面和星形推杆共用同一套仪表状态。停在正常件上的时间不能算进锁定。
+  track(m, limit, dt) {
+    this.aligned = m < limit;
+    this.edge = !this.aligned && m < 1.15 ? (this.edge || 0) + dt : 0;
+    if (!this.edge && this.lastAim !== this.aligned) {
+      this.lastAim = this.aligned;
+      this.from = null;
+      this.still = this.slip = this.hinted = 0;
+    }
+    return this.aligned;
+  }
   upd(dt) { // 返回真：刚刚找到
+    this.aligned = false;
+    if (!this.held) this.edge = 0;
     const G = host.G; if (this.found) { this.o = clamp(this.o + (this.shut ? -dt / .3 : dt / .2)); return false; }
     this.o = clamp(this.o + (this.held && !(this.deaf > 0) ? dt / .14 : -dt / .10));
     if (!this.on) { this.v = this.o = 0; this.q = this.from = null; this.still = 0; if (!G.hard && G.hud.tool !== XR && (this.ask -= dt) < 0 && host.quiet(4)) { this.ask = 9; this.asks = (this.asks || 0) + 1; this.hint && this.asks < 3 && host.say(this.hint, 'alert'); /* 话只说两遍，之后只闪工具 */ G.hud.flash(XR, 'ask'); } return false; }
@@ -92,10 +105,16 @@ export class Xray {
     if (this.deaf > 0) { this.deaf -= dt; this.v = 0; return false; } if (!this.held) { this.edge=0; this.v = 0; this.from = null; this.still = 0; return false; } this.touched = 1;
     const P = this.q, { m, out, d } = this.off(P, G.scr(this.pos)); this.v = out ? 0 : this.loud(d);
     if ((this.nk -= dt) <= 0) { const v = this.v; this.nk = lerp(.5, .125, v); this.beat && this.beat(v); G.hud.buzz(Math.round(5 + 23 * v)); } // 声音和震动是帮手，越近越响
-    if (out || this.no && D2(this.no, P.x, P.y) < 30) { this.from = null; this.still = 0; return false; } this.no = null; const sure = m < .91; if(sure || m>=1.15)this.edge=0; if (this.tw > PASS && sure) return this.hit(); if (!sure && m < 1.15) {
-      this.edge = (this.edge||0)+dt;
+    if (out || this.no && D2(this.no, P.x, P.y) < 30) {
+      this.from = null; this.edge = this.still = 0;
+      return false;
+    }
+    this.no = null;
+    const sure = this.track(m, .91, dt);
+    if (this.tw > PASS && sure) return this.hit();
+    if (this.edge) {
       if(this.edge>.42 && !this.edgeHint && !G.hard) {
-        this.edgeHint=true; G.hud.buzz(11);host.say('往屏幕中央移一点。','alert');
+        this.edgeHint=true; G.hud.buzz(11);host.say('把异常移到镜框中间。','alert');
       }
       if (this.from && (this.slip = (this.slip || 0) + dt) < SLIP) return false; this.from = null; this.still = 0; return false; } // 只在屏边露出一点：不算找到，也不算错
     if (this.from && D2(this.from, P.x, P.y) > STILL && (this.slip = (this.slip || 0) + dt) < SLIP) return false; const far = !this.from || D2(this.from, P.x, P.y) > STILL; this.slip = 0; if (far) { this.from = { ...P }; this.still = 0; this.hinted = 0; } else if ((this.still += dt) >= this.wait) { if (sure) return this.hit(); this.wrong(P); } return false;
@@ -108,7 +127,7 @@ export class Xray {
     const q=this.q||this.rest();
     const G=host.G;
     paintScope(p.g,q,this,G.now||0,G.hud.log.reduced,G.hard);
-    if(this.still>.12 && !this.hinted && !G.hard){
+    if(this.aligned && this.still>.12 && !this.hinted && !G.hard){
       this.hinted=1;
       if(!G.ui.told.hold)G.hud.buzz(9);
     }

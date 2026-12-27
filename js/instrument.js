@@ -116,15 +116,15 @@ export function makeProbe() {
   return root;
 }
 
-// 用镜框表达扫描和停留状态，窗口内保留实际剖面。只显示感应强弱，不标注故障位置。
+// 只有真正在锁定的异常能点亮黄色镜框。严苛档用中性的停留刻度，不提示对错。
 export function paintScope(g,q,scan,time,quiet,hard){
   if(!q)return;
   const w=scan.w,h=scan.h, ratio=w/(APERTURE.w/2), led=scan.v || 0;
   const live=scan.o>.3 && scan.deaf<=0;
-  const hold=scan.still>.09 && live;
+  const dwell=live && scan.still>.09;
+  const lock=dwell && !hard && scan.aligned;
   const danger=scan.deaf>0;
-  const color=danger?'#ff7951':hold?'#ffcc67':'#91e8f0';
-  const edge=(scan.edge||0)>.36 && !hard;
+  const color=danger?'#ff7951':lock?'#ffcc67':'#91e8f0';
   g.save();
   g.translate(q.x,q.y);
   g.beginPath();
@@ -172,10 +172,15 @@ export function paintScope(g,q,scan,time,quiet,hard){
       g.fillStyle=n>i?color:'#73848b88';
       g.fillRect(-a+r+i*k,h-9,k-1.35,3.3);
     }
-    if(!hard && (hold||edge)){
-      const text=edge?'居中':'停稳';
-      g.fillStyle='#071518e8';g.fillRect(a-r-25,h-16,27,13);
-      g.font='bold 10.5px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle=color;g.fillText(text,a-r-11,h-9);
+    if(!hard){
+      const text=lock?'停稳':scan.edge>0?(scan.edge>.22?'居中':''):
+        !scan.aligned && (scan.still>.16 || scan.no!=null)?'继续扫':'';
+      if(text){
+        const width=5+11*text.length, x=a-r-width+2;
+        g.fillStyle='#071518e8';g.fillRect(x,h-16,width,13);
+        g.font='bold 10.5px sans-serif';g.textAlign='center';g.textBaseline='middle';
+        g.fillStyle=color;g.fillText(text,x+width/2,h-9);
+      }
     }
   } else if(!hard) {
     g.fillStyle='#041219d9';g.fillRect(-w+11,h-19,2*w-22,15);
@@ -183,10 +188,10 @@ export function paintScope(g,q,scan,time,quiet,hard){
     g.fillText(danger?'重新扫描':scan.loop || scan.kind==='rods'?'按住画圈':'按住滑动',0,h-11);
   }
   g.restore();
-  if(hold){
+  if(lock || (hard && dwell)){
     const t=Math.min(1,scan.still/Math.max(.001,scan.wait));
     g.save();g.translate(q.x,q.y);
-    g.lineWidth=2.6;g.strokeStyle='#ffbc42';
+    g.lineWidth=2.6;g.strokeStyle=hard?'#91e8f0':'#ffbc42';
     g.lineCap='square';g.beginPath();
     const W=w+1,H=h+1;
     g.moveTo(-W,-H);
