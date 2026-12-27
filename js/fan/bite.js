@@ -9,6 +9,7 @@ const T = {
   Lock: [.81,.2,.42], Pump:[.86,.2,.42], Burn:[.84,.19,.44], Seal:[.79,.18,.43],
   Lip:[.81,.21,.42], Jam:[.82,.21,.42], Gate:[.84,.19,.43], Duct:[1.01,.13,.43],
   Line:[1.01,.13,.43], Impeller:[.90,.23,.43], Core:[.95,.18,.42], Weight:[.99,.16,.43],
+  Crust:[1.02,.24,.43], Ignite:[.86,.18,.43],
   Shot:[.78,.15,.42],
 };
 const row=f=>T[f.constructor.name]||T.Shot;
@@ -35,7 +36,12 @@ export const grip=new Grip({
   place:(f,x,y)=>{G.vp.x=x;G.vp.y=y;},
   lift:f=>G.lift(f),
   notch:()=>{G.hud.buzz(6);if(grip.mode==='pump')A.suck(grip.k);},
-  stroke:(f,k,dk)=>{if(G.held===f&&!f.done)f.stroke(k,dk);},
+  stroke:(f,k,dk)=>{
+    if(G.held!==f||f.done)return;
+    // 冻住、打滑时活塞退回去，不许先攒着。
+    if(G.rule.deny(f)){grip.k=grip.kw=Math.max(0,k-dk);return;}
+    f.stroke(k,dk);
+  },
 });
 
 // 手柄朝右下，套筒在枪身里转，冲击一下后坐一截。

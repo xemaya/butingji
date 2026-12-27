@@ -267,7 +267,7 @@ export class Show {
   // 清理预览的镜头、外景、材质与虚化。进入正式操作时不会继承演出的灯光。
   leave(){
     if(!this.entered)return;
-    this.entered=false;
+    this.entered=this.solo=false;this.now='';this.s=null;
     const {G,post:p,defaults:d}=this;
     this.stage.hide(G);G.model.dec.visible=true;
     U.uFilm.value.set(0,0,0);U.uKy.value=1;U.uAr.value.w=0;U.uAc.value.setRGB(.62,.86,1);
@@ -288,7 +288,7 @@ export class Show {
     U.uFilm.value.set(1,-.8+3.27*Math.sin(t*.475),.34);
   }
   grade(){
-    const {G,post:p,K}=this,u=p.u,s=this.active?this.s:null;
+    const {G,post:p,K}=this,u=p.u,s=this.active||this.solo?this.s:null;
     this.entered=true;
     this.stage.frame(G,s);
     if(!s)U.uT.value.set(.307,.663+.035*Math.sin(G.now*.77),.422);
@@ -322,6 +322,16 @@ export class Show {
     n.valve1.rotation.z=.99*sm(10.57,13.19,t);
     n.valve2.rotation.z=-.69*sm(16.6,19.,t)+.65*sm(34.,37.,t)-.927*sm(42.77,44.72,t);
     n.needle.rotation.z=1.62-2.54*sm(9.81,14.73,t)+.053*Math.sin(t*13.)*s.flame;
+  }
+  // 正在玩的一场借一个外景镜头：不进演示，只摆镜头、外景和火。q 是 { name, t }，t 是这个镜头演到第几秒
+  shot(q,dt){
+    const R=REEL.find(r=>r.name===q.name),{G}=this,m=G.m,cut=this.now!==q.name;
+    const s=this.s=empty(),t=Math.min(q.t,R.d);
+    this.solo=true;this.now=q.name;this.i=-1;this.t=q.t;this.lt=t;this.shade=0;
+    R.f(t/R.d,s,t,{hit:()=>false,G});
+    m.flame=cut?s.flame:damp(m.flame,s.flame,s.flame>m.flame?17.1:7.6,dt);
+    G.lamp=s.lamp;U.uKy.value=s.sun;U.uFilm.value.set(1,s.sweep,s.warm);
+    this.expose(s,dt);
   }
   labels(){
     if(!this.active)return;

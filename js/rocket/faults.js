@@ -62,15 +62,15 @@ export class Tube extends Fault { // 冷却管断了：拔掉旧的，接过新�
 // ================= 藏在里面的两处：先探，再打开 =================
 const found = (f, t) => { f.blind = 0; f.view = 'all'; f.t = 1; f.next(qt(f.x.tw, t)); G.mark(); G.view = 'all'; G.aim(f); };
 export class Pump extends Fault { // 泵里断了一片叶子，外面那圈看不出来。泵在屏幕上小，绕圈找拇指会压住屏，所以当一块面来找；再切开泵壳，夹出半片
-  constructor(k) {
-    const o = xyz(L.pumps[k]), i = Math.floor(Math.random() * 8), a = i / 8 * TAU, u = V(Math.cos(a), Math.sin(a), 0), v = V(-u.y, u.x, 0), at = (r, s) => o.clone().addScaledVector(u, r).addScaledVector(v, s).add(V(0, 0, .04));
+  constructor(k, i = Math.floor(Math.random() * 8)) {
+    const o = xyz(L.pumps[k]), a = i / 8 * TAU, u = V(Math.cos(a), Math.sin(a), 0), v = V(-u.y, u.x, 0), at = (r, s) => o.clone().addScaledVector(u, r).addScaledVector(v, s).add(V(0, 0, .04));
     super({ z: k, ang: a, blind: 1, view: 'pump' + k, w: 2.2, label: `${L.pname[k]}在抖`, pos: at(BL.R, 0), steps: [{ k: XR, m: 'scan', h: '' }, { k: TO, m: 'trace', v: 15, h: '顺着虚线切开' }, { k: GR, m: 'pull', d: 84, way: u.x < -.2 && Math.abs(u.x) > .5 ? Math.PI : 0, h: '夹出来' }] });
     this.cutline([-.15, -.075, 0, .075, .15].map(s => at(Math.sqrt((BL.R + .11) ** 2 - s * s * .6), s)), .0125);
     this.x = new Xray(this, { view: this.view, kind: 'pump', a: o.clone().add(V(-BL.R, BL.R, 0)), b: o.clone().add(V(BL.R, BL.R, 0)), c: o.clone().add(V(-BL.R, -BL.R, 0)), pos: this.pos, half: .30, keep: .24, hint: '拿X光探针，在泵上找一找。', hint2: '找只剩半截的那一片。', beat: v => { A.tn(70 + 40 * v, .10, .10 + .55 * v, 'sawtooth', 48, 0, 0, 1); A.nz(.04, 900, 2, .1 + .3 * v); } });
   }
   fx(e) { e.pump = TUNE.pump; } born() { A.burst(); G.jolt(.8); } a() { return this.st === 1 ? this.at(this.i) : this.pos.clone(); }
   put(p) { if (this.st < 2) return; const b = G.body.bits.half; b.visible = true; b.position.copy(p || this.pos); b.rotation.z = this.ang + 1.1; }
-  left(i) { if (i === 1) { this.x.shut = 1; G.body.bits.flap(this, 1); this.st = 2; this.put(null); this.st = 1; A.pull(); A.nz(.8, 3000, .7, .5, 900); G.fx.steam(this.pos, 14, { s1: .5, a: .3 }); } if (i === 2) A.clink(); } gone() { this.x.shut = 1; G.body.bits.flap(this, 0); if (G.state !== 'play' || !this.done) { G.body.bits.half.visible = false; return; } G.reveal('half'); }
+  left(i) { if (i === 1) { this.x.shut = 1; G.body.bits.flap(this, 1); this.st = 2; this.put(null); this.st = 1; A.pull(); A.nz(.8, 3000, .7, .5, 900); G.fx.steam(this.pos, 14, { s1: .5, a: .3 }); } if (i === 2) A.clink(); } gone() { this.x.shut = 1; G.body.bits.flap(this, 0); G.body.bits.half.visible = false; }
   jet() { return this.st === 2 ? { p: this.pos.clone(), n: V(Math.cos(this.ang) * .5, Math.sin(this.ang) * .5, .8).normalize(), q: .6 } : null; }
   upd(dt) { if (this.x.upd(dt)) found(this, [6, 10, 16]); if (this.done) { this.t += dt; if (this.x.o <= 0) this.dead = true; return; } super.upd(dt); }
 }
@@ -83,10 +83,9 @@ export class Clog extends Fault { // 冷却管里冻着一整块冰，外面一�
 // ================= 最险的一段：半片叶子卡在点火口，关了火才能拿 =================
 export class Port extends Fault {
   constructor() { super({ blind: 1, boss: 1, w: 5, label: '火偏了', pos: xyz(L.jet), steps: [{ k: LN, m:'paint', v: .5, h: '涂满，冻脆' }, { k: IW, m: 'tap', n: 3, h: '敲碎' }, { k: GR, m: 'pull', d: 88, way: 0, h: '夹出来' }, { k: TO, m: 'hold', v: .60, fire: 1, h: '伸进去，按住' }] }); }
-  open() { this.blind = 0; this.t = 1; this.label = '火灭了'; this.steps[0] = { ...this.steps[0], v: 1 / G.sim.frost }; const b = G.body.bits.port; Object.assign(b, { open: 1, frost: 0, hit: 0, ring: 1, glow: 1, fire: 0 }); A.pull(); A.clang(.5); }
   fx() { } on(n) { const b = G.body.bits.port; if (!this.st) { b.frost = this.p; if (Math.random() < .08) A.crackle(); } else if (this.st === 1) { b.hit = n; A.hit ? A.hit(n) : A.shatter(); G.fx.spark(this.pos, 10, 2, [2.4, 3.4, 4.2]); G.shake = 4; } else if (this.st === 3) { b.fire = this.p; A.hiss(this.p); } }
-  put(p) { if (this.st !== 2) return; const r = G.body.bits.ring; r.visible = true; r.position.copy(p || this.pos.clone().add(V(0, 0, -.03))); } left(i) { const b = G.body.bits.port; if (!i) A.ice(); if (i === 1) { A.shatter(); b.hit = 3; this.st = 2; this.put(null); this.st = 1; } if (i === 2) { b.ring = 0; G.reveal('ring'); } }
-  gone() { const b = G.body.bits.port; if (G.state !== 'play' || !this.done) { b.open = 0; return; } b.open = 0; G.relight(); }
+  left(i) { const b = G.body.bits.port; if (!i) A.ice(); if (i === 1) { A.shatter(); b.hit = 3; } if (i === 2) b.ring = 0; }
+  gone() { G.body.bits.port.open = 0; }
 }
 
 // 液氮枪压红的：不算一处坏，不出牌子。拿着液氮枪点哪一段红的，就压哪一段

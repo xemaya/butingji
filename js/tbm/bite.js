@@ -9,6 +9,7 @@ const T = {
   Ram:[.81,.19,.43], Gate:[.85,.22,.42], Oil:[.85,.19,.42], Plate:[.91,.22,.45],
   Joint:[.84,.19,.42], Clay:[.88,.24,.44], Head:[.88,.23,.46], Seam:[1.00,.13,.43],
   Nail:[.78,.17,.40], Core:[.81,.18,.40], Shot:[.77,.15,.42],
+  JackNut:[.92,.21,.43], JackOil:[.92,.2,.42], JackPin:[.98,.22,.45], JackCrack:[1.02,.13,.43], Latch:[.95,.22,.43],
 };
 const row=f=>T[f.constructor.name]||T.Shot;
 const TN=Math.tan(18*Math.PI/180);

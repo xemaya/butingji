@@ -8,7 +8,7 @@ import { Sim as Rocket, blank as cleanRocket } from '../js/rocket/sim.js';
 import { Sim as Clock } from '../js/clock/sim.js';
 import { Sim as Boat, blank as cleanBoat, CREW } from '../js/sub/sim.js';
 
-test('故事、同一套工具、八个离线入口和铜圈逐个对应',()=>{
+test('故事、同一套工具、八个离线入口和纪念章逐个对应',()=>{
   assert.deepEqual(MACHINES.map(x=>x.id),Object.keys(CHAPTERS));
   assert.equal(MACHINES.length,8);
   for(const m of MACHINES){
@@ -75,4 +75,16 @@ test('主阀开盖后，开门有水压，关门有空气成本，合适时机�
  const open=door(false),closed=door(true),brief=door(true,true);
  assert.ok(open.lv[CREW]>closed.lv[CREW]);
  assert.ok(closed.air>.65 && brief.air<closed.air && open.air<brief.air);
+});
+test('满载机车持续漏汽会失去牵引力，堵住后停止恶化但不返还距离',async()=>{
+  const {Sim}=await import('../js/loco/sim.js');
+  const s=new Sim(false,4);
+  s.enter(1);
+  const advance=(duration,leak)=>{for(let i=0;i<duration*60;i++)s.step(1/60,leak?1.65:0,leak);};
+  advance(9,.018);assert.equal(s.steamLoss,0);
+  const traction=s.traction;
+  advance(18,.018);assert.ok(s.steamLoss>.7 && s.traction<traction);
+  const before=s.v;
+  advance(1,0);assert.equal(s.steamLoss,0);assert.ok(s.v<=before);
+  advance(115,.018);assert.equal(s.v,0);
 });

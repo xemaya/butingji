@@ -1,5 +1,6 @@
 // 从船尾往前看，右为正。船位只由左右键改变，松手以后继续沿纵轴前进。
 // 前方海图、当前横向偏差、舵灯和擦礁判定都读取同一条航道。
+import { Passage } from './passage.js';
 export const START = 530;
 export const WARN = 0.68;
 const limit = (x, a = -1, b = 1) => Math.max(a, Math.min(b, x));
@@ -31,12 +32,13 @@ function course(seed, hard) {
   };
 }
 export class Sim {
-  constructor(hard = false, seed = 1) {
+  constructor(hard = false, seed = 1, part = 0) {
     this.hard = hard;
     this.seed = seed;
     this.route = course(seed, hard);
-    this.v = START;
-    this.low = START;
+    this.nav = new Passage(part, hard);
+    this.capacity = [START, 238, 281, 286, START][part] ?? START;
+    this.v = this.low = this.capacity;
     this.rate = this.clock = this.turn = 0;
     this.travel = this.startZ = 0;
     this.x = MIX;
@@ -50,7 +52,7 @@ export class Sim {
     this.rebound = this.panic = this.good = this.misses = 0;
     this.steers = this.correct = this.rescued = 0;
     this.shelf = this.gate = this.scuffs = this.rub = 0;
-    this.goal = START;
+    this.goal = this.capacity;
     this.lastMiss = -9;
     this.rattle = false;
   }
@@ -63,18 +65,26 @@ export class Sim {
   get assisted() {
     return (this.dir && this.dir * this.delta < 0) || this.trim > 0.15;
   }
+  get tapWindow() {
+    return (this.hard ? .106 : .166) + (this.assisted ? .045 : 0);
+  }
   channel(z) {
     if (this.clear) return this.x;
     if (this.lesson === 1) return -MIX;
     if (this.lesson === 2) return MIX * (2 * smooth(limit((z - this.bend) / 1.75, 0, 1)) - 1);
-    return limit(this.route(z - this.startZ) - this.current, -1.43, 1.43);
+    // 短篇在外礁起航，头十几秒学会操舵后就进入连续弯道。
+    const leg = z - this.startZ;
+    const ahead = this.nav.short ? leg + Math.max(0, leg-13)*.43 : leg;
+    return limit(this.nav.center(this.route(ahead) - this.current, z, this.travel), -1.43, 1.43);
   }
   locate() {
     this.center = this.channel(this.travel);
     this.delta = limit((this.x - this.center) / this.radius);
     // 灯在进入安全带后才熄灭，避开边界每帧反复闪烁。
     if (this.err <= 0.145 || this.guide * this.delta >= 0) this.guide = 0;
-    if (this.err >= (this.lesson ? 0.18 : 0.5)) this.guide = -Math.sign(this.delta);
+    this.nav.align(this.x,this.center);
+    const line = this.nav.gate ? this.nav.gate.width * .80 / this.radius : this.lesson ? .18 : .5;
+    if (this.err >= line) this.guide = -Math.sign(this.delta);
   }
   teach() {
     this.rate = 0;
@@ -123,6 +133,7 @@ export class Sim {
   }
   advance(dt, skew) {
     this.travel += dt;
+    this.nav.advance(dt);
     if (this.dir) {
       this.lock += dt;
       this.x = limit(this.x + this.dir * dt * (this.hard ? 1.1 : 0.97), -1.6, 1.6);
@@ -131,7 +142,9 @@ export class Sim {
     const drift = limit(this.gust, -dt * 0.48, dt * 0.48);
     this.gust -= drift;
     this.current = limit(this.current + drift + dt * (skew * (this.trim > 0 ? 0.24 : 0.63) - this.current * 0.18));
-    this.radius = this.lesson ? 1.11 : this.hard ? 0.87 : 1.11 - 0.19 * limit((this.clock - 30) / 55, 0, 1);
+    this.radius = this.lesson ? 1.11 : this.nav.short
+      ? (this.hard ? .9 : 1.11) - (this.hard ? .22 : .37)*limit((this.clock - 12)/26,0,1)
+      : this.hard ? .87 : 1.11 - .19 * limit((this.clock-30)/55,0,1);
     this.locate();
     this.turn += dt * this.pace;
   }
@@ -140,7 +153,8 @@ export class Sim {
     this.shelf = 6;
   }
   recover(m) {
-    this.rebound += m;
+    // 已经擦到礁边时先救航向，修理只能暂时缓解钟的负载。
+    this.rebound += this.nav.short && this.err > WARN ? m * .26 : m;
   }
   step(dt, faults, rush = 1, frozen = false) {
     if (this.v <= 0) {
@@ -165,6 +179,7 @@ export class Sim {
       return;
     }
     this.clock += dt;
+    this.nav.escort(dt,this);
     this.wave = Math.max(0, this.wave - dt * 0.52);
     this.trim = Math.max(0, this.trim - dt);
     this.reward = Math.max(0, this.reward - dt);
@@ -181,7 +196,9 @@ export class Sim {
       this.v = Math.max(0, this.v - (this.hard ? 26 : 18));
       this.wave = 1;
     }
-    const c = (0.65 + damage * 0.61 + lean * lean * 2.81 + scrape) * (this.hard ? 1.61 : 1) * rush;
+    const convoy = this.nav.fleet && this.nav.fleet.ships < 3 ? 1.42 : 0;
+    const water = (this.nav.flood?.level || 0)*2.25;
+    const c = (0.65 + convoy + water + damage * 0.61 + lean * lean * 2.81 + scrape) * (this.hard ? 1.61 : 1) * rush;
     const gain = Math.min(24 * dt, this.rebound);
     this.rebound -= gain;
     const old = this.v;
@@ -192,7 +209,7 @@ export class Sim {
     const reef = this.shelf > 0 ? Math.max(0, old - this.goal) * 0.245 : 0;
     this.shelf = Math.max(0, this.shelf - dt);
     this.gate += reef * dt;
-    this.v = limit(old + gain - (c + reef) * dt, 0, START);
+    this.v = limit(old + gain - (c + reef) * dt, 0, this.capacity);
     this.rate = dt > 0 ? (this.v - old) / dt : 0;
     this.rescued += Math.max(0, this.v - old);
     this.low = Math.min(this.v, this.low);
@@ -201,7 +218,7 @@ export class Sim {
     // 修得越准，横浪越缓，船距越大。修钟本身不横移船。
     if (q >= 3) {
       this.gust *= 0.7;
-      this.recover((q === 4 ? 6.4 : 3.25) + (this.v < START * 0.5 ? 2.4 : 0));
+      this.recover((q === 4 ? 6.4 : 3.25) + (this.v < this.capacity * 0.5 ? 2.4 : 0));
     }
   }
   error() {
@@ -215,8 +232,7 @@ export class Sim {
   }
   tap(error, first = true, retryLast = false) {
     const e = Math.abs(error);
-    const window = (this.hard ? 0.106 : 0.166) + (this.assisted ? 0.045 : 0);
-    if (e > window) {
+    if (e > this.tapWindow) {
       // 标准最后一次合圈再错只影响评级，船仍在前进，无额外连错扣距。
       if (retryLast && !this.hard) this.misses++;
       else this.error();

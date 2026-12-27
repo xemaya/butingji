@@ -44,6 +44,10 @@ oC=vec4(q*a,a*(1.-add));}` });
     for (let i = 0; i < n / 4; i++) { const a = rnd(TAU), q = rnd(.4, 1) * r; this.add({ x: p.x + Math.cos(a) * q, y: p.y + Math.sin(a) * q, z: p.z + .5, vx: Math.cos(a) * rnd(.5, 1.6), vy: Math.sin(a) * rnd(.5, 1.6) + .5, vz: rnd(.1, .8), s0: r * .25, s1: r * rnd(.7, 1.2), life: rnd(.7, 1.6), dr: 1.8, c: [.55, .85, .92], a: .34, li: 1 }); }
   }
   bubbles(p, n = 6, k = 1, c = this.at(p)) { for (let i = 0; i < n; i++) this.add({ ty: 3, x: p.x + rnd(-.05, .05) * k, y: p.y + rnd(-.03, .03), z: p.z + rnd(0, .08), vx: rnd(-.25, .25) * k, vy: rnd(.35, .9), vz: rnd(-.1, .2) * k, s0: rnd(.005, .016), s1: rnd(.009, .022), life: rnd(.6, 1.5), c: [.9, 1.5, 1.6], a: .6, dr: .5, li: 1, k: c, bu: 1 }); }
+  vent(j, dt, q) { // 从漏口往船外喷：一大串气泡跟着水柱走，再往上飘
+    for (let i = Math.floor(90 * q * dt + Math.random()); i--;) { const v = rnd(1.4, 4.4), s = .22; this.add({ ty: 3, x: j.p.x + rnd(-.05, .05), y: j.p.y + rnd(-.05, .05), z: j.p.z + rnd(-.05, .08), vx: (j.n.x + rnd(-s, s)) * v, vy: (j.n.y + rnd(-s, s)) * v, vz: rnd(-.2, .4), g: -2.2, dr: 1.9, s0: rnd(.010, .030), s1: rnd(.018, .050), life: rnd(.6, 1.5), c: [1.1, 1.6, 1.7], a: .7, li: 1 }); }
+    if (Math.random() < 14 * q * dt) this.add({ x: j.p.x + j.n.x * .3, y: j.p.y + j.n.y * .3, z: j.p.z, vx: j.n.x * 1.6, vy: j.n.y * 1.6, vz: .1, s0: .10, s1: rnd(.35, .6), life: rnd(.5, .9), dr: 1.6, c: [.65, .95, 1], a: .30, li: 1 });
+  }
   // 水柱带起的飞沫、雾、气泡；落点在水面就溅，在玻璃就散
   jet(j, dt, e, sy) {
     if (!e || e.q < .03) return; const k = e.k, q = Math.min(1.6, e.q), un = j.p.y < sy, go = r => { const x = r * dt; return (x | 0) + (Math.random() < x % 1); }; if (un) { this.bubbles(V(j.p.x + j.n.x * rnd(.6), j.p.y + j.n.y * rnd(.4), j.p.z + j.n.z * rnd(.5)), go(46 * q), 1.6, k); return; }

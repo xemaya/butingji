@@ -9,3 +9,6 @@ body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif
 /* 关门后闷度环照常报险，“开门”操作仍为青色。 */
 .hud .h-pal.on.thin-air{--c:var(--red)}
 .hud .h-pal.on.thin-air .ring{box-shadow:0 0 0 3px #101816,0 0 16px #ff58398c}
+/* 门开着就是在换气：闷度环照常报，键上“关门”两个字不发红、不跳，免得像在催关门。 */
+.hud .h-pal.hot:not(.on) .ring{animation:none}
+.hud .h-pal.hot:not(.on) b{background:var(--bone);color:var(--ink)}

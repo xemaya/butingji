@@ -41,7 +41,11 @@ test('保留旧成绩，容忍损坏的局部记录，严格区分成就累计�
   assert.equal(achievements([]).some(x=>x.done),false);
   assert.equal(achievements(Object.keys(CHAPTERS).map(()=>({h:{rank:'S'}}))).at(-1).done,true);
 });
-test('八关线索按章顺序拼合',()=>assert.equal(Object.values(CHAPTERS).map(x=>x.code).join(''),'TAKEOVER'));
+test('八个故事角色、头像、纪念章彼此独立',()=>{
+  const list=Object.values(CHAPTERS);
+  assert.equal(list.length,8);
+  for (const k of ['name','face','code','title'])assert.equal(new Set(list.map(x=>x[k])).size,8);
+});
 
 test('多步故障的换手奖励只在完成时结算，最后一步超窗失去连修',()=>{
   const r=new Shift(),f={};
@@ -63,4 +67,12 @@ test('查看或跳玩后段不能覆盖故事进度，全部完成后才回到�
   list.forEach(r=>{r.n={rank:'A'};});
   assert.equal(storyTarget(list,'rocket'),7);
   assert.equal(storyTarget(list,'old'),0);
+});
+test('末帧掉速能进入曲线，采样间短暂低谷不会丢失',()=>{
+  const d=new Shift();
+  d.tick(.05,{main:44},false);d.tick(.05,{main:11},false);d.tick(.05,{main:42},false);
+  assert.equal(d.minimum,11);
+  d.closeMeter(0);
+  assert.equal(d.minimum,0);
+  assert.equal(d.series.at(-1),0);
 });

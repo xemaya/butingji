@@ -3,7 +3,8 @@ import { THREE as T, TAU, V, box, cyl, at, mg, mesh, grp, lathe, hole, ext, gear
 import { L } from './layout.js';
 import { Seams } from '../chain.js';
 import { shell, inner, plate } from '../xray.js';
-import { makeRing } from '../ring.js';
+import { makeRing, CROW } from '../ring.js';
+import { flashAt } from './passage.js';
 
 const { cos, sin, PI } = Math;
 const gold = 0xffca74,
@@ -59,6 +60,22 @@ function painting(sz, fill) {
   p.scale(sz / 1024, sz / 1024);
   fill(p);
   return cvTex(c, 1, true);
+}
+// 同一枚鸦印和泊位号出现在假浮标的封铅与机芯内的干扰箍上。
+const BERTH='17';
+function sealFace() {
+  const map = painting(256, g => {
+    const ink = g.createLinearGradient(40,0,960,1024);
+    ink.addColorStop(0,'#819ea8'); ink.addColorStop(.46,'#edf2df'); ink.addColorStop(1,'#8399a0');
+    g.fillStyle=ink; g.fillRect(0,0,1024,1024);
+    g.strokeStyle='#32424c'; g.lineWidth=14;
+    g.beginPath(); g.arc(512,512,478,0,TAU); g.stroke();
+    g.fillStyle='#172c38';
+    g.save(); g.translate(274,109); g.scale(3.94,3.94); g.fill(new Path2D(CROW)); g.restore();
+    g.textAlign='center'; g.textBaseline='middle'; g.font='900 412px Georgia,serif';
+    g.fillText(BERTH,512,703);
+  });
+  return new T.MeshStandardMaterial({map, metalness:.36, roughness:.54});
 }
 function dialMap(small) {
   return painting(small ? 512 : 1024, c => {
@@ -392,6 +409,15 @@ export class Body {
       bronze
     );
     this.Catch.visible = false;
+    // 假浮标上的封铅。铅片跟随卡钩本体移动，脱钩后两者一起从镜头中取走。
+    const seal = this.seal = grp();
+    this.Catch.add(seal);
+    seal.position.z=.088;
+    add(mg([circle(.16,.035),tor(.149,.012,.013)]), steel, seal);
+    add(at(new T.CircleGeometry(.142,48),0,0,.021), sealFace(), seal);
+    this.receipt = seal.clone();
+    root.add(this.receipt);
+    seal.visible = this.receipt.visible = false;
     const cannon = grp();
     cannon.position.set(0, 0, 0.85);
     face.add(cannon);
@@ -521,7 +547,7 @@ export class Body {
       add(circle(0.05, 0.07, 0.07, 18), cherry, arm);
       return arm;
     });
-    this.Ring = makeRing('E', 0.153);
+    this.Ring = makeRing(BERTH, 0.153);
     inside.add(this.Ring);
     this.award = this.Ring.clone();
     root.add(this.award);
@@ -612,7 +638,7 @@ export class Body {
       o.material.emissive.set(0);
       o.visible = !['Dust', 'Block'].includes(key);
     }
-    this.inside.visible = this.award.visible = this.spill.visible = this.Catch.visible = false;
+    this.inside.visible = this.award.visible = this.spill.visible = this.Catch.visible = this.seal.visible = this.receipt.visible = false;
     this.seams.clear();
     this.oil(1);
   }
@@ -635,9 +661,11 @@ export class Body {
     this.coil.rotation.z = -u * 0.14 - (G.wind || 0) * TAU;
     this.seconds.rotation.z = -(0.227 + step / 120) * TAU;
     this.needle.rotation.z = -clamp(r.delta || 0, -1, 1) * 2.64;
-    const pulse = Math.pow(Math.abs(cos(phase)), 16);
+    const signal = r.nav.light ? flashAt(u) : null;
+    const pulse = signal ? Math.pow(Math.max(0, 1 - Math.abs(signal.late) / (r.pace * r.tapWindow)), .71)
+      : Math.pow(Math.abs(cos(phase)),16);
     for (const [i, lamp] of this.pulses.entries()) {
-      const lit = (i === 0 ? cos(phase) > 0 : cos(phase) < 0) && !G.silent;
+      const lit = (signal ? i===signal.slot : i === 0 ? cos(phase) > 0 : cos(phase) < 0) && !G.silent;
       lamp.material.emissive.setRGB(...(i ? [0.34, 1.38, 1.66] : [1.83, 0.74, 0.17])).multiplyScalar(lit ? pulse : 0);
       lamp.scale.setScalar(lit ? 1 + pulse * 0.55 : 1);
     }

@@ -5,7 +5,9 @@ import { TO, LN, XR, PU } from './tools.js';
 import { S as A } from './audio.js';
 import { L, phase } from './layout.js';
 import { Sim, START, RED } from './sim.js';
-import { mission, COUNT } from './mission.js';
+import { mission, plan } from './mission.js';
+import { episode } from '../episode.js';
+import { cue } from './cue.js';
 import { grip, size, close, flat, PUMP } from './bite.js';
 const TN=Math.tan(18*Math.PI/180);
 const PORT=V(...L.port);
@@ -18,9 +20,14 @@ export const G={
   get scanning(){return this.tool===XR&&this.scan&&!this.cur;},
   get over(){return this.state!=='play';},
   get offer(){return offer();},
-  get port(){return !this.cur&&!this.scan&&!this.reveal&&!this.leave&&!this.sim.breakout;},
+  get port(){return !this.cur&&!this.scan&&!this.leave&&!this.sim.breakout;},
   get air(){return this.fog.air;},
   get airy(){return !this.scanning&&this.fog.ready();},
+  // 界面可选：这三样没有话说时是 undefined，界面照旧。
+  get objective(){return this.over?undefined:this.rule?.goal;},
+  get progress(){return this.over?undefined:this.rule?.part;},
+  get advice(){return this.over?undefined:this.rule?.advice;},
+  get why(){return this.state==='lost'?this.rule.why:undefined;},
   get fz(){return this.hud.touch?1.3:1;},
   pace(){return this.sim.rpm;},
   scr(v){
@@ -51,7 +58,7 @@ export const G={
       return this.fit({l:this.w*.19,r:this.w*.81,t:top,b:top+(bot-top)*.68},
         V(.27,L.railY,L.railZ),2.98,.636,V(0,.034,1));
     }
-    if(this.sim.index&&!this.reveal){
+    if(this.sim.index){
       const top=this.hud.box.solid[1].b,bot=this.hud.box.solid[3].t;
       return this.fit({l:this.w*.13,r:this.w*.80,t:top-7,b:bot},V(L.slotX,0,.25),2.96,1.984,V(-1,.03,.22));
     }
@@ -73,30 +80,31 @@ export const G={
     const k=sm(0,1,this.ct),s=this.now_={at:a.at.clone().lerp(T.at,k),n:a.n.clone().lerp(T.n,k)};
     for(const q of ['d','x','y'])s[q]=lerp(a[q],T[q],k);
     // 失衡抖动只传到远景，咬住后手上这处始终静止。
-    if(!this.cur&&!this.scanning&&!this.reveal&&!this.leave&&!this.over){
+    if(!this.cur&&!this.scanning&&!this.leave&&!this.over){
       const a=(this.sim.rattle+this.sim.surge*.57)*Math.sin(this.turn*TAU);
       s.at.y+=a*.025;s.at.z+=.013*a*Math.cos(this.turn*TAU);
     }
     this.dist=s.d;this.near=lerp(this.near||0,this.cur?1:0,1-Math.exp(-dt*11));
     if(Math.abs(this.near-Number(!!this.cur))<.002)this.near=Number(!!this.cur);
     c.aspect=this.w/this.h;c.position.copy(s.at).addScaledVector(s.n.clone().normalize(),s.d);
-    c.lookAt(s.at);c.setViewOffset(this.w,this.h,this.w/2-s.x,this.h/2-s.y,this.w,this.h);c.updateMatrixWorld();
+    c.lookAt(s.at);
+    // 机身先歪，风才到。绕着看的那一点转，手上这处不会跑开。
+    c.rotateZ(this.over?0:this.rule.roll()*(this.cur||this.scanning?.4:1));c.setViewOffset(this.w,this.h,this.w/2-s.x,this.h/2-s.y,this.w,this.h);c.updateMatrixWorld();
   },
 
   reset(hard=false){
     this.free();this.hud.cancel();this.faults.forEach(f=>f.gone&&f.gone());
+    const sim=new Sim(hard),ep=episode('fan'),what=plan(ep);
+    this.ep=ep;this.count=what.count;this.rule=sim.rule=new what.Rule(this,sim);this.body.guest.reset();cue.reset();
     this.body.reset();this.fx.a.length=0;this.fog.clear();A.quiet();shots.start(PORT,2);
-    Object.assign(this,{hard:!!hard,paused:false,sim:new Sim(hard),faults:[],cur:null,reveal:null,ringDue:false,found:false,got:null,
+    Object.assign(this,{hard:!!hard,paused:false,sim,faults:[],cur:null,found:false,got:null,
       near:0,spin:0,kick:0,ang:null,leave:0,fl:1,bk:null,warn:false,swing:0,miss:0,combo:0,maxC:0,score:0,tally:[0,0,0,0,0],
-      end:0,time:0,slot:2,finishTime:0,res:null,wait:null,run:mission(),used:0,lastFix:-100,linkCount:0,qs:[],mistT:0,fire:false,portT:0});
+      end:0,time:0,slot:2,finishTime:0,res:null,wait:null,run:mission(ep),used:0,lastFix:-100,linkCount:0,qs:[],mistT:0,fire:false,portT:0});
   },
   start(hard){
     this.reset(hard);this.hud.start(hard);this.state='play';this.go(1.2);
-    if(!this.ui.told.call)this.hud.call([
-      {text:'雷暴打停了一台引擎！',mood:'panic',img:'assets/fan/call.webp'},
-      {text:'另一台吸进了碎片。',mood:'alert'},
-      {text:'石叔在山城等我送账本。'},
-    ],()=>this.ui.tell('call'));
+    const say=plan(this.ep).call,key='call'+this.ep;
+    if(say&&!this.ui.told[key])this.hud.call(say,()=>this.ui.tell(key));
   },
   menu(){this.reset();this.hud.stop();this.state='menu';this.go(.84);},
   add(f){
@@ -112,23 +120,28 @@ export const G={
     const q=this.qs.reduce((a,[k,w])=>a+grade[k]*w,0)/weight;
     const v=q*.58+clamp(s.low/(START*(this.hard?.22:.58)))*.22+.12*clamp(1-s.surges/2)+.08*clamp(1-this.miss/4);
     const cuts=[.92,.80,.64];
-    const note=why(this.qs,v,.58,cuts,`离失速只差 ${Math.ceil(s.low)} 节`,s.surges?'红线前减速':this.miss?'等黄叶过圈':'提早加速');
+    const mastery=this.rule.mastery;
+    const top=v>=cuts[0] && !mastery?.tip;
+    const note=v>=cuts[0]&&mastery?.tip?'\n'+mastery.tip:why(this.qs,v,.58,cuts,`离失速只差 ${Math.ceil(s.low)} 节`,s.surges?'红线前减速':this.rule.tip||(this.miss?'等黄叶过圈':'提早加速'));
     A.win();this.score+=Math.round(s.v)*14;
-    this.res={rank:v>=cuts[0]?'S':v>=cuts[1]?'A':v>=cuts[2]?'B':'C',score:this.score,low:s.low,surges:s.surges,
+    this.res={rank:top?'S':v>=cuts[1]?'A':v>=cuts[2]?'B':'C',text:mastery?.label,score:this.score,low:s.low,surges:s.surges,
       lead:s.v,offTime:s.offTime,time:this.time,maxC:this.maxC,tally:this.tally,links:this.linkCount,miss:this.miss,note};
   },
   finish(how){
-    this.coasting=this.sim.ease;this.free();this.cur=this.reveal=null;this.body.ring.visible=false;this.go(.82);
+    this.coasting=this.sim.ease;this.free();this.cur=null;this.body.bug.visible=false;this.go(.82);
     this.state=how;this.end=how==='win'?2.53:1.92;this.finishTime=0;A.quiet();this.hud.over();this.fog.clear();
   },
   press(f,x,y){
     if(f.done||!fits(f))return false;
     this.vp={x,y};
+    if(f.s.m==='tap'&&this.rule.deny(f))return false;
     if(f.down(x,y)===false||f.done)return false;
     this.held=f;return true;
   },
   drag(f,x,y){
-    this.vp={x,y};if(this.held===f&&!f.done)f.move(x,y);
+    this.vp={x,y};if(this.held!==f||f.done)return;
+    if(f.hd&&this.rule.deny(f)){f.up();this.drop(.35);return;}
+    f.move(x,y);
   },
   lift(f){const on=this.held===f;this.held=this.weld=null;this.spray=0;if(on&&f.up&&!f.done)f.up();},
   drop(sec){this.held=this.weld=null;this.spray=0;grip.broke(sec);},
@@ -138,7 +151,7 @@ export const G={
     if(this.scan){
       if(this.tool===XR){
         this.cur=null;
-        if(!this.hard)this.yell(this.scan.final?'沿前环扫，找铜圈。':'扫过下面一排，找断叶。');
+        if(!this.hard)this.yell(this.scan.final?'沿前环扫，找黑盒。':'扫过下面一排，找断叶。');
       }
       this.go(.39);
     }
@@ -156,16 +169,12 @@ export const G={
     this.kick=this.swing=1;this.spin+=1.4;
     this.hud.buzz([12,18,26]);this.fx.spark(f.hole(),7,1.82);
   },
+  slip(){A.slip();this.hud.buzz(14);},
   load(f){return f.load*(1-.60*(f.st+f.p)/f.steps.length)*(f.fire&&f.t>10?1.64:1);},
-  gain(f){return f.blind?10:this.load(f)/f.fix+(f.fire&&this.sim.heat>.63?.47:0)+(f.hot>0&&f.hot<2.3?.8:0);},
+  gain(f){return f.blind?10:this.load(f)/f.fix+(f.fire&&this.sim.heat>.63?.47:0)+(f.hot>0&&f.hot<2.3?.8:0)+this.rule.gain(f);},
   first(){
     if(this.cur&&!this.cur.done)return this.cur;
     return this.faults.reduce((a,f)=>!f.blind&&!f.done&&(!a||this.gain(f)>this.gain(a))?f:a,null);
-  },
-  expose(){
-    this.found=true;this.reveal={t:0};this.hud.pops=[];A.quiet();A.clink();
-    this.hud.call([{text:'铜圈卡在叶片底下！'},{text:'上面还有鸦牌的印子。',mood:'alert'}],
-      ()=>{if(this.reveal)this.reveal.finish=this.reveal.t;});
   },
   aim(f){
     if(this.cur===f)return;
@@ -195,7 +204,6 @@ export const G={
     if(this.leave&&(this.leave-=dt)<=0){
       this.leave=0;this.cur=null;this.go(.43);
     }
-    if(!this.cur&&!this.leave&&this.ringDue){this.ringDue=false;this.expose();}
   },
   loops(){
     const s=this.sim;
@@ -214,26 +222,22 @@ export const G={
     if(F.thick(this.first())&&!this.ui.told.fog){this.ui.tell('fog');this.say('气压枪往回拉，吸雾。','alert');}
   },
   step(dt){
-    if(this.reveal){
-      this.reveal.t+=dt;
-      if(this.reveal.finish!=null&&this.reveal.t-this.reveal.finish>.31){this.reveal=null;this.body.ring.visible=false;this.go(.41);}
-    }
-    const s=this.sim,m=this.turn,sl=this.state==='lost'?.05:this.reveal?.21:1;
+    const s=this.sim,m=this.turn,sl=this.state==='lost'?.05:1;
     this.now+=dt;this.swing=Math.max(0,this.swing-dt*6);this.fire=lit();
     this.turn+=dt*this.pace()*sl;this.coreTurn+=dt*s.core*sl;
     this.portT=Math.max(0,this.portT-dt);
     if(this.over)this.finishTime+=dt;
     this.camera(dt);
     if(this.over){
-      if(this.end>0&&(this.end-=dt)<=0)this.ui.result();
+      if(this.end>0&&(this.end-=dt)<=0){this.ui.result();}
       return;
     }
-    if(this.hud.calling||this.reveal||this.hud.frozen)return;
+    if(this.hud.calling||this.hud.frozen)return;
     if(this.hud.les){
-      s.heat=Math.max(.39,s.heat-dt*.23);s.spool(dt);A.motor(s);
+      this.rule.teach(dt);s.spool(dt);this.rule.spool?.(dt);A.motor(s);
       return;
     }
-    this.hud.step(dt);this.bitten(dt);if(this.reveal)return;
+    this.hud.step(dt);this.bitten(dt);
     const ds=shots.still>0?0:dt;this.time+=dt;
     while(!this.wait||this.wait(ds)){
       const r=this.run.next();
@@ -248,13 +252,16 @@ export const G={
     if(!this.held)this.spray=0;
     this.faults=this.faults.filter(f=>!f.dead);
     const before=s.surges;
-    let drag=0,fire=0,work=this.qs.length;
+    let drag=0,fire=0,late=0,work=this.qs.length;
     for(const t of this.faults){
       if(t.done)continue;
+      // 拖着不修会越坏越快，不会一直僵着。
+      late+=Math.max(0,t.t-(t.blind?40:26))*.07;
       drag+=this.load(t);fire+=(t.fire||0)*(1-t.p*.62);
       work+=(t.st+t.p)/t.steps.length;
     }
-    if(ds>0)s.step(ds,drag,fire,.91*work/COUNT);
+    this.rule.overdue=Math.min(4,late);
+    if(ds>0){this.rule.step(ds);s.step(ds,drag,fire,Math.min(.93,.93*work/this.count));}
     shots.step(dt);
     // 镜头转到进气口时改用左侧的副注油口，续命针也必须点真实可见的工位。
     if(shots.aid&&shots.aid!==this.cur){
@@ -266,10 +273,10 @@ export const G={
     if(Math.floor(m+offset)!==Math.floor(this.turn+offset)&&s.rattle>.1)A.rub(s.rattle);
     if(s.surges!==before){
       A.burst();this.combo=0;this.hud.buzz([42,36,50]);
-      this.yell('过热！红线前减速！','panic');
-    }else if(s.heat>=RED&&!this.warn&&!s.ease&&!s.breakout){
+      this.yell(this.rule.recovering?'又熄火了！':this.rule.burst||'过热！红线前减速！','panic');
+    }else if(s.heat>=RED&&!this.warn&&!s.ease&&!s.breakout&&this.rule.want){
       A.low();this.warn=true;
-      if(!this.hud.les&&this.hud.sayT<=0)this.yell('点减速！','alert');
+      if(!this.rule.lure&&!this.hud.les&&this.hud.sayT<=0)this.yell('点减速！','alert');
     }
     if(s.heat<RED-.08)this.warn=false;
     if(!this.ui.told.boost&&s.ratio<.52&&shots.n===2&&this.port){
@@ -279,8 +286,8 @@ export const G={
     this.loops();
   },
   host:{
-    live:()=>!G.over&&!G.paused&&!G.hud.calling&&!G.reveal,
-    ready:()=>G.ct>=.68&&!G.leave&&!G.reveal&&!G.hud.calling,
+    live:()=>!G.over&&!G.paused&&!G.hud.calling,
+    ready:()=>G.ct>=.68&&!G.leave&&!G.hud.calling,
     need:f=>f.need(),near:f=>G.cur===f,close:f=>G.aim(f),
     find:(x,y)=>G.airy?null:G.find(x,y),
     bite(f){
@@ -294,7 +301,7 @@ export const G={
     },
     take:takePart,give:givePart,
     loose(stay){G.free();if(!stay)G.host.home();},
-    home(){if(G.cur&&!G.leave&&!G.reveal){G.free();G.cur=null;G.go(.39);}},
+    home(){if(G.cur&&!G.leave){G.free();G.cur=null;G.go(.39);}},
     see(f){
       if(f.blind){G.hud.flash(XR,'ask');if(G.tool===XR)G.pick();}
       else if(!grip.t&&G.host.ready())G.aim(f);
@@ -312,7 +319,7 @@ export const G={
     again:()=>G.start(G.hard),quit:()=>G.ui.quit(),
   },
 };
-wire(G,A,{grip,size,flat,pump:PUMP,seams:()=>G.body.seams,knock:f=>G.knock(f),
+wire(G,A,{grip,size,flat,pump:PUMP,seams:()=>G.body.seams,knock:f=>G.knock(f),quick:()=>G.rule.quick(grip.t),
   shot(){G.portT=5;G.hud.buzz(30);},
   stepped(f){G.spray=0;if(f.want&&!G.ui.told.fresh){G.ui.tell('fresh');G.say('用抓钳点助手递来的新件。');}},
 });

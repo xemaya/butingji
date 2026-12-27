@@ -2,9 +2,9 @@
 import { clamp } from '../kit.js';
 import { store, link, scores } from '../hud.js';
 import { ClockHud } from './helm.js';
-import { chart, WIDTH, HEIGHT } from './chart.js';
+import { chart, waterPath, WIDTH, HEIGHT } from './chart.js';
 import { S as A } from './audio.js';
-import { START, WARN } from './sim.js';
+import { WARN } from './sim.js';
 import { TOOLS, GR, PU } from './tools.js';
 import { draw, tip, shots } from '../chain.js';
 import { G } from './game.js';
@@ -45,13 +45,13 @@ export const UI = {
       tools: TOOLS.map((t, i) => ({ name: t.name, icon: icons[i] })),
       parts: GR,
       partner: {
-        name: '阿岚',
+        name: '阿澈',
         steer: true,
         face: {
-          calm: 'assets/engine/lan-calm.webp',
-          alert: 'assets/engine/lan-shout.webp',
-          panic: 'assets/engine/lan-panic.webp',
-          joy: 'assets/engine/lan-joy.webp',
+          calm: 'assets/crew/che-calm.webp',
+          alert: 'assets/crew/che-alert.webp',
+          panic: 'assets/crew/che-panic.webp',
+          joy: 'assets/crew/che-joy.webp',
         },
       },
     });
@@ -83,38 +83,14 @@ export const UI = {
     if (G.state === 'lost') {
       const f = G.scan || G.first();
       G.hud.fail(
-        G.sim.err > 0.73 ? '偏出航道，船撞礁了' : G.sim.misses >= 3 ? '没踩准拍子，船撞礁了' : (f ? f.label + '，' : '') + '船撞礁了'
+        G.sim.err > 0.73 ? '偏出航道，船撞礁了' : G.sim.misses >= 3 ? '没踩准拍子，船撞礁了' : (f ? f.label + '，' : '') + '船撞礁了', G.sim.v
       );
       return;
     }
-    const done = () => {
-      const { rank, score } = G.res;
-      A.stamp();
-      G.hud.win({ rank, score, note: G.res.note, best: this.best > 0 && score > this.best, find: 'assets/crew/ring-e.svg' });
-      this.best = Math.max(this.best, score);
-      home.send('done', { hard: G.hard, rank, score });
-      if (!home.inside && !window.JH_BOT) {
-        const k = G.hard ? 'h' : 'n',
-          a = scores('best.clock'),
-          old = a[k],
-          order = 'CBAS';
-        a[k] = {
-          rank: old && order.indexOf(old.rank) > order.indexOf(rank) ? old.rank : rank,
-          score: Math.max(old?.score || 0, score),
-        };
-        store.set('best.clock', a);
-      }
-    };
-    if (!this.told.end) {
-      G.hud.call(
-        [
-          { who: 'partner', text: '校时送到了！', mood: 'joy' },
-          { who: 'partner', text: '听！是师傅的呼号。', mood: 'alert' },
-        ],
-        done
-      );
-      this.tell('end');
-    } else done();
+    const {rank,score,note}=G.res;
+    A.stamp();
+    G.hud.win({rank,score,note});
+    home.send('done',{hard:!!G.hard,rank,score});
   },
   frame(dt) {
     if (G.state !== 'play') {
@@ -133,17 +109,19 @@ export const UI = {
     G.hud.frame(dt, {
       main: s.v,
       rate: s.rate,
-      bar: s.v / START,
-      low: s.v < START * 0.24 || (G.finale && s.v < START * 0.39),
+      bar: s.v / s.capacity,
+      low: s.v < s.capacity * .24 || (G.finale && s.v < s.capacity * .39),
       progress: G.progress,
+      objective: G.objective,
+      instruction: G.aligning ? '左右转舵，船进双标再夹' : G.instruction,
       drop: s.err > 0.73,
       mini: g => chart(g, s),
       act: G.steer && !G.rv ? {
         steer: true, v: s.err, line: WARN, on: !!s.dir, dir: s.dir,
         guide: s.guide, delta: s.delta, lesson: !!s.lesson, stuck: false,
       } : null,
-      cards: G.rv ? [] : G.faults.filter(f => !f.done).map(f => ({ text: f.label, w: G.gain(f), t: f })),
-      spots: bit
+      cards: G.rv || G.aligning ? [] : G.faults.filter(f => !f.done).map(f => ({ text: f.label, w: G.gain(f), t: f })),
+      spots: bit || G.aligning
         ? []
         : F.filter(f => G.fog.of(f) < 0.6).map(f => {
             const q = G.scr(f.a());
@@ -160,6 +138,7 @@ export const UI = {
         if (scan?.on) scan.draw(pen);
         if (cut) cut.frame(pen);
         if (aid && G.tool === PU && !bit && !shots.still && !G.air) shots.draw(pen);
+        if (s.nav.flood && !c && G.ct===1) waterPath(pen.g, G);
         if (!G.scanning) G.fog.mark(pen, F);
         if (!G.rv && (!bit || (!bit.done && G.fl >= 1))) draw(pen, bit);
       },

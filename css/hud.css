@@ -1,3 +1,4 @@
+@import url("./episodes.css");
 @import url('./practice.css');
 /* 操作界面的样式，所有机器共用，配 js/hud.js。类名都以 h- 开头，不会和机器自己的样式撞。
    先按手机横屏排（高度不到 480），再放大到电脑。安全边距 --st --sr --sb --sl 由外壳写在根元素上 */

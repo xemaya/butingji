@@ -120,7 +120,7 @@ export class Pin extends Part {
   // 顺时针一圈的四分之一处，摇柄在最低点。镜头对着销，咬住以后目标不漂。
   hole(){const [x,y]=crankXY(G.turn);return V(L.Pin[0]+x,L.Pin[1]+y,L.Pin[2]);}
   phase(){return mod(G.turn-.25,1);}
-  late(){const f=this.phase();return(f>.5?f-1:f)/G.pace();}
+  late(){const f=this.phase();return(f>.5?f-1:f)/Math.max(.12,G.pace());}
   down(){
     const dt=this.late(),e=Math.abs(dt),lap=Math.round(G.turn-.25);
     this.touched=1;
@@ -146,7 +146,7 @@ export class Sand extends Pin {
 }
 
 export const bore=i=>V(L.bores[i],L.boreY,L.boreZ+.085);
-// 摆动却转不起来的分汽阀，在两个不同现场分别需要替换阀芯和取出铜圈。
+// 摆动却转不起来的分汽阀，在两个不同现场分别需要替换阀芯和拆除渡鸦的封锁件。
 class Hidden extends Fault {
   constructor(final,steps){
     const which=Math.floor(Math.random()*L.bores.length),pos=bore(which);
@@ -194,10 +194,53 @@ export class Core extends Hidden {
   part(){return G.body.lock;}
   a(){return this.st===this.ws?this.at(this.i):this.hole();}
   left(i){
-    if(i===0){this.label='松开锁扣';G.yell('里面有个铜圈！','alert');}
+    if(i===0){this.label='松开锁扣';G.yell('阀里藏着把锁！','alert');}
     if(i===1){this.label='切断锁片';G.body.lock.visible=false;}
-    if(i===2){this.label='夹出铜圈';G.body.strap.visible=false;G.fx.spark(this.hole(),12,2.6);}
+    if(i===2){this.label='夹出封锁件';G.body.strap.visible=false;G.fx.spark(this.hole(),12,2.6);}
   }
   put(p){G.body.ring.position.copy(p||this.hole());}
   on(){if(this.st===this.ws)G.body.strap.scale.x=Math.max(.035,1-this.p);}
+}
+
+// 渡鸦给铜笛塞了铆钉。先逆拧退丝，再夹出铆钉，回笛时从真实笛口排汽。
+export class Bell extends Part {
+  constructor(){
+    super('Bell','汽笛堵了',1.39,[{...turn(1.42),dir:-1,h:'逆时针拧开'},pull]);
+  }
+  born(){this.part().visible=true;}
+  left(i){if(i===0)this.label='夹出塞钉';}
+  put(p){this.part().position.copy(p||this.pos);}
+  gone(){super.gone();this.part().visible=false;}
+}
+
+// 试刹和停靠用同一只风缸。针跟真实推拉行程摆动；风缸供气参与停车距离。
+export class Brake extends Part {
+  constructor(check=false){
+    const fill={k:PU,m:'pump',dir:-1,oil:'air',h:'向前推，打足气'};
+    super('Brake',check?'风缸补气':'风缸积水',1.22,check?[fill]:[
+      {k:PU,m:'pump',dir:1,oil:'old',h:'往回拉，抽积水'},fill,
+    ],{check});
+    this.before=G.sim.route.air;
+  }
+  on(){
+    const d=G.sim.route;
+    d.air=this.check?this.before+(1-this.before)*this.p:this.st?this.p:this.before*(1-this.p);
+  }
+  left(i){
+    if(!this.check&&!i)this.label='给风缸打气';
+    else G.sim.route.air=1;
+  }
+}
+
+// 风缸拉杆卡在锁舌上。到站后用同一工位锁定停车闸。
+export class Hitch extends Part {
+  constructor(park=false){
+    super('Hitch',park?'锁紧停车闸':'刹车被锁',1.38,park?[turn(1.6)]:[
+      {...turn(1.46),dir:-1,h:'逆时针松开'},pull,
+    ],{park});
+  }
+  born(){this.part().position.copy(this.pos);this.part().visible=true;}
+  left(i){if(!this.park&&!i)this.label='拉出锁舌';}
+  put(p){this.part().position.copy(p||this.pos);}
+  gone(){super.gone();this.part().visible=this.park;}
 }

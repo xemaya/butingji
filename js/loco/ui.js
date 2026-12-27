@@ -2,7 +2,9 @@
 import { TAU, clamp, lerp } from '../kit.js';
 import { Hud, link, store } from '../hud.js';
 import { S as A } from './audio.js';
-import { START, SLOPE } from './sim.js';
+import { SLOPE } from './sim.js';
+import { scripts, status } from './story.js';
+import { routeHUD } from './routehud.js';
 import { TOOLS, GR, PU } from './tools.js';
 import { shots, draw, tip, marks } from '../chain.js';
 import { G } from './game.js';
@@ -21,7 +23,7 @@ export const UI={
     G.hud=new Hud({
       app:document.getElementById('app'),cv:document.getElementById('gl'),grip,
       tools:TOOLS.map((t,i)=>({name:t.name,icon:icons[i]})),unit:'米',mini:[W,H],host:G.host,
-      parts:GR,partner:{name:'石叔',flip:['蓄汽','放汽'],face:'assets/crew/shi.webp'},
+      parts:GR,partner:{name:'石叔',flip:['蓄汽','放汽'],face:Object.fromEntries(['calm','alert','panic','joy'].map(k=>[k,'assets/crew/shi-'+k+'.webp']))},
     });
     A.mute=G.hud.mute;
     for(const t of ['pointerup','touchend','click','keydown']) addEventListener(t,()=>{
@@ -40,26 +42,17 @@ export const UI={
   result(){
     if(G.state==='lost'){
       const s=G.sim;
-      const why=s.empty?'断汽太久，火追上了':s.boils?'汽压爆表，火追上了':s.press<.29?'放汽太多，车跑不动了':'山火追上了车尾';
-      G.hud.fail(why);return;
+      const why=s.steamLoss>.38?'汽管一直在漏，火追上了':s.empty?'断汽太久，火追上了':s.boils?'汽压爆表，火追上了':s.press<.29?'放汽太多，车跑不动了':'山火追上了车尾';
+      G.hud.fail(why,s.v);return;
     }
     const finish=()=>{
-      const {rank,score}=G.res;A.stamp();
-      const saves=store.get('best.loco',{}),k=G.hard?'h':'n',o=saves[k]||{},order='CBAS';
-      const high=home.inside?this.best:o.score||0;
-      G.hud.win({rank,score,note:G.res.note,best:high>0&&score>high,find:G.found?'assets/crew/ring-v.svg':undefined});
-      this.best=Math.max(this.best,score);
-      if(!home.inside&&!window.JH_BOT){
-        saves[k]={rank:order.indexOf(o.rank)>order.indexOf(rank)?o.rank:rank,score:Math.max(high,score)};
-        store.set('best.loco',saves);
-      }
-      home.send('done',{hard:G.hard,rank,score});
+      const {rank,score,note}=G.res; A.stamp();
+      G.hud.win({rank,score,note});
+      home.send('done',{hard:!!G.hard,rank,score});
     };
-    if(this.told.end)finish();
-    else G.hud.call([
-      {text:'过桥了。火甩在对岸了！',mood:'joy'},
-      {text:'我是阿岚。船上的钟不对！',name:'阿岚',face:'assets/engine/lan-shout.webp',mood:'alert'},
-    ],()=>{this.tell('end');finish();});
+    const key='dispatch-end-'+G.part;
+    if(this.told[key])finish();
+    else G.hud.call(scripts[G.part].ending,()=>{this.tell(key);finish();});
   },
   frame(dt){
     if(G.over){G.hud.frame(dt,{});return;}
@@ -70,13 +63,14 @@ export const UI={
       const a=G.scr(!G.cur&&f.mid?f.mid():f.a());
       return {t:f,x:a.x,y:a.y,r:G.cur?marks.R(a,f):22,top:f===top};
     });
-    const requested=s.dump?(s.crest<=0&&!s.release):s.release?s.press<.53:s.press>=s.red;
+    const drive=s.route.demand(s);
+    const bridge=s.lastSpan>0?(s.want?s.release?'点蓄汽，拉车尾过桥':'点放汽，别爆管':s.press<.46?'等汽压升起来':'整列过桥中'):'';
     const loose=G.offer,scan=G.scan,aid=shots.look(!off&&G.port);
     G.hud.frame(dt,{
-      instruction:s.dump?(s.crest>0?'先上坡，别提前放空':s.release?'等汽压归零，再拆主阀':'点放汽，排空才能拆阀'):'',
-      main:s.v,mile:s.stage,objective:s.dump?(s.crest>0?'等到坡顶':'排空锅炉'):s.empty?'滑行换阀':undefined,rate:shots.still?0:s.rate,bar:s.ratio,low:s.ratio<.24,
+      instruction:drive?.instruction||bridge||(s.dump?(s.crest>0?'先上坡，别提前放空':s.release?'等汽压归零，再拆主阀':'点放汽，排空才能拆阀'):''),
+      main:s.v,mile:s.stage,progress:s.progress,objective:status(s),rate:shots.still?0:s.rate,bar:s.ratio,low:s.ratio<.24,
       drop:!shots.still&&s.rate<-5.65,mini:g=>this.mini(g),
-      act:off?null:{busy:s.dump&&s.crest<=0&&s.release?'放空中':'',v:s.press,line:s.red,on:s.release,want:requested,dump:s.dump,returnCue:true,stuck:s.empty?'已经放空了！':''},
+      act:off?null:drive||{busy:s.dump&&s.crest<=0&&s.release?'放空中':'',v:s.press,line:s.red,on:s.release,want:s.want,dump:s.dump,returnCue:true,stuck:s.empty?'已经放空了！':''},
       part:loose&&!off?{icon:'assets/loco/valve.svg',name:'阀芯',t:loose.t,held:!!G.got}:null,
       cards:off?[]:G.faults.filter(f=>!f.done).map(f=>({text:f.label,w:G.gain(f),t:f})),
       spots,tip:tip(bit),shots:shots.pips(),aid,
@@ -92,6 +86,7 @@ export const UI={
   },
   mini(g){
     const s=G.sim;
+    if(s.ep!==4){routeHUD(g,G);return;}
     const line=(pts,w,c)=>{
       g.beginPath();for(const [x,y] of pts)g.lineTo(x,y);g.strokeStyle=c;g.lineWidth=w;g.stroke();
     };
@@ -104,7 +99,7 @@ export const UI={
       return P[a].map((v,j)=>lerp(v,P[a+1][j],clamp(k-a)));
     };
     const route=s.stage<4?Math.max(0,s.stage-1)+clamp(s.since/18):s.stage===4?
-      3+clamp(s.since/50)*.69:s.stage===5?(s.dump?3.69+.31*clamp(1-s.crest/SLOPE):4.06+.91*clamp(s.coast/15)):5+clamp(s.since/27);
+      3+clamp(s.since/50)*.69:s.stage===5?(s.dump?3.69+.31*clamp(1-s.crest/SLOPE):4.06+.91*clamp(s.coast/15)):5+(s.lastSpan==null?.51*clamp(s.since/27):.51+.49*(1-s.lastSpan/22));
     const [x,y]=place(route),[fx,fy]=place(Math.max(0,route-.18-s.ratio*1.35));
     g.fillStyle='rgba(10,20,20,.82)';g.beginPath();g.roundRect(0,0,W,H,6);g.fill();
     g.lineCap='round';g.lineJoin='round';line(P,3,'#939c8c');

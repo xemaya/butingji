@@ -1,10 +1,8 @@
 # 阿岚（开飞机的）和老周（开潜艇的）的头像。和小机器人、V8 的小野是一家的：圆润、亮面漆、大眼睛
 # Blender -b -P people.py -- 输出目录 人-表情,人-表情 边长 采样    人：lan zhou lin    表情：calm 平常  shout 喊  panic 慌  joy 笑
-import bpy, sys, math, numpy as np
+import bpy, os, sys, math, numpy as np
 from mathutils import Vector
 from math import pi, sin, cos
-arg = sys.argv[sys.argv.index('--') + 1:]; OUT, MOODS, PX, SPP = arg[0], arg[1].split(','), int(arg[2]), int(arg[3])
-bpy.ops.wm.read_factory_settings(use_empty=True); S = bpy.context.scene; C = S.collection
 def hexc(h): v = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]; return [(c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4) for c in v] + [1]
 def mat(name, col, rough=.35, metal=0, coat=0, emit=None, es=0, trans=0, sss=0):
     m = bpy.data.materials.new(name); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF'].inputs
@@ -73,24 +71,24 @@ def shell_cap(h, off, x1, z0, z1, m, nx=80, nz=30, thick=.03):  # 贴着头盔�
     for j in range(nz): f += [(g(0, j, 0), g(0, j + 1, 0), g(1, j + 1, 0), g(1, j, 0)), (g(1, j, nx), g(1, j + 1, nx), g(0, j + 1, nx), g(0, j, nx))]
     return obj('cap', v, f, m)
 
-def face(h, mood, hc='#5a3218', beard=None):
-    ink = mat('ink', '#1a1210', .12, 0, 1); lite = mat('lite', '#ffffff', .3, emit='#ffffff', es=1.2); hair = mat('hair', hc, .45, 0, .3); red = mat('red', '#8e1f1a', .5); tongue = mat('tongue', '#e8705f', .4); teeth = mat('teeth', '#fffaf0', .25, 0, .4); cheek = mat('cheek', '#f08a66', .6); drop = mat('drop', '#bfeaf6', .05, 0, 1, emit='#8fd8ee', es=.25); L = np.linspace; o = .010; dx, cz = .290, .015
+def face(h, mood, hc='#5a3218', beard=None, *, eye_gap=.29, eye_scale=1, brow=.03, slope=0, smile=0, blush='#f08a66', skin=None):
+    ink = mat('ink', '#1a1210', .12, 0, 1); lite = mat('lite', '#ffffff', .3, emit='#ffffff', es=1.2); hair = mat('hair', hc, .45, 0, .3); red = mat('red', '#8e1f1a', .5); tongue = mat('tongue', '#e8705f', .4); teeth = mat('teeth', '#fffaf0', .25, 0, .4); cheek = mat('cheek', blush, .6); drop = mat('drop', '#bfeaf6', .05, 0, 1, emit='#8fd8ee', es=.25); L = np.linspace; o = .010; dx, cz = eye_gap, .015
     for s in (-1, 1): patch(h, outl(.105, .062, 2, 48), s * .47, cz - .235, .002, cheek, 8, .004, .02)
     if mood == 'joy':
         for s in (-1, 1): stroke(h, [(s * dx + .150 * t, cz - .045 + .135 * (1 - t * t)) for t in L(-1, 1, 28)], .040, o, ink)
     else:
-        k = {'shout': 1.22, 'panic': 1.32}.get(mood, 1.12 if not beard else .92); q = .78 if mood == 'panic' else 1
+        k = eye_scale * {'shout': 1.22, 'panic': 1.32}.get(mood, 1.12 if not beard else .92); q = .78 if mood == 'panic' else 1
         for s in (-1, 1):
             patch(h, outl(.112 * k, .165 * k, 2.4, 72), s * dx, cz, o, ink, 10, .018, .02); patch(h, outl(.040 * q, .046 * q, 2, 32), s * dx - .038, cz + .070 * k, o + .020, lite, 5, .004, .01); patch(h, outl(.019, .021, 2, 24), s * dx + .040, cz - .072 * k, o + .018, lite, 4, .003, .01)
     for s in (-1, 1): # 眉毛：喊的时候往中间压，慌的时候往外耷
         if mood == 'shout': P = [(s * (dx + .005 + .155 * t), cz + .255 + .066 * t - .015 * t * t) for t in L(-1, 1, 16)]
         elif mood == 'panic': P = [(s * (dx + .150 * t), cz + .300 - .062 * t - .020 * t * t) for t in L(-1, 1, 16)]
         elif mood == 'joy': P = [(s * (dx + .15 * t), cz + .27 - .035 * t * t) for t in L(-1, 1, 16)]
-        else: P = [(s * (dx + .15 * t), cz + .262 + .012 * t - .040 * t * t) for t in L(-1, 1, 16)]
-        stroke(h, P, .042 if beard else .030, .010, hair)
-    n = h.at(0, cz - .135, .0); r = 1.5 if beard else 1; pn(H(.050 * r, .040 * r, .040 * r, 2, n), bpy.data.materials['skin'], 24)
+        else: P = [(s * (dx + .15 * t), cz + .262 + (.012 + slope) * t - .040 * t * t) for t in L(-1, 1, 16)]
+        stroke(h, P, .042 if beard else brow, .010, hair)
+    n = h.at(0, cz - .135, .0); r = 1.5 if beard else 1; pn(H(.050 * r, .040 * r, .040 * r, 2, n), skin or bpy.data.materials['skin'], 24)
     z = cz - .33 - (.06 if beard else 0); T = L(0, 2 * pi, 96, endpoint=False)
-    if mood == 'calm': stroke(h, [(.135 * t, z + .032 * t * t) for t in L(-1, 1, 24)], .021, o + (.05 if beard else 0), ink)
+    if mood == 'calm': stroke(h, [(.135 * t, z + .032 * t * t + smile*t) for t in L(-1, 1, 24)], .021, o + (.05 if beard else 0), ink)
     else:
         W, U, D, zz = {'shout': (.185, .085, .165, z - .005), 'panic': (.150, .075, .120, z - .020)}.get(mood, (.215, .030, .155, z + .040)); sp = lambda v, q: np.sign(v) * abs(v) ** q; ol = [(W * sp(cos(t), .85), (U if sin(t) > 0 else D) * sp(sin(t), .85)) for t in T]; patch(h, ol, 0, zz, .006, red, 12, .004, .02)
         patch(h, [(W * .62 * cos(t), .062 * sin(t)) for t in T], 0, zz - D + .066, .012, tongue, 8, .008, .02); up = U - .012; patch(h, [(x * .86, max(-.050, min(up, zv))) for x, zv in ol], 0, zz + (-.004 if mood == 'joy' else .004), .011, teeth, 8, .004, .02)
@@ -173,10 +171,45 @@ def stage():
     area((-3.2, -4.6, 3.6), (0, 0, 0), 2.4, 400, '#fff4e4'); area((3.4, -4.4, .2), (0, 0, -.1), 3.4, 235, '#ffeede', False); area((0, -2.6, 5.2), (0, 0, .7), 2.2, 120, '#e8f6ff'); area((3.2, 3.0, 2.4), (0, 0, .2), 1.6, 330, '#8fe4ea'); area((-3.4, 2.8, 1.8), (0, 0, .1), 1.4, 260, '#ffd7b0')
     w = bpy.data.worlds.new('w'); S.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = hexc('#3a4644'); w.node_tree.nodes['Background'].inputs[1].default_value = .55
     c = bpy.data.cameras.new('c'); c.lens = 85; o = bpy.data.objects.new('c', c); a = math.radians(-14); D = 5.95; o.location = (D * sin(a), -D * cos(a), 1.05); o.rotation_euler = (Vector((0, 0, -.065)) - o.location).to_track_quat('-Z', 'Y').to_euler(); C.objects.link(o); S.camera = o
-r = S.render; r.engine = 'CYCLES'; S.cycles.samples = SPP; S.cycles.use_denoising = True; r.resolution_x = r.resolution_y = PX; r.film_transparent = True; r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGBA'
-pf = bpy.context.preferences.addons['cycles'].preferences; pf.compute_device_type = 'METAL'; pf.get_devices(); [setattr(d, 'use', d.type == 'METAL') for d in pf.devices]; S.cycles.device = 'GPU'
-try: S.view_settings.view_transform = 'Khronos PBR Neutral'
-except Exception: S.view_settings.view_transform = 'Standard'
-for md in MOODS:
-    for o in list(C.objects): bpy.data.objects.remove(o, do_unlink=True)
-    who, mood = md.split('-'); {'lan': lan, 'zhou': zhou, 'lin': lin}[who](mood); stage(); r.filepath = f'{OUT}/{md}.png'; bpy.ops.render.render(write_still=True); print('DONE', r.filepath)
+def render(people, *, lens=85):
+    """Use the same camera, facial lighting and transparent background for each cast."""
+    global S, C
+    out, names, px, spp = sys.argv[sys.argv.index('--') + 1:][:4]
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    S = bpy.context.scene
+    C = S.collection
+    r = S.render
+    r.engine = 'CYCLES'
+    S.cycles.samples = int(spp)
+    S.cycles.use_denoising = True
+    r.resolution_x = r.resolution_y = int(px)
+    r.film_transparent = True
+    r.image_settings.file_format = 'PNG'
+    r.image_settings.color_mode = 'RGBA'
+    S.cycles.device = 'CPU'
+    if os.environ.get('JH_BAKE_CPU') != '1':
+        pf = bpy.context.preferences.addons['cycles'].preferences
+        pf.compute_device_type = 'METAL'
+        pf.refresh_devices()
+        for device in pf.devices:
+            device.use = device.type == 'METAL'
+            if device.use:
+                S.cycles.device = 'GPU'
+    try:
+        S.view_settings.view_transform = 'Khronos PBR Neutral'
+    except Exception:
+        S.view_settings.view_transform = 'Standard'
+    for name in names.split(','):
+        for o in list(C.objects):
+            bpy.data.objects.remove(o, do_unlink=True)
+        who, mood = name.split('-')
+        people[who](mood)
+        stage()
+        S.camera.data.lens = lens
+        r.filepath = os.path.join(out, name + '.png')
+        bpy.ops.render.render(write_still=True)
+        print('DONE', r.filepath, flush=True)
+
+
+if __name__ == '__main__':
+    render({'lan': lan, 'zhou': zhou, 'lin': lin})

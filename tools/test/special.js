@@ -26,7 +26,7 @@ class Hand extends Player {
   }
   // 开一局，把这一处加进去。drive 替队长每帧给 G.sim 填数
   async stage(k, arg, drive, hard) {
-    const { G, w } = this; this.thumb.up(); w.drive = null; for (const t of ['grid1','shift','part','hold']) w.JH.UI.told[t] = 1; G.hard = !!hard; this.hud.host.again(); G.run = (function* () { for (;;) yield 1; })(); G.hush = true; G.grid=0; G.damage.due=()=>[]; G.sim.step=()=>{}; this.t0 = 0; await this.sec(1.7);
+    const { G, w } = this; this.thumb.up(); w.drive = null; for (const t of ['grid1','ravenGrid1','shift','part','hold']) w.JH.UI.told[t] = 1; G.hard = !!hard; this.hud.host.again(); G.run = (function* () { for (;;) yield 1; })(); G.hush = true; G.grid=0; G.damage.due=()=>[]; G.sim.step=()=>{}; this.t0 = 0; await this.sec(1.7);
     this.n0 = this.count(); const f = this.f = new w.SP[k](...arg); w.drive = drive ? (s, dt) => drive(s, this.t0 += dt, f) : null; G.add(f); this.junk = new Set(); this.gone = 0; f.g.traverse(o => this.mind(o)); f.mark && f.mark.traverse(o => this.mind(o)); await this.sec(.8); return f;
   }
   mind(o) { for (const x of [o.geometry, o.material]) if (x && !this.junk.has(x)) { this.junk.add(x); x.addEventListener('dispose', () => { this.gone++; }); } }

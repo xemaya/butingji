@@ -1,5 +1,6 @@
 // 同一运动件分成油漆、亮钢和灯带。按材质一次合并，螺栓和刀齿不各占一笔。
 import { THREE, TAU, at, mg, ext, cyl, tube, mesh, grp } from '../kit.js';
+export { cyl };
 export const Y=0xffb51c,G=0xd57c0e,B=0x192329,C=0x394449,D=0x0c1217,
   W=0xdde1d8,A=0xa2a6a2,R=0xbb371b,T=0x108989,E=0x8dffff;
 export const pi=Math.PI,h=pi*.5;

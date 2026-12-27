@@ -17,6 +17,7 @@ import { UI, home } from './ui.js';
 import { grip, pose } from './bite.js';
 import { Body } from './body.js';
 import { Show } from './show.js';
+import { cue } from './cue.js';
 const el = id => document.getElementById(id), cv = el('gl'); let r, scene, hand, tools, probe, last = 0, gone = false;
 
 let quality=1, slow=0, fast=0;
@@ -51,6 +52,8 @@ async function boot() {
   home.send('load',{p:.79});tools=buildGear();
   G.body=new Body(materials());scene.add(G.body.root);await G.body.ready;
   G.fx=new Fx(scene);G.fog=new Fog(scene,{size:1.04,thick:.65,grow:.70,late:.37,gap:.38,fade:.38,near:.43});
+  // 还不能动的那处先不亮圈，手指照样点得中。
+  const veil=G.fog.of.bind(G.fog);G.fog.of=f=>G.rule?.dim(f)?1:veil(f);
   UI.init(gearIcons(r,tools,scene.environment));
   tools.forEach(t=>{t.visible=false;scene.add(t);});
   hand=new Hand({tools,table:TOOLS,cam:G.cam});
@@ -63,7 +66,7 @@ async function boot() {
 // 探针按屏下的那一小块裁开发动机外壳。气压枪空拉时吸雾，点中零件后操作活塞。
 const qrot=new THREE.Quaternion(),angles=new THREE.Euler();
 function hold(dt){
-  const live=!G.over&&!G.reveal;
+  const live=!G.over;
   if(probe.step(dt,G.faults,live))return;
   if(G.air&&live&&!G.paused&&G.tool===PU){G.fog.gun(dt,tools,hand);return;}
   const b=grip.t?null:G.bk,f=grip.t||b?.f;
@@ -102,7 +105,7 @@ function frame(dt, draw = true) { // 测试用它手动走一帧；draw 为假�
   if(!draw)return;
   const d=G.paused?0:dt;
   G.body.frame(G,d);hold(d);G.fog.draw();G.fx.step(d);G.fx.flush();
-  r.render(scene,G.cam);UI.frame(d);
+  r.render(scene,G.cam);UI.frame(d);cue.frame(G);
 }
 function tick(now){
   requestAnimationFrame(tick); if (skipIdle(G,now-last)) return;

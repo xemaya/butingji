@@ -1,17 +1,17 @@
-// 八台机器共用一段经历。只有打完一关才记入，浏览、重试和演示不会推进故事。
+// 每章独立成篇，结尾只记该章的胜利。序号用于奖章和旧版存档迁移。
 export const CHAPTERS = {
-  engine: { code: 'T', title: '迟到的邮件', name: '阿岚', face: 'lan', meter: '高度', role: '邮航飞行员', hook: '雷雨里的邮机上，有一只寄给你的旧箱子。', proof: '师傅的工具箱里，压着一张海图。', hint: '把风送到过热的一边。焊后用液氮枪来回涂。' },
-  sub:    { code: 'A', title: '海沟来电', name: '老周', face: 'zhou', meter: '余深', role: '潜航员', hook: '海图的尽头，老周捞起一只铁盒。深潜器却浮不起来了。', proof: '铁盒里只有账本的封皮，完整的账在鸦牌厂。', hint: '先抢回供电。水跨过黄线前，隔开进水舱。' },
-  v8:     { code: 'K', title: '最后五圈', name: '小野', face: 'ye', meter: '领先', role: '赛车手', hook: '鸦牌厂只请冠军入场。陪小野赢下五场，找到师傅退赛的真相。', proof: '铜圈证明师傅的车被动过手脚。小野带着冠军通行证，冲进了塌方的厂区。', hint: '弯里点减速让水温回落，出弯立刻加速。' },
-  tbm:    { code: 'E', title: '地下回声', name: '小野', face: 'ye', meter: '地面稳定度', role: '救援队员', hook: '厂区地面开裂了。林姐和工友被困在另一头，小野要给他们打通一条路。', proof: '刀盘破开最后一层岩壁。林姐抱着账本，赶上了最后一架运输机。', hint: '指针偏低就推进，偏高就排土。尽量留在中间。' },
-  fan:    { code: 'O', title: '穿过风暴', name: '林姐', face: 'lin', meter: '速度余量', role: '运输机驾驶员', hook: '雷暴吞没了运输机。一台引擎已经停了，另一台也在剧烈颤动。', proof: '飞机穿出了云层。林姐翻到账本最后一页，港口的末班车马上发车。', hint: '速度低就加速，温度高就减速。等扇叶转进窗口。' },
-  loco:   { code: 'V', title: '火线过桥', name: '石叔', face: 'shi', meter: '火距', role: '火车司机', hook: '通往海港的最后一班车，正被山火追上。', proof: '阀里藏着船名。阿岚去接船了，她缺一只准钟。', hint: '一手修，一手放汽。过坡顶再放空滑行。' },
-  clock:  { code: 'E', title: '丢失的一拍', name: '阿岚', face: 'lan', meter: '距礁石', role: '领航员', hook: '礁群里，两声滴答对不上。领航船正在偏离航道。', proof: '晨雾散了。发射船传来师傅的声音。', hint: '船会向前走。点左或右绕开礁石，空出另一只手修钟。' },
-  rocket: { code: 'R', title: '交班', name: '师傅', face: 'master', meter: '燃料', role: '急诊室创办人', hook: '三年没响过的频道接通了。师傅正在火箭上。', proof: '“以后急诊室归你。门口那盏灯，记得留给我。”', hint: '霜重就省油，喷管变红再降温。关火后先救点火口。' },
+  engine: {code:'01',title:'山谷邮路',name:'阿岚',face:'lan',meter:'高度',role:'邮航飞行员',hook:'渡鸦集团要买断山谷邮路。停航令下达时，最后一箱药已经装上阿岚的邮机。',proof:'药箱送达，假的停航令上了电台。山谷保住了自己的邮路。',hint:'看风向，给烫红的那排降温。'},
+  sub: {code:'02',title:'沉默的证人',name:'老周',face:'zhou',meter:'余深',role:'救援潜航员',hook:'渡鸦集团撞沉救援艇，又把海沟里的污油赖在它身上。老周得先找到活着的目击者。',proof:'老周在发布会镜头前浮出水面。幸存者、漆皮和油样把渡鸦的谎言拆穿了。',hint:'关门隔水，开门转移人员。'},
+  v8: {code:'03',title:'八号车的申诉',name:'小野',face:'ye',meter:'车距',role:'赛车手',hook:'父亲被判违规的第三年，小野把八号车开回渡鸦集团的赛道。只有冠军能在直播席发言。',proof:'小野带着缸里的封签站上领奖台。裁判撤销了父亲的处罚，渡鸦的车检记录遭到查封。',hint:'入弯收油，出弯加速。失去领先仍有机会追回来。'},
+  tbm: {code:'04',title:'空白地层',name:'陆禾',face:'lu',meter:'地面稳定度',role:'盾构机司机',hook:'渡鸦集团说楼下全是岩石。陆禾手里的刀盘突然变轻了，耳机里传来三声敲击。',proof:'陆禾救出了工友。两只夹子和原始地层记录，迫使渡鸦承认违规施工。',hint:'先看地面的反应。压力偏高就排土。'},
+  fan: {code:'05',title:'穿过封锁',name:'林姐',face:'lin',meter:'速度余量',role:'救援机驾驶员',hook:'渡鸦集团宣布雪原上空封航。林姐载着救援队，收到一条只准去渡鸦货场的指令。',proof:'追兵扑了空。救援机落地时，雪地里的第一盏手灯亮了。',hint:'用发动机的热化冰，留意即将到来的尾流。'},
+  loco: {code:'06',title:'火线专列',name:'石叔',face:'shi',meter:'火距',role:'机车司机',hook:'山火逼近，渡鸦集团却接管了疏散专线。石叔看到红灯下面，还有人提着手灯。',proof:'列车赶在火线前通过大桥。工人公开了假调令，渡鸦失去了专线。',hint:'蓄汽和放汽要跟着站台信号、弯道和坡度切换。'},
+  clock: {code:'07',title:'不灭的灯塔',name:'阿澈',face:'che',meter:'距礁石',role:'引航员',hook:'渡鸦集团想让船都去它经营的废港。阿澈要靠旧航海钟，查出究竟是灯塔慢了还是浮标动了。',proof:'三艘船驶过暗礁。拖索上的铅封指向渡鸦，无人灯塔的灯一秒也没错。',hint:'向左或向右修舵，另一只手跟灯号敲钟。'},
+  rocket: {code:'08',title:'最后的频段',name:'唐工',face:'tang',meter:'燃料',role:'航天总工程师',hook:'渡鸦集团要封掉灾区最后一条公共通信线路。唐工把临时中继装上了旧火箭。',proof:'求救信号传遍全网，救援队抵达。渡鸦交出了中继站。',hint:'冷却管怕冻，喷管怕热。发信时留意高度。'},
 };
-const FACES={lan:'engine/lan-calm',zhou:'sub/zhou-calm',ye:'v8/ye-calm',lin:'crew/lin-calm',shi:'crew/shi',master:'rocket/story/shifu-calm'};
-export const portrait = c => 'assets/'+FACES[c.face]+'.webp';
-export const relic = id => CHAPTERS[id] ? `assets/crew/ring-${CHAPTERS[id].code.toLowerCase()}.svg` : '';
+const FACES = {lan:'engine/lan-calm',zhou:'sub/zhou-calm',ye:'v8/ye-calm',lin:'crew/lin-calm',shi:'crew/shi-calm',lu:'crew/lu-calm',che:'crew/che-calm',tang:'crew/tang-calm'};
+export const portrait=c=>'assets/'+FACES[c.face]+'.webp';
+export const relic=id=>CHAPTERS[id] ? 'assets/crew/badge-'+id+'.svg' : '';
 export const pad = n => String(n).padStart(2, '0');
 export const clock = s => pad(Math.floor(s / 60)) + '′' + pad(Math.floor(s % 60)) + '″';
 export function storyTarget(rows,last) {
@@ -34,6 +34,8 @@ export class Shift {
   tick(dt, d, engaged) {
     if (!(dt > 0) || !Number.isFinite(d.main)) return;
     this.time += dt;
+    const value=d.record??d.main;
+    if(Number.isFinite(value))this.minimum=Math.min(this.minimum??Infinity,value);
     if (this.series.length === 0 || this.time >= this.nextSample) {
       this.series.push(Math.round(d.record ?? d.main)); this.nextSample = this.time + .6;
       if (this.series.length > 900) this.series.shift();
@@ -43,6 +45,11 @@ export class Shift {
     this.active += dt;
     if(d.low || d.drop || d.cards?.length>=2) this.crisis+=dt;
     if (this.window && !engaged) this.window = Math.max(0, this.window - dt);
+  }
+  closeMeter(value) {
+    if(!Number.isFinite(value))return;
+    this.minimum=Math.min(this.minimum??Infinity,value);
+    this.series.push(Math.round(value));
   }
   wrong() { this.pending = false; this.bound = -1; this.window = this.chain = 0; this.misses++; }
   grab(tool) {
@@ -104,7 +111,7 @@ export function achievements(records) {
     badge('眼准手稳', '用过四种工具且没拿错一次', count(x=>x.stats?.clean), 1),
     badge('金手指', '累计完成一百次精准操作', records.reduce((a,x)=>a+safe(x.stats?.precise),0), 100),
     badge('分秒必争', '在严苛难度修好任意机器', count(x=>x.h), 1),
-    badge('接班人', '收齐八枚铜圈', n, 8),
+    badge('八次胜利', '赢得八章的纪念章', n, 8),
     badge('全线免检', '八关都取得 S 评级', count(x=>x.n?.rank==='S'||x.h?.rank==='S'), 8)
   ];
 }

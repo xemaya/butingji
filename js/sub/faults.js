@@ -8,6 +8,7 @@ import { S as A } from './audio.js';
 import L from './layout.js';
 import { ELEC, GAS, MOTOR, PUMP, CREW } from './sim.js';
 import { G, P, NAME, COMPS, CORE, wall } from './game.js';
+import { flat } from './bite.js';
 
 const TURN = '顺时针画圈', FROST = '涂满，冻住水柱', SEAM = '顺着虚线拖，别快';
 const PULL = { k: PU, m: 'pump', dir: 1, h: '往回拉，吸掉' }, PUSH = { k: PU, m: 'pump', dir: -1, h: '往前推，打进去' };
@@ -20,7 +21,7 @@ class Leak extends Fault { // q0 漏多快，舱/秒
   get uw() { return this.hole().y < G.surf(this.k); } // 坏处泡在水里，冻和焊都慢
 }
 export class Flange extends Leak { // 接头松了：拧紧
-  constructor(k, alt = Math.random() < .5) { const [x, y] = (alt ? L.flange2 : L.flange)[k]; super(k, { q0: .045, cause: '水压把接头顶松了', key: (alt ? 'flangeB' : 'flangeA') + k, pos: P(k, x, y, wall(k, x, y) + .20), dir: V(-x, -y, 0).normalize().multiplyScalar(.75).add(V(0, .12, .75)).normalize(), steps: [{ k: IW, m: 'turn', n: 2, h: TURN }] }); }
+  constructor(k, alt = Math.random() < .5, o) { const [x, y] = (alt ? L.flange2 : L.flange)[k]; super(k, { alt, q0: .045, cause: '水压把接头顶松了', key: (alt ? 'flangeB' : 'flangeA') + k, pos: P(k, x, y, wall(k, x, y) + .20), dir: V(-x, -y, 0).normalize().multiplyScalar(.75).add(V(0, .12, .75)).normalize(), steps: [{ k: IW, m: 'turn', n: 2, h: TURN }], ...o }); }
   flow() { return this.q0 * (1 - this.p * .75); } part() { return G.boat.n[this.key]; } jet() { return { p: this.hole(), n: this.dir, q: this.flow() / .036 }; }
 }
 const ICE = 9, HARD = 3; // 冰撑几秒；不冻硬焊慢几倍
@@ -44,11 +45,52 @@ export class Rift extends Leak { // 耐压壳裂了：冻住水柱，趁冰没�
   }
   next(q) { const f = this.force; if (f) { this.st = 1; this.qs.length = 0; this.force = false; } super.next(this.st && (f || this.raw > this.L.length * .4) ? Math.min(q, 2) : q); }
 }
+export class Crack extends Rift { // 玻璃先爬出裂纹，过一会儿才喷水：看得见要裂在哪，抢得到先手
+  constructor(k, alt, wait = 1.3) { super(k, alt); this.q0 *= .76; this.wait = wait; this.label = `${NAME[k]}裂了`; }
+  born() { this.mesh = G.boat.crack(this.L); A.crackle(); G.jolt(4); } get dry() { return this.t < this.wait; } flow() { return this.dry ? 0 : super.flow(); }
+  upd(dt) { const was = this.dry; super.upd(dt); if (this.done) return; if (this.dry) { if (Math.random() < dt * 14) { A.crackle(); G.fx.shards(this.mid(), 2); } } else if (was) { A.burst(); G.jolt(9); G.fx.shards(this.mid(), 14); } }
+}
 export class Pane extends Leak { // 观察窗边上的三个压块：拧完一个自动接下一个
   constructor() { super(CREW, { q0: .065, label: '观察窗渗水', cause: '往上走，压差变小，压圈松了', w: 1.6, steps: [0, 1, 2].map(() => ({ k: IW, m: 'turn', n: 1.3, h: TURN })) }); }
   at3(i) { return P(CREW, ...L.pane[i]); } hole() { return this.at3(this.st); } part() { return G.boat.n['pane' + this.st]; } flow() { return this.q0 * (1 - (this.st + this.p) / 3); }
   upd(dt) { super.upd(dt); if (this.look && this.st < 3) this.look.lerp(this.at3(this.st).lerp(this.at3(Math.min(2, this.st + 1)), .62 * clamp((this.p - .35) / .5)), 1 - Math.exp(-9 * dt)); } // 三颗上下排开，快拧紧时镜头就往下一颗平移
   jet() { const o = []; for (let i = this.st; i < 3; i++) o.push({ p: this.at3(i), n: V(-.95, .16 - i * .06, -.02 - .05 * i).normalize(), q: (i === this.st ? 1 - this.p * .8 : 1) * .62, len: .05 }); return o; }
+}
+
+// ================= 四场短篇自己的坏处 =================
+export class Rent extends Rift { // 压载铁砸裂的口子：留着排水。真要焊也焊得上
+  constructor(k, alt) { super(k, alt); this.keep = 1; this.q0 = .10; this.cause = '压载铁砸的'; }
+}
+const BACK = '逆时针画圈';
+export class Keep extends Flange { // 留着别堵的漏口：不闪、不催。手快拧上了，再反着拧开（Loose）
+  constructor(k, alt, o) { super(k, alt, { keep: 1, cause: '留着压船头', steps: [{ k: IW, m: 'turn', n: 1.6, h: TURN }], ...o }); }
+}
+export class Loose extends Fault { // 拧紧的要反着拧松，放水进来
+  constructor(k, alt, o) { const f = new Flange(k, alt); super({ k, alt, back: 1, label: `${NAME[k]}要放水`, cause: '接头拧死了', w: 1, pos: f.pos, dir: f.dir, key: f.key, steps: [{ k: IW, m: 'turn', dir: -1, n: 1.3, h: BACK }], ...o }); }
+  fx() { } part() { return G.boat.n[this.key]; } upd(dt) { super.upd(dt); if (this.p > .1 && Math.random() < dt * 20 * this.p) G.fx.steam(this.hole(), 1, { s1: .3, a: .3 }); }
+}
+export class Wheel extends Leak { // 撞歪的舱门：手轮拧动了门才开得了，门缝一直在进水
+  constructor(k, pos, node, o) { super(k, { q0: .14, label: '舱门卡住了', cause: '船被撞歪了', w: 1.4, pos, dir: V(-.6, .1, .75).normalize(), steps: [{ k: IW, m: 'turn', n: 3, h: TURN }], ...o }); this.node = node; }
+  flow() { return this.q0 * (1 - this.p * .8); } part() { return this.node; } jet() { return { p: this.hole().add(V(.10, -.16, .02)), n: this.dir, q: this.flow() / .06 }; }
+}
+export class Rack extends Fault { // 倒下来的架子压着人：气压枪往前推顶起来，抓钳拖开
+  constructor(k, pos, node) { super({ k, label: '架子压住腿', cause: '撞倒的架子', w: 1.6, pos, steps: [{ ...PUSH, oil: 'air', h: '往前推，顶起来' }, { k: GR, m: 'pull', d: 100, way: 0, h: '往右拖开' }] }); this.node = node; this.n0 = node.position.clone(); this.r0 = node.rotation.z; } // 公用手势会写 p0，原位另起名字
+  fx() { } on() { if (!this.st) { this.node.rotation.z = this.r0 * (1 - .75 * this.p); this.node.position.y = this.n0.y + .15 * this.p; } }
+  put(p) { if (this.st) this.node.position.copy(p ? this.node.parent.worldToLocal(p.clone()) : V(this.n0.x, this.n0.y + .15, this.n0.z)); } gone() { this.node.visible = false; }
+}
+export class Grab extends Fault { // 爪子够着了：夹住往上提。船头一翘就够不着，得重来
+  constructor(o) { super({ k: -1, w: 1.4, pri: 30, ...o }); } fx() { } get blind() { return !this.reach() && G.cur !== this; } get free() { return this.reach(); }
+}
+
+export class Cut extends Fault { // 钩子咬住了样本箱：焊割枪把缆绳割断。缆绳在晃，割口跟着它走
+  constructor(e) { const p = e.along(.42); super({ k: -1, label: '箱子被钩住', cause: '黑艇放的钩子', w: 1.6, pri: 60, quiet: 1, pos: p, steps: [{ k: TO, m: 'trace', v: 20, h: '横着割断' }] }); this.e = e; this.at0 = p.clone(); this.cutline([p.clone().add(V(-.15, 0, .05)), p.clone().add(V(.15, 0, .05))], .0075); }
+  at(i) { return super.at(i).add(this.e.along(.42)).sub(this.at0); } fx() { } a() { return this.at(this.i); } hole() { return this.e.along(.42); } on() { G.fx.spark(this.a(), 2, 1.6); }
+}
+export class Hang extends Fault { // 最后那回：把钩子从箱子上摘下来，拖到旧锚上
+  constructor(e) { super({ k: -1, label: '把钩子挂到锚上', cause: '黑艇放的钩子', w: 1.6, pri: 60, quiet: 1, pos: e.box.top, steps: [] }); this.e = e; const f = this; this.steps = [{ k: GR, m: 'pull', h: '拖到锚上', t: [3, 5, 8], get d() { const v = f.way_(); return Math.hypot(v.x, v.y) * .94; }, get way() { const v = f.way_(); return Math.atan2(v.y, v.x); } }]; }
+  way_() { return flat(this, this.e.anchor.eye().sub(this.hole())); } fx() { } hole() { return this.e.box.top; } looks() { return this.hole().lerp(this.e.anchor.eye(), .5); }
+  move(x, y) { this.idle = 0; const h = G.scr(this.hole()), e = G.scr(this.e.anchor.eye()), D = Math.hypot(e.x - h.x, e.y - h.y), l = Math.hypot(e.x - x, e.y - y); this.q = clamp(1 - l / D); this.jaw = G.wld(x, y, h.d - .2); this.put(this.jaw); if (l < 36) { this.hd = false; this.jaw = null; this.next(qt(this.tw, this.s.t)); } } // 要真拖到锚边上才算
+  put(p) { const h = this.e.hk; if (this.e.snag) this.e.snag.hold = !!p; h.position.copy(p || this.hole()); }
 }
 
 // ================= 配电舱 =================
@@ -117,8 +159,8 @@ export class Foam extends Hidden(Fault) { // 浮力块进了水：找到里面�
   fx(e) { e.heavy += 1.1 * (this.st === 2 ? 1 - this.p * .8 : 1); } a() { return this.st === 1 ? this.at(this.i) : this.pos.clone(); } hole() { return this.pos.clone(); }
   born() { this.v = G.bits.foam = { p: this.pos, lv: 1, cut: 0 }; G.jolt(6); A.groan(); } gone() { this.x.shut = 1; this.v.lv = 0; } on() { if (this.st === 1) { this.v.cut = this.p; if (Math.random() < .3) G.fx.smoke(this.a(), 1, .16, { s0: .03, s1: .18, a: .3 }); } else if (this.st === 2) this.v.lv = 1 - this.p; }
 }
-const COLD = 8, BEAT = 2; // 铜圈冻缩以后几秒里要夹出来；老周多久推一次抛载
-export class Core extends Hidden(Fault) { // 主阀：找出哪只阀芯不到底，拧开盖子（老周拉总闸），冻缩铜圈，夹出来
+const COLD = 8, BEAT = 2; // 钢球冻缩以后几秒里要夹出来；老周多久推一次抛载
+export class Core extends Hidden(Fault) { // 主阀：找出哪只阀芯不到底，拧开盖子（老周拉总闸），冻缩里面的钢球，夹出来
   constructor() {
     const S = L.spools, i = spool0 = pick(4, spool0), at = j => V(CORE.x + S.x[j], CORE.y + S.y, S.z + .06), pos = at(i); super({ k: -1, i0: i, boss: 1, blind: 1, view: 'core', label: '四个舱都在进水', cause: '主阀的阀芯被顶住了', w: 4, cold: 0, pos, steps: [{ k: XR, m: 'scan', h: '' }, { k: IW, m: 'turn', dir: -1, n: 2, h: '逆时针画圈' }, { k: LN, m:'paint', v: .42, h: '涂满，让它冷缩' }, { k: GR, m: 'pull', d: 110, k2: .7, t: [3, 5, 8], h: '夹出来' }] });
     this.x = new Xray(this, { view: 'core', kind: 'core', a: at(0), b: at(3), pos, half: .13, near: .16, keep: .105, hint: '四个舱都通着主阀，拿X光探针照。', hint2: '看哪只阀芯推不到底。', beat: v => { this.loud = v; } });

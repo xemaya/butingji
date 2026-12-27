@@ -5,6 +5,7 @@ import { L } from './layout.js';
 import { B, X, Z, skin, ring, rim, rail, circ, row, vanes, batch, palette } from './metal.js';
 import { service } from './service.js';
 import { Storm } from './storm.js';
+import { Guest } from './guest.js';
 
 const place=(x,r,a,w,h,d,tilt=0)=>at(new T.BoxGeometry(w,h,d),x,...circ(r,a),a,0,tilt);
 const tilted=(geo,x,y,z,a)=>at(geo,x,y,z,0,0,a);
@@ -182,14 +183,14 @@ function burner(P,b){
 function jet(parent){
   const m=new T.ShaderMaterial({
     transparent:true,blending:T.AdditiveBlending,side:T.DoubleSide,forceSinglePass:true,depthWrite:false,
-    uniforms:{time:{value:0},power:{value:.7},heat:{value:0}},
+    uniforms:{time:{value:0},power:{value:.7},heat:{value:0},lit:{value:1}},
     vertexShader:`varying vec3 pt;varying float edge;
       void main(){
         pt=position;vec4 v=modelViewMatrix*vec4(position,1.);
         edge=abs(dot(normalize(normalMatrix*normal),normalize(-v.xyz)));
         gl_Position=projectionMatrix*v;
       }`,
-    fragmentShader:`varying vec3 pt;varying float edge;uniform float time,power,heat;
+    fragmentShader:`varying vec3 pt;varying float edge;uniform float time,power,heat,lit;
      float hash(vec2 p){
        vec3 k=fract(vec3(p.xyx)*vec3(.1031,.1137,.1489));
        k+=dot(k,k.yzx+21.27);
@@ -218,7 +219,7 @@ function jet(parent){
         amp=streak*smoothstep(.57,1.21,x)*(1.-smoothstep(1.58,2.38,x));
         c=mix(vec3(.25,.65,1.),vec3(.99,.285,.055),smoothstep(.84,1.32,x+v*.34));
       }
-      gl_FragColor=vec4(c,amp*(.17+.43*power)*(.40+.57*edge));
+      gl_FragColor=vec4(c,lit*amp*(.17+.43*power)*(.40+.57*edge));
      }`
   });
   const ref=mesh(mg([skin([[.66,.52],[1.2,.65],[1.92,.59],[2.21,.51]],0,TAU,42),
@@ -238,7 +239,7 @@ export class Body {
     // 云海反光托起背光侧的蒙皮与后整流罩。
     this.bounce=new T.DirectionalLight(0x96c3ea,1.16);
     this.bounce.position.set(-1,-7,3.7);this.root.add(this.bounce);
-    this.sky=new Storm(this.root);
+    this.sky=new Storm(this.root);this.guest=new Guest(this.root);
     this.init();this.reset();
     // 推近时只压低后景叶片的反光，避免高速闪光淹没焊缝和手里的工具。
     this.backdrop=['compressor','thermal','main','vane','rear','haze','steel','coat','cool'].map(k=>{
@@ -249,6 +250,7 @@ export class Body {
     this.low.rotation.x=-G.turn*TAU;
     this.high.rotation.x=-(G.coreTurn||0)*TAU;
     const s=G.sim;
+    const fl=s.flame??1;
     const heat=clamp((s.heat-.5)*1.85),thrust=clamp(s.rpm);
     const near=G.cur?.axial?G.near*.36:G.near;
     if(this.lastNear!==near){
@@ -256,12 +258,13 @@ export class Body {
         m.roughness=lerp(rough,.68,near);m.envMapIntensity=bright*(1-.55*near);
         m.color.copy(c).multiplyScalar(1-.34*near);
       }
-      this.P.orange.emissiveIntensity=.85-.22*near;this.lastNear=near;
+      this.P.orange.emissiveIntensity=(.85-.22*near)*fl;this.lastNear=near;
     }
-    this.plume.time.value=G.now;this.plume.power.value=thrust;this.plume.heat.value=heat;
-    this.burn.intensity=(1.15+.05*Math.cos(G.now*39)+thrust*.76+heat*.62)*(1-.24*near);
-    this.serviceStep(G,dt);this.sky.step(G);
-    if(dt>0&&!G.over&&!G.hud.calling&&!G.reveal)this.leaks(G,dt);
+    this.plume.time.value=G.now;this.plume.power.value=thrust*fl;this.plume.lit.value=fl;this.plume.heat.value=heat;
+    this.burn.intensity=(1.15+.05*Math.cos(G.now*39)+thrust*.76+heat*.62)*(1-.24*near)*fl;
+    if(this.lastFlame!==fl){this.P.orange.emissiveIntensity=(.85-.22*near)*fl;this.P.ember.emissiveIntensity=.85*fl;this.lastFlame=fl;}
+    this.serviceStep(G,dt);this.sky.step(G);this.guest.frame(G,dt);
+    if(dt>0&&!G.over&&!G.hud.calling)this.leaks(G,dt);
   }
 }
 

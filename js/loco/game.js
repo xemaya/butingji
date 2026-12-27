@@ -4,8 +4,10 @@ import { wire, begin, fits, far, shots, offer, takePart, givePart, lit } from '.
 import { TO, LN, XR, PU } from './tools.js';
 import { S as A } from './audio.js';
 import { L } from './layout.js';
-import { Sim, START, RED } from './sim.js';
+import { Sim, RED } from './sim.js';
 import { mission } from './mission.js';
+import { episode } from '../episode.js';
+import { scripts } from './story.js';
 import { grip, size, close, flat, PUMP } from './bite.js';
 const TN=Math.tan(18*Math.PI/180);
 const PORT=V(0,.85,1.39);
@@ -23,6 +25,7 @@ export const G={
   get airy(){return !this.scanning&&this.fog.ready();},
   get fz(){return this.hud.touch?1.3:1;},
   pace(){return this.sim.rpm;},
+  get part(){return this.sim.ep;},
   scr(v){
     const p=v.clone().project(this.cam),d=-v.clone().applyMatrix4(this.cam.matrixWorldInverse).z;
     return {x:(p.x+1)/2*this.w,y:(1-p.y)/2*this.h,d,k:this.h/2/TN/Math.max(.12,d)};
@@ -49,35 +52,42 @@ export const G={
         V(0,L.boreY,L.boreZ),3.21,.66,V(0,.036,1));
     }
     const floor=this.hud.box.solid[3].t;
-    const rect={l:this.w*.096,r:this.w*.935,t:this.h*.178,b:Math.min(this.h*.766,floor-3)};
+    if(this.state==='win'&&this.part>=3){
+      return this.fit({l:this.w*.042,r:this.w*.954,t:this.h*.13,b:this.h*.841},
+        V(-3.03,.132,.02),10.12,2.56,V(.193,.147,1));
+    }
+    const side=this.edge||0;
+    const rect={l:this.w*(.096-side*.054),r:this.w*(.935-side*.105),t:this.h*.178,b:Math.min(this.h*.766,floor-3)};
     return this.fit(rect,V(.235,.14,.49),...L.half,V(.116,.122,1));
   },
   go(sec){this.from=this.now_;this.ct=0;this.cd=sec;},
   camera(dt){
+    const active=this.state==='play'&&this.sim.route.job?1:0;
+    this.edge=lerp(this.edge||0,active,1-Math.exp(-dt*5.72));
     const c=this.cam,T=this.shot(),a=this.ct<1&&this.from||T;
     this.ct=Math.min(1,this.ct+dt/this.cd);
     const k=sm(0,1,this.ct),s=this.now_={at:a.at.clone().lerp(T.at,k),n:a.n.clone().lerp(T.n,k)};
     for(const q of ['d','x','y'])s[q]=lerp(a[q],T[q],k);
     this.dist=s.d;this.near=lerp(this.near||0,this.cur?1:0,1-Math.exp(-dt*11));
     c.aspect=this.w/this.h;c.position.copy(s.at).addScaledVector(s.n.clone().normalize(),s.d);
-    c.lookAt(s.at);c.setViewOffset(this.w,this.h,this.w/2-s.x,this.h/2-s.y,this.w,this.h);c.updateMatrixWorld();
+    c.lookAt(s.at);
+    // 入弯时地平线向外斜，咬住零件或拿探针时机位保持稳定。
+    if(!this.over&&!this.cur&&!this.scanning&&this.sim.route.bank)
+      c.rotateZ(this.sim.route.bank*.095);
+    c.setViewOffset(this.w,this.h,this.w/2-s.x,this.h/2-s.y,this.w,this.h);c.updateMatrixWorld();
   },
 
   reset(hard=false){
     this.free();this.hud.cancel();this.faults.forEach(f=>f.gone&&f.gone());
     this.body.reset();this.fx.a.length=0;this.fog.clear();A.quiet();shots.start(PORT,2);
-    Object.assign(this,{hard:!!hard,paused:false,sim:new Sim(hard),faults:[],cur:null,reveal:null,found:false,got:null,
-      spin:0,kick:0,ang:null,leave:0,fl:1,bk:null,warn:false,swing:0,miss:0,combo:0,maxC:0,score:0,tally:[0,0,0,0,0],
-      end:0,time:0,res:null,wait:null,run:mission(),used:0,lastFix:-100,linkCount:0,qs:[],steamT:0,fire:false,portT:0});
+    Object.assign(this,{hard:!!hard,paused:false,sim:new Sim(hard,episode('loco')),faults:[],cur:null,reveal:null,found:false,got:null,
+      edge:0,spin:0,kick:0,ang:null,leave:0,fl:1,bk:null,warn:false,swing:0,miss:0,combo:0,maxC:0,score:0,tally:[0,0,0,0,0],
+      end:0,time:0,res:null,wait:null,run:mission(),used:0,lastFix:-100,lastTool:-1,linkCount:0,qs:[],steamT:0,fire:false,portT:0});
   },
   start(hard){
     this.reset(hard);this.hud.start(hard);this.state='play';this.go(1.2);
-    if(!this.ui.told.call)this.hud.call([
-      {text:'飞机落地了，林姐上车了。'},
-      {name:'林姐',text:'鸦牌的人碰过锅炉。',face:'assets/crew/lin-calm.webp',img:'assets/loco/sighting.webp'},
-      {text:'山火咬住末节车厢了！',mood:'panic'},
-      {text:'过了桥，阿岚在港口接应。',mood:'alert'},
-    ],()=>this.ui.tell('call'));
+    const key='dispatch-call-'+this.part;
+    if(!this.ui.told[key])this.hud.call(scripts[this.part].opening,()=>this.ui.tell(key));
   },
   menu(){this.reset();this.hud.stop();this.state='menu';this.go(.84);},
   add(f){
@@ -88,19 +98,19 @@ export const G={
   yell(text,mood='calm'){this.hud.say(text,mood,'partner');},
   say(text,mood){if(!this.hud.les&&!this.hud.calling)this.hud.say(text,mood);},
   win(){
-    this.finish('win');const s=this.sim;
+    this.sim.progress=1;this.finish('win');const s=this.sim;
     const grade=[0,.35,.65,.88,1],weight=this.qs.reduce((a,p)=>a+p[1],0)||1;
     const q=this.qs.reduce((a,[k,w])=>a+grade[k]*w,0)/weight;
-    const v=q*.58+clamp(s.low/(START*(this.hard?.26:.55)))*.22+.12*clamp(1-s.boils/2)+.08*clamp(1-s.early/3.5);
+    const v=q*.58+clamp(s.low/(s.start*(this.hard?.26:.55)))*.22+.12*clamp(1-s.boils/2)+.08*clamp(1-s.early/3.5-s.route.errors*.34);
     const cuts=[.92,.80,.64];
-    const note=why(this.qs,v,.58,cuts,`最险离火线 ${Math.round(s.low)} 米`,s.boils?'少爆一次管':'离火线再远些');
+    const note=why(this.qs,v,.58,cuts,`最险离火线 ${Math.round(s.low)} 米`,s.boils?'少爆一次管':s.route.errors?['','看准手灯','进弯前减速','对准停车区'][s.ep]:'离火线再远些');
     A.win();this.score+=Math.round(s.v)*6;
     this.res={rank:v>=cuts[0]?'S':v>=cuts[1]?'A':v>=cuts[2]?'B':'C',score:this.score,low:s.low,boils:s.boils,
-      lead:s.v,vent:s.ventTime,time:this.time,maxC:this.maxC,tally:this.tally,links:this.linkCount,miss:this.miss,note};
+      episode:s.ep,signals:s.route.signals,bends:s.route.turns,stops:s.route.stops,boarded:s.route.boarded,errors:s.route.errors,lead:s.v,vent:s.ventTime,time:this.time,maxC:this.maxC,tally:this.tally,links:this.linkCount,miss:this.miss,note};
   },
   finish(how){
     this.free();this.cur=this.reveal=null;this.body.ring.visible=false;this.go(1);
-    this.state=how;this.end=how==='win'?1.3:1.9;A.quiet();this.hud.over();this.fog.clear();
+    this.state=how;this.end=how==='win'?(this.part>=3?2.34:1.3):1.9;A.quiet();this.hud.over();this.fog.clear();
   },
   stopVent(){this.hud.hold(false);this.sim.handle(false);},
   press(f,x,y){
@@ -118,7 +128,10 @@ export const G={
   pick(){
     A.sel();
     if(this.scan){
-      if(this.tool===XR)this.cur=null;
+      if(this.tool===XR){
+        this.cur=null;
+        if(!this.hard)this.yell(this.scan.final?'停在有锁的阀上。':'停在不转的阀上。');
+      }
       this.go(.39);
     }
   },
@@ -143,7 +156,8 @@ export const G={
   },
   expose(){
     this.found=true;this.reveal={t:0};this.hud.pops=[];A.quiet();A.clink();
-    this.hud.call([{who:'mate',text:'铜圈刻着船名。'},{text:'远辰号？阿岚就在船上！',mood:'alert'}],
+    this.hud.call([{text:'锁上的乌鸦印，跟假调令一样。'},
+      {text:'请工人把证据送到广播室！',mood:'alert'}],
       ()=>{if(this.reveal)this.reveal.finish=this.reveal.t;});
   },
   aim(f){
@@ -186,12 +200,42 @@ export const G={
   mist(dt,ds){
     const s=this.sim,F=this.fog;
     const exposed=this.faults.filter(f=>!f.blind&&!f.done);
-    if(s.release&&s.press>.4||s.burst>.5)this.steamT=2.9;
+    if((!s.route.job&&s.release&&s.press>.4)||s.burst>.5)this.steamT=2.9;
     this.steamT=Math.max(0,this.steamT-ds);
     F.step(ds,this.steamT>0,exposed);
     F.pull(dt,!this.scanning);
     if(this.held&&this.tool===PU){const a=this.scr(this.held.a());F.wipe(a.x,a.y,dt);}
     if(F.thick(this.first())&&!this.ui.told.fog){this.ui.tell('fog');this.say('气压枪往回拉，吸汽。','alert');}
+  },
+  dispatch(){
+    const s=this.sim,d=s.route;
+    // 单独记录每一场的实际进度，停车验收、过弯、回笛都必须由操作达成。
+    const crossing=s.lastSpan==null?0:1-s.lastSpan/22;
+    const extra=d.signals+d.turns+d.stops+d.boarded+(s.ep===4&&s.emptied?1:0)+crossing;
+    const pending=this.faults.reduce((n,f)=>n+(f.done?0:(f.st+f.p)/f.steps.length),0);
+    const total=[0,11,10,13,23][s.ep];
+    s.progress=Math.max(s.progress,Math.min(.99,(this.qs.length+extra+pending)/total));
+    for(const e of d.events){
+      if(e==='reply'){
+        A.whistle();this.hud.buzz([34,41,21]);this.yell('第'+['','一','二','三'][d.signals]+'声！','joy');
+      }else if(e==='green'){
+        A.seat();if(d.signals===3)A.clang(.8);
+      }else if(e==='light'||e==='mark'||e==='bend'){
+        A.clang(.7);this.hud.buzz([12,51,18]);
+      }else if(e==='slip'||e==='past'||e==='late'){
+        this.combo=0;this.miss++;A.slip();this.hud.buzz([37,35,55]);
+        this.yell(e==='late'?'手灯灭了，再来！':e==='past'?'越线了，往回退！':'车轮打滑了！','panic');
+      }else if(e==='retry'){
+        A.valve(false);this.yell('再来，盯住黄标！','alert');
+      }else if(e==='short')this.yell('早了，往前挪！','alert');
+      else if(e==='curveDone'){A.seat();this.hud.buzz(19);}
+      else if(e==='stop'){
+        A.seat();this.hud.buzz([21,28,17]);this.yell(d.stops===1?'刹得住！':'正对站台！','joy');
+      }else if(e==='group'){A.click(.86);this.hud.buzz(12);}
+      else if(e==='aboard'){A.whistle();this.yell('人齐了，开车！','joy');}
+      else if(e==='depart')A.valve(false);
+    }
+    d.events.length=0;
   },
   step(dt){
     if(this.reveal){
@@ -213,7 +257,7 @@ export const G={
       return;
     }
     this.hud.step(dt);this.bitten(dt);if(this.reveal)return;
-    if(Math.floor(m*4)!==Math.floor(this.turn*4)){
+    if(s.rpm>0&&Math.floor(m*4)!==Math.floor(this.turn*4)){
       A.exhaust(Math.floor(this.turn*4)%4,s.rpm,s.press,this.faults.some(f=>f.jet),s.press>RED);
     }
     const ds=shots.still>0?0:dt;
@@ -230,23 +274,26 @@ export const G={
     if(f&&!f.done&&grip.touch)f.hold(dt,this.vp.x,this.vp.y,dt);
     if(!this.held)this.spray=0;
     this.faults=this.faults.filter(f=>!f.dead);
-    const before=s.boils;
+    const before=s.boils,wasLeaking=s.leaking;
     let drag=0,leak=0;
     for(const t of this.faults){
       if(t.done)continue;
       drag+=this.load(t);leak+=(t.jet||0)*(1-t.p*.62);
     }
     if(ds>0)s.step(ds,drag,leak*.18);
+    this.dispatch();
     shots.step(dt);this.mist(dt,ds);
+    if(wasLeaking<9 && s.leaking>=9 && !this.hud.calling)
+      this.yell('漏汽拖慢车了，先堵漏！','alert');
     if(s.boils!==before){
       A.burst();this.combo=0;this.hud.buzz([42,36,50]);
       this.yell('爆管！红线前放汽。','panic');
-    }else if(s.press>=RED&&!this.warn&&!s.dump&&!s.release){
+    }else if(!s.route.job&&s.press>=RED&&!this.warn&&!s.dump&&!s.release){
       A.low();this.warn=true;
       if(!this.hud.les&&this.hud.sayT<=0)this.yell('点放汽！','panic');
     }
     if(s.press<RED-.07)this.warn=false;
-    if(!this.ui.told.boost&&s.ratio<.53&&shots.n===2&&this.port){
+    if(!s.route.job&&!this.ui.told.boost&&s.ratio<.53&&shots.n===2&&this.port){
       this.ui.tell('boost');this.say('气压枪能打续命针。');this.hud.flash(PU,'ask');
     }
     if(s.v<=0){this.finish('lost');A.fail();return;}

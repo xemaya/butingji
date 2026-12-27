@@ -149,8 +149,8 @@ class Hidden extends Timing {
     this.x=new Xray(this,{
       ...(final?{pts:[0,1,2,3,4].map(slot)}:{a:bore(0),b:bore(4)}),
       pos,view:'all',kind:final?'disk':'rail',half:final?.47:.59,keep:final?.52:.56,near:.46,
-      ready:()=>!G.cur&&!G.reveal,
-      hint:final?'用探针扫风扇。':'用探针扫下面一排。',hint2:final?'停在铜圈上。':'停在不转的叶轮上。',
+      ready:()=>!G.cur,
+      hint:final?'用探针扫风扇。':'用探针扫下面一排。',hint2:final?'停在黑盒上。':'停在不转的叶轮上。',
       beat:v=>A.nz(.067,1450+1610*v,1.73,.071+.29*v,813),
     });
   }
@@ -184,10 +184,10 @@ export class Core extends Hidden {
       G.slot=this.inner;G.sim.index=true;
       this.label='敲开锁片';G.yell('减速，等黄叶！','alert');
     }
-    if(i===1){this.label='夹出铜圈';G.fx.spark(this.hole(),11,1.7);}
+    if(i===1){this.label='夹出追踪器';G.fx.spark(this.hole(),11,1.7);}
   }
-  gone(){super.gone();if(this.done)G.ringDue=true;}
-  put(p){G.body.ring.position.copy(p||this.hole());}
+  gone(){super.gone();if(this.done&&G.state==='play')G.yell('追踪器！扔下去！','joy');}
+  put(p){G.body.bug.position.copy(p||this.hole());}
 }
 export class Weight extends Timing {
   constructor(){
@@ -200,4 +200,31 @@ export class Weight extends Timing {
     if(i===0){this.label='敲紧配重';G.yell('每圈敲一次！');this.put(this.pos);}
   }
   gone(){G.body.weight.visible=false;}
+}
+
+// 进气口整圈冰壳。只有烫到化冰线以上才震得裂，冷着敲只会弹开。
+export class Crust extends Fault {
+  constructor(){super({id:'crust',label:'整圈冻死',load:1.5,pos:V(...L.lip),steps:[{k:IW,m:'tap',n:4,h:'趁热连敲四下',t:[2.6,4.6,9]}]});}
+  on(n){G.fx.spark(this.hole(),16,2.6,[2.4,4.4,6]);G.rule.crack=n/this.s.n;}
+}
+// 点火口。转速不够就点，火立刻被吹灭，还要赔上一截转速。
+export class Ignite extends Fault {
+  constructor(){super({id:'plug',label:'等转速到线',load:.2,pos:V(...L.plug),steps:[{k:TO,m:'hold',v:1.15,fire:true,h:'按住，点火'}]});}
+  part(){return G.body.plug;}
+  down(x,y){
+    if(!G.rule.ready){this.p=0;G.rule.flameout(this);return false;}
+    return super.down(x,y);
+  }
+  hold(...a){
+    if(!G.rule.ready){this.p=0;G.rule.flameout(this);G.drop(.8);return;}
+    super.hold(...a);
+  }
+  upd(dt){
+    super.upd(dt);if(this.done)return;
+    const on=G.rule.ready;this.label=on?'转速够了，点火':'等转速到线';
+    const v=on?.7+.3*Math.sin(G.now*13):.15;
+    this.part().material.emissive.setRGB(.2*v,.9*v,1.4*v);
+    if(G.held===this&&Math.random()<dt*30)G.fx.spark(this.hole(),3,1.6,[3,5,9]);
+  }
+  gone(){clear(this);if(this.done)G.rule.light();}
 }

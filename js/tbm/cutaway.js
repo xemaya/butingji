@@ -2,6 +2,7 @@
 import { THREE, TAU, cyl, grp, mg, mesh, tube, at } from '../kit.js';
 import { SetOf, along, cube, face } from './iron.js';
 import { rail } from './layout.js';
+import { Soil } from './props.js';
 const seal=(r,w)=>new THREE.TorusGeometry(r,w,7,42);
 const dark=0x151819,cast=0x50595e,rim=0xa5aeac,iron=0xe0ddcc,brass=0xc99346;
 
@@ -111,16 +112,23 @@ export class Cutaway{
     }
     const steel=m.steel.clone();steel.roughness=.53;steel.bumpScale=.07;
     this.wire=mesh(mg(rope),steel,false);
-    this.root.add(this.hydraulics,this.ribs,this.nail,this.wire);
+    this.soil=new Soil(inside);
+    this.root.add(this.hydraulics,this.ribs,this.nail,this.wire,this.soil.root);
   }
+  // inside：valves 阀组 clip 阀组里夹着夹子 beam 刀梁 soil 前方的土 knock 隔板后有人敲
   select(f){
+    const k=f.inside;
     this.block=f.inner;
-    this.hydraulics.visible=this.nail.visible=!f.final;
-    this.ribs.visible=this.wire.visible=f.final;
+    this.hydraulics.visible=k==='valves'||k==='clip';this.nail.visible=k==='valves';
+    this.ribs.visible=this.wire.visible=k==='beam';
+    this.soil.root.visible=k==='soil'||k==='knock';
+    if(this.soil.root.visible)this.soil.select(f);
     this.wire.position.set(f.pos.x,0,0);
     this.nail.position.set(f.pos.x,0,.058);
   }
+  clear(){this.nail.visible=this.wire.visible=false;}
   step(t){
+    if(this.soil.root.visible)this.soil.step(t);
     if(!this.hydraulics.visible)return;
     this.pistons.forEach(({rotor,plunger,x},j)=>{
       const a=t*4.4+j*1.38,broken=j===this.block;

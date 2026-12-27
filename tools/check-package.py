@@ -24,6 +24,7 @@ args.add_argument('--stop',type=int,default=8)
 args.add_argument('--side',type=int,choices=(-1,1),default=1)
 args.add_argument('--hard',action='store_true')
 args.add_argument('--slow',type=float,default=1,help='Scale simulated finger durations, 1 is normal')
+args.add_argument('--cornering',action='store_true',help='Brake before corners and reapply throttle on exit in V8')
 args.add_argument('--detour',action='store_true',help='Exit after the first win, try a later stage, verify resume after restart')
 args.add_argument('--smoke',action='store_true')
 args.add_argument('--feedback',action='store_true',help='Verify the vibration requests emitted by tool selections in every stage')
@@ -36,6 +37,8 @@ z=zipfile.ZipFile(a.apk)
 files=z.namelist()
 if any(n.endswith(('.keystore','.pem','.jks')) for n in files):raise ValueError('unexpected package entry')
 names=['engine','sub','v8','tbm','fan','loco','clock','rocket']
+multi='assets/www/js/episode.js' in files
+extensions={id+'.js' for id in names if multi and (ROOT/'test'/(id+'.js')).is_file() and id not in ('v8','clock')}
 for name in names:
     assert 'assets/www/'+name+'.html' in files, name
 assert not z.testzip()
@@ -44,7 +47,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path=unquote(urlsplit(self.path).path).lstrip('/')
         mime=mimetypes.guess_type(path)[0] or 'application/octet-stream'
-        if path.startswith('tools/test/') and path.rsplit('/',1)[1] in {'play.js','look.js','thumb.js','helm.js'}:
+        if path.startswith('tools/test/') and path.rsplit('/',1)[1] in {'play.js','look.js','thumb.js','helm.js','delivery-flight.js'}|extensions:
             data=(ROOT/'test'/path.rsplit('/',1)[1]).read_bytes()
         elif 'assets/www/'+path in files:
             data=z.read('assets/www/'+path)
@@ -99,6 +102,63 @@ try:
             return p.frames[1]
         p.goto(origin+'/index.html?phone',wait_until='domcontentloaded')
         desk=waitMenu()
+        if multi and a.lessons:
+            # The first tutorial now varies per story. The clock has two controls,
+            # the submarine uses live dialog, and a hidden leak can vanish after venting.
+            c.add_init_script('window.JH_HOLD=window.JH_BOT=true;')
+            for stage in names[a.start-1:a.stop]:
+                p.goto(origin+'/'+stage+'.html?phone#full-0',wait_until='domcontentloaded')
+                p.wait_for_function('window.JH?.G?.hud?.on && JH.G.state==="play"')
+                ext=stage+'.js' in extensions
+                lesson=p.evaluate("""async ({stage,ext,side})=>{
+                    const {Player}=await import('/tools/test/play.js');
+                    const pl=new Player(window,{side,raceCrew:stage==='v8'}),h=pl.hud;
+                    if(ext){
+                      const mod=await import('/tools/test/'+stage+'.js');
+                      await (mod.drive||mod.driveLoco)(pl);
+                    }
+                    const step=pl.step.bind(pl),events=[],invalid=[],seen=new Set();
+                    pl.step=async(n=1)=>{
+                      for(let i=0;i<n;i++){
+                        await step(1);
+                        if(!h.on||h.calling||!h.host.live())continue;
+                        const E=h.e,d=pl.look.d,guide=d.act?.guide;
+                        const veil=!!h.les&&!E.veil.classList.contains('off');
+                        const lamp=guide<0?E.helmL:guide>0?E.helmR:null;
+                        const text=veil?E.veil.textContent:lamp?.classList.contains('guide')?
+                          (guide<0?'左舵':'右舵'):!h.stuck&&d.act&&!h.palBusy&&h.P?.flip?E.pal.lastChild.textContent:'';
+                        if(!text)continue;
+                        const key=String(veil)+'/'+text;
+                        if(seen.has(key))continue;
+                        seen.add(key);
+                        const b=lamp||E.pal,q=b.getBoundingClientRect();
+                        const center=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2);
+                        const item={text,veil,time:+pl.time.toFixed(2),label:b.getAttribute('aria-label'),
+                          target:b.contains(center),x:Math.round(q.left),y:Math.round(q.top)};
+                        events.push(item);
+                        if(veil){
+                          const r=document.createRange();r.selectNodeContents(E.veil);
+                          const tip=r.getBoundingClientRect();
+                          if(!tip.width||tip.left<q.right-1||tip.right>innerWidth+1||
+                            tip.top<0||tip.bottom>innerHeight+1)invalid.push([text,'lesson outside bounds']);
+                        }
+                        if((lamp||veil)&&!item.target)invalid.push([text,'control covered']);
+                      }
+                    };
+                    const result=await pl.game(540);
+                    const row={events,invalid,result,actions:pl.helm?.presses||h.log.run.turns,alerts:pl.look.bad};
+                    pl.free(true);JH.frame(1/60,true);
+                    return row;
+                }""",dict(stage=stage,ext=ext,side=a.side))
+                report.append(dict(id=stage,**lesson))
+                if (lesson['invalid'] or lesson['alerts'] or not lesson['events'] or
+                    not lesson['actions'] or not lesson['result']['end'] or not lesson['result']['win']):
+                    errors.append([stage,lesson])
+                print(stage,len(lesson['events']),lesson['actions'],lesson['result']['win'],
+                      lesson['invalid'],lesson['alerts'],flush=True)
+                dump()
+            if errors:raise RuntimeError(str(errors)[:700])
+            sys.exit(0)
         if a.lessons:
             c.add_init_script('window.JH_HOLD=window.JH_BOT=true;')
             for stage in names:
@@ -247,15 +307,16 @@ try:
                 choice.locator('[data-act=go]').tap()
                 for race_id in range(1,6):
                     game.wait_for_function("id=>JH.G.hud.on && JH.G.raceId===id",arg=race_id)
-                    r=game.evaluate("""async ({side,slow})=>{
+                    r=game.evaluate("""async ({side,slow,cornering})=>{
                         const {Player}=await import('/tools/test/play.js');
                         const player=new Player(window,{side,slow,raceCrew:true});
+                        player.cornering=cornering;
                         const a=await player.game(500), {G}=JH, s=G.sim;
                         const bad=player.look.bad;
                         player.free(true);
                         JH.frame(1/60,true);
                         return {...a,bad,summary:G.hud.log.run.summary(),passes:s.passes,shifts:player.dualTaps,overlaps:player.overlaps,pit:s.pitTime,other:s.other,player:s.distance};
-                    }""",dict(side=a.side,slow=a.slow))
+                    }""",dict(side=a.side,slow=a.slow,cornering=a.cornering))
                     print(stage,race_id,r['win'],r['rank'],r['delta'],r['bad'],flush=True)
                     report.append({'id':f'v8-{race_id}',**r});dump()
                     panel=game.locator('[data-pk=finish][data-ready="1"]')
@@ -270,33 +331,50 @@ try:
                     })""")
                     if r['bad']: errors.append([stage,race_id,r['bad']])
                     if race_id<5:
-                        assert not game.evaluate("!!JSON.parse(localStorage.getItem('butingji.best.v8'))")
+                        assert not game.evaluate("!!JSON.parse(localStorage.getItem('butingji.shift.v8'))")
                     cmd='exit' if race_id==5 and ix==a.stop-1 else 'next'
                     panel.locator('[data-act='+cmd+']').tap()
                 continue
-            p.wait_for_function("""i=>{
-                const m=frames[0], game=m.frames[0]?.JH?.G;
-                return m.HOME.s.cur===i && m.HOME.s.state==='play' && game?.hud?.on;
-            }""",arg=ix)
-            shot(stage+'-open',650)
+            desk.wait_for_function('i=>HOME.s.cur===i && HOME.s.state==="play"',arg=ix)
             game=next(f for f in p.frames if '/'+stage+'.html' in f.url)
-            r=game.evaluate("""async ({side,slow})=>{
-                const {Player}=await import('/tools/test/play.js');
-                const player = new Player(window,{side,slow});
-                const a=await player.game(500);
-                const hud=JH.G.hud;
-                const stats=hud.log.run.summary(), end=hud.end, rect=end.getBoundingClientRect();
-                const buttons=Array.from(end.querySelectorAll('button:not(.gone)'));
-                const visible=buttons.every(e=>{const b=e.getBoundingClientRect();return b.top>=0 && b.bottom<=innerHeight+1 && b.left>=0 && b.right<=innerWidth+1});
-                const bad=player.look.bad;
-                player.free(true);
-                return {win:a.win,rank:a.rank,taps:a.taps,time:a.time,summary:stats,text:end.innerText,visible,bad};
-            }""",dict(side=a.side,slow=a.slow))
-            print(stage,r['win'],r['rank'],r['summary'],r['bad'],errors[:2],flush=True)
-            report.append({'id':stage,**r});dump()
-            shot(stage+'-result')
-            if not r['win'] or not r['visible']:raise RuntimeError(stage+' result: '+r['text'])
-            if r['bad']:errors.append([stage,r['bad']])
+            if multi:
+                q=game.locator('.episodes[data-ready="1"]')
+                q.wait_for()
+                assert q.locator('[data-episode]').count()==4
+                assert q.locator('[aria-pressed=true]').get_attribute('data-episode')=='1'
+                shot(stage+'-episodes')
+                q.locator('[data-act=go]').tap()
+            for n in range(1,5 if multi else 2):
+                part=stage+('-'+str(n) if multi else '')
+                game.wait_for_function('n=>window.JH?.G.hud.on&&(!n || JH.G.hud.currentScene?.id===n)',arg=n if multi else 0)
+                shot(part+'-open',620)
+                r=game.evaluate("""async ({side,slow,ext})=>{
+                    const {Player}=await import('/tools/test/play.js');
+                    const player=new Player(window,{side,slow});
+                    if(ext) {
+                        const mod=await import('/tools/test/'+ext+'.js');
+                        await (mod.drive||mod.driveLoco)(player);
+                    }
+                    const a=await player.game(540);
+                    const hud=JH.G.hud;
+                    const stats=hud.log.run.summary(),end=hud.end;
+                    const buttons=Array.from(end.querySelectorAll('button:not(.gone)'));
+                    const visible=buttons.every(e=>{const b=e.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight+1&&b.left>=-1&&b.right<=innerWidth+1});
+                    const bad=player.look.bad;
+                    player.free(true);JH.frame(1/60,true);
+                    return {...a,summary:stats,text:end.innerText,visible,bad};
+                }""",dict(side=a.side,slow=a.slow,ext=stage if stage+'.js' in extensions else None))
+                print(part,r['win'],r['rank'],r['summary'],r['bad'],errors[:2],flush=True)
+                report.append({'id':part,**r});dump()
+                shot(part+'-result')
+                if not r['win'] or not r['visible']:raise RuntimeError(part+' result: '+r['text'])
+                if r['bad']:errors.append([part,r['bad']])
+                if multi:
+                    key='butingji.stories.1.'+stage+('.h' if a.hard else '.n')
+                    progress=game.evaluate('k=>JSON.parse(localStorage.getItem(k))',key)
+                    assert len(progress)==n and progress[str(n)]['rank']==r['rank'],progress
+                    assert bool(game.evaluate('k=>localStorage.getItem(k)','butingji.shift.'+stage))==(n==4)
+                    if n<4:game.locator('.h-page.win .h-next').tap()
             if ix==a.stop-1:
                 game.locator('.h-page.win .h-row button').last.tap()
                 break
@@ -309,12 +387,14 @@ try:
                 desk.locator('.desk-grid').tap()
                 desk.locator('[data-action="pick-5"]').tap()
                 desk.wait_for_function("HOME.s.cur===5 && HOME.s.live?.ready")
-                desk.locator('#hard').tap()
-                shot('notice')
-                desk.locator('[data-action="close"]').tap()
+                if not a.hard:
+                    desk.locator('#hard').tap()
+                    shot('notice')
+                    desk.locator('[data-action="close"]').tap()
                 desk.locator('#go').tap()
                 desk.wait_for_function("HOME.s.state==='play'")
                 later=next(f for f in p.frames if '/loco.html' in f.url)
+                if multi:later.locator('.episodes[data-ready="1"] [data-act=go]').tap()
                 later.locator('.h-call.on .h-skip').tap(timeout=6000)
                 p.wait_for_timeout(650)
                 p.evaluate("APP.back()")
@@ -330,7 +410,11 @@ try:
                 assert desk.locator('#desk').get_attribute('data-current')=='sub'
                 shot('after-detour')
                 print('Stage 6 detour did not skip the remaining story',flush=True)
-                desk.locator('.desk-play').tap()
+                if a.hard:
+                    desk.locator('.desk-grid').tap()
+                    desk.locator('[data-action="pick-1"]').tap()
+                    desk.locator('#hard').tap()
+                else:desk.locator('.desk-play').tap()
                 continue
             game.locator('.h-next').tap()
         desk.wait_for_function("HOME.s.state==='title'")

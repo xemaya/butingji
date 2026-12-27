@@ -19,7 +19,7 @@ export const UI={
     G.hud=new Hud({
       app:document.getElementById('app'),cv:document.getElementById('gl'),grip,
       tools:TOOLS.map((t,i)=>({name:t.name,icon:icons[i]})),unit:'%',mini:[W,H],host:G.host,
-      parts:GR,partner:{name:'小野',flip:['推进','排土'],face:{calm:'assets/v8/ye-calm.webp',joy:'assets/v8/ye-joy.webp',panic:'assets/v8/ye-shout.webp',alert:'assets/v8/ye-shout.webp'}},
+      parts:GR,partner:{name:'陆禾',flip:['推进','排土'],face:{calm:'assets/crew/lu-calm.webp',joy:'assets/crew/lu-joy.webp',panic:'assets/crew/lu-panic.webp',alert:'assets/crew/lu-alert.webp'}},
     });
     A.mute=G.hud.mute;
     for(const t of ['pointerup','touchend','click','keydown']) addEventListener(t,()=>{
@@ -39,26 +39,12 @@ export const UI={
     if(G.state==='lost'){
       const s=G.sim;
       const why=s.pressure>.7?'土压太高，路面拱了':s.pressure<.3?'土压太低，路面塌了':'地面塌了，隧道被埋住了';
-      G.hud.fail(why);return;
+      G.hud.fail(G.why||why,s.support);return;
     }
-    const finish=()=>{
-      const {rank,score}=G.res;A.stamp();
-      const saves=store.get('best.tbm',{}),k=G.hard?'h':'n',o=saves[k]||{},order='CBAS';
-      const high=home.inside?this.best:o.score||0;
-      G.hud.win({rank,score,note:G.res.note,best:high>0&&score>high,find:G.found?'assets/crew/ring-e.svg':undefined});
-      this.best=Math.max(this.best,score);
-      if(!home.inside&&!window.JH_BOT){
-        saves[k]={rank:order.indexOf(o.rank)>order.indexOf(rank)?o.rank:rank,score:Math.max(high,score)};
-        store.set('best.tbm',saves);
-      }
-      home.send('done',{hard:G.hard,rank,score});
-    };
-    if(this.told.end)finish();
-    else G.hud.call([
-      {text:'林姐！你们都在吗？',mood:'alert'},
-      {text:'人都出来了。账本也在。',name:'林姐',face:'assets/crew/lin-calm.webp',mood:'joy'},
-      {text:'快上运输机！',mood:'joy'},
-    ],()=>{this.tell('end');finish();});
+    const {rank,score,note}=G.res;
+    A.stamp();
+    G.hud.win({rank,score,note});
+    home.send('done',{hard:!!G.hard,rank,score});
   },
   frame(dt){
     if(G.over){G.hud.frame(dt,{});return;}
@@ -71,11 +57,11 @@ export const UI={
     });
     const loose=G.offer,scan=G.scan,aid=shots.look(!off&&G.port);
     G.hud.frame(dt,{
-      main:s.support,progress:s.progress,objective:s.inspect?'调平开窗':s.jam?'重启刀盘':undefined,
+      main:s.support,progress:G.progress??s.progress,objective:G.objective??(s.inspect?'调平开窗':s.jam?'重启刀盘':undefined),
       instruction:s.inspect?'让指针停在中间，打开检修窗':undefined,
       rate:shots.still?0:s.rate,bar:s.ratio,low:s.ratio<.24,
       drop:!shots.still&&s.rate<-1.11,mini:g=>this.mini(g),
-      act:{v:s.vent?1-s.pressure:s.pressure,line:s.line,on:s.vent,want:s.want,returnCue:true},
+      act:{advice:G.advice,v:s.vent?1-s.pressure:s.pressure,line:s.line,on:s.vent,want:s.want,returnCue:true},
       part:loose&&!off?{icon:'assets/tbm/clamp.svg',name:'卡扣',t:loose.t,held:!!G.got}:null,
       cards:off?[]:G.faults.filter(f=>!f.done).map(f=>({text:f.label,w:G.gain(f),t:f})),
       spots,tip:tip(bit),shots:shots.pips(),aid,
@@ -110,7 +96,7 @@ export const UI={
     if(s.inspect)line(52,18,66,18,10,'#ffe490');
     const tip=25+68*s.pressure;
     line(tip,9,tip,27,5,'#071613');line(tip,9,tip,27,3,'#fffce0');
-    // 两侧印着修正压力的方向。哪一边亮起，按小野就执行那一边。
+    // 两侧印着修正压力的方向。哪一边亮起，按陆禾就执行那一边。
     for(const push of [true,false]){
       const x=push?29:89,lit=push?low:high;
       if(lit){g.fillStyle='#624519';g.beginPath();g.roundRect(x-25,33,50,23,5);g.fill();}

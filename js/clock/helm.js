@@ -6,7 +6,7 @@ const arrow = '<svg viewBox="0 0 30 22" aria-hidden="true"><path d="M13 2 3 11l1
 
 export class ClockHud extends Hud {
   setPal() {
-    // 阿岚保留立绘、表情、来电和对白。这里没有按头像的动作。
+    // 阿澈保留立绘、表情、来电和对白。这里没有按头像的动作。
     this.face('calm');
     const E = this.e;
     E.pal.disabled = true;

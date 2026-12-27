@@ -49,7 +49,7 @@ svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-l
 #blade{position:absolute;top:0;bottom:0;left:0;width:calc(7 * var(--u));background:var(--c);transform-origin:0 0;visibility:hidden;box-shadow:calc(-6 * var(--u)) 0 calc(26 * var(--u)) rgba(0,0,0,.7);pointer-events:none}#app.mv #blade{visibility:visible}
 
 /* ---- 开始和退出：色板滑出去，再滑回来 ---- */
-.po.out .pn,#app:not([data-s=title]) #ui{transform:translateX(calc(-1 * var(--edge) - 60 * var(--u)));visibility:hidden;transition:transform .5s cubic-bezier(.55,.02,.75,.3),visibility 0s .5s}
+.po.out .pn,#app:not([data-s=title]) #ui{transform:translateX(calc(-1 * var(--edge) - 60 * var(--u)));visibility:hidden;transition:transform .19s cubic-bezier(.32,.16,.58,1),visibility 0s .19s}
 #app:not([data-s=title]) :is(#snd,#dots){opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
 #app[data-s=play] .st iframe.ok{pointer-events:auto}#app[data-s=play] #deck,#app[data-s=show] #deck{cursor:auto}
 

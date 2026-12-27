@@ -5,6 +5,7 @@
 import { MACHINES as L } from './machines.js';
 import { makeDesk } from './desk.js';
 import { storyTarget } from './shift.js';
+import { episodeScore } from './episode.js';
 import { chapterScore } from './v8/races.js';
 import { mark } from './title.js';
 import { ignition } from './ignition.js';
@@ -40,16 +41,14 @@ const buzz = ms => { if (store.get('buzz', true) && (!navigator.userActivation |
 const keys = m => m.best || ['best.' + m.id], recs = {}, good = r => r && typeof r.rank === 'string' && r.rank.length === 1 && K.includes(r.rank) && Number.isFinite(r.score);
 function rec(m) {
   if (recs[m.id]) return recs[m.id];
-  const r = {};
+  const r = {legacy:{}};
   for (const k of keys(m)) {
     const o = store.get(k, null) || {};
-    for (const s of ['n','h']) if (good(o[s])) r[s] = top(r[s], o[s]);
+    for (const s of ['n','h']) if (good(o[s])) r.legacy[s] = top(r.legacy[s], o[s]);
   }
-  if (m.id==='v8') {
-    for (const s of ['n','h']) {
-      const best=chapterScore(store,s==='h',r[s]);
-      if(best) r[s]=best;
-    }
+  for (const s of ['n','h']) {
+    const best=m.id==='v8' ? chapterScore(store,s==='h',null) : episodeScore(store,m.id,s==='h');
+    if(best) r[s]=best;
   }
   return recs[m.id]=r;
 }
@@ -57,12 +56,17 @@ const top = (a, b) => a ? { score: Math.max(a.score, b.score), rank: K.indexOf(a
 function save(m, hard, r) {
   const q=rec(m), s=SEG(hard), was=q[s];
   if(m.id==='v8') q[s]=chapterScore(store,hard,was);
-  else { q[s]=top(was,r); store.set(keys(m)[0],q); }
+  else q[s]=episodeScore(store,m.id,hard) || r;
   return q[s] && (!was || was.rank!==q[s].rank) ? s : '';
 }
 const seals = (m, fresh) => { const r = rec(m); return r.n || r.h ? `<div class="bd" role="img" aria-label="${[r.n && '标准 ' + r.n.rank, r.h && '严苛 ' + r.h.rank].filter(Boolean).join('，')}">${['n', 'h'].map(s => r[s] ? `<b class="${s}${fresh === s ? ' new' : ''}">${r[s].rank}</b>` : '').join('')}</div>` : ''; };
 // 进度从有效成绩还原。选关、试看、失手不替玩家跳过未过的关。
-function storyIndex(){ return storyTarget(L.map(m => ({id:m.id,...rec(m)})), store.get('shift.last','')); }
+function storyIndex(){
+  const resume=store.get('story.resume','');
+  const index=L.findIndex(m=>m.id===resume);
+  if(index>=0)return index;
+  return storyTarget(L.map(m => ({id:m.id,...rec(m)})), store.get('shift.last',''));
+}
 // 下一台按故事顺序优先选没过的，打完八台后再补成绩。
 function nextOf(i, h) {
   const s = SEG(h), n = L.length, R = L.map((m, k) => k).filter(k => k !== i).sort((a, b) => (a - i + n) % n - (b - i + n) % n), v = k => { const r = rec(L[k])[s]; return r ? K.indexOf(r.rank) * 1e7 + r.score : -1; };
@@ -186,7 +190,13 @@ addEventListener('message', e => {
   else if (d.type === 'ready') { if (me.ready) return; me.ready = true; if(window.APP&&!score.enabled&&!document.hidden)score.activate(); clearTimeout(me.w); me.f.classList.add('ok'); requestAnimationFrame(()=>loading.ready()); prog(); if (want) setTimeout(() => live === me && fire(), calm ? 0 : 300); } // 先淡进来，再滑开
   else if (d.type === 'showend') { if (state === 'show') back(); }
   else if (state !== 'play') return;
-  else if (d.type === 'done') { if (good(d)) { fresh = save(m, !!d.hard, { rank: d.rank, score: Math.max(0, Math.round(d.score)) }) || fresh; store.set('shift.active',L[storyIndex()].id); } seal(P[me.i]); }
+  else if (d.type==='progress') {
+    if(d.episode>0 && d.episode<=5) {
+      store.set('story.resume',m.id);
+      store.set('story.hard',!!d.hard);
+    }
+  }
+  else if (d.type === 'done') { if (good(d)) { store.set('story.resume',''); fresh = save(m, !!d.hard, { rank: d.rank, score: Math.max(0, Math.round(d.score)) }) || fresh; store.set('shift.active',L[storyIndex()].id); } seal(P[me.i]); }
   else if (d.type === 'exit') {
     back();
     const i=storyIndex();

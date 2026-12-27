@@ -6,6 +6,7 @@ import { IW, GR, TO, LN, XR, PU } from './tools.js';
 import { S as A } from './audio.js';
 import { L } from './layout.js';
 import { G } from './game.js';
+import { flashAt } from './passage.js';
 
 const TURN = { k: IW, m: 'turn', n: 1.65, h: '顺时针画圈' };
 const SUCK = { k: PU, m: 'pump', dir: 1, oil: 'old', h: '↘' };
@@ -196,9 +197,12 @@ class Beat extends Fault {
       this.bad = Math.min(2, this.bad + 1);
       A.slip();
       if (final) this.missedLast = true;
-      G.note(final ? '再补一下' : G.sim.rattle ? '等合圈' : late < 0 ? '早了' : '晚了', this.hole(), 1);
+      const dark = this.beacon && flashAt(G.turn).slot === 2;
+      if (dark) G.sim.nav.stats.darkHits++;
+      G.note(dark ? '停一拍' : final ? '再补一下' : G.sim.rattle ? '等合圈' : late < 0 ? '早了' : '晚了', this.hole(), 1);
       return false;
     }
+    if (this.beacon) G.sim.nav.stats.flashes++;
     const count = this.s.n;
     this.n++;
     this.p = this.n / count;
@@ -222,7 +226,7 @@ class Beat extends Fault {
     const s = o.at(this),
       r = clamp(o.R(s, this), 22, Math.min(46, G.h * 0.122));
     o.p.mark(s.x, s.y, r, true, o.was(this));
-    o.p.beat(s.x, s.y, r, 1 - this.phase(), this.n, this.s.n, Math.abs(this.late()) < (G.sim.assisted ? 0.146 : 0.105));
+    o.p.beat(s.x, s.y, r, 1 - this.phase(), this.n, this.s.n, Math.abs(this.late()) <= G.sim.tapWindow);
   }
 }
 export class Pin extends Beat {
@@ -481,5 +485,142 @@ export class Ring extends Clutch {
   }
   on() {
     if (this.st === 2) G.body.pinBar.scale.x = Math.max(0.01, 1 - this.p);
+  }
+}
+
+// 航标对时。两次闪光后隔一拍才有下一次真灯，缩圈同样隔一拍。
+export class Signal extends Pin {
+  constructor(n = 4) {
+    super();
+    this.beacon = true;
+    this.label = '对准灯闪';
+    this.steps = [{ ...HIT, n, h: '亮灯就敲，灭灯等' }];
+  }
+  born() { super.born(); G.sim.nav.light = true; }
+  gone() { super.gone(); G.sim.nav.light = false; }
+  phase() { return flashAt(G.turn).phase; }
+  late() { return flashAt(G.turn).late / G.pace(); }
+  draw(o) {
+    super.draw(o);
+    if (this.done) return;
+    const hot = Math.abs(this.late()) <= G.sim.tapWindow;
+    const s = o.at(this), g = o.p.g, r = clamp(o.R(s, this), 22, Math.min(46, G.h * .122));
+    // 两盏金灯和一格短线，与左下灯塔的亮灭严格同步。
+    const slot = flashAt(G.turn).slot;
+    g.save();
+    for (let i = 0; i < 3; i++) {
+      const x = s.x + (i - 1) * 20, y = s.y - r - 15;
+      g.beginPath();
+      if (i === 2) g.roundRect(x - 6, y - 2, 12, 4, 2);
+      else g.arc(x, y, i === slot && hot ? 7 : 5, 0, TAU);
+      g.fillStyle = i === slot ? (i === 2 ? '#ff805b' : hot ? '#fff39d' : '#eda84c') : '#15393b';
+      g.fill();
+      g.lineWidth = 1.4; g.strokeStyle = '#f5e3a3'; g.stroke();
+    }
+    g.restore();
+  }
+}
+
+// 海水在发条端积聚。先处理积水，右侧的额外盐蚀就不会发生。
+export class Inrush extends Dust {
+  constructor() {
+    super();
+    this.label = '舱水上涨';
+    this.load = 2.46;
+    this.steps = [{ ...SUCK, oil: 'air', h: '向右下拉，抽水' }];
+  }
+  born() { super.born(); G.sim.nav.beginFlood(); }
+  gone() {
+    super.gone();
+    if (this.done && !G.sim.nav.flood?.spilled) {
+      // 防住传播的收益高于故意养出额外盐垢再刷一次维修。
+      G.score += 500;
+      G.yell('右轴安全 +500', 'joy');
+    }
+    G.sim.nav.drain();
+    if (this.done && this.deposits) G.add(this.deposits);
+  }
+  upd(dt) {
+    super.upd(dt);
+    if (this.done || !G.sim.nav.fill(dt, G.sim.travel, this.p)) return;
+    const salt = new Block();
+    salt.label = '右轴结盐';
+    salt.fallout = true;
+    salt.w = .2;
+    // 教学段先显示右轴被淹的水迹，排干后再处理盐垢。后续倒灌立即传播。
+    if (!G.hard && G.time < 30) this.deposits = salt;
+    else G.add(salt);
+    G.combo = 0;
+    G.sim.waveHit(-.46);
+    G.yell('水淹到右轴了！', 'panic');
+    A.rocks();
+  }
+}
+
+// 抓钳仍用共用拖动手势。只计算船在两标之间时新拖过的长度。
+// 松开、转舵或出界不会抹掉此前的进度，也不能提前拖完等标门扫过来。
+export class Tow extends Catch {
+  constructor(kind) {
+    super();
+    this.kind = kind;
+    this.label = kind === 'line' ? '拖索挂钩' : '浮标铅封';
+    this.steps = [
+      ...(kind === 'line' ? [] : [{ ...COLD, h: '涂满封蜡' }]),
+      { k: GR, m: 'pull', way: kind === 'line' ? 0 : Math.PI, h: '标门变绿再拖' },
+    ];
+    this.blockedUntil = -1;
+  }
+  born() {
+    super.born();
+    G.body.seal.visible = this.kind === 'seal';
+    if (this.s.m === 'pull') this.enter();
+  }
+  left(i) {
+    if (this.steps[i].m === 'paint') this.enter();
+  }
+  enter() {
+    G.sim.nav.mark(G.sim, this.kind);
+    G.objective = '驶入标门';
+    G.yell('把船开到两标之间。');
+  }
+  get free() { return this.s.m !== 'pull' || !!G.sim.nav.gate?.open; }
+  hint() {
+    return this.s.m === 'pull' ? [GR, this.free ? (this.kind === 'line' ? '向右拖出挂钩' : '向左取下铅封') : '转舵，对准标门'] : super.hint();
+  }
+  down(x,y) {
+    this.previousX = x;
+    return super.down(x,y);
+  }
+  move(x,y) {
+    if (this.s.m !== 'pull') return super.move(x,y);
+    const dx = (x - this.previousX) * (this.kind === 'line' ? 1 : -1);
+    this.previousX = x;
+    if (dx <= 0) return;
+    if (!this.free) {
+      if (G.time > this.blockedUntil) {
+        this.blockedUntil = G.time + 1.1;
+        G.sim.nav.stats.refused++;
+        G.hud.buzz(11);
+        A.slip();
+      }
+      return;
+    }
+    this.idle = 0;
+    this.q = this.p = clamp(this.p + dx / (G.hard ? 129 : 104));
+    const start = G.scr(this.hole());
+    this.jaw = G.wld(start.x + Math.cos(this.s.way)*58*this.p, start.y, start.d - .12);
+    this.put(this.jaw);
+    if (this.p >= 1) {
+      A.pull();
+      this.hd = false; this.jaw = null;
+      this.next(qt(this.tw,[3,6,11]));
+    }
+  }
+  gone() {
+    super.gone();
+    G.body.seal.visible = false;
+    G.sim.nav.stats.gates++;
+    G.sim.nav.clearMark(G.sim);
+    if (this.kind === 'seal' && this.done) G.reveal(true);
   }
 }

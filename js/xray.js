@@ -98,7 +98,18 @@ export class Xray {
   upd(dt) { // 返回真：刚刚找到
     this.aligned = false;
     if (!this.held) this.edge = 0;
-    const G = host.G; if (this.found) { this.o = clamp(this.o + (this.shut ? -dt / .3 : dt / .2)); return false; }
+    const G = host.G;
+    // 找到隐蔽故障前就拿起了探针。只在全景中补一次取景，手里正在修的地方优先。
+    // 按住扫描、移动和停稳仍全部由玩家完成。
+    if (!this.found && !this.presented && G.hud.tool === XR && this.view != null &&
+        !G.cur && !G.over && !G.rv && !host.grip.touch && G.scan?.x === this) {
+      if (here(this)) this.presented = true;
+      else if (G.view === 'all' && G.hud.host.ready()) {
+        this.presented = true;
+        G.go(this.view);
+      }
+    }
+    if (this.found) { this.o = clamp(this.o + (this.shut ? -dt / .3 : dt / .2)); return false; }
     this.o = clamp(this.o + (this.held && !(this.deaf > 0) ? dt / .14 : -dt / .10));
     if (!this.on) { this.v = this.o = 0; this.q = this.from = null; this.still = 0; if (!G.hard && G.hud.tool !== XR && (this.ask -= dt) < 0 && host.quiet(4)) { this.ask = 9; this.asks = (this.asks || 0) + 1; this.hint && this.asks < 3 && host.say(this.hint, 'alert'); /* 话只说两遍，之后只闪工具 */ G.hud.flash(XR, 'ask'); } return false; }
     this.tw += dt; if (!G.hard && this.tw > NAG && !this.told) { this.told = 1; this.hint2 && host.say(this.hint2, 'alert'); } if (this.held) { const P = this.tip(), k = 1 - Math.exp(-dt * 30); this.q = this.q && this.o > .05 ? { x: lerp(this.q.x, P.x, k), y: lerp(this.q.y, P.y, k) } : P; }
@@ -164,7 +175,7 @@ export function inner(m,[r,g,b]=[.20,.23,.24]) {
     old.call(m,s,renderer); s.uniforms.uReading=reading;
     s.fragmentShader='uniform float uReading;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
       if(uReading>.001){
-        float rim=pow(1.-abs(dot(normalize(normal),normalize(vViewPosition))),1.72);
+        float rim=pow(max(0.,1.-abs(dot(normalize(normal),normalize(vViewPosition)))),1.72);
         float density=dot(outgoingLight,vec3(.26,.59,.15));
         float relief=.55+.18*normal.y-.14*normal.x;
         vec3 film=vec3(.005,.018,.024)+vec3(.55,.81,.91)*(density*relief+rim*.55);

@@ -12,7 +12,7 @@ const mix = (a, b, x) => a + (b - a) * x;
 const ease = x => (x = clamp(x), x * x * (3 - 2 * x));
 export const blank = () => ({
   dead: 0, cut: false, cool: 1, hot: 1, pow: 1, drag: 0, stuck: false,
-  leak: 0, blockage: 0, oilLeak: false, belt: false, shorted: false,
+  leak: 0, blockage: 0, oilLeak: false, belt: false, jammedFan: false, exhaust: false, shorted: false, liveWire:false,
 });
 function roadSpeed(m, straight, turn) {
   // 入弯前按刹车距离收速。出弯的恢复取决于能送到车轮的动力。
@@ -39,11 +39,11 @@ export class Sim {
       distance: 0, other: 0, speed: 0, rivalSpeed: 0, maxSpeed: 0, gear: 1,
       d: 0, s: 0, lap: 0, t: 0, vs: 0, bend: 0, left: 0, slow: false,
       cut: 0, thr: 1, rpm: .16, T: .44, oil: 1, sump: 1, coolant: 1,
-      pow: 1, boils: 0, ev: null, slows: 0, eased: 0, red: 0, still: 0,
+      pow: 1, boils: 0, ev: null, slows: 0, coastTime:0, eased: 0, red: 0, still: 0,
       finished: false, broken: false, stopped: false, serviced: false, pitTime: 0,
-      callPit: false, rivalServiced: false, rivalWait: 0, pitArrival: 0,
+      callPit: false, pitArrival: 0, towIn: null, release: null,
       minimum: 0, leadSide: 0, passes: 0, lastPass: 0, lastLapTime: 0, fastest: 0,
-      hotSeconds: 0, oilStress: 0, leakLoss: 0, beltStress: 0, missed: 0,
+      hotSeconds: 0, oilStress: 0, leakLoss: 0, beltStress: 0, fanStress: 0, exhaustStress: 0, limitedFor: 0, missed: 0, arc: 0, strain: 0, rollerSet:false, slackTime:0, pulse: 0,
     });
   }
   clone() { return Object.assign(Object.create(Sim.prototype), this); }
@@ -54,15 +54,30 @@ export class Sim {
     }
     return (LAP - this.s + CORNERS[0].a) / Math.max(10, this.speed);
   }
+  // 人看到提示、松开维修手再按到踏板要半秒。提示随本车到弯口的时间出现。
+  get exitSoon() { const t=this.next; return t<0 && t>=-.56 && !this.oilTurn; }
   // 第三场的缸盖漏油有长尾：修好裂缝，油底壳里的存量仍会变少。
   get oilRisk() { return this.race.id===3 && this.sump<.78; }
   get oilTurn() {
-    return this.oilRisk && CORNERS.some(c=>c.left && this.s >= c.a-130 && this.s<c.b);
+    return this.oilRisk && CORNERS.some(c=>c.left && this.s >= c.a-85 && this.s<c.b-18);
+  }
+  // 断带停泵、风扇卡住和排气管漏火都会造成局部积热。每项按持续负荷计量。
+  // 三处的余量独立，修好哪一件就解除那一路。不同赛段没有额外罚时。
+  get coolingLoad() { return Math.max(this.beltStress / 8, this.fanStress / 9, this.exhaustStress / 12); }
+  get restriction() { return ease((this.coolingLoad - 1) / .7); }
+  get hotPart() {
+    if (this.coolingLoad === 0) return '';
+    if (this.coolingLoad === this.exhaustStress / 12) return '排气管';
+    return this.beltStress / 8 >= this.fanStress / 9 ? '皮带' : '风扇';
   }
   buffer(seconds) {
     this.still=seconds;
     if (this.race.id===3) { this.sump=1; this.oil=1; }
   }
+  // 十七号的冲刺从它自己的末圈开始，无论它当时领先还是落后。
+  get sprint() { return this.race.id===5 && this.other>=this.total-LAP; }
+  get loaded() { return this.race.id===5 || this.race.pit && this.serviced; }
+  get waterJet() { return !this.stopped && (this.race.id===2 || this.race.id===5) && this.thr>.72 && this.still<=0 && this.pulse<1.05; }
   get progress() { return this.distance / this.total; }
   get pitAt() { return PIT + (this.callPit ? 0 : LAP); }
   get remaining() { return Math.max(0, this.total - this.distance); }
@@ -71,7 +86,8 @@ export class Sim {
   restart() {
     if (!this.stopped) return;
     this.serviced = true; this.stopped = false;
-    this.slow = false; this.thr = 1; this.gear = 1; this.rpm = .18;
+    this.release = { at:this.distance, d:this.d, t:this.t };
+    this.slow = false; this.thr = 1; this.gear = gearFor(this.speed); this.rpm = .18;
   }
   ease(e) { return !(this.stopped || e.stuck || this.cut > 0 || this.finished); }
   set(slow) { if (slow && !this.slow) this.slows++; this.slow = !!slow; }
@@ -81,24 +97,37 @@ export class Sim {
       this.pitTime += dt; return;
     }
     if (e.stuck) this.slow = false;
-    if (this.slow) this.eased += dt;
+    if (this.slow) {
+      this.eased += dt;
+      if(!this.bend && this.next>1.3 && this.T<.63) this.coastTime+=dt;
+    }
     if (this.T > WARN) this.red += dt;
     this.cut = Math.max(0, this.cut - dt);
     this.thr += ((this.cut > 0 || this.slow ? 0 : 1) - this.thr) * (1 - Math.exp(-dt * 7));
     const frozen = this.still > 0;
     this.still = Math.max(0, this.still - dt);
     const flow = clamp(this.speed / 65);
+    const load = (.15 + .85 * this.thr) * (1 - .28 * this.bend);
+    if (!e.belt) this.beltStress = 0;
+    if (!e.jammedFan) this.fanStress = 0;
+    if (!e.exhaust) this.exhaustStress = 0;
+    if (!frozen) {
+      if (e.belt) this.beltStress += dt * load;
+      if (e.jammedFan) this.fanStress += dt * load;
+      if (e.exhaust) this.exhaustStress += dt * load;
+    }
+    const restriction = this.restriction;
+    if (restriction > .05) this.limitedFor += dt;
     const power = (1 - Math.min(7, (e.cut ? 4 : 0) + e.dead) / 8) * e.pow;
-    this.pow = power * (1 - .48 * ease((this.T - WARN) / .2)) * (1 - .35 * ease((.55 - this.oil) / .45));
+    this.pow = power * (1 - .43 * restriction) * (1 - .48 * ease((this.T - WARN) / .2)) * (1 - .35 * ease((.55 - this.oil) / .45));
     // 应急缓冲暂缓恶化，车轮、对手和赛道仍然运行，不改写距离。
     if (frozen) { this.T = Math.max(.25, this.T - (this.slow ? .08 : 0) * dt); return; }
     const lost = dt * e.leak * (.45 + .55 * this.thr);
     this.leakLoss += lost;
     this.coolant = clamp(this.coolant - lost, .15, 1);
-    const load = (.15 + .85 * this.thr) * (1 - .28 * this.bend);
     const generated = .053 * this.race.heat * (this.hard ? 1.04 : 1) * load * e.hot * (e.cut ? .6 : 1);
     const radiator = (.034 + .018 * flow) * e.cool * (.32 + .68 * this.coolant);
-    const lift = .085 * (1 - this.thr) * (.38 + .62 * e.cool) * clamp((this.T - .25) * 3);
+    const lift = (this.race.id===1 ? .105 : .085) * (1 - this.thr) * (.38 + .62 * e.cool) * clamp((this.T - .25) * 3);
     this.T = Math.max(.25, this.T + dt * (generated - this.T * radiator - lift));
     if (e.oilLeak && this.race.id===3)
       this.sump=Math.max(.22, this.sump-dt*(.024+.05*this.thr));
@@ -107,8 +136,26 @@ export class Sim {
     this.oil += (pressure * (e.oilLeak ? .61 : 1) - this.oil) * (1 - Math.exp(-dt * 2.8));
     this.oilStress = Math.max(0, this.oilStress + dt * (this.oil < .43 ? .35 + .65 * this.thr : -.018));
     this.hotSeconds += this.T > .86 ? dt * this.thr : 0;
-    this.beltStress += e.belt ? dt * load : 0;
     this.missed = e.shorted ? this.missed + dt * load : 0;
+    // 绝缘碳化沿线束蔓延。松油的降温速度比全油门传播快；先拔掉断线也能隔开。
+    this.arc = !e.liveWire ? 0 : clamp(this.arc + dt*(this.thr>.65 ? 1/(this.hard?4.4:5.6) : -.55));
+    this.pulse = (this.pulse + dt) % 3.25;
+    // 张紧轮首次受载。低档起步的皮带线速低，进入直道才持续拉紧。
+    // 在高张力下收油片刻，弹簧把轮子压回槽内。抢先处理就不必反复对付同一次故障。
+    if (this.loaded && !e.belt && !this.rollerSet) {
+      const pull=clamp((this.speed-20)/35,.25,1) * (1-.65*this.bend);
+      if (this.thr>.75) {
+        this.strain=clamp(this.strain+dt*pull/(this.hard?11:12.5));
+        this.slackTime=0;
+      } else {
+        if(this.strain>=.50 || this.slackTime>0)this.slackTime+=dt;
+        this.strain=clamp(this.strain-dt*.32);
+        if(this.slackTime>=.72) {this.rollerSet=true;this.strain=0;}
+      }
+    } else {
+      if(this.loaded && e.belt)this.rollerSet=true;
+      this.strain=this.slackTime=0;
+    }
     if (this.T >= 1) {
       this.T = .82; this.cut = this.hard ? 3.6 : 2.45; this.ev = 'boil';
       if (++this.boils >= 3) this.finished = this.broken = true;
@@ -132,21 +179,26 @@ export class Sim {
     this.engine(dt, e);
     if (this.finished) return;
     const p = this.pow, lift = 1 - this.thr;
-    const top = 73 * (.48 + .52 * p) - lift * 6.6 - e.drag;
-    const turn = 1 - .17 * (1 - p) - lift * .018;
+    // 减速可以在弯里整备。直道上一直收油，车速必定低于渡鸦的巡航速度。
+    const top = 73 * (.42 + .58 * p) - lift * 19 - e.drag;
+    const turn = 1 - .17 * (1 - p);
     let target = roadSpeed(this.s, top, turn);
     if (this.cut > 0) target = 18;
-    const pit = this.race.pit && !this.serviced;
-    if (pit) target = Math.min(target, Math.sqrt(20 * Math.max(0, this.pitAt - this.distance)));
-    const pace = this.race.pace + (this.hard ? .013 : 0);
-    const rivalPit = this.race.pit && !this.rivalServiced;
-    let rv = roadSpeed(this.other % LAP, 73 * pace, 1.011 + (this.race.id === 5 ? .018 : 0));
-    if (rivalPit) rv = Math.min(rv, Math.sqrt(20 * Math.max(0, PIT - this.other)));
-    const v = this.stopped ? 0 : advance(this.speed, target, (7.6 - .041 * this.speed) * p * (1 - .45 * lift), dt);
-    const u = this.rivalWait > 0 ? 0 : advance(this.rivalSpeed, rv, (7.6 - .041 * this.rivalSpeed) * (this.other < 260 ? 1.075 : pace), dt);
-    let dx = (v + this.speed) * .5 * dt, dy = (u + this.rivalSpeed) * .5 * dt;
-    if (pit) dx = Math.min(dx, this.pitAt - this.distance);
-    if (rivalPit) dy = Math.min(dy, PIT - this.other);
+    // 04 渡鸦不停。维修车接驳时只有发动机熄火，车轮与道路仍在动。
+    // 两车分别看自己面前的路，牵引车有独立限速和加速度，不读取领先距离。
+    const pit=this.race.pit&&!this.serviced&&!this.stopped;
+    const pace = (this.hard ? this.race.hardPace : this.race.pace) + (this.sprint ? .03 : 0);
+    const rv=roadSpeed(this.other%LAP,73*pace,1.011+(this.race.id===5?.018:0));
+    const u=advance(this.rivalSpeed,rv,(7.6-.041*this.rivalSpeed)*(this.other<260?1.075:pace),dt);
+    const accel=(7.6-.041*this.speed)*p*(1-.45*lift);
+    // 收油与断油时车轮得不到正扭矩。即使出弯、温度回落或装回零件，
+    // 也不能为了贴到新的速度上限自己补油。牵引时动力来自前车。
+    const coasting=this.slow || this.cut>0;
+    const rolling=Math.max(0,this.speed-(.09+.61*(1-this.bend))*dt);
+    const v=this.stopped ? advance(this.speed,roadSpeed(this.s,57,.975),5,dt)
+      : coasting ? Math.min(rolling,advance(this.speed,target,0,dt))
+      : advance(this.speed,target,accel,dt);
+    const dx=(v+this.speed)*.5*dt, dy=(u+this.rivalSpeed)*.5*dt;
     // 同一帧内先过线的一辆裁定比赛；另一辆也只走到那个时刻。
     const fraction = Math.min(1, dx > 0 ? this.remaining / dx : 1, dy > 0 ? (this.total - this.other) / dy : 1);
     this.t += dt * fraction;
@@ -155,14 +207,11 @@ export class Sim {
     this.speed = mix(this.speed, v, fraction); this.rivalSpeed = mix(this.rivalSpeed, u, fraction);
     this.maxSpeed = Math.max(this.maxSpeed, this.speed);
     this.minimum = Math.min(this.minimum, this.d);
-    if (pit && !this.stopped && this.distance >= this.pitAt) {
-      this.stopped = true; this.speed = this.rpm = this.thr = 0; this.pitArrival = this.t;
+    if (pit && this.distance>=this.pitAt) {
+      this.stopped=true; this.rpm=this.thr=0;
+      this.pitArrival=this.t; this.towIn={at:this.distance,d:this.d,t:this.t};
     }
-    if (rivalPit && this.other >= PIT) {
-      this.rivalSpeed = 0;
-      if (!this.rivalWait) this.rivalWait = this.hard ? 32 : 35.5;
-      else if ((this.rivalWait -= dt) <= 0) { this.rivalWait = 0; this.rivalServiced = true; }
-    }
+    if (this.stopped && this.distance>=this.total) this.missedStart=true;
     this.vs = this.speed - this.rivalSpeed; this.gear = gearFor(this.speed);
     if (!this.stopped) this.rpm = mix(this.rpm, clamp(.15 + .83 * this.speed / revLimit[this.gear] - lift * .19, .15, 1), 1 - Math.exp(-dt * 8));
     this.s = this.distance % LAP;

@@ -75,9 +75,9 @@ export function chooseRace({ races = [], selected, hard = false, records, onRace
   let now = races.find(r => r.id === +selected) || todo || races[0], el;
   const rows = races.map(r => {
     const q = rec(r.id), has = q && num(q.delta), next = r === todo;
-    const said = [`第${r.id}场 ${r.title}`, has ? `最好${side(q.delta)}` : '还没跑过', q?.rank ? `评级${q.rank}` : '', next ? '建议先跑' : ''].filter(Boolean).join('，');
+    const said = [`第${r.id}场 ${r.title}`, has ? `最好${side(q.delta)}` : q?.legacy ? '旧赛制已赢' : '还没跑过', q?.rank ? `评级${q.rank}` : '', next ? '建议先跑' : ''].filter(Boolean).join('，');
     const b = h('button', 'pk-row' + (next ? ' next' : ''), { 'data-race': r.id, 'data-won': won(r.id) ? '1' : '0', 'aria-label': said },
-      h('i', 'pk-no', {}, String(r.id)), h('span', 'pk-name', {}, r.title), has ? h('span', 'pk-gap'+(won(r.id)?'':' behind'), {}, sign(q.delta), h('small', '', {}, '米')) : next ? h('span', 'pk-todo', {}, '先跑这场') : null, h('b', 'pk-rk', {}, q?.rank || ''));
+      h('i', 'pk-no', {}, String(r.id)), h('span', 'pk-name', {}, r.title), has ? h('span', 'pk-gap'+(won(r.id)?'':' behind'), {}, sign(q.delta), h('small', '', {}, '米')) : q?.legacy ? h('span','pk-todo',{},'旧赛制') : next ? h('span', 'pk-todo', {}, '先跑这场') : null, h('b', 'pk-rk', {}, q?.rank || ''));
     return press(b, () => { now = r; show(); });
   });
   const map = h('div', 'pk-map'), brief = h('p', 'pk-brief'), goal = h('p', 'pk-goal'), go = button('pk-go', 'go', '出发', () => now && leave(el, onRace, now.id));
@@ -89,7 +89,7 @@ export function chooseRace({ races = [], selected, hard = false, records, onRace
   };
   show();
   el = open('choose', '选择场次', 120,
-    h('div', 'pk-board', {}, h('header', '', {}, h('strong', '', {}, 'V8 发动机'), hardTag(hard), h('span', '', {}, `赢下 ${races.filter(r => won(r.id)).length}/${races.length}`)), h('div', 'pk-rows', { role: 'group', 'aria-label': '五场赛事' }, ...rows)),
+    h('div', 'pk-board', {}, h('header', '', {}, h('strong', '', {}, '小野 · 八号车'), hardTag(hard), h('span', '', {}, `赢下 ${races.filter(r => won(r.id)).length}/${races.length}`)), h('div', 'pk-rows', { role: 'group', 'aria-label': '五场赛事' }, ...rows)),
     h('div', 'pk-top', {}, map, button('pk-x', 'exit', '返回选关', () => leave(el, onExit), ICON())),
     h('div', 'pk-foot', {}, h('div', 'pk-text', { 'aria-live': 'polite' }, brief, goal), go));
   el.addEventListener('keydown',e=>{
@@ -121,6 +121,6 @@ export function finishRace({ race = {}, hard = false, won = false, delta = 0, ra
     h('div', 'pk-board', {}, h('header', '', {}, h('i', 'pk-no', {}, String(race.id ?? '')), h('strong', '', {}, race.title || ''), hardTag(hard), best && previous!=null ? h('span', 'pk-best', {}, won?'新纪录':'有进步') : null),
       h('div', 'pk-gapbox', {}, h('p', 'pk-margin', {}, where,h('small','',{},caption)), h('div','pk-split',{},cards,won && rank ? h('b', 'pk-stamp', { 'data-rank': rank, 'aria-hidden': 'true' }, rank) : null), graph(series)), facts),
     h('div', 'pk-top', {}, button('pk-x', 'exit', '返回选关', () => leave(el, onExit), ICON())),
-    h('div', 'pk-foot', {}, h('div', 'pk-text', {}, h('h2', '', {}, won ? '率先冲线' : reason || '没追上渡鸦'), highlight ? h('p', 'pk-brief', {}, highlight) : null), h('div', 'pk-acts', {}, ...rest, main)));
+    h('div', 'pk-foot', {}, h('div', 'pk-text', {}, h('h2', '', {}, won ? '率先冲线' : reason || '没追上渡鸦'), won && race.ending ? h('p','pk-brief pk-conclusion',{},race.ending) : null, highlight ? h('p', 'pk-brief', {}, highlight) : null), h('div', 'pk-acts', {}, ...rest, main)));
   el.dataset.won = won ? '1' : '0';
 }

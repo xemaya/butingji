@@ -1,75 +1,196 @@
 // 只模拟游戏里的土压平衡。推进把表推向右，排土把表带向左。偏得越多，越钻不动。
+// real 是真土压，pressure 是表上看见的数。第四场的表会骗人，两者只有在那时不同。
+import { clamp } from '../kit.js';
 const SPAN=96;
-const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 const smooth=(a,b,x)=>{x=clamp((x-a)/(b-a));return x*x*(3-2*x);};
 export class Sim{
-  constructor(hard=false){
-    this.hard=!!hard;this.support=this.low=100;this.pressure=.47;
+  constructor(hard=false,ep=4){
+    this.hard=!!hard;this.ep=ep;this.support=this.low=100;this.real=this.shown=.47;
     this.progress=this.stage=this.boost=this.rate=this.elapsed=0;
     this.danger=this.center=this.shocks=this.good=this.ventTime=this.changes=0;
     this.vent=false;this.rpm=.94;this.speed=0;this.drift=0;
     this.limit=1;this.jam=false;this.burst=0;this.flash=0;
     this.breach=false;this.inspect=false;this.opening=0;this.impact=0;
+    // 空洞：light 是刀盘变轻几成（负数是咬着硬岩），eaten 是还差多少塌
+    this.light=0;this.park=false;this.eaten=0;this.grace=5;this.falls=0;this.swell=0;
+    // 借力：aim 是门栓要的那一段土压
+    this.aim=null;this.hush=false;this.dash=0;
+    // 假表：{off} 偏一截，{lag} 慢几拍
+    this.lie=null;this.ended=false;
+    // 死因：每次掉稳定度都记在一笔账上，旧账慢慢淡掉。stall 是多久没有进展
+    this.why={};this.stall=0;
+    // 楼脚：w 是重量在哪，-1 左 1 右。str 是两侧各撑到几成，hurtSide 是两侧各坏几处
+    this.w=1;this.str=[.1,.1];this.sick=[0,0];this.test=null;
   }
+  get legs(){return this.ep===2;}
+  get pressure(){return this.legs?this.ended?.5:this.call:this.lie?this.shown:this.real;}
+  set pressure(v){this.real=v;}
   get ratio(){return this.support/100;}
   get left(){return Math.max(0,Math.ceil(SPAN*(1-this.progress)));}
-  get safe(){return Math.abs(this.pressure-.5)<=.2;}
-  get line(){return this.inspect?.585:this.hard?.638:.645;}
-  get want(){return this.vent?this.pressure<=1-this.line:this.pressure>=this.line;}
+  get safe(){return Math.abs(this.real-.5)<=.2;}
+  get edge(){return this.inspect?.585:this.hard?.638:.645;}
+  // 表在骗人时，界面上谁都不知道真假：红线够不着，换挡提示也不给，既不泄底也不照假读数催
+  get line(){return this.lie?1.01:this.edge;}
+  // 楼脚那场没有土压，交给 call
+  get want(){
+    if(this.legs)return undefined;
+    if(this.lie)return false;
+    if(this.hush||this.light&&!this.park)return false;
+    const p=this.real;
+    if(this.aim)return this.vent?p<=this.aim[0]+.015:p>=this.aim[1]-.015;
+    if(this.park)return this.vent?p<=.5:p>=.6;
+    return this.vent?p<=1-this.edge:p>=this.edge;
+  }
+  get open(){return !this.aim||this.real>=this.aim[0]&&this.real<=this.aim[1];}
+
+  // ---- 楼脚 ----
+  get side(){return this.w>.6?1:this.w<-.6?-1:0;} // 重量压在哪侧，正在移就是 0
+  bearing(side){return !this.test&&side*this.w>-.6;}
+  // 该不该换边：只有压着的那侧坏着，或者撑得快到头
+  get call(){
+    if(this.test)return this.vent?.5-this.test.pos/2:.5+this.test.pos/2;
+    const k=this.side;if(k!==(this.vent?-1:1))return .5; // 正在移，先别催
+    const i=k>0?1:0,s=this.str[i];
+    if(this.sick[1-i])return s>.82?s:Math.min(s,.6);
+    return this.sick[i]?Math.max(.72,s):Math.min(s,.62);
+  }
+  strain(side,v){const i=side>0?1:0;this.str[i]=clamp(this.str[i]+v);}
+
   enter(stage,meters){this.stage=stage;this.limit=clamp(meters/SPAN);}
+  sprint(sec){this.limit=1;this.dash=SPAN*(1-this.progress)/sec;this.boost=sec;}
   // 塌方挤走了泥浆，钢索卡刀会让压力陡升。冲击用半秒传进表针，玩家可以提前反打。
-  strike(target){this.impact=target-this.pressure;}
-  centered(){
-    // 对准检修窗才算卸下刀梁的载荷。指针走过中线时，支撑立刻回升。
-    this.inspect=false;
-    this.support=Math.min(100,this.support+(this.hard?1:3.2));
+  strike(target){this.impact=target-this.real;}
+  steady(){
+    this.support=Math.min(100,this.support+(this.hard?1:this.legs?2:3.2));
     this.flash=1;
   }
   handle(on){
     if(this.vent===!!on)return;
     this.vent=!!on;this.changes++;
+    if(this.legs)return;
     // 靠近刻线换档，可吃到一小段刀盘加速。猛点不会叠加。
-    const p=on?this.pressure:1-this.pressure;
-    if(p>=.614&&p<=.72&&!this.jam&&this.boost<=.05){
+    const p=on?this.real:1-this.real;
+    if(p>=.614&&p<=.72&&!this.jam&&!this.park&&this.boost<=.05){
       this.boost=1.23;this.good++;
     }
   }
-  hurt(n){this.support=clamp(this.support-n,0,100);this.low=Math.min(this.low,this.support);}
+  // 最近把地面拖垮的是哪件事
+  get cause(){return Object.keys(this.why).reduce((a,k)=>this.why[k]>(this.why[a]||0)?k:a,'load');}
+  // 一直没进展，地面越掉越快，不让一局不输不赢地耗着。平常修一处用不到这么久
+  weary(dt){
+    this.stall+=dt;for(const k in this.why)this.why[k]*=Math.exp(-dt/14);
+    const late=this.stall-(this.hard?16:22);
+    if(late>0)this.hurt(dt*Math.min(6,.16*late),'idle');
+  }
+  hurt(n,why='load'){this.why[why]=(this.why[why]||0)+n;this.support=clamp(this.support-n,0,100);this.low=Math.min(this.low,this.support);}
   repair(q,bias=0){
-    this.support=clamp(this.support+(this.hard?.25:.6)+.29*q,0,100);
-    const dp=clamp(bias*3.55,-.108,.108);
-    this.pressure=clamp(this.pressure-dp);
+    this.support=clamp(this.support+((this.hard?.25:.6)+.29*q)*(this.legs?.5:1),0,100);
+    if(!this.legs&&!this.aim)this.real=clamp(this.real-clamp(bias*3.55,-.108,.108));
     this.boost=Math.max(this.boost,.39*q);this.flash=1;
+  }
+  shock(){this.shocks++;this.burst=1;}
+  slide(dt){
+    const to=this.vent?-1:1;
+    this.w+=clamp(to-this.w,-2.3*dt,2.3*dt);
+  }
+  fade(dt){
+    this.burst=Math.max(0,this.burst-1.16*dt);
+    this.flash=Math.max(0,this.flash-1.17*dt);
+    this.boost=Math.max(0,this.boost-dt);
+  }
+  // 两组油缸轮流扛楼。扛着的那侧越扛越累，坏着还扛就累得更快
+  legStep(dt){
+    const hard=this.hard,T=this.test;let toll=0;
+    if(T){
+      // 试压：重量总往按下的那边晃，两边轮着扶才停得住
+      const to=this.vent?-1:1;
+      T.v+=(to*T.push-T.v)*(1-Math.exp(-dt*5));
+      T.pos+=(T.v+.16*Math.sin(this.elapsed*2.3))*dt;
+      this.w=clamp(T.pos,-1,1)*.8;
+      if(Math.abs(T.pos)<.5)T.held+=dt;
+      this.str[0]=this.str[1]=clamp(.35+Math.abs(T.pos)*.6);
+      if(Math.abs(T.pos)>=1){T.pos=T.v=0;T.held*=.5;T.slips++;this.hurt(hard?9:6,'tilt');this.shock();}
+      this.center+=dt;toll=smooth(.5,1,Math.abs(T.pos))*1.2;
+    }else{
+      this.slide(dt);
+      for(let i=0;i<2;i++){
+        const on=this.side===(i?1:-1);
+        this.str[i]=clamp(this.str[i]+dt*(on?(hard?.05:.045)+(hard?.06:.05)*this.sick[i]:-.24));
+        if(this.str[i]>=1){
+          this.str[i]=.6;this.hurt(hard?13:8,'jack');this.shock();this.breach=true;
+        }
+        if(on){toll=this.sick[i]*.7+smooth(.5,1,this.str[i])*1.8;if(this.str[i]<.75)this.center+=dt;else this.danger+=dt;}
+      }
+    }
+    if(this.burst<=0)this.breach=false;
+    this.rate=-(hard?.42:.26)-(this.sick[0]+this.sick[1])*(hard?.3:.16)-toll*(hard?1.6:1);
+    const sag=dt*toll*(hard?1.6:1);this.hurt(sag,T?'tilt':'jack');this.hurt(-dt*this.rate-sag);
+    const go=this.dash||(this.test?0:1.35);
+    this.speed=go;this.progress=Math.min(this.limit,this.progress+go*dt/SPAN);
+    this.rpm+=(.72-this.rpm)*(1-Math.exp(-dt*4));
+  }
+  read(dt){
+    const L=this.lie;
+    if(!L){this.shown=this.real;return;}
+    if(L.lag){
+      // 慢几拍：表针追的是几秒前的土压
+      L.t=(L.t||0)+dt;
+      this.shown+=(this.real-this.shown)*(1-Math.exp(-dt/L.lag));
+    }else{
+      L.now=(L.now||0)+clamp(L.off-(L.now||0),-.5*dt,.5*dt);
+      this.shown=clamp(this.real+L.now);
+    }
   }
   step(dt,load=0,bias=0){
     this.elapsed+=dt;
     if(this.vent)this.ventTime+=dt;
+    if(this.legs){this.legStep(dt);this.fade(dt);return;}
     const hard=this.hard,stage=this.stage;
+    const hollow=this.light>0&&!this.park;
     const change=stage>=4?.046:stage>=2?.041:.033;
-    const speed=this.inspect?.072:change+(hard?.009:0);
-    this.drift=clamp((this.vent?-speed:speed)+bias,-.095,.095);
+    const speed=this.inspect?.072:this.aim?this.open||(this.vent?this.real<this.aim[0]:this.real>this.aim[1])?.05:.105:this.ep===3?.07:this.park?.085:change+(hard?.009:0);
+    let d=(this.vent?-speed:this.park?this.swell:speed)+(this.aim?bias*.3:bias);
+    // 停着推时，排土阀只泄多出来的那点；停了刀，土压自己慢慢回中
+    if(this.park&&this.vent&&this.real<.45)d=0;
+    if(this.hush||this.light<0)d=(.5-this.real)*.3;
+    // 前面是空的，推多少漏多少。换挡救不了，只有停推
+    if(hollow)d=(.1-this.real)*.55;
+    this.drift=clamp(d,-.17,this.park?.16:.105);
     const wave=this.impact*(1-Math.exp(-7*dt));
     this.impact-=wave;
-    this.pressure=clamp(this.pressure+this.drift*dt+wave);
-    const err=Math.abs(this.pressure-.5);
-    const risk=smooth(.19,.45,err);
-    if(err<=.20)this.center+=dt;
+    this.real=clamp(this.real+this.drift*dt+wave);
+    if(hollow&&(this.eaten+=dt/this.grace)>=1){
+      this.eaten=.25;this.falls++;this.hurt(hard?14:9,'void');this.shock();this.breach=true;
+    }
+    this.read(dt);
+    const err=Math.abs(this.real-.5);
+    const risk=(this.lie?1.7:1)*smooth(.19,.45,err)*(this.aim&&this.open?.4:this.park?.4:1);
+    if(err<=.20||this.aim&&this.open)this.center+=dt;
     else this.danger+=dt;
-    if(err>.415&&!this.breach){this.shocks++;this.burst=1;this.breach=true;}
+    if(err>(this.aim?.46:.415)&&!this.breach&&!hollow){this.shock();this.breach=true;}
     if(err<.25)this.breach=false;
-    this.burst=Math.max(0,this.burst-1.16*dt);
-    this.flash=Math.max(0,this.flash-1.17*dt);
-    this.rate=-(hard?.322:.222)-(hard?.415:.197)*load-(hard?3.86:2.02)*risk;
-    this.hurt(-dt*this.rate);
-    this.boost=Math.max(0,this.boost-dt);
+    this.fade(dt);
+    const calm=this.hush||this.park?.5:this.ep===3&&this.aim&&hard?.75:1;
+    this.rate=-calm*((hard?.322:.222)+(hard?.415:.197)*load)-(hard?3.86:2.02)*risk;
+    const slip=dt*(hard?3.86:2.02)*risk,side=hollow||this.light>0?'void':this.lie?this.real>.5?'liehigh':'lielow':this.real>.5?'high':'low';
+    this.hurt(slip,side);this.hurt(-dt*this.rate-slip);
     // 岩层按段推进。快顶到坏点时吃刀量随可用行程变浅，解开最后的障碍才可能贯穿。
     const remain=Math.max(0,(this.limit-this.progress)*SPAN);
     const feed=this.limit<1?clamp(remain/10):1;
-    const locked=this.jam||remain<=0;
+    const locked=this.jam||this.park||this.hush||remain<=0;
     const run=(1-smooth(.14,.38,err))*(this.vent?.79:1)/(1+.24*load);
-    this.speed=locked?0:feed*(this.boost>0?1.22:1)*run*(stage===6?1.59:1.03);
+    // 第三场机头已经顶在避难舱外，路程只跟着门栓走
+    this.speed=locked?0:feed*(this.boost>0?1.22:1)*(this.ep===3?2.4:run*(stage===6?2.1:this.ep===1?2.5:1.6));
+    // 收尾那一冲，剩多远都在几秒里走完
+    if(this.dash)this.speed=this.dash;
     this.progress=Math.min(this.limit,this.progress+this.speed*dt/SPAN);
-    const target=this.jam?.23:(.51+.61*run*(.65+.35*feed))*(this.boost>0?1.22:1);
+    // 泥少刀盘就空转，泥多就闷住。表坏了，听转速也分得出高低
+    let target=(.51+.61*run*(.65+.35*feed))*(this.boost>0?1.22:1)+clamp((.5-this.real)*1.5,-.35,.5);
+    if(this.jam)target=.23;
+    if(this.park)target=.3;
+    if(this.hush)target=.04;
+    if(hollow)target=1.75;
+    if(this.light<0&&!this.park)target=.42;
     this.rpm+=(target-this.rpm)*(1-Math.exp(-dt*4));
   }
 }

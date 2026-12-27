@@ -24,11 +24,18 @@ with sync_playwright() as pw:
     p.evaluate("""async()=>{
       const {Player}=await import('/tools/test/play.js');
       const pl=new Player(window);
+      let reached=false;
       for(let i=0;i<550;i++){
         await pl.step(8);
         if(await pl.story()) continue;
-        if(!pl.hud.les && !pl.hud.calling && !JH.G.sim.lesson && pl.spot() && pl.hud.host.ready())break;
+        // Rocket 1 deliberately hides both leaks on depressurization. The first actual
+        // repair can start here even though neither spot is painted until the player taps it.
+        const e=JH.G.ep;
+        const recalled=location.pathname.endsWith('/rocket.html') && e.stage===1 && !e.on && e.leaks.length===2;
+        if(!pl.hud.les && !pl.hud.calling && !JH.G.sim.lesson && pl.hud.host.ready() &&
+           (recalled || pl.spot() || JH.G.scan && pl.look.d.cards?.length)){reached=true;break;}
       }
+      if(!reached || !pl.hud.on || !pl.hud.host.live())throw Error('layout test never reached live controls');
       pl.free(true);
       JH.frame(1/60,true);
     }""")

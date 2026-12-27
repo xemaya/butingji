@@ -65,10 +65,11 @@ let dof = 0; function lights(dt) {
 }
 // 漏出来的燃料是一股白汽，烧穿的地方往外喷火星；结冰的阀往下飘冷气；工具喷到零件上再溅一下
 function flows(gd) {
-  if (G.state !== 'play' || G.over || G.dark) return; const N = mob ? .6 : 1, F = G.fx, off = G.sim.off, C = [.70, .80, .86]; for (const f of G.open_()) {
+  if (G.state !== 'play' || G.over || G.ep.film) return; const N = mob ? .6 : 1, F = G.fx, off = !!G.ep.cut, C = [.70, .80, .86]; for (const f of G.open_()) {
     const j = !off && f.jet && f.jet(); if (j && Math.random() < gd * 34 * N * j.q) F.steam(j.p, 1, { vx: j.n.x * 1.6 + rnd(-.4, .4), vy: j.n.y * 1.5 + rnd(-.2, .4), vz: j.n.z * .8 + rnd(0, .3), s0: .06, s1: rnd(.3, .6), life: rnd(.35, .7), a: .22, c: C });
     const n = f.constructor.name; if (!off && n === 'Hole' && Math.random() < gd * (f.st ? 10 : 26) * N) F.fire(f.hole(), 1, f.st ? .3 : .6); if (n === 'Pump' && !off && f.st < 2 && Math.random() < gd * 5) F.spark(V(...L.pumps[f.z]).add(V(rnd(-.3, .3), rnd(-.3, .3), .05)), 2, 1.6);
   }
+  G.ep.flows(gd * N);
   for (let k = 0; k < 3; k++) { const v = G.icy(k); if (v > .3 && Math.random() < gd * 5 * v * N) { const p = L.valves[k]; F.smoke(V(p[0] + rnd(-.25, .25), p[1] - .2, p[2]), 1, .55, { a: .07, vx: rnd(-.1, .1), vy: rnd(-.5, -.2), vz: .1, w: .2, s0: .12, s1: rnd(.3, .5) }); } }
   if (!grip.t || G.fl < 1) return; const f = grip.t, p = f.a(); if (G.spray === LN) { if (Math.random() < .4) F.steam(p, 1, { a: .16, s1: .34, life: .35 }); } else if (G.spray === TO) { if (Math.random() < .25) F.spark(p, 1, 2); } else if (G.weld && G.held === f) { F.pop(p, .12, [2.6, 3.4, 4.6]); if (Math.random() < gd * 40) F.spark(p, 2, 2.6); }
 }
@@ -81,7 +82,7 @@ function frame(dt, draw = true) {
     G.body.frame(G, dt); lights(dt); G.show.grade(); paint(); G.show.labels();
     return;
   }
-  if (G.state !== 'menu') G.show.leave();
+  let film = G.state !== 'menu' && G.ep.film; if (G.state !== 'menu' && !film) G.show.leave();
   if (!G.paused) {
     G.step(dt);
     const gd = dt * G.slow;
@@ -89,11 +90,12 @@ function frame(dt, draw = true) {
     G.fx.step(gd);
   }
   if (!draw) return;
-  const d = G.paused ? 0 : dt;
+  const d = G.paused ? 0 : dt; film = G.state !== 'menu' && G.ep.film;
+  if (film) G.show.shot(film, d); // 这一场正借外景的镜头：开场、收场
   if (G.state === 'menu') G.show.title();
-  G.body.frame(G, d); lights(d);
-  if (G.state === 'menu') G.show.grade();
-  hand(dt); paint(); UI.frame(d);
+  G.body.frame(G, d); G.ep.frame(d); lights(d);
+  if (G.state === 'menu' || film) G.show.grade();
+  hand(dt); paint(); UI.frame(d); if (G.state === 'play' && !G.over && !film && G.hud.on) G.ep.draw(G.hud.pen); // 场次自己的画盖在圈的上面
 }
 function paint() { G.fx.flush(); G.fog.draw(); r.info.reset(); post.c.render(); }
 function tick(now) {

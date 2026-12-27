@@ -3,7 +3,7 @@
 import { THREE as T, V, TAU, at, box, cyl, lathe, tube, mg, grp, mesh, clamp, lerp, sm } from '../kit.js';
 import { Seams } from '../chain.js';
 import { shell as cut, inner, plate } from '../xray.js';
-import { makeRing } from '../ring.js';
+import { Rescue, seal } from './rescue.js';
 import { L, crankXY } from './layout.js';
 import { Valley } from './valley.js';
 
@@ -241,9 +241,7 @@ function chest(P,self) {
   self.carrier=self.valves[0].clone();g.add(self.carrier);
   ins.traverse(q=>{if(q.isMesh)q.material=inner(q.material.clone(),[.08,.15,.18]);});
   const back=plate(6.6,1.22);back.position.set(0,L.boreY,1.055);ins.add(back);
-  const ring=self.ring=makeRing('V',.284);
-  ring.children[0].material.envMapIntensity=1.28;
-  ring.children[0].material.color.set(0xc7af92);
+  const ring=self.ring=seal(P);
   g.add(ring);
   const shadow=self.shadowRing=ring.clone();
   shadow.traverse(q=>{if(q.isMesh)q.material=inner(q.material.clone(),[.24,.095,.04]);});
@@ -264,7 +262,7 @@ export class Body {
     const plate = new T.Mesh(new T.PlaneGeometry(1.32,.54),new T.MeshStandardMaterial({map:plateMap,metalness:.31,roughness:.67,color:0x8b714c}));
     plate.position.set(-5.035,.59,1.162);this.root.add(plate);
     this.P = paint(M); boiler(this.P,this.root); cab(this.P,this.root); runningGear(this.P,this);
-    chest(this.P,this); this.valley = new Valley(this.root); this.reset();
+    chest(this.P,this); this.valley = new Valley(this.root);this.rescue=new Rescue(this);this.reset();
   }
   oil(p,dirty=false){
     this.fill.scale.y=clamp(p,.01,1);
@@ -288,7 +286,7 @@ export class Body {
     for(let i=0;i<this.valves.length;i++)this.valves[i].visible=i!==f.inner||!this.pulled;
   }
   reset() {
-    for(const k of ['Nut','Grate','Block','Cart','Relief','Nozzle','Sand','Pin','Cup']) {
+    for(const k of ['Nut','Grate','Block','Cart','Relief','Nozzle','Sand','Pin','Cup','Bell','Brake','Hitch']) {
       const o=this[k];o.position.set(...L[k]);o.material.emissive.setRGB(0,0,0);o.rotation.set(0,0,0);o.visible=true;
     }
     this.resetValve();this.seams.clear();this.oil(1);
@@ -324,6 +322,6 @@ export class Body {
     if(this.damper>G.now)this.Grate.position.x=L.Grate[0]+.63*clamp((this.damper-G.now)*2);
     else if(this.damper){this.Grate.position.x=L.Grate[0];this.damper=0;}
     this.P.slot.emissiveIntensity=1.37+.09*Math.sin(G.now*20)+.33*Math.cos(G.now*8.45);
-    this.valley.frame(G);
+    this.rescue.step(G,dt);this.valley.frame(G);
   }
 }

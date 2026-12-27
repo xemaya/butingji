@@ -20,9 +20,12 @@ a=ap.parse_args()
 a.out.mkdir(parents=True,exist_ok=True)
 data=[]
 failures=[]
-run="""async ({side,sl,sr,reduced})=>{
+# Start an episode that actually includes a replacement part on this machine.
+pickup=dict(engine=3,sub=1,v8=1,tbm=2,fan=4,loco=1,clock=1,rocket=1)
+run="""async ({side,sl,sr,reduced,id,ext})=>{
  const {Player}=await import('/tools/test/play.js');
- const p=window.player=new Player(window,{side});
+ const p=window.player=new Player(window,{side,raceCrew:id==='v8'});
+ if(ext){const driver=await import('/tools/test/'+id+'.js');await(driver.drive||driver.driveLoco)(p);}
  const h=p.hud,r=JH.r,b=h.e.part,slot=b.querySelector('.plate'),safe=document.documentElement.style;
  safe.setProperty('--sl',sl+'px');safe.setProperty('--sr',sr+'px');
  h.room();
@@ -171,10 +174,13 @@ with sync_playwright() as pw:
                 sl,sr=(a.inset,0) if hand=='L' else (0,a.inset)
                 row={'id':id,'size':size,'hand':hand,'sl':sl,'sr':sr,'errors':errors,'taps':[]}
                 try:
-                    p.goto(a.base+'/'+id+'.html?phone#full-0',wait_until='domcontentloaded')
+                    episode=pickup[id]
+                    ext=id not in ('clock','v8') and (Path(__file__).parent/'test'/(id+'.js')).is_file()
+                    row['episode']=episode
+                    p.goto(a.base+'/'+id+'.html?phone&episode='+str(episode)+'#full-0',wait_until='domcontentloaded')
                     p.wait_for_function('window.JH?.G?.hud?.on && JH.G.state==="play"',timeout=65000)
                     p.evaluate("""args=>{("""+run+""")(args).then(x=>window.done=x).catch(e=>window.failed=String(e.stack));}""",
-                               {'side':1 if hand=='R' else -1,'sl':sl,'sr':sr,'reduced':a.reduced})
+                               {'side':1 if hand=='R' else -1,'sl':sl,'sr':sr,'reduced':a.reduced,'id':id,'ext':ext})
                     for i in range(3):
                         p.wait_for_function('window.request||window.done||window.failed',timeout=80000)
                         sample=p.evaluate('window.request')

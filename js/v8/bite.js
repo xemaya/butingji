@@ -9,6 +9,7 @@ const TN = Math.tan(18 * Math.PI / 180), kind = f => f.constructor.name;
 export const buzz = v => G.hud.buzz(v);
 // r 推近后画面半宽是多少，p 零件半径，s 工具大小（都是世界单位），d 镜头在哪一边
 const FRONT = V(-.86, .20, .48), COVER = V(-.12, .62, .78), T = {
+  Governor: { r:.67,p:.15,s:.28,d:COVER },
   Refill: { r:.73, p:.19, s:.36, d: V(-.55,.62,.4) },
   Oil: { r: .25, p: .058, s: .18, d: V(-.25, .20, .95) },
   Timing: { r: .35, p: .11, s: .19, d: V(-.85, .20, .49) },

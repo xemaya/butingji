@@ -11,6 +11,10 @@ const pull={k:GR,m:'pull',d:86,way:0,h:'向外拉'};
 const tap={k:IW,m:'tap',n:3,h:'圈缩到底时敲'};
 const scan={k:XR,m:'scan',h:''};
 const dark=f=>f.part()?.material.emissive.setRGB(0,0,0);
+// 这会儿动不了：手里的工具弹开，坏处还在原地，看清原因再来
+export function refuse(f,text){
+  G.note(text,f.hole(),1);A.slip();G.hud.buzz([14,40,14]);f.bad+=.15;G.free();
+}
 class Part extends Fault {
   constructor(id,label,load,bias,steps,opt={}){
     super({id,label,load,bias,steps,pos:V(...L[id]),...opt});
@@ -107,8 +111,8 @@ export class Seam extends Weld{
   }
 }
 export class Head extends Part{
-  constructor(restart=false){
-    super('Head',restart?'刀盘停了':'刀盘跳了',1.34,0,[tap],{restart,err:0,last:-Infinity,hit:0,fix:5.3});
+  constructor(restart=false,opt={}){
+    super('Head',restart?'刀盘停了':'刀盘跳了',1.34,0,[tap],{restart,err:0,last:-Infinity,hit:0,fix:5.3,...opt});
   }
   phase(){return mod(G.turn,1);}
   late(){const f=this.phase();return (f>.5?f-1:f)/G.pace();}
@@ -131,15 +135,15 @@ export class Head extends Part{
   }
 }
 
-// 第一次是钉子挡住分配轮，第二次是钢索卷进刀梁。藏在不同高度的两排，坏轮的位置每局不同。
-class Hidden extends Fault{
-  constructor(core,steps){
-    const inner=Math.floor(Math.random()*4),pos=V(...rail(core,inner));
-    super({label:core?'刀盘卡死':'油缸不动了',pos,blind:1,final:core,inner,steps,load:core?1.07:1.22,bias:core?0:-.014});
-    this.x=new Xray(this,{a:V(...rail(core,0)),b:V(...rail(core,3)),pos,view:'all',kind:core?'beam':'valves',
-      half:core?.43:.52,keep:core?.49:.51,near:.51,
-      ready:()=>!G.cur&&!G.reveal,hint:'拿探针找。',hint2:core?'找到钢索，停稳。':'停在不动的阀上。',
-      beat:v=>A.nz(.064,1140+1850*v,1.8,.071+.29*v,466)});
+// 藏在壳里的坏处。low 是下面那排检修盖，否则是上面那排阀；inside 决定镜框里看见什么。坏的那一格每局不同。
+export class Hidden extends Fault{
+  constructor({low=false,inside=low?'beam':'valves',steps,hint,hint2,beat,...o}){
+    const inner=Math.floor(Math.random()*4),pos=V(...rail(low,inner));
+    super({pos,blind:1,low,inside,inner,steps:[scan,...steps],load:1.1,bias:0,...o});
+    this.x=new Xray(this,{a:V(...rail(low,0)),b:V(...rail(low,3)),pos,view:'all',kind:inside,
+      half:low?.43:.52,keep:low?.49:.51,near:.51,
+      ready:()=>!G.cur,hint:hint||'拿探针找。',hint2,
+      beat:beat||(v=>A.nz(.064,1140+1850*v,1.8,.071+.29*v,466))});
   }
   born(){G.body.inside(this);}
   upd(dt){
@@ -150,24 +154,32 @@ class Hidden extends Fault{
     if(this.done){this.dead=this.x.o<=0;return;}
     super.upd(dt);
   }
-  gone(){this.x.shut=1;G.body.snag.visible=G.body.cable.visible=G.body.coin.visible=false;}
+  gone(){this.x.shut=1;G.body.section.clear();}
 }
+export {pull,tap,turn,dark};
 export class Nail extends Hidden{
-  constructor(){super(false,[scan,{...pull,h:'拔出铁钉'}]);}
+  constructor(){super({label:'油缸不动了',load:1.22,bias:-.014,hint2:'停在不动的阀上。',steps:[{...pull,h:'拔出铁钉'}]});}
   left(i){if(i===0)this.label='铁钉卡住了';}
   put(p){G.body.moveInside(G.body.snag,p||this.hole());}
 }
+// 渡鸦夹在表管上的夹子。夹着它，指针就不说实话
+export class Clip extends Hidden{
+  constructor(){super({inside:'clip',label:'表被动过手脚',load:.9,hint:'拿探针照表管。',hint2:'停在不动的那格。',steps:[{...pull,h:'拽掉夹子'}]});}
+  left(i){if(i===0)this.label='表管上有夹子';}
+  put(p){G.body.moveInside(G.body.coin,p||this.hole());}
+}
 export class Core extends Hidden{
   constructor(){
-    super(true,[scan,{k:TO,m:'trace',v:19,fire:true,h:'划断钢索'}, {...pull,h:'夹出铜圈'}]);
+    super({low:true,label:'刀盘卡死',load:1.07,hint2:'找到钢索，停稳。',
+      steps:[{k:TO,m:'trace',v:19,fire:true,h:'划断钢索'},{...pull,h:'拽掉夹子'}]});
     this.ws=1;
     // 横向钢索，沿垂直于绳股的斜线切入。
     this.cutline([V(-.174,-.175,.104),V(.194,.183,.104)].map(q=>q.add(this.pos)),.016);
   }
   a(){return this.st===this.ws?this.at(this.i):this.hole();}
   left(i){
-    if(i===0){this.label='钢索缠住了';G.yell('钢索！','alert');}
-    if(i===1){this.label='夹出铜圈';G.body.cable.visible=false;G.fx.spark(this.hole(),11,2.58);}
+    if(i===0){this.label='钢索缠住了';G.yell('钢索！先割断。','alert');}
+    if(i===1){this.label='底下还有个夹子';G.body.cable.visible=false;G.fx.spark(this.hole(),11,2.58);}
   }
   put(p){G.body.moveInside(G.body.coin,p||this.hole());}
 }

@@ -26,6 +26,7 @@ export const TUNE = {
   stuck: 8, faint: 3,              // 闷满了老周自己开门，几秒按不动；几次就输
   drown: 3,                        // 载人球过设备线撑几秒
   hit: 4, wash: .12,               // 一个舱泡过设备线几秒、或者从门洞冲进来多少水，设备就坏
+  float: { from: 520, max: 640, rise: 14.4, weight: 8.5, fill: .034, push: .044, swell: 1 / 16, ball: 1 / 19, sigh: 1 / 3.2, thin: .9, bat: [80, 74], hard: 1.1 }, // 往上浮：离水面多远、沉回多深算输、空船多快、水多重；开门灌、关门顶，每秒几成；没口子的舱、载人球几秒胀满，开门几秒消下去；到水面时胀得快这么多倍；电池几秒
   lurch: 85,                       // 冲进来这么多水的那一下，船猛地一沉：多掉六十米上下
 };
 
@@ -33,16 +34,30 @@ export const TUNE = {
 export const blank = () => ({ leak: [0, 0, 0, 0, 0], fuse: false, black: false, motor: 1, pump: 1, can: false, thin: false, fire: 0, heavy: 0, seep: 0, sea: false, rise: false });
 
 export class Sim {
-  constructor(hard) { Object.assign(this, { hard: !!hard, d: D0, vs: -TUNE.sink * 1.5, t: 0, shut: false, air: 0, stuck: 0, faint: 0, crewT: 0, still: 0, power: true, pumpEff: 1, motorEff: 1, want: 0, flips: 0, shutT: 0, ev: null }); this.lv = [0, 0, 0, 0, 0]; this.net = [0, 0, 0, 0, 0]; this.out = [0, 0, 0, 0, 0]; this.flow = LINKS.map(() => 0); this.wetT = [0, 0, 0, 0, 0]; this.wash = [0, 0, 0, 0, 0]; this.fell = [0, 0, 0, 0, 0]; }
-  clone() { const s = Object.create(Sim.prototype); Object.assign(s, this); for (const k of ['lv', 'net', 'out', 'flow', 'wetT', 'wash', 'fell']) s[k] = this[k].slice(); return s; }
+  constructor(hard) { Object.assign(this, { hard: !!hard, d: D0, vs: -TUNE.sink * 1.5, t: 0, shut: false, air: 0, stuck: 0, faint: 0, crewT: 0, still: 0, power: true, pumpEff: 1, motorEff: 1, want: 0, flips: 0, shutT: 0, ev: null, load: 0, dens: null, hang: false, cut: new Set(), stale: 1, strong: 1, hush: false, up: null }); this.lv = [0, 0, 0, 0, 0]; this.net = [0, 0, 0, 0, 0]; this.out = [0, 0, 0, 0, 0]; this.flow = LINKS.map(() => 0); this.wetT = [0, 0, 0, 0, 0]; this.wash = [0, 0, 0, 0, 0]; this.fell = [0, 0, 0, 0, 0]; }
+  clone() { const s = Object.create(Sim.prototype); Object.assign(s, this); for (const k of ['lv', 'net', 'out', 'flow', 'wetT', 'wash', 'fell']) s[k] = this[k].slice(); if (this.up) s.up = { ...this.up, gas: this.up.gas.slice(), broken: this.up.broken.slice() }; return s; }
   ok(k) { return this.lv[k] < LINE; }
+  // load 这一场另外坠着多少，米/秒；dens 快到底时和刚开局时，下沉各乘多少，不写就照 TUNE；hang 船停着，不沉；cut 撞死的通道，水和人都过不去；stale 多了人喘气，闷得快几成；strong 主泵比平时有劲几成；hush 关门时泵停、灯灭，船不出声
   // 换档：真是关门。按不动的那几秒返回 false
   set(on) { if (this.stuck > 0 || on === this.shut) return false; this.shut = on; this.flips++; return true; }
   get press() { return 1 + TUNE.press * (1 - clamp(this.d / D0)); }
+  // 抛了压载铁往上浮，泵坏了，全靠气。越往上外面压力越小，舱里的气越胀：关着门，气把水从漏口顶出去；门一开气就跑了，海水灌回来
+  // 里面有水又没有口子的舱，气没处去，玻璃往外鼓，鼓到头就崩；载人球没有口子，只能开门泄
+  lift() { this.up = { h: TUNE.float.from, bat: 1, gas: [0, 0, 0, 0, 0], broken: [0, 0, 0, 0], late: -1, pop: -1, x: 1 }; this.vs = 0; this.hang = true; } // late：这个舱鼓得慢一点，轮到它才放开
+  float(dt, e) {
+    const T = TUNE, F = T.float, u = this.up, lv = this.lv, was = lv.slice(), open = !this.shut, held = this.still > 0, H = this.hard ? F.hard : 1, x = u.x = 1 + (1 - clamp(u.h / F.from)) ** 2 * F.thin; this.t += dt; this.still = Math.max(0, this.still - dt); this.ev = null; u.pop = -1; this.power = true; this.motorEff = this.pumpEff = .7;
+    for (let k = 0; k < CREW && !held; k++) {
+      const b = u.broken[k], q = b ? 1 : Math.min(1, e.leak[k] / .06), o = open ? F.fill * q * (b ? 2.2 : 1) * (1 - ease(.55, .80, lv[k])) : -F.push * q * (b ? .6 : 1) * x; lv[k] += o * dt; this.out[k] = Math.max(0, -o);
+      if (q >= .15) u.gas[k] = Math.max(0, u.gas[k] - dt * .5); else if (!open && lv[k] > .04) u.gas[k] += F.swell * H * (u.late === k ? .10 : 1) * x * dt; if (u.gas[k] >= 1) { u.gas[k] = 0; u.broken[k] = 1; u.pop = k; lv[k] = .95; this.ev = 'pop'; }
+    }
+    if (!held) u.gas[CREW] = clamp(u.gas[CREW] + (open ? -F.sigh : F.ball * H * x) * dt); lv[CREW] -= .02 * dt; this.spill(dt, held, false);
+    let W = 0; for (let k = 0; k < NC; k++) { lv[k] = clamp(lv[k]); W += lv[k] * VOL[k]; this.net[k] = open ? 0 : ((lv[k] - was[k]) / dt); }
+    this.want = F.rise - F.weight * W; this.vs += (this.want - this.vs) * (1 - Math.exp(-dt * 1.2)); u.h -= this.vs * dt; this.d = clamp(this.d + this.vs * dt, 0, D0 * 1.4); if (!held) u.bat = Math.max(0, u.bat - dt / F.bat[+this.hard]); this.breathe(dt, e, open); this.crewT = lv[CREW] > LINE ? this.crewT + dt : 0;
+  }
   step(dt, e) {
-    const T = TUNE, lv = this.lv, was = lv.slice(), H = this.hard, open = !this.shut, held = this.still > 0; this.t += dt; this.still = Math.max(0, this.still - dt); this.ev = null;
+    if (this.up) return this.float(dt, e); const T = TUNE, lv = this.lv, was = lv.slice(), H = this.hard, open = !this.shut, held = this.still > 0; this.t += dt; this.still = Math.max(0, this.still - dt); this.ev = null;
     this.power = !e.fuse && !e.black && this.ok(ELEC); this.motorEff = this.power && this.ok(MOTOR) ? e.motor : 0;
-    this.pumpEff = e.black ? 0 : e.pump * (this.power ? 1 : T.dark) * (lv[PUMP] < LINE ? 1 : T.wet);
+    this.pumpEff = e.black || this.hush && !open ? 0 : this.strong * e.pump * (this.power ? 1 : T.dark) * (lv[PUMP] < LINE ? 1 : T.wet);
     // 进水。打着续命针就停在原地：不进、不漫、不沉
     const pm = (e.rise ? T.up : 1) * this.press * (H ? T.hardLeak : 1);
     if (!held) for (let k = 0; k < NC; k++) { let q = e.leak[k]; if (k < CREW) { if (e.seep) q += e.seep * (1 - ease(T.seepTo - .15, T.seepTo + .05, lv[k])) * (open ? 1 : T.seepShut); if (e.sea && open) q += H ? T.hardSea : T.sea; } lv[k] += q * pm * dt / VOL[k] * (open ? 1 - ease(.9, 1, lv[k]) : 1 - clamp(lv[k] / T.trap) ** 1.6); }
@@ -51,7 +66,7 @@ export class Sim {
     for (let k = 0; k < NC; k++) { const o = w ? Math.min(lv[k] * VOL[k], cap * ws[k] / w, T.suck * (lv[k] + .02) * VOL[k] * dt) : 0; lv[k] -= o / VOL[k]; this.out[k] = o / dt; }
     // 漫过门槛：横着找平，竖着往下灌（下面满了就灌不进去）。冲进去的水记在 wash 里
     const rush = !e.sea && !e.seep && Math.max(...e.leak) > .08; // 裂缝还在往里灌、门又开着，才会冲得船往下坠；堵住以后开门放水不算
-    LINKS.forEach(([a, b, ty], i) => { this.flow[i] = 0; if (!open || held) return; const ha = Math.max(0, lv[a] - SILL), hb = Math.max(0, lv[b] - SILL); let q = (ty === 'v' ? T.spill * ha * (1 - ease(.86, .98, lv[b])) : T.spill * .6 * (ha - hb)) * dt; q = q > 0 ? Math.min(q, ha * VOL[a] * .5) : -Math.min(-q, hb * VOL[b] * .5); lv[a] -= q / VOL[a]; lv[b] += q / VOL[b]; this.flow[i] = q / dt; const t = q > 0 ? b : a; this.wash[t] += Math.abs(q); if (rush && this.wash[t] > T.wash && !this.fell[t]) { this.fell[t] = 1; this.vs -= T.lurch; this.ev = 'lurch'; } });
+    this.spill(dt, held, rush);
     // 只有揭开主阀时，海水会沿两条开着的通道直接冲向载人球；水位接近 38% 时这股水自行减弱。
     if (e.sea && open && !held) {
       const jet = T.coreJet * pm * (1 - ease(.23, .38, lv[CREW]));
@@ -63,16 +78,24 @@ export class Sim {
     for (let k = 0; k < NC; k++) if (lv[k] < .06 && this.wash[k] > 0) { this.wash[k] = Math.max(0, this.wash[k] - dt * .02); this.fell[k] = 0; }
     let W = 0; for (let k = 0; k < NC; k++) { lv[k] = clamp(lv[k]); W += lv[k] * VOL[k]; this.net[k] += ((lv[k] - was[k]) / dt - this.net[k]) * Math.min(1, dt * 2.5); this.wetT[k] = lv[k] >= LINE ? this.wetT[k] + dt : Math.max(0, this.wetT[k] - dt * .5); }
     // 下沉
-    let want = -(T.sink + T.thrust * (1 - this.motorEff) + T.weight * W + e.heavy + (e.sea ? T.core : 0)); if (e.rise) want = T.rise - T.weight * W * .8 - (1 - this.motorEff) * T.thrust * .6;
-    if (want < 0) { const [a, b] = H ? T.hardDense : T.dense; want *= a + (b - a) * clamp(this.d / D0); } this.want = want; this.vs += (want - this.vs) * (1 - Math.exp(-dt * 1.4)); if (!held) this.d = clamp(this.d + this.vs * dt, 0, D0 * 1.4);
-    // 闷。续命针管不着这个
+    let want = -(this.load + T.sink + T.thrust * (1 - this.motorEff) + T.weight * W + e.heavy + (e.sea ? T.core : 0)); if (e.rise) want = T.rise - T.weight * W * .8 - (1 - this.motorEff) * T.thrust * .6;
+    if (want < 0) { const [a, b] = this.dens || (H ? T.hardDense : T.dense); want *= a + (b - a) * clamp(this.d / D0); } this.want = want; this.vs += (want - this.vs) * (1 - Math.exp(-dt * 1.4)); if (this.hang) this.vs = 0; else if (!held) this.d = clamp(this.d + this.vs * dt, 0, D0 * 1.4);
+    this.breathe(dt, e, open);
+    this.crewT = lv[CREW] > LINE ? this.crewT + dt : 0;
+  }
+  // 门开着，水漫过门槛流到隔壁
+  spill(dt, held, rush) {
+    const T = TUNE, lv = this.lv, open = !this.shut; LINKS.forEach(([a, b, ty], i) => { this.flow[i] = 0; if (!open || held || this.cut.has(i)) return; const ha = Math.max(0, lv[a] - SILL), hb = Math.max(0, lv[b] - SILL); let q = (ty === 'v' ? T.spill * ha * (1 - ease(.86, .98, lv[b])) : T.spill * .6 * (ha - hb)) * dt; q = q > 0 ? Math.min(q, ha * VOL[a] * .5) : -Math.min(-q, hb * VOL[b] * .5); lv[a] -= q / VOL[a]; lv[b] += q / VOL[b]; this.flow[i] = q / dt; const t = q > 0 ? b : a; this.wash[t] += Math.abs(q); if (rush && !this.hang && this.wash[t] > T.wash && !this.fell[t]) { this.fell[t] = 1; this.vs -= T.lurch; this.ev = 'lurch'; } });
+  }
+  // 闷。续命针管不着这个
+  breathe(dt, e, open) {
+    const T = TUNE, H = this.hard;
     if (this.stuck > 0) this.stuck = Math.max(0, this.stuck - dt);
     if (open) this.air -= dt * (e.sea ? T.coreVent : T.vent) * (e.thin ? T.thinVent : e.can ? T.canVent : 1) * (this.ok(GAS) ? 1 : T.wetVent) * (1 - (1 - T.fireVent) * e.fire);
-    else { this.shutT += dt; this.air += dt * (H ? T.hardAir : 1) * (T.shut * (e.black ? H ? T.hardStill : T.still : 1) + T.fire * e.fire + (e.can ? T.can : 0) + (e.thin ? T.thin : 0)); }
+    else { this.shutT += dt; this.air += dt * this.stale * (H ? T.hardAir : 1) * (T.shut * (e.black ? H ? T.hardStill : T.still : 1) + T.fire * e.fire + (e.can ? T.can : 0) + (e.thin ? T.thin : 0)); }
     // 断电封舱，先逼近红线，再放缓。留给玩家松手通风的时间。
     if (e.sea && !open) this.air += dt * T.coreStale[+H] * (1 - ease(.55, .80, this.air));
     this.air = clamp(this.air); if (this.air >= 1 && !open) { this.shut = false; this.stuck = T.stuck; this.faint++; this.ev = 'burst'; }
-    this.crewT = lv[CREW] > LINE ? this.crewT + dt : 0;
   }
   // 哪个舱的设备该坏了：泡得够久，或者冲进来的水够多。没有就是 -1
   get hurt() { for (let k = 0; k < CREW; k++) if (this.wetT[k] > TUNE.hit * (this.hard ? .7 : 1) || this.wash[k] > TUNE.wash) return k; return -1; }

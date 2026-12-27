@@ -34,7 +34,7 @@ export class Engine {
     this.crankset(); this.gearset(); this.cover(); this.prop(); this.pose();
   }
   cylinder(k) {
-    const M = this.M, g = new THREE.Group(), c = { k, g, temp: .35, flash: 0, lift: [0, 0], shake: 0 }, a = this.mA; g.rotation.z = th(k) - TAU / 4; c.u = U(k); const G = n => part(this.geo(n), a);
+    const M = this.M, g = new THREE.Group(), c = { k, g, keep: 0, dim: 0, temp: .35, flash: 0, lift: [0, 0], shake: 0 }, a = this.mA; g.rotation.z = th(k) - TAU / 4; c.u = U(k); const G = n => part(this.geo(n), a);
     c.mat = pbr(A.a, { heat: 1, flash: 1, vary: 1 }); c.mat.u.uSeed.value = k * .73 + .11; c.I = [0, 0, 0]; c.body = part(this.geo('cyl'), c.mat); c.body.userData.body = 1; g.add(c.body);
     const gl = c.glass = mesh(this.gG, M.glass, false); gl.renderOrder = 5; g.add(gl);
     c.rock = []; c.push = []; c.spring = []; for (let i = 0; i < 2; i++) { const p = G('push' + i), r = grp(G('rock' + i)), s = G('spring' + i); r.position.set((i ? 1 : -1) * .3, 3.9, .6); p.position.y = 2.82; g.add(p, r, s); c.push.push(p); c.rock.push(r); c.spring.push(s); }
@@ -59,7 +59,7 @@ export class Engine {
     this.bolts = []; for (let i = 0; i < 6; i++) { const a = TAU / 4 - i * TAU / 6 + TAU / 12, b = grp(part(this.geo('bolt6'), bm)); b.position.set(Math.cos(a) * 1.29, Math.sin(a) * 1.29, .69); b.userData = { a, z: .69 }; this.bolts.push(b); this.root.add(b); }
   }
   prop() { // 桨毂和桨叶是真的，外加一圈转出来的虚影
-    this.propMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { a: { value: 0 }, v: { value: 1 }, l: { value: new THREE.Color(.3, .4, .42) } }, vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 p;uniform float a,v;uniform vec3 l;void main(){float r=length(p)/8.6,t=atan(p.y,p.x)-a,b=0.;for(int i=0;i<3;i++){float d=mod(t+float(i)*2.0944,6.28318);b+=exp(-d*mix(9.,1.5,v))*smoothstep(0.,.22,d)*.85;b+=smoothstep(.16,.0,min(d,6.28318-d))*.30;}float e=smoothstep(1.,.985,r)*smoothstep(.10,.18,r);float tip=smoothstep(.9,.91,r)*smoothstep(.985,.975,r);vec3 c=mix(vec3(.012,.018,.02),vec3(.55,.34,.04),tip*.6);gl_FragColor=vec4(c,clamp(b,0.,1.)*e*mix(.5,.3,tip)*v);}' });
+    this.propMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { a: { value: 0 }, v: { value: 1 }, cut: { value: 1 }, l: { value: new THREE.Color(.3, .4, .42) } }, vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 p;uniform float a,v,cut;uniform vec3 l;void main(){float r=length(p)/8.6,t=atan(p.y,p.x)-a,b=0.;for(int i=0;i<3;i++){float d=mod(t+float(i)*2.0944,6.28318),z=i==0?step(r,cut):1.;b+=z*exp(-d*mix(9.,1.5,v))*smoothstep(0.,.22,d)*.85;b+=z*smoothstep(.16,.0,min(d,6.28318-d))*.30;}float e=smoothstep(1.,.985,r)*smoothstep(.10,.18,r);float tip=smoothstep(.9,.91,r)*smoothstep(.985,.975,r);vec3 c=mix(vec3(.012,.018,.02),vec3(.55,.34,.04),tip*.6);gl_FragColor=vec4(c,clamp(b,0.,1.)*e*mix(.5,.3,tip)*v);}' });
     const m = this.disc = new THREE.Mesh(new THREE.CircleGeometry(8.6, 96), this.propMat); m.position.z = -3.6; this.root.add(m); const bl = q => q.m === 'blk' || q.m === 'mark'; this.screw = grp(part(this.geo('prop', q => !bl(q), 'h'), this.mB)); this.blades = part(this.geo('prop', bl, 'b'), this.mB, false); this.screw.add(this.blades); this.screw.position.z = -3.6; this.root.add(this.screw); this.still(0);
   }
   // 按曲轴转角摆好所有零件
@@ -76,7 +76,8 @@ export class Engine {
   // 点火闪光和发热；work(k) 表示这个缸能不能点着
   glow(dt, work) {
     this.ft.value = (this.ft.value + dt) % 60;
-    for (const c of this.cyls) { const on = work(c.k), p = c.ph, e = on && p < .55 ? Math.exp(-p * 7.5) : 0; c.flash = Math.max(e, 0); const gap = Math.max(.02, 3.34 - c.d - .24); c.fire.visible = e > .004; c.fire.scale.set(1, gap, 1); c.fire.material.uniforms.g.value = gap; const q = Math.pow(e, 1.7); c.fire.material.color.setRGB(q * 6.5, q * (.9 + 1.1 * e), q * .36 * e); heatColor(c.temp, c.mat.u.uHeat.value); c.mat.u.uFrost.value = c.frost || 0; c.mat.u.uFlash.value = c.I[1] = q; c.I[2] = c.d; c.g.position.set(rndS(c.shake), rndS(c.shake), 0); if (this.out) { c.g.position.addScaledVector(c.u, this.out); c.fire.visible = false; } }
+    for (const c of this.cyls) { const on = work(c.k), p = c.ph, e = Math.max(on && p < .55 ? Math.exp(-p * 7.5) : 0, c.keep || 0); // keep：响着的缸，两次点火之间窗口也留着火
+      c.flash = Math.max(e, 0); const gap = Math.max(.02, 3.34 - c.d - .24); c.fire.visible = e > .004; c.fire.scale.set(1, gap, 1); c.fire.material.uniforms.g.value = gap; const q = Math.pow(e, 1.7); c.fire.material.color.setRGB(q * 6.5, q * (.9 + 1.1 * e), q * .36 * e); heatColor(c.temp, c.mat.u.uHeat.value); c.mat.u.uFrost.value = c.frost || 0; c.mat.u.uFlash.value = c.I[1] = q; c.I[2] = c.d; c.g.position.set(rndS(c.shake), rndS(c.shake), 0); if (this.out) { c.g.position.addScaledVector(c.u, this.out); c.fire.visible = false; } }
   }
   // 每帧渲染前调一次。九份一样的零件合成一次绘制（细模一次、粗模一次），看不见的不画；手机上隔远了或者在画面边上的用粗模。H 是画面有多少像素高
   herd(cam, H) {

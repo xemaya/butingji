@@ -42,25 +42,12 @@ export const UI={
     if(G.state==='lost'){
       const s=G.sim;
       const why=s.surges?'引擎过热，飞机失速':G.coasting?'减速太久，飞机失速':'速度太低，飞机失速';
-      G.hud.fail(why);return;
+      G.hud.fail(G.why||why,s.v);return;
     }
-    const finish=()=>{
-      const {rank,score}=G.res;A.stamp();
-      const saves=store.get('best.fan',{}),k=G.hard?'h':'n',o=saves[k]||{},order='CBAS';
-      const high=home.inside?this.best:o.score||0;
-      G.hud.win({rank,score,note:G.res.note,best:high>0&&score>high,find:G.found?'assets/crew/ring-o.svg':undefined});
-      this.best=Math.max(this.best,score);
-      if(!home.inside&&!window.JH_BOT){
-        saves[k]={rank:order.indexOf(o.rank)>order.indexOf(rank)?o.rank:rank,score:Math.max(high,score)};
-        store.set('best.fan',saves);
-      }
-      home.send('done',{hard:G.hard,rank,score});
-    };
-    if(this.told.end)finish();
-    else G.hud.call([
-      {text:'看见跑道了！',mood:'joy'},
-      {text:'林姐，车还在等你。',name:'石叔',face:'assets/crew/shi.webp'},
-    ],()=>{this.tell('end');finish();});
+    const {rank,score,note,text}=G.res;
+    A.stamp();
+    G.hud.win({rank,score,note,text});
+    home.send('done',{hard:!!G.hard,rank,score});
   },
   frame(dt){
     if(G.over){G.hud.frame(dt,{});return;}
@@ -73,10 +60,10 @@ export const UI={
     });
     const loose=G.offer,scan=G.scan,aid=shots.look(!off&&G.port);
     G.hud.frame(dt,{
-      instruction:s.index&&!s.ease?'点减速，等黄叶进圈':s.breakout&&s.ease?'配重就位，点加速冲出去':'',
-      main:s.v,progress:s.progress,objective:s.index?'校平扇叶':s.breakout?'冲出风暴':undefined,rate:shots.still?0:s.rate,bar:s.ratio,low:s.ratio<.24,
+      instruction:G.rule?.guide || (s.index&&!s.ease?'点减速，等黄叶进圈':s.breakout&&s.ease?'配重就位，点加速冲出去':''),
+      main:s.v,progress:G.progress??s.progress,objective:G.objective??(s.index?'校平扇叶':s.breakout?'冲出风暴':undefined),rate:shots.still?0:s.rate,bar:s.ratio,low:s.ratio<.24,
       drop:!shots.still&&s.rate<-2.3,mini:g=>this.mini(g),
-      act:{v:s.heat,line:RED,index:s.index,on:s.ease,want:!off&&s.want,returnCue:true},
+      act:{v:s.heat,line:RED,index:s.index,on:s.ease,want:!off&&s.want,advice:G.advice,returnCue:true},
       part:loose&&!off?{icon:'assets/fan/'+loose.k+'.svg',name:loose.k==='blade'?'叶轮':'配重',t:loose.t,held:!!G.got}:null,
       cards:off?[]:G.faults.filter(f=>!f.done).map(f=>({text:f.label,w:G.gain(f),t:f})),
       spots,tip:tip(bit),shots:shots.pips(),aid,

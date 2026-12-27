@@ -134,13 +134,15 @@ export class Valley {
     this.sleepers.position.x=-((G.turn*2*Math.PI*L.radius)%1.19);
     this.foot.position.x=-((G.turn*2*Math.PI*L.radius)%4.76);
     this.wood.offset.x=-G.turn*.017;this.sky.offset.x=-G.turn*.003;
-    const atBridge=G.state==='play'&&s.stage===6?s.since:G.show?.active?G.show.bridge:0;
+    const atBridge=(G.state==='play'||G.state==='win')&&s.ep===4&&s.stage===6?s.since:G.show?.active?G.show.bridge:0;
     this.bridge.visible=atBridge>0;this.bridge.position.x=G.show?.active
       ?44-atBridge:Math.max(0,46-atBridge*8)-((G.turn*2*Math.PI*L.radius)%7.2);
     this.stack([4.28,2.48,0],G.state==='lost'?.44:.88,t*.54,-5.31,2.42,2.12);
     const leak=G.faults.find(f=>f.jet&&!f.done&&!f.blind);
     this.cloud(leak?leak.a().toArray():[0,0,0],leak?(.96-.79*leak.p)*(G.cur?.5:1):0,t*1.62,-.84,1.32,1.035);
-    this.whistle([.68,1.72,1.0],s.release||G.show?.steam?1:s.burst>0?s.burst*.45:0,t*1.4,-1.48,2.08,1.43);
+    if(s.route?.job==='signal'&&G.state==='play')
+      this.whistle([-4.911,1.997,1.213],clamp(s.route.whistle*2.6),t*1.65,-1.02,2.19,1.27);
+    else this.whistle([.68,1.72,1.0],s.release||G.show?.steam?1:s.burst>0?s.burst*.45:0,t*1.4,-1.48,2.08,1.43);
     const hot=G.faults.find(f=>f.fire);
     this.flash(hot?hot.a().toArray():[0,0,0],hot?(.78-.71*hot.p):0,t*2.8,-.47,.92,1.11);
     this.spray(G.spray===3&&G.held?G.held.a().toArray():[0,0,0],G.spray===3?.84:0,t*2.86,-.28,.36,.76);

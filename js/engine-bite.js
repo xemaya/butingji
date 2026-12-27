@@ -5,11 +5,13 @@ import { IW, GR, TO, LN, XR, PU } from './gear.js';
 import { Grip } from './grip.js';
 import { G } from './game.js';
 
-const kind = f => f.constructor.name, UP = V(0, 1, 0);
+const kind = f => f.cameraKind || f.constructor.name, UP = V(0, 1, 0);
 export const buzz = v => G.hud.buzz(v), cr = (x, y, z) => { const a = -G.e.ang; return V(x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z); };
 // r 推近后上下左右各要看清多远，p 零件半径，s 工具大小（都是世界单位）
 const T = {
   Union: { r: .66, p: .12, s: .42 }, Wet: { r: .82, p: .22, s: .50 }, Plug: { r: .78, p: .17, s: .46 }, Fire: { r: 1.05, p: .40, s: .60 }, Seam: { r: .20, p: .06, s: .50 }, Flood: { r: .4, p: .15, s: .56 }, Valve: { r: .70, p: .15, s: .44 },
+  Pull: { r: .78, p: .17, s: .46 }, Fit: { r: .78, p: .17, s: .46 },
+  Well: { r: .4, p: .15, s: .56 }, Soak: { r: .82, p: .22, s: .50 }, Leak: { r: .66, p: .12, s: .42 },
   Rod: { r: .4, p: .09, s: .50 }, Core: { r: 1, p: .2, s: .5 }, Gears: { r: 1, p: .26, s: .60 }, Hoop: { r: .72, p: .30, s: .46 }, Crack: { r: .30, p: .05, s: .36 }, Gate: { r: .26, p: .16, s: .56 }, Shot: { r: .9, p: .14, s: .54 },
 };
 export const size = f => (T[kind(f)] || T.Union).p;
@@ -19,7 +21,7 @@ const ring = (c, r) => [0, 1, 2, 3].map(i => V(c.x + Math.cos(i * TAU / 4) * r, 
 function look(f) {
   const r = T[kind(f)].r, k = f.k; switch (kind(f)) {
     case 'Seam': return { at: P(k, 0, 2.6, .5), n: V(0, .10, 1), pts: [[-.5, 1.9], [.5, 1.9], [-.5, 3.3], [.5, 3.3]].map(q => P(k, q[0], q[1], .6)), pad: 34 };
-    case 'Flood': return { at: P(k, 0, 3, .5), n: V(0, .06, 1), pts: [[-.6, 2.3], [.6, 2.3], [-.6, 4.62], [.6, 4.62]].map(q => P(k, q[0], q[1], .6)), pad: 8 };
+    case 'Flood': case 'Well': return { at: P(k, 0, 3, .5), n: V(0, .06, 1), pts: [[-.6, 2.3], [.6, 2.3], [-.6, 4.62], [.6, 4.62]].map(q => P(k, q[0], q[1], .6)), pad: 8 };
     case 'Rod': return { at: P(k, f.x0, 2.82, .6), n: V(0, .06, 1), pts: [[-.5, 1.95], [.5, 1.95], [-.5, 3.7], [.5, 3.7]].map(q => P(k, f.x0 + q[0], q[1], .6)), pad: 34 };
     case 'Gears': case 'Gate': { const z = kind(f) === 'Gears' ? .78 : f.hole().z; return { at: V(0, 0, z), n: V(0, .05, 1), pts: [...ring(V(0, 0, z), 1.17 + r * .3), V(0, 1.72, z)] }; }
     case 'Crack': { const X = f.C.map(q => q.x), Y = f.C.map(q => q.y), a = Math.min(...X) - r, b = Math.max(...X) + r, c = Math.min(...Y) - r, d = Math.max(...Y) + r; return { at: cr((a + b) / 2, (c + d) / 2, .27), n: V(0, 0, 1), up: cr(0, 1, 0), pts: [cr(a, c, .27), cr(b, c, .27), cr(a, d, .27), cr(b, d, .27)], pad: 14 }; }

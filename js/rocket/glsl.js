@@ -8,6 +8,7 @@ export const RI = L.hull.r - L.hull.t;
 export const U = { uFilm: { value: V() }, uCi: { value: new THREE.Vector2(.045, .5) },
   uT: { value: V(.2, .28, .18) }, uI: { value: V() }, uSe: { value: L.seams.map(([x, y]) => V(x, y, 0)) }, uF: { value: 1 }, uL: { value: 0 }, uSh: { value: 0 }, uLw: { value: 1 }, uW, t: { value: 0 }, uLv: { value: 1 }, uSl: { value: V() }, // uSl：液面的左右倾、前后倾、水花
   uCam: { value: V(0, 0, 9) }, uAr: { value: new THREE.Vector4(0, 0, 0, 0) }, uAc: { value: new THREE.Color(.62, .86, 1) }, uKy: { value: 1 }, // uKy：棚灯开几成，演示开头和关机以后才会暗
+  uWv: { value: new THREE.Vector4(0, 0, 0, 0) }, // 震动现在在哪：x y，抖多大
   uFl: { value: 0 }, uHd: { value: new THREE.Vector4(-999, -900, -999, -900) }, uPx: { value: new THREE.Vector2(1, 1) },
 };
 // 左上角数字的背后压暗一块，箭壳的黄边才不会和它们打架。uHd 是屏幕上的左右上下（像素），uPx 是一个画布像素等于几个屏幕像素、屏幕多高

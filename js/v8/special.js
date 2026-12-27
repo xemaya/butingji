@@ -8,6 +8,7 @@
 import { THREE, V, TAU, clamp, lerp, damp } from '../kit.js';
 import { IW, GR, XR } from './tools.js';
 import { Fault, host, qt } from '../chain.js';
+import { strike, impactRing } from './incidents.js';
 import { Xray, uW, KEEP, inner } from '../xray.js';
 import { S as A } from './audio.js';
 import { G } from './game.js';
@@ -147,9 +148,12 @@ export class Timing extends Fault {
   up() { this.hd = false; }
   seat() { A.clang(.7); G.hud.buzz([22, 30, 46]); G.shake = Math.max(G.shake, 5); G.fx.spark(this.rim(POINT, .235), 12, 1.6, [1, 5, 2]); G.note('对上了', this.rim(POINT, .30), 3); }
   tap() { // 圈合上时敲。没敲准不倒退，等下一圈再来
-    const e = this.late, id = this.beats + (this.q1 < .5 ? 1 : 0), fresh = this.fresh; this.fresh = false; if (id === this.last) return false;
-    if (e < this.win) { this.last = id; this.taps++; this.er += e; this.hit = this.taps; this.p = this.taps / TAPS; host.knock && host.knock(this); A.clang(.9); G.shake = Math.max(G.shake, 8); G.fx.spark(this.hole(), 18, 2.6); if (this.taps >= TAPS) { const m = this.er / TAPS; this.next(m < .075 ? 4 : m < .13 ? 3 : 2); } }
-    else if (!fresh) { this.miss++; this.bad += .3; G.kick = .45; A.slip(); G.note(this.q1 < .5 ? '早了' : '晚了', this.hole(), 1); } return false; // 咬上的那一下没赶上节拍，不算敲错
+    const e = this.late, fresh = this.fresh; this.fresh = false;
+    if (fresh && e>=this.win) return false; // 空点咬合不消耗节拍
+    const result = strike(this,this.beats,this.q1);
+    if (result==='again') return false;
+    if (result==='ready' && e < this.win) { this.taps++; this.er += e; this.hit = this.taps; this.p = this.taps / TAPS; host.knock && host.knock(this); A.clang(.9); G.shake = Math.max(G.shake, 8); G.fx.spark(this.hole(), 18, 2.6); if (this.taps >= TAPS) { const m = this.er / TAPS; this.next(m < .075 ? 4 : m < .13 ? 3 : 2); } }
+    else if (!fresh) { this.miss++; this.bad += .3; G.kick = .45; A.slip(); G.note(result==='rebound' ? '别连点，等下一圈' : this.q1 < .5 ? '早了' : '晚了', this.hole(), 1); } return false; // 咬上的那一下没赶上节拍，不算敲错
   }
   use() { this.fresh = this.st === 1; } left(i) { if (!i) { this.r = 0; this.lock = null; this.hd = false; this.q1 = 1.35; } }
   upd(dt) {
@@ -162,7 +166,7 @@ export class Timing extends Fault {
     this.e = damp(this.e, this.lock != null || this.st ? 0 : near(this.r), 34, dt); this.sink = damp(this.sink, this.taps / TAPS, 22, dt); this.glow = damp(this.glow, this.lock != null || this.st ? 1 : 0, 14, dt); this.pose();
   }
   draw(o) {
-    const p = o.p, g = p.g, s = o.at(this), R = Math.max(22, .078 * s.k); if (this.st) { p.beat(s.x, s.y, R, clamp(this.q1), this.taps, TAPS, this.late < this.win); p.mark(s.x, s.y, R, o.on(this), o.was(this)); return; }
+    const p = o.p, g = p.g, s = o.at(this), R = Math.max(22, .078 * s.k); if (this.st) { p.beat(s.x, s.y, R, impactRing(this.beats,this.q1,this.win/BEAT), this.taps, TAPS, this.late < this.win); p.mark(s.x, s.y, R, o.on(this), o.was(this)); return; }
     // 从黄箭头到白箭头一齿一格：还差几格一眼看得出
     const n = Math.abs(this.e), z = Math.sign(this.e) || 1; if (n > .3) { g.beginPath(); for (let i = 0; i <= 20; i++) { const q = G.scr(this.rim(POINT + z * TOOTH * n * i / 20, .262)); i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); } p.ink(4, '#ffd77a', .9); for (let i = 0; i < n - .2; i++) { const a = POINT + z * TOOTH * i, u = G.scr(this.rim(a, .240)), v = G.scr(this.rim(a, .285)); g.beginPath(); g.moveTo(u.x, u.y); g.lineTo(v.x, v.y); p.ink(3.5, '#fff4d2'); } }
     if (!o.on(this)) p.mark(s.x, s.y, R, false); if (!o.busy(this)) p.turn(s.x, s.y, R + 2, this.s.dir);

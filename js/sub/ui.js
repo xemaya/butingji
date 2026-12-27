@@ -26,33 +26,36 @@ export const UI = {
   hush() { clearTimeout(this.ht); this.ht = setTimeout(() => { if (A.on && G.state === 'menu' && !G.show.active) A.x.suspend(); }, 700); }, // 标题画面不出声，也省电
   win() { this.st('win'); },
   result(r) {
-    const h = G.hard ? 'h' : 'n', o = this.best[h], K = 'CBAS', nb = !!o && r.score > o.score; this.best[h] = { score: Math.max(r.score, o ? o.score : 0), rank: o && K.indexOf(o.rank) > K.indexOf(r.rank) ? o.rank : r.rank }; if (!home.inside) store.set('sub.best', this.best); this.st('done'); A.stamp(); this.hud.win({ note: r.note, rank: r.rank, score: r.score, best: nb, find: 'assets/sub/ring-a.webp' }); home.send('done', { hard: !!G.hard, rank: r.rank, score: r.score });
+    this.st('done'); A.stamp();
+    const {rank,score,note}=r;
+    this.hud.win({rank,score,note});
+    home.send('done',{hard:!!G.hard,rank,score});
   },
-  fail() { this.hud.fail(G.why === 'air' ? '门关得太久，老周闷倒了' : G.why === 'crew' ? '水漫进载人球，老周淹了' : '沉到了压溃深度'); },
+  fail() { this.hud.fail(G.failText || (G.why === 'air' ? '门关得太久，老周闷倒了' : G.why === 'crew' ? '水漫进载人球，老周淹了' : '沉到了压溃深度')); },
   quit() { if (!home.inside && !window.JH_BOT) { location.href = 'index.html' + location.search; return; } this.lost(false); G.menu(true); this.st('menu'); this.hush(); home.send('exit'); },
 
   frame(dt) {
-    if (G.state !== 'play') { this.hud.frame(dt, {}); return; } const s = G.sim, off = G.over || !!G.rv, f = G.cur, near = !!f, see = off ? [] : G.shown_(), top = off ? null : G.lead(), bit = grip.t;
+    if (G.state !== 'play') { this.hud.frame(dt, {}); return; } const s = G.sim, off = G.over || !!G.rv, f = G.cur, near = !!f, see = off ? [] : G.shown_(), top = off ? null : G.lead(), bit = grip.t, ga = G.gauge;
     const spots = see.filter(x => (x !== f || !bit) && G.fog.of(x) < .6).map(x => { const p = O.at(x); return { t: x, x: p.x, y: p.y, r: G.view === 'all' && !near ? 22 : O.R(p, x), top: x === top }; }); // 雾盖住的坏处不画圈，照样点得中
-    const k = G.offer, sc = G.scan, aid = shots.look(!off && G.port); this.hud.e.pal.classList.toggle('ask', !off && G.cue > 0);
+    const k = G.offer, sc = G.scan, aid = shots.look(!off && G.port); this.hud.e.pal.classList.toggle('ask', !off && G.nag);
     // 主阀已断电，关门时仍要看得出闷度过线。只变环的颜色，不提前要求开门。
     this.hud.e.pal.classList.toggle('thin-air', !off && G.e.sea && s.shut && s.air >= RED);
     this.hud.frame(dt, {
-      main: s.d, mile: G.act, measure: G.rise?'上浮':'距压溃', unit:'米', rate: s.still > 0 ? 0 : s.vs, bar: s.d / D0, low: s.d < 300 && !G.rise, drop: s.vs < -9 && !(s.still > 0) && !G.rise, mini: g => this.mini(g), spots,
-      act: off ? null : { v: s.air, line: RED, want: G.turn, on: s.shut, stuck: s.stuck > 0 ? '憋不住了，等等！' : '' }, // 头像那一圈就是舱里有多闷
+      record:100*(1-s.air), recordMeter:'余氧', recordUnit:'%', main: s.d, mile: G.act, objective: G.goal, progress: G.progress, measure: G.rise?'上浮':'距压溃', unit:'米', rate: s.still > 0 ? 0 : s.vs, bar: s.d / D0, low: s.d < 300 && !G.rise, drop: s.vs < -9 && !(s.still > 0) && !G.rise, ...(ga && { main: ga.v, measure: ga.name, unit: ga.unit, bar: ga.bar, low: !!ga.low, rate: 0, drop: false }), mini: g => { this.mini(g); G.miniMark?.(g); }, spots,
+      act: off ? null : { v: s.air, line: RED, want: G.turn, advice: G.advice, on: s.shut, stuck: s.stuck > 0 ? '憋不住了，等等！' : '' }, // 头像那一圈就是舱里有多闷
       part: k && !off ? { icon: this.parts[k.k], name: NEW[k.k], t: k.t, held: !!G.got } : null, // 小机器人手里拿着的新零件；夹走以后 held 为真
-      cards: G.open_().filter(x => !x.blind || x.x).map(x => ({ text: x.label, w: Math.max(1e-6, G.gain(x) * (x.fx ? 1 : .01)), t: x })), tip: tip(bit), shots: shots.pips(),
+      cards: G.open_().filter(x => (!x.blind || x.x) && !x.keep).map(x => ({ text: x.label, w: Math.max(1e-6, G.gain(x) * (x.fx ? 1 : .01)), t: x })), tip: G.E?.tip(bit) || tip(bit), shots: shots.pips(),
       fog: G.fog.look(see), hunt: sc && sc.x.on ? sc.x.look : null, aid, // fog、hunt、aid 界面不用，自动测试看它们
       draw: p => {
         if (sc && sc.x.on) sc.x.draw(p); const w = G.faults.find(x => x.x && x.x.found && x.x.win); if (w) w.x.frame(p);
         if (aid && G.tool === PU && !bit && !shots.still && !near && !G.air) shots.draw(p); if (!G.close) G.fog.mark(p, see);
-        if (!off && !(G.endT > 0)) draw(p, bit);
+        if (!off) G.paint?.(p); if (!off && !(G.endT > 0) && !G.E?.tip(bit)) draw(p, bit);
       },
     });
   },
   // 小图：五只圆就是五个舱，里面的水就是真实水位，虚线是漫到隔壁的门槛；红圈是出事的。关门以后，舱与舱之间横着一道
   mini(g) {
-    const s = G.sim, t = G.now, hit = G.open_().filter(f => !f.blind).map(f => f.k), run = [s.power, true, s.motorEff > .6, s.pumpEff > .5, true]; g.fillStyle = 'rgba(12,20,19,.62)'; g.beginPath(); g.roundRect(0, 0, MW, MH, 6); g.fill();
+    const s = G.sim, t = G.now, hit = G.open_().filter(f => !f.blind && !(s.up && f.keep)).map(f => f.k), run = [s.power, true, s.motorEff > .6, s.pumpEff > .5, true]; g.fillStyle = 'rgba(12,20,19,.62)'; g.beginPath(); g.roundRect(0, 0, MW, MH, 6); g.fill();
     L.links.forEach(([a, b], i) => {
       const A_ = [MX(COMPS[a].c[0]), MY(COMPS[a].c[1])], B_ = [MX(COMPS[b].c[0]), MY(COMPS[b].c[1])], q = Math.abs(s.flow[i]) > .002; g.strokeStyle = q ? '#58c8ea' : '#4a5a5a'; g.lineWidth = q ? 5 : 3; g.beginPath(); g.moveTo(...A_); g.lineTo(...B_); g.stroke(); if (!s.shut) return;
       const dx = B_[0] - A_[0], dy = B_[1] - A_[1], l = Math.hypot(dx, dy), ra = COMPS[a].r * 12.2, k = (ra + (l - ra - COMPS[b].r * 12.2) / 2) / l, x = A_[0] + dx * k, y = A_[1] + dy * k, ux = -dy / l * 5, uy = dx / l * 5; g.strokeStyle = '#fff4d2'; g.lineWidth = 3; g.beginPath(); g.moveTo(x - ux, y - uy); g.lineTo(x + ux, y + uy); g.stroke();
@@ -60,7 +63,7 @@ export const UI = {
     COMPS.forEach((c, k) => {
       const x = MX(c.c[0]), y = MY(c.c[1]), r = c.r * 12.2 - 1.5, lv = s.lv[k]; g.save(); g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = s.power ? '#3a3e33' : '#2b1a17'; g.fill(); g.clip(); const wy = y + r - 2 * r * lv; if (lv > .01) { g.beginPath(); g.moveTo(x - r, y + r); for (let i = -r; i <= r; i += 2) g.lineTo(x + i, wy + Math.sin(t * 3 + i * .4) * .7); g.lineTo(x + r, y + r); g.closePath(); g.fillStyle = lv >= LINE ? '#2f8fd8' : '#2ba0c8'; g.fill(); }
       const sy = y + r - 2 * r * SILL; g.strokeStyle = '#f0b323'; g.lineWidth = 1; g.setLineDash([3, 2.5]); g.beginPath(); g.moveTo(x - r, sy); g.lineTo(x + r, sy); g.stroke(); g.setLineDash([]); g.restore();
-      const bad = hit.includes(k) || !run[k] || lv >= LINE || s.net[k] > .008; g.beginPath(); g.arc(x, y, r, 0, TAU); g.lineWidth = bad ? 3 : 1.8; g.strokeStyle = bad ? '#ff5a3a' : 'rgba(236,232,214,.6)'; g.stroke();
+      const bad = hit.includes(k) || !run[k] || lv >= LINE || !s.up && s.net[k] > .008; g.beginPath(); g.arc(x, y, r, 0, TAU); g.lineWidth = bad ? 3 : 1.8; g.strokeStyle = bad ? '#ff5a3a' : 'rgba(236,232,214,.6)'; g.stroke();
     });
   },
 };

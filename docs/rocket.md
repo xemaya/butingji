@@ -1,5 +1,15 @@
-<!-- 主 session 定的方向，2026-12-25、2026-12-26；其余由做这台的 session 补全。改过方向的地方都写了为什么 -->
-# 火箭发动机
+# 火箭发动机 · 最后的频段
+
+唐工和灾区电台要恢复公共通信。她在封塔前加压验漏，拦截沿泵组传来的共振，等燃料液面退开时拆抓钩，最后在点火保高和关火发报之间切换。四场任务分别由 `js/rocket/ep1.js` 至 `ep4.js` 实现，公共时序在 `flight.js`，操作回归在 `tools/test/rocket.js` 和 `tools/check-stories.py`。
+
+```sh
+python3 tools/check-stories.py --out /tmp/rocket --ids rocket --turn --shots
+python3 tools/check-stories.py --out /tmp/rocket-retry --ids rocket --idle --shots
+```
+
+## 旧版开发记录
+
+以下是 2026 年 12 月 26 日的单局设计。旧玩法、人物线和早期数值脚本留在版本历史 `2c3e579`，本次验收以四场实际操作为准。
 
 编号 `rocket`，名字“火箭发动机”，主诉“点着了就不能关，喷管快烧穿了。”色板冰蓝 `#8cc4dc`。
 

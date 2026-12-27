@@ -60,6 +60,10 @@
 // 其他：hud.tool 手里第几件（-1 是空手）  hud.spotOf(k) 工具栏里那件的位置，工具从这里飞出去  hud.say(一句话, 情绪)
 //       hud.pop(点或函数, 质量 0–4, 连续几次)  零件旁边蹦一个“精准 ×5”    hud.note(点或函数, 字, 颜色 0–4)    hud.buzz(毫秒)
 // 和主界面对接用最下面的 link()。
+import { chapterPicker } from './chapter-picker.js';
+import { episode, finishEpisode } from './episode.js';
+import { sceneOf } from './stories.js';
+import { relic } from './shift.js';
 import { Debrief } from './debrief.js';
 import { GUIDE, objective, crewAdvice } from './guidance.js';
 import { mountMate } from './mate.js';
@@ -82,6 +86,8 @@ const make = (tag, cls, html = '', o = {}) => { const e = document.createElement
 // 屏幕上按着一根手指时，第二根手指点按钮没有 click，所以自己认抬手
 const press = (e, f) => { let id = null; e.addEventListener('pointerdown', v => { id = v.pointerId; v.stopPropagation(); }); e.addEventListener('pointerup', v => { if (v.pointerId !== id) return; id = null; const r = e.getBoundingClientRect(); if (v.clientX > r.left - 12 && v.clientX < r.right + 12 && v.clientY > r.top - 12 && v.clientY < r.bottom + 12) f(v); }); e.addEventListener('click', v => { if (!v.detail) f(v); }); };
 
+// 一个机器页只持有自己这一章的进度；主界面只接收完整通关。
+let picker=null, report=null, returnToPicker=false;
 export class Hud {
   constructor(o) {
     this.o = o; this.host = o.host; this.grip = o.grip; this.app = o.app; this.cv = o.cv; this.REACH = 56; this.now = 0; this.tool = -1; this.hard = false; this.on = false; this.paused = false; this.seen = {}; this.ord = []; this.pops = []; this.last = {}; this.p = { x: 0, y: 0, mv: 0 }; this.id = null; this.rest = 0; this.idle = 0; this.touch = false; this.sayT = 0; this.left = false;
@@ -99,6 +105,12 @@ export class Hud {
     this.tools.forEach((b, i) => { b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.pick(i); }); b.addEventListener('click', e => { if (!e.detail) this.pick(i); }); });
     const H = this.host, go = (s, f, n = this.pz) => press(n.querySelectorAll('button')[s], f), out = f => () => { this.shut(); f && f(); };
     go(0, () => this.pause(false)); go(1, out(() => H.again())); go(2, out(() => H.quit())); go(3, () => this.sound()); go(4, () => this.shake()); go(0, out(() => H.next && H.next()), this.end); go(1, out(() => H.again()), this.end); go(2, out(() => H.quit()), this.end);
+    if(picker) {
+      const choose = make('button','h-o h-choose','选场');
+      choose.type='button';
+      this.end.querySelector('.h-row button:last-child').before(choose);
+      press(choose, out(()=>{returnToPicker=true;H.quit();}));
+    }
     press(this.e.pz, () => this.pause(true)); bindDelivery(this); press(this.e.act, () => this.live() && H.act && H.act()); press(this.e.cards, v => { const b = v.target.closest('button'); if (b && b.t && this.live()) {
       H.see(b.t);
       if(!this.hard && b.t.blind && b.t.x && this.tool!==4){
@@ -192,13 +204,30 @@ export class Hud {
   }
 
   // ================= 场次 =================
-  start(hard) { this.audioScene=''; this.buz=store.get('buzz',true); this.icons(); this.log.ready(); this.palBusy='';this.reading=null;this.probed=new WeakSet();this.tools.forEach(b=>b.classList.remove('ask','bad')); this.shotTarget=null; this.arm=null; this.scanning=null; this.fogHint=false; this.shut(); this.once(); this.hold(false); this.les = null; this.endCall(); this.hard = !!hard; this.on = true; this.tool = -1; this.ord = []; this.pops = []; this.last = {}; this.knew = {}; this.wk = ''; this.wt = 0; this.sayT = 0; this.rest = this.idle = 0; this.key = null; this.pt = null; this.got = false; this.e.cards.replaceChildren(); this.root.classList.add('on'); this.mood('calm'); for (const k of ['mate', 'tip', 'gas', 'act', 'eye']) this.e[k].classList.add('off'); this.room(); }
+  start(hard) { this.currentScene=sceneOf(this.log.id,episode(this.log.id)); this.audioScene=''; this.buz=store.get('buzz',true); this.icons(); this.log.ready(); this.palBusy='';this.reading=null;this.probed=new WeakSet();this.asking=null;this.tools.forEach(b=>b.classList.remove('ask','bad')); this.shotTarget=null; this.arm=null; this.scanning=null; this.fogHint=false; this.shut(); this.once(); this.hold(false); this.les = null; this.endCall(); this.hard = !!hard; this.on = true; this.tool = -1; this.ord = []; this.pops = []; this.last = {}; this.knew = {}; this.wk = ''; this.wt = 0; this.sayT = 0; this.rest = this.idle = 0; this.key = null; this.pt = null; this.got = false; this.e.cards.replaceChildren(); this.root.classList.add('on'); this.mood('calm'); for (const k of ['mate', 'tip', 'gas', 'act', 'eye']) this.e[k].classList.add('off'); this.room(); }
   stop() { this.shut(); this.once(); this.hold(false); this.les = null; this.endCall(); this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); } // 收起全部界面，标题画面用
   shut() { this.paused = false; this.root.classList.remove('resting'); this.pz.classList.remove('on'); this.end.classList.remove('on'); }
   pause(on) { if (on === this.paused || on && !(this.on && this.host.live())) return; this.paused = on; this.score(on?'paused':'play'); if (on) { this.log.remind(); this.cancel(); if (!(this.P && this.P.flip)) this.hold(false); } this.pz.classList.toggle('on', on); this.root.classList.toggle('resting',on); this.host.hold && this.host.hold(on); }
-  win({ rank, score, best, find, text, note, next = true }) { const i = this.end.querySelector('.h-find'); i.classList.toggle('gone', !find); if (find) i.src = find; this.over(); this.end.className = 'h-page on win'; this.end.querySelector('.h-rank').textContent = rank; const improve = note?.split('\n')[1];
-    this.end.querySelector('p').textContent = [text, score+' 分', best?'新纪录':'', improve].filter(Boolean).join('　'); this.log.show(true,score,rank); this.lead(next && !!this.host.next); }
-  fail(why) { this.end.querySelector('.h-find').classList.add('gone'); this.over(); this.end.className = 'h-page on'; this.end.querySelector('.h-rank').textContent = ''; this.end.querySelector('p').textContent = why; this.log.show(false); this.lead(false); }
+  win({rank,score,best,find,text,note,next=true}) {
+    const scene=this.currentScene, id=this.log.id;
+    if (scene) {
+      report=finishEpisode(store,id,this.hard,scene.id,rank,Math.round(score));
+      if (report) {
+        best=report.best; find=report.complete ? relic(id) : null;
+        next=report.next!=null || id!=='rocket';
+        this.end.querySelector('.h-next').textContent=report.next!=null?'下一场':'下一章';
+      }
+    }
+    const chip=this.end.querySelector('.h-find');
+    chip.classList.toggle('gone',!find); if(find){chip.src=find;chip.alt='本章纪念章';}
+    this.over();this.end.className='h-page on win';
+    this.end.querySelector('.h-rank').textContent=rank;
+    const improve=note?.split('\n')[1];
+    this.end.querySelector('p').textContent=[text,score+' 分',best?'新纪录':'',improve].filter(Boolean).join('　');
+    this.log.show(true,score,rank,scene?report:null);
+    this.lead(next && !!this.host.next);
+  }
+  fail(why,finalReading) { this.log.run.closeMeter(finalReading);this.end.querySelector('.h-find').classList.add('gone'); this.over(); this.end.className = 'h-page on'; this.end.querySelector('.h-rank').textContent = ''; this.end.querySelector('p').textContent = why; this.log.show(false); this.lead(false); }
   over() { this.score('result'); this.once(); this.hold(false); this.les = null; this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); }
   lead(next) { const e = this.end; e.querySelector('.h-next').classList.toggle('gone', !next); e.querySelector('.h-re').className = next ? 'h-o h-re' : 'h-b h-re'; }
   setMute(v) { if (this.mute !== !!v) this.sound(); }
@@ -272,9 +301,22 @@ export class Hud {
     return this.log.run.points-before;
   }
   note(at, s, q = 1) { this.pops = [{ at: typeof at === 'function' ? at : () => at, s: String(s), q, t: 0 }]; } // 同时只留一个，连着来也不会叠
-  flash(k, c) { const b = this.tools[k]; if (!b || c==='ask' && k===this.tool) return;
-    if(c==='ask') for (const t of this.tools) if(t!==b && t.classList.contains('ask'))t.classList.remove('ask');
-    b.classList.remove(c); void b.offsetWidth; b.classList.add(c); clearTimeout(b['t' + c]); b['t' + c] = setTimeout(() => b.classList.remove(c), c === 'bad' ? 480 : 1400); }
+  flash(k, c) {
+    const b = this.tools[k];
+    if (!b || c === 'ask' && k === this.tool) return;
+    if (c === 'ask') {
+      // 提示只计算屏幕可操作的时间。暂停、来电和冻结教学不应把它耗尽。
+      if (this.asking) this.asking.button.classList.remove('ask');
+      this.asking = { button:b, remaining:1.8 };
+    }
+    b.classList.remove(c);
+    void b.offsetWidth;
+    b.classList.add(c);
+    if (c !== 'ask') {
+      clearTimeout(b['t' + c]);
+      b['t' + c] = setTimeout(() => b.classList.remove(c), c === 'bad' ? 480 : 1400);
+    }
+  }
 
   score(mode,refresh=false){
     if(!refresh&&mode===this.audioScene)return;
@@ -287,6 +329,14 @@ export class Hud {
   set(k, v, f) { if (this.last[k] !== v) { this.last[k] = v; f(v); } }
   frame(dt, d) {
     const E = this.e, g = this.g, G = this.grip, H = this.host; this.log.tick(dt,d); this.now += dt;
+    if (this.asking && this.on && !this.paused && !this.calling && !this.les) {
+      const cue = this.asking;
+      if (H.ready()) cue.remaining -= dt;
+      if (cue.remaining <= 0 || cue.button === this.tools[this.tool] || !cue.button.classList.contains('ask')) {
+        cue.button.classList.remove('ask');
+        this.asking = null;
+      }
+    }
     this.shotTarget = d.aid?.n && !d.shots?.v ? d.aid : null;
     this.freePump = !!(this.tool===5 && !G.t && d.fog);
     if(this.on && !this.hard && !this.paused && !this.calling && !this.les) {
@@ -330,7 +380,13 @@ export class Hud {
     }
     this.set('freeze',frozen,on=>E.num.classList.toggle('restored',on));
     this.set('v', Math.round(d.main), v => { E.v.textContent = v; }); this.set('unit', frozen ? '缓冲 '+Math.ceil(d.shots.v*5)+' 秒' : d.unit ?? this.o.unit ?? '', v => { E.unit.textContent = v; }); this.set('low', !!d.low, v => cls(E.num, 'low', v)); this.set('bar', Math.round(clamp(d.bar ?? 1) * 200), v => E.bar.style.setProperty('--p', v / 2 + '%'));
-    if (Math.floor(this.now * 4) !== this.q4) { this.q4 = Math.floor(this.now * 4); const r = d.rate || 0; this.set('d', Math.abs(r) < .05 ? '' : (r < 0 ? '↓' : '↑') + (Math.abs(r) < 10 ? Math.abs(r).toFixed(1) : Math.round(Math.abs(r))), v => { E.d.textContent = v; cls(E.d, 'up', r > 0); }); }
+    if (d.rateLabel || Math.floor(this.now * 4) !== this.q4) {
+      this.q4 = Math.floor(this.now * 4);
+      const r = d.rate || 0;
+      this.set('d', d.rateLabel ?? (Math.abs(r) < .05 ? '' : (r < 0 ? '↓' : '↑') + (Math.abs(r) < 10 ? Math.abs(r).toFixed(1) : Math.round(Math.abs(r)))), v => {
+        E.d.textContent = v; cls(E.d, 'up', r > 0);
+      });
+    }
     this.set('gas', d.gas ? d.gas.name + Math.round(d.gas.v * 100) : '', v => { cls(E.gas, 'off', !v); if (v) { E.gas.firstChild.textContent = d.gas.name; E.gas.lastChild.style.setProperty('--p', d.gas.v * 100 + '%'); } });
     const note = d.notes && d.notes.length; this.set('see', !!note || !!d.seeing, v => cls(this.root, 'see', v)); this.set('ask', d.seeing ? d.ask || '' : '', v => { cls(E.ask, 'off', !v); if (v) E.ask.textContent = v; }); this.set('bite', !!G.t, v => cls(this.root, 'bite', v)); this.cards(d.cards || []);
     const instruction=!d.cards?.length && !G.t && !this.les && !this.calling && !this.hard && d.instruction;
@@ -350,7 +406,7 @@ export class Hud {
     this.wt+=dt;
     if(n && need<0 && !t?.waiting)this.knew[wk]=1;
     const prompt=t?.waiting || focus?.st>0 || need===this.o.parts && this.giving;
-    const want=this.knew[wk] && (!this.log.assist || !prompt && this.wt<2.5)?-1:need;
+    const want=t?.quietTool?-1:this.knew[wk] && (!this.log.assist || !prompt && this.wt<2.5)?-1:need;
     this.set('on',this.tool,k=>this.tools.forEach((b,i)=>{
       cls(b,'on',i===k);if(i===k)cls(b,'ask',false);
       b.setAttribute('aria-pressed',i===k);
@@ -369,7 +425,7 @@ export class Hud {
       if(v){E.tip.firstChild.src=this.o.tools[tk].icon;E.tip.lastChild.textContent=t.text;}
     });
     if(t&&this.log.assist){
-      for(let i=0;i<this.tools.length;i++)if(i!==tk && this.tools[i].classList.contains('ask'))this.tools[i].classList.remove('ask');
+      for(let i=0;i<this.tools.length;i++)if((i!==tk || t.quietTool) && this.tools[i].classList.contains('ask'))this.tools[i].classList.remove('ask');
     }
     if(show && (this.giving || this.got) && !this.pals && this.sayT>0 &&
        /助手递来|先选抓钳，再点新件/.test(E.line.textContent))this.sayT=0;
@@ -488,7 +544,35 @@ export class Pen {
 //   home.send('load', { p: .5 })  home.send('ready')  home.send('showend')  home.send('done', { hard, rank, score })  home.send('exit')  home.send('next')
 // 没有放在 iframe 里时 home.inside 是假，send 什么都不做
 export function link(id, on) {
-  let inside = false; try { inside = window.parent !== window; } catch (e) { inside = true; } const m = /^#full-([01])$/.exec(location.hash), O = location.origin === 'null' ? '*' : location.origin;
-  if (inside) addEventListener('message', e => { const d = e.data; if (e.source !== parent || !d || d.from && d.from !== id) return; const f = on[d.type]; if (f) d.type === 'start' ? f(!!d.hard, d.best) : f(d.on); });
-  return { inside, title: location.hash === '#title', full: m ? +m[1] : null, send(type, o) { if (inside) parent.postMessage({ from: id, type, ...o }, O); } };
+  let inside=false;
+  try { inside = window.parent !== window; } catch { inside=true; }
+  const m=/^#full-([01])$/.exec(location.hash), origin=location.origin==='null'?'*':location.origin;
+  const post=(type, o={})=>{if(inside)parent.postMessage({from:id,type,...o},origin);};
+  if(inside && !m)picker=chapterPicker(id,store,(hard,score)=>{report=null;on.start(hard,score);},post);
+  if(inside)addEventListener('message',e=>{
+    const d=e.data;
+    if(e.source!==parent || !d || d.from && d.from!==id || !Object.hasOwn(on,d.type))return;
+    if(d.type==='start'){
+      if(picker)picker.open(!!d.hard);
+      else on.start(!!d.hard,d.best);
+    }else on[d.type](d.on);
+  });
+  return {
+    inside, title:location.hash==='#title',full:m?+m[1]:null,
+    send(type,o){
+      if(picker){
+        if(type==='exit' && returnToPicker){
+          returnToPicker=false;
+          picker.open(picker.hard,report?.next || episode(id));return;
+        }
+        if(type==='next' && report?.next){picker.run(report.next);return;}
+        if(type==='done'){
+          if(!report)return;
+          if(!report.complete){post('progress',{hard:picker.hard,episode:report.played});return;}
+          post('done',{hard:picker.hard,rank:report.rank,score:report.score});return;
+        }
+      }
+      post(type,o);
+    }
+  };
 }

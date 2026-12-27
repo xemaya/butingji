@@ -40,6 +40,9 @@ test('控制提示与高温、换边和放空互斥，暂停能指出下一件�
   assert.equal(crewAdvice('loco',{want:true,busy:'放空中'},true),'');
   assert.equal(crewAdvice('rocket',{stuck:true,v:.94},false),'');
   assert.equal(crewAdvice('v8',{v:.48},true),'已降温');
+  assert.equal(crewAdvice('v8',{v:.48,bend:true},true),'');
+  assert.equal(crewAdvice('v8',{v:.62,bend:false},true),'直道抢速');
+  assert.equal(crewAdvice('v8',{v:.36,oilTurn:true},true),'');
   const h={log:{id:'v8'},grip:{},tool:-1,host:{need:()=>0},o:{tools:[{name:'冲击扳手'}]}},t={};
   assert.match(nextAction(h,{spots:[{t,top:true}],cards:[{t,text:'水管喷水'}]}),/冲击扳手.*水管喷水/);
   assert.match(nextAction(h,{part:{name:'新件',held:false}}),/助手递来的/);

@@ -42,14 +42,15 @@ export class Debrief {
     const c=this.chapter;
     if(!c)return;
     const h=this.h, current=GUIDE[this.id];
-    const live=nextAction(h,h.reading);
+    const live=h.reading?.reminder || nextAction(h,h.reading);
     const race=this.id==='v8' ? h.reading?.race : null;
-    const title=race ? '03–'+race.id+'　'+race.title : c.title;
+    const stage=race||h.currentScene;
+    const title=stage?c.code+'–'+stage.id+'　'+stage.title:c.title;
     this.breakdown.replaceChildren();
     for(const [tag,text] of [
       ['b',title+'　·　'+(h.hard?'严苛':'标准')],
-      ['p',race ? race.goal : current.goal],
-      ['small',live || current.controls],
+      ['p',h.reading?.stageGoal || (stage ? stage.goal : current.goal)],
+      ['small',live || stage?.hint || current.controls],
     ]){
       const node=document.createElement(tag);
       node.textContent=text;this.breakdown.append(node);
@@ -95,21 +96,26 @@ export class Debrief {
     if(!r.rate(q,tool,combo))return WORD[q]+(combo>1?' ×'+combo:'');
     r.cool=.42; h.root.classList.add('h-link');
     h.buzz([9,34,16]);
-    return this.id==='v8' ? '连修 ×'+r.chain : '连修 +'+Math.min(200,40*r.chain);
+    return this.id==='v8' || this.id==='engine' ? '连修 ×'+r.chain : '连修 +'+Math.min(200,40*r.chain);
   }
-  show(win,score,rank){
+  show(win,score,rank,report){
     const {h,stats,id,run:r,chapter:c,store}=this;
     if(!c)return;
-    const data=r.summary(), low=r.series.length?Math.min(...r.series):null;
-    if(win){
-      capture(store,id,r,h.hard,rank,score);
+    const data=r.summary(), low=Number.isFinite(r.minimum)?Math.round(r.minimum):r.series.length?Math.min(...r.series):null;
+    const scene=h.currentScene;
+    if(win && (!scene || report?.complete)){
+      capture(store,id,r,h.hard,report?.rank||rank,report?.score||score);
       const chip=h.end.querySelector('.h-find');
-      if(chip){chip.classList.remove('gone'); chip.src=relic(id);chip.alt='铜圈 '+c.code;}
+      if(chip){chip.classList.remove('gone'); chip.src=relic(id);chip.alt='纪念章 '+c.code;}
     }
     const graph=line(r.series);
-    stats.innerHTML=`<section class="run-data"><header><strong>${c.title}</strong><b>${clock(data.time)}</b></header>
+    const chapter=scene ? c.code+'–'+scene.id+'　'+scene.title : c.title;
+    const ending=scene ? win ? scene.ending : scene.hint||scene.goal : win ? c.proof : c.hint;
+    const meter=h.reading?.recordMeter || h.reading?.measure || c.meter;
+    const reading=meter==='封塔倒计时'?'封塔还剩':meter+'最低';
+    stats.innerHTML=`<section class="run-data"><header><strong>${chapter}</strong><b>${clock(data.time)}</b></header>
       <div class="quality"><span>精准 <b>${data.perfect}</b> 次</span><span>最高连击 <b>${data.combo}</b></span><span>连修 <b>${data.links}</b> 次</span></div>
-      ${graph?`<div class="curve">${graph}<span>${c.meter}最低<br><b>${low}</b></span></div>`:''}
-    </section><div class="run-msg">${win ? c.proof : c.hint}</div>`;
+      ${graph?`<div class="curve">${graph}<span>${reading}<br><b>${low}${h.reading?.recordUnit||''}</b></span></div>`:''}
+    </section><div class="run-msg">${ending}</div>`;
   }
 }

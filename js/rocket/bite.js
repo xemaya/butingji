@@ -4,12 +4,12 @@ import { IW, GR, TO, LN, XR, PU } from './tools.js';
 import { Grip } from '../grip.js'; export { way } from '../chain.js';
 import { G } from './game.js';
 
-const TN = Math.tan(18 * Math.PI / 180), kind = f => f.constructor.name;
+const TN = Math.tan(18 * Math.PI / 180), kind = f => f.kin || f.constructor.name;
 export const buzz = v => G.hud.buzz(v);
 // r 推近后画面半宽是多少，p 零件半径，s 工具大小（都是世界单位），d 镜头在哪一边
 const FRONT = V(0, .07, 1), UP = V(.10, .22, 1), T = {
   Leak: { r: .64, p: .13, s: .30, d: FRONT }, Ice: { r: .74, p: .20, s: .34, d: FRONT }, Press: { r: .66, p: .12, s: .32, d: FRONT }, Seam: { p: .05, s: .36, d: FRONT }, Hole: { r: .70, p: .17, s: .36, d: FRONT },
-  Tube: { r: .80, p: .15, s: .36, d: FRONT }, Pump: { r: .56, p: .10, s: .32, d: FRONT }, Clog: { r: .56, p: .11, s: .32, d: FRONT }, Port: { r: .50, p: .12, s: .29, d: V(-.10, .10, 1) }, Shot: { r: .66, p: .11, s: .32, d: UP }, Red: { r: .84, p: .17, s: .36, d: FRONT },
+  Tube: { r: .80, p: .15, s: .36, d: FRONT }, Pump: { r: .56, p: .10, s: .32, d: FRONT }, Clog: { r: .56, p: .11, s: .32, d: FRONT }, Port: { r: .50, p: .12, s: .29, d: V(-.10, .10, 1) }, Shot: { r: .66, p: .11, s: .32, d: UP }, Red: { r: .84, p: .17, s: .36, d: FRONT }, Vent: { r: .64, p: .15, s: .30, d: FRONT }, Bulge: { r: .72, p: .15, s: .34, d: FRONT }, Seat: { r: .74, p: .17, s: .34, d: FRONT }, Bent: { r: .70, p: .17, s: .34, d: FRONT }, Frost: { r: .74, p: .17, s: .34, d: FRONT }, Claw: { r: .86, p: .20, s: .40, d: FRONT }, Rip: { r: .80, p: .15, s: .38, d: FRONT },
 };
 for (const k in T) T[k].d = T[k].d.clone().normalize();
 export const size = f => (T[kind(f)] || T.Leak).p;

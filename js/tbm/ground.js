@@ -70,14 +70,14 @@ export class Ground {
     g.position.set(-6.19,.845,2.19);g.rotation.y=.23;
   }
   step(game,fall){
-    const s=game.sim,g=this.root;
+    const s=game.sim,g=this.root,p=s.real??s.pressure;
     // 近景只看工具。上层地面始终在全景同一处，避免扫查和换件时穿帮。
-    g.visible=game.dist>9.9&&!game.show?.active&&s.progress<1;
+    g.visible=game.dist>9.9&&!game.show?.active&&s.progress<1&&!(s.legs&&game.state!=='menu');
     if(!g.visible)return;
-    const risk=sm(.19,.47,Math.abs(s.pressure-.5));
-    const damage=1-s.support*.01,shift=clamp((s.pressure-.5)*3.2,-1,1);
+    const risk=sm(.19,.47,Math.abs(p-.5));
+    const damage=1-s.support*.01,shift=clamp((p-.5)*3.2,-1,1);
     const load=clamp(damage*1.12+.38*risk);
-    const sink=.32*damage+.32*fall-.18*shift*risk;
+    const sink=.32*damage+.32*fall-.18*shift*risk-.30*Math.max(0,game.body?.sign||0);
     const short=clamp((game.w/game.h-2.15)*1.63);
     g.position.y=.845-short*.36;
     g.rotation.y=.23+short*.26;

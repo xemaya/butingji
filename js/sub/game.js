@@ -1,10 +1,10 @@
-// 深潜器的规则：镜头、手势、关门开门、递零件、找到铜圈、每帧推进。故障在 faults.js，流程在 mission.js，数值在 sim.js
+// 深潜器的规则：镜头、手势、关门开门、递零件、找到钢球、每帧推进。故障在 faults.js，流程在 mission.js，数值在 sim.js
 import { THREE, V, TAU, clamp, lerp, rnd, sm, damp } from '../kit.js';
 import { why } from '../hud.js';
 import { S as A } from './audio.js';
 import L from './layout.js';
 import { Sim, D0, SILL, LINE, RED, TUNE, blank, ahead, ELEC, GAS, MOTOR, PUMP, CREW } from './sim.js';
-import { mission, harm } from './mission.js';
+import { story } from './mission.js';
 import { grip, close, size, buzz, flat, PUMP as PULL } from './bite.js';
 import { wire, fits, begin, offer, takePart, givePart, shots, far, lit, HALT } from '../chain.js';
 import { GR, XR, PU } from './tools.js';
@@ -20,10 +20,13 @@ export const quick = () => 1;
 const fresh = () => ({ box: 0, soot: 0, rope: null, mud: 0, bear: { dirt: 0, dry: 0 }, wall: null, foam: null, core: null }); // 坏处现在什么样，parts.js 照着画
 const aim = (p, l) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(p, l, UP));
 
+const PLEA = { 1: () => !G.sim.shut && !G.hud.held, 2: () => G.sim.shut };
 export const G = {
   state: 'menu', now: 0, tt: 0, faults: [], view: 'menu', ct: 1, az: 0, el: 0, sim: new Sim(false), e: blank(), hard: false, bits: fresh(),
   dark: 0, flash: 0, shake: 0, rv: null, ro: 0, list: 0, tweens: [], sayT: 9, slow: 1, spray: 0, got: null, tip: null, vp: { x: 0, y: 0 }, cur: null, held: null, weld: null, fl: 1, bk: null, w: 1, h: 1,
   fire: false, spin: 0, kick: 0, // fire 手里是橙火；spin 套筒转了多少；kick 敲那一下往后顿；ro 船身晃的速度；list 船歪了多少
+  E: null, // 这一场自己的东西，见 story.js。界面要的仪表、目标、进度、判输的字都从它拿
+  get gauge() { return this.E?.gauge ?? null; }, get goal() { return this.E?.goal; }, get progress() { return this.E?.progress; }, get failText() { return this.E?.fail || ''; }, get advice() { return this.E?.advice; }, miniMark(g) { this.E?.mini(g); }, paint(p) { this.E?.paint(p); },
   get tool() { return this.hud.tool; }, get fz() { return this.hud.touch ? 1.3 : 1; }, get cap() { return this.hard ? 3 : 2; }, // cap 同时最多坏几处：两根手指点得过来
   m: { pump: 0, motor: 0, open: 0, pulse: 0, lever: 0, iron: 0, roll: 0, slosh: 0, door: 0, cw: 0 }, // 机器上会动的东西
 
@@ -47,7 +50,7 @@ export const G = {
   target(v) {
     let look, n, d, x = this.w / 2, y = this.h / 2, m = 1; const id = [this.w, this.h, this.hud && this.hud.box.id].join(); if (this.sid !== id) { this.sid = id; this.fits_ = {}; }
     if (v === 'menu') { const T = this.ui.title(), a = this.tt * .24; d = T.d; look = V(...T.look); n = this.face(Math.sin(a) * T.az, Math.sin(a * .7) * T.el); x = T.x; y = T.y; }
-    else if (v === 'all') { const Q = this.ui.put('all'); d = this.h / 2 / TN / Q.s; look = V(Q.at[0], Q.at[1], .1); n = V(.05, .06, 1); x = Q.x; y = Q.y; }
+    else if (v === 'all') { const Q0 = this.ui.put('all'), Q = this.E && this.state !== 'menu' ? this.E.camera(Q0) : Q0; d = this.h / 2 / TN / Q.s; look = V(Q.at[0], Q.at[1], .1); n = V(.05, .06, 1); x = Q.x; y = Q.y; }
     else { const s = this.fits_[v] ||= this.fit(v); ({ look, d } = s); n = FRONT.clone(); x = s.ox; y = s.oy; m = .3; }
     n.normalize(); n.applyAxisAngle(UP, this.az * m); n.applyAxisAngle(V(1, 0, 0), this.el * m); const pos = look.clone().addScaledVector(n, d); return { pos, q: aim(pos, look), d, x, y };
   },
@@ -60,11 +63,14 @@ export const G = {
   },
 
   // ---- 过程 ----
-  say(s, m = 'calm', who) { this.sayT = 0; this.hud.say(s, m, who); A.radio(); if (m === 'panic') A.low(); }, yell(s, m = 'alert') { this.say(s, m, 'partner'); }, // say 是小机器人，yell 是船里的老周
+  say(s, m = 'calm', who, ok) { this.sayT = 0; this.plea = ok ? { s, ok: PLEA[ok] || ok } : null; this.hud.say(s, m, who); A.radio(); if (m === 'panic') A.low(); }, yell(s, m = 'alert', ok) { this.say(s, m, 'partner', ok); }, // say 是小机器人，yell 是船里的老周
+  // 叫人做一件事的话带着 ok：这话眼下还算不算数。1 关门，2 开门，或者一个函数。照做了、局面变了，气泡当场收掉
+  heed(force) { const p = this.plea, H = this.hud; if (!p || !force && p.ok()) return; this.plea = null; if ((H.pals ? H.e.say : H.e.line).textContent === p.s) H.sayT = 0; },
+  get asks() { return this.turn || this.nag ? this.sim.shut ? 2 : 1 : 0; }, // 键这会儿在催什么：1 关门，2 开门
   tween(o, k, to, t, f) { this.tweens = this.tweens.filter(w => w.o !== o || w.k !== k); this.tweens.push({ o, k, a: o[k], b: to, t: 0, d: t, f }); },
   add(f) { this.faults.push(f); f.born && f.born(); this.plan = null; return f; },
   open_() { return this.faults.filter(f => !f.done); },
-  sink(m) { this.sim.d = Math.max(0, this.sim.d - m); this.shake = Math.max(this.shake, 5); },
+  sink(m) { if (!this.sim.hang) this.sim.d = Math.max(0, this.sim.d - m); this.shake = Math.max(this.shake, 5); },
   rate(q, p, o = {}) {
     const w = o.w || 1; this.tally[q]++; this.qs.push([q, w]);
     if (q >= 3) { this.combo++; this.maxC = Math.max(this.maxC, this.combo); } else if (q < 2) { this.combo = 0; this.sink(q ? 12 : 24); }
@@ -76,19 +82,19 @@ export const G = {
   redo(f) { this.plan = null; if (this.cur === f) this.hud.flash([].concat(f.need())[0], 'ask'); }, // 要用的工具变了：重新推演，工具栏闪一下
 
   start(hard) {
-    this.hud.start(hard); this.cancel(); this.state = 'menu'; this.faults.forEach(f => f.gone && f.gone()); this.fog.clear();
-    Object.assign(this, { state: 'play', hard: !!hard, sim: new Sim(hard), e: blank(), faults: [], tweens: [], bits: fresh(), dark: 0, flash: 0, shake: 0, rv: null, ro: 0, list: 0, got: null, count: {}, harmN: 0, combo: 0, maxC: 0, score: 0, qs: [], tally: [0, 0, 0, 0, 0], time: 0, over: false, paused: false, wait: null, sayT: 9, cue: 0, held: null, weld: null, cur: null, bk: null, fl: 1, endT: 0, low: D0, warned: 0, shown: 0, plan: null, planT: 0, hush: false, still_: false, black: false, rise: false, im: null, brT: 0, grT: 6, fire: false, kick: 0, crew: 0, tips: { spill: 0, pump: 0, t: 0, gasp: 0 } });
-    Object.assign(this.m, { open: 0, lever: 0, iron: 0, slosh: 0, roll: 0, door: 0 }); this.boat.reset(); shots.start(PORT, SHOTS); this.run = mission(); this.view = 'menu'; this.ct = 1; this.go('all', 1.6);
+    this.hud.start(hard); this.cancel(); this.state = 'menu'; this.E?.drop(); this.E = null; this.faults.forEach(f => f.gone && f.gone()); this.fog.clear();
+    Object.assign(this, { state: 'play', hard: !!hard, sim: new Sim(hard), e: blank(), faults: [], tweens: [], bits: fresh(), dark: 0, flash: 0, shake: 0, rv: null, ro: 0, list: 0, got: null, combo: 0, maxC: 0, score: 0, qs: [], tally: [0, 0, 0, 0, 0], time: 0, over: false, paused: false, wait: null, sayT: 9, cue: 0, held: null, weld: null, cur: null, bk: null, fl: 1, endT: 0, low: D0, warned: 0, shown: 0, plan: null, planT: 0, black: false, rise: false, im: null, brT: 0, grT: 6, fire: false, kick: 0, crew: 0, way_: 0, tips: { gasp: 0 } });
+    Object.assign(this.m, { open: 0, lever: 0, iron: 0, slosh: 0, roll: 0, door: 0 }); this.boat.reset(); shots.start(PORT, SHOTS); this.E = story(); this.run = this.E.run(); this.view = 'menu'; this.ct = 1; this.go('all', 1.6);
   },
-  menu(ease) { this.im = null; this.start(false); this.hud.stop(); this.state = 'menu'; this.run = null; this.tt = 0; if (ease) this.go('menu', 1.1); else { this.view = 'menu'; this.ct = 1; this.camera(0); } A.quiet(); }, // 标题画面。先把镜头摆好：直接开场时才不会从原点飞出来
+  menu(ease) { this.im = null; this.start(false); this.hud.stop(); this.state = 'menu'; this.E.drop(); this.E = this.run = null; this.tt = 0; if (ease) this.go('menu', 1.1); else { this.view = 'menu'; this.ct = 1; this.camera(0); } A.quiet(); }, // 标题画面。先把镜头摆好：直接开场时才不会从原点飞出来
   // ---- 咬住：点中一处，镜头推近，工具飞过去；松开之前，手在屏幕哪里动都算数 ----
-  aim(f) { if (this.cur === f && !this.endT) return; const far = f.view !== this.view; this.free(); this.mark(); this.cd = far ? .6 : .32; this.far = far; this.cur = f; if (far) { this.view = f.view; this.az = this.el = 0; A.whoosh(); } },
-  bite(f) { begin(f); if (grip.mode === 'turn') grip.ang = .55; this.fl = this.far ? -1.4 : 0; this.far = false; },
+  aim(f) { if (this.cur === f && !this.endT) return; const far = f.view !== this.view; this.free(); this.mark(); this.cd = far ? .6 : .32; this.far = far; this.cur = f; this.E?.aimed(f); if (far) { this.view = f.view; this.az = this.el = 0; A.whoosh(); } },
+  bite(f) { this.E?.bitten(); begin(f); if (grip.mode === 'turn') grip.ang = .55; this.fl = this.far ? -1.4 : 0; this.far = false; },
   // ---- 递零件：要换新的那一步，小机器人手里拿着它；拿抓钳点一下，就夹在抓钳上 ----
   get offer() { return offer(); },
   // ---- X光探针：拿起来，镜头自己靠近藏着毛病的那一片；换别的工具就退回去 ----
   get scan() { return this.faults.find(f => f.blind && f.x && !f.done) || null; }, get close() { return this.view === 'wall' || this.view === 'foam' || this.view === 'core'; },
-  pick() { A.sel(); const s = this.scan; if (this.tool === XR) { if (s && s.t > .3 && !this.cur) this.go(s.view); } else if (this.close) this.go('all'); },
+  pick() { A.sel(); const s = this.scan; if (this.tool === XR) { if (s?.x && s.view != null && !s.done) this.go(s.view); } else if (this.close) this.go('all'); },
   stroke(f, k, dk) { if (this.held === f && f.stroke) f.stroke(k, dk); }, suck(v) { A.suck(v); },
   snap() { const f = grip.t; f.bt = this.now; A.bite(); buzz(18); },
   bounce(f) { const n = f.no = (f.no || 0) + 1; this.bk = { f, t: 0 }; A.wrong(); if (n < 2 && !this.hard) return; f.bad++; this.combo = 0; this.sink(10); }, // 标准里头一回算“先点零件再挑工具”，不罚
@@ -106,46 +112,40 @@ export const G = {
   get doses() { return shots.n; }, get aid() { return shots.aid; }, get port() { return this.view === 'all' && this.m.open < .05; },
   find(x, y) { // 点到哪一处：最近的算，差五十六像素以内都算；都不够近，点在哪个舱的窗里就算那个舱的
     let b = null, bd = 1e9; const lim = grip.t ? 40 : this.hud.REACH; for (const f of shots.open(this.tool) && this.port ? [...this.faults, shots.aid] : this.faults) { if (f.done || f.blind || f.view !== this.view) continue; const s = this.scr(f.a()); let d = far(f, x, y); if (d > Math.max(lim, size(f) * s.k + 24)) continue; d -= fits(f) ? 14 : 0; if (d < bd) { bd = d; b = f; } }
-    if (!b && !this.cur && this.view === 'all') b = this.faults.find(f => { if (f.done || f.blind || !(f.k >= 0)) return false; const c = COMPS[f.k], q = this.scr(V(c.c[0], c.c[1], .3)); return D2(q, x, y) < c.r * q.k; }) || null; return b;
+    if (!b && !this.cur && this.view === 'all') b = this.faults.find(f => { if (f.done || f.blind || f.keep || !(f.k >= 0)) return false; const c = COMPS[f.k], q = this.scr(V(c.c[0], c.c[1], .3)); return D2(q, x, y) < c.r * q.k; }) || null; return b;
   },
   gather(skip) { const e = blank(); for (const f of this.faults) if (!f.done && f !== skip && f.fx) f.fx(e); e.rise = this.rise; if (this.black) e.black = true; return e; },
 
   step(dt) {
-    const H = this.hud, play = this.state === 'play', talk = H.calling, ice = play && !talk && H.frozen; this.now += dt; const sl = this.slow = ice ? .05 : this.rv ? .3 : 1, gd = dt * sl, m = this.m, s = this.sim; this.sayT += dt; this.fire = lit(); this.flash *= Math.exp(-dt * 5.5);
+    const H = this.hud, play = this.state === 'play', talk = H.calling, ice = play && !talk && H.frozen; this.now += dt; const sl = this.slow = ice ? .05 : this.rv ? .3 : this.E?.slow || 1, gd = dt * sl, m = this.m, s = this.sim; this.sayT += dt; this.fire = lit(); this.flash *= Math.exp(-dt * 5.5);
     for (const w of this.tweens.slice()) { w.t = Math.min(1, w.t + (ice ? 0 : dt) / w.d); w.o[w.k] = lerp(w.a, w.b, sm(0, 1, w.t)); if (w.t >= 1) { this.tweens = this.tweens.filter(x => x !== w); w.f && w.f(); } }
-    m.slosh = Math.max(0, m.slosh - gd * .22); this.ro += (-m.roll * 5 - this.ro * .9) * gd; m.roll += this.ro * gd * .12; m.door = damp(m.door, play && s.shut ? 1 : 0, 9, dt); const F = this.faults.find(f => f.low && !f.done); this.list = damp(this.list, F && play ? F.low * .055 * (F.st === 2 ? 1 - F.p : 1) : 0, 1.6, gd); // 船身摇晃，水面跟着斜；浮力块进水，往一头低
+    m.slosh = Math.max(0, m.slosh - gd * .22); this.ro += (-m.roll * 5 - this.ro * .9) * gd; m.roll += this.ro * gd * .12; m.door = damp(m.door, play && s.shut ? 1 : 0, 9, dt); this.list = damp(this.list, this.E ? this.E.tilt : 0, 1.6, gd); // 船身摇晃，水面跟着斜；list 是这一场要船歪多少
     this.machines(gd); this.camera(dt); this.spray = 0; /* 按着喷、烧的那件是第几件，没有就是 0 */ if (this.rv) this.show_(dt);
-    if (!play) { this.dark = 0; this.tt += dt; this.mist(dt); if (this.state === 'win') this.ashore(dt); this.loops(dt); return; }
+    if (!play) { this.dark = 0; this.tt += dt; this.mist(dt); if (this.state === 'win') this.ashore(dt, gd); this.loops(dt); return; }
     if (this.over) { this.ot += dt; this.mist(dt); if (this.why === 'crush') this.crush(dt); else this.dark = damp(this.dark, 1, 3, dt); if (this.ot > (this.why === 'crush' ? 4.1 : 2.6) && !this.shown) { this.shown = 1; this.ui.fail(); } this.loops(dt); return; }
     if (talk || ice) { H.step(dt); this.loops(dt); return; } // 说话的时候、教学还没点的时候，水停在原地
     this.time += gd;
     while (!this.wait || this.wait(gd)) { const r = this.run.next(); if (r.done) { this.wait = () => false; break; } if (typeof r.value === 'number') { let t = r.value; this.wait = d => (t -= d) <= 0; } else this.wait = r.value; break; } // 产出数字就等几秒，产出函数就等到它为真
     if (this.state !== 'play') return;
     for (const f of this.faults.slice()) f.upd(shots.lag(f, gd)); const n0 = this.faults.length; this.faults = this.faults.filter(f => !f.dead); if (n0 !== this.faults.length) this.plan = null; // 针打下去的五秒，坏处都停在原地
-    const e = this.e = this.gather(), pw = s.power, d0 = s.d, a0 = s.air; s.step(gd, e); if (this.still_) s.d = d0; if (this.rv) s.air = Math.min(s.air, a0); /* 看铜圈的时候按不了门，也就不闷 */ shots.step(gd); this.low = Math.min(this.low, s.d); // still_：教学的时候不扣米数
-    if (pw && !s.power) { e.black || A.blackout(); this.flash = .25; } if (!pw && s.power) A.lamp(true); this.dark = damp(this.dark, s.power ? 0 : 1, s.power ? 4 : 14, dt);
-    this.grips(dt); this.fogs(dt, gd); if (this.held && this.held.hold && grip.touch) this.held.hold(gd, this.vp.x, this.vp.y, dt); this.think(gd); this.coach(gd);
-    if (s.d <= 0) this.lose('crush'); else if (s.crewT > TUNE.drown) this.lose('crew'); else if (s.faint >= TUNE.faint) this.lose('air');
+    const e = this.e = this.gather(), pw = s.power, a0 = s.air; s.step(gd, e); if (this.rv) s.air = Math.min(s.air, a0); /* 看钢球的时候按不了门，也就不闷 */ shots.step(gd);
+    this.E.step(s.still > 0 ? 0 : gd, gd); if (this.state !== 'play' || this.over) return;
+    if (pw && !s.power) { e.black || A.blackout(); this.flash = .25; } if (!pw && s.power) A.lamp(true); { const q = s.hush && s.shut; this.dark = damp(this.dark, !s.power ? 1 : q ? .55 : 0, s.power && !q ? 4 : 14, dt); }
+    this.grips(dt); this.fogs(dt, gd); if (this.held && this.held.hold && grip.touch) this.held.hold(gd, this.vp.x, this.vp.y, dt); this.think(gd); this.coach(gd); this.heed(); this.E.fade(gd);
+    if (s.d <= 0) this.lose('crush'); else this.E.judge();
     if (s.d < 300 && !this.warned && !this.rise) { this.warned = 1; A.low(); A.alarm(); this.sayT > 1.5 && this.yell('壳子在响，快压溃了！', 'panic'); } if (s.d > 420) this.warned = 0; this.loops(dt);
   },
-  // 画面上看得出来该换门了：开着门，正在灌的舱快到小图里的虚线，或者阀盖拆开了；关着门，闷过红线，或者不灌了、该抽水了。自动测试看它，键闪不闪也看它
-  get turn() {
-    const s = this.sim, e = this.e; if (s.stuck > 0 || this.rv) return false; const big = e.leak.some((q, k) => q > .05 && s.lv[k] > (q > .1 ? .12 : .40));
-    return s.shut ? s.air > (e.sea ? .93 : .72) || !big && !e.sea && s.shutT > 2 && (e.fire > .2 || s.air > .3 || Math.max(...s.lv) > .3) : s.air < .40 && (e.sea || big && !(e.fire > .5));
-  },
-  // ---- 门放错了，当场看得见、听得见：水漫过去泡坏设备，淹到老周脚下，闷满了他自己开门 ----
+  // 该换门了：左下角的键跟着闪，旁边写几个字。什么时候该换由这一场说了算
+  get turn() { return !this.over && !this.rv && this.way_ > 0; }, get nag() { return this.cue > 0 && !this.over && (!this.E?.busy || this.E.urgent(this.cue)); }, // nag：老周喊了换门，键跟着闪
+  // ---- 门放错了，当场看得见、听得见 ----
   coach(gd) {
-    const s = this.sim, T = this.tips; if (this.cue && (s.stuck > 0 || (this.cue === 1) === s.shut)) this.cue = 0; /* 老周喊了关门、开门，键跟着闪，换了就停 */ if (s.ev === 'burst') { this.hud.hold(false); A.door(false); A.gasp && A.gasp(); this.flash = .2; this.shake = 12; this.plan = null; this.yell(s.faint > 1 ? '再闷一次我就倒了！' : '憋不住了，我开门了！', 'panic'); }
-    if (s.ev === 'lurch' && !this.still_) { A.flood(); this.jolt(9); this.flash = .12; if (this.sayT > 1.2) this.yell('水冲过门了，船在往下坠！', 'panic'); this.cue = 1; }
-    if (this.still_) return; const k = s.hurt; if (k >= 0) harm(k);
-    const lv = s.lv[CREW], c = lv > LINE ? 3 : lv > SILL ? 2 : lv > .30 ? 1 : 0; if (c > this.crew) { this.crew = c; A.alarm(); this.yell(['水漫到我脚下了！', '水到我腰了，快！', '我要淹了！'][c - 1], 'panic'); } else if (lv < .22) this.crew = 0;
-    if (this.e.sea && !s.shut && !s.stuck) { if ((T.sea = (T.sea || 0) + gd) > .8 && !T.sea1) { T.sea1 = 1; A.alarm(); this.yell('海水灌进来了，关门！', 'panic'); this.cue = 1; } } else T.sea = T.sea1 = 0;
-    if (s.air > .82 && s.shut && !T.gasp) { T.gasp = 1; this.yell('憋不住了，快开门！', 'panic'); this.cue = 2; } if (s.air < .5) T.gasp = 0;
-    if (this.hard || this.hush || this.rise || (T.t -= gd) > 0 || this.sayT < 3) return; const e = this.e, big = Math.max(...e.leak), run = s.flow.reduce((a, q) => a + Math.abs(q), 0), all = s.lv.reduce((a, v) => a + v, 0);
-    if (!s.shut && !s.stuck && big > .1 && run > .03 && s.air < .5 && T.spill < 3) { T.spill++; T.t = 14; this.say('水漫到隔壁了，先关门。', 'alert'); this.cue = 1; }
-    else if (s.shut && big < .1 && !e.fire && all > .4 && s.shutT > 4 && s.air > .3 && T.pump < 3) { T.pump++; T.t = 14; this.say('漏堵住了，开门抽水。', 'alert'); this.cue = 2; }
-    else if (!this.ui.told.shot && this.doses === SHOTS && !grip.t && !this.cur && this.port && s.d < 700 && this.open_().length > 1 && s.vs < -6) { this.ui.tell('shot'); this.say('撑不住就打一针。', 'alert'); this.hud.flash(PU, 'ask'); } // 头一回快撑不住的时候，指一下总注油口
-    else if (!this.ui.told.part && !this.got && !grip.t && this.offer && (this.cur ? this.cur.want : 1)) { this.ui.tell('part'); this.say('用抓钳点助手递来的新件。', 'alert'); }
+    const s = this.sim, T = this.tips, E = this.E; if (this.cue && (s.stuck > 0 || (this.cue === 1) === s.shut)) this.cue = 0; /* 老周喊了关门、开门，键跟着闪，换了就停 */ if (s.ev === 'burst') { this.hud.hold(false); A.door(false); A.gasp && A.gasp(); this.flash = .2; this.shake = 12; this.plan = null; this.yell(s.faint > 1 ? '再憋一次我就倒了！' : '憋不住了，我开门了！', 'panic'); }
+    const w = this.way_ = s.stuck > 0 ? 0 : E.want(); if (w && E.busy && !E.urgent(w)) this.way_ = 0; E.advice = this.way_ ? E.words(this.way_) : '';
+    if (E.talk) { const lv = s.lv[CREW], c = lv > LINE ? 3 : lv > SILL ? 2 : lv > .30 ? 1 : 0; if (c > this.crew) { this.crew = c; A.alarm(); this.yell(['水漫到我脚下了！', '水到我腰了，快！', '水到脖子了！'][c - 1], 'panic'); } else if (lv < .22) this.crew = 0; }
+    if (s.air > .82 && s.shut && !T.gasp) { T.gasp = 1; this.yell('憋不住了，快开门！', 'panic', 2); this.cue = 2; } if (s.air < .5) T.gasp = 0;
+    if (this.hard || this.sayT < 3) return;
+    if (!E.told('shot') && this.doses === SHOTS && !grip.t && !this.cur && this.port && this.time > 25 && this.open_().filter(f => !f.keep).length > 1) { E.tell('shot'); this.say('撑不住就打一针，停 5 秒。', 'alert', '', () => this.doses === SHOTS); this.hud.flash(PU, 'ask'); } // 头一回两处一起坏，指一下总注油口
+    else if (!E.told('part') && !this.got && !grip.t && this.offer && (this.cur ? this.cur.want : 1)) { E.tell('part'); this.say('用抓钳点助手递来的新件。', 'alert', '', () => !!this.offer && !this.got); }
   },
   // 泵、电机的转动，以及柱塞到顶的那一响
   machines(gd) {
@@ -159,10 +159,10 @@ export const G = {
   think(gd) { if ((this.planT -= gd) <= 0 || !this.plan) { this.planT = .6; const L = this.open_().filter(f => f.fx); this.plan = { base: ahead(this.sim, this.gather()), q: L.slice() }; } const f = this.plan.q.pop(); if (f) f.save = this.saves(f, this.plan.base); },
   saves(f, b) { if (f.boss) return 60; return Math.max(.1, b.loss - ahead(this.sim, this.gather(f)).loss + (f.ft > 0 ? 30 : 0)); }, // 冰还没断的先焊完
   forecast() { const b = ahead(this.sim, this.gather()); this.plan = { base: b, q: [] }; for (const f of this.open_().filter(f => f.fx)) f.save = this.saves(f, b); },
-  gain(f) { return (f.save || .1) / (f.fix || 3); }, // 每花一秒能少掉多少，越大越该先救
+  gain(f) { return f.pri ?? (f.save || .1) / (f.fix || 3); }, // 每花一秒能少掉多少，越大越该先救
 
   lose(why) {
-    this.over = true; this.why = why; this.rv = this.got = null; this.ot = 0; this.shown = 0; this.cancel(); this.hud.mood('panic'); this.ui.lost(true); this.go('all', .5); A.quiet();
+    this.heed(true); this.over = true; this.why = why; this.rv = this.got = null; this.ot = 0; this.shown = 0; this.cancel(); this.hud.mood('panic'); this.ui.lost(true); this.go('all', .5); A.quiet();
     if (why === 'crush') { this.im = [0, 0, 0, 0, 0, 0]; const v = this.sim.lv; this.ord = [0, 1, 2, 3].sort((a, b) => v[a] - v[b]).concat(4).map((k, i) => [k, [.55, 1.0, 1.35, 1.65, 2.5][i]]); A.groan(1.6); this.shake = 10; } else { A.blackout(); A.breath(1, 1); }
   },
   // 压溃：耐压球一个接一个内爆，空的先塌（里外压差最大），载人球撑到最后
@@ -171,13 +171,13 @@ export const G = {
     for (let k = 0; k < 5; k++) s.lv[k] = Math.min(1, s.lv[k] + dt * (this.im[k] ? 5 : .04)); if (this.im[4]) { s.vs = damp(s.vs, 9, 1.2, dt); this.dark = damp(this.dark, 1, 4, dt); } this.shake = Math.max(this.shake, this.im[4] ? 0 : 5);
   },
   win() {
-    this.cancel(); this.rv = this.got = null; this.state = 'win'; this.wt = 0; this.shown = 0; A.win(); this.go('all', 2.6); let a = 0, b = 0; this.qs.forEach(([q, w]) => { a += [0, .35, .65, .88, 1][q] * w; b += w; }); a = b ? a / b : 0; const s = this.sim;
-    const v = a * .62 + clamp(this.low / (D0 * (this.hard ? .36 : .52))) * .30 + (1 - Math.min(2, s.faint) / 2) * .08; this.score += Math.round(this.low) * 4 + (2 - Math.min(2, s.faint)) * 400; this.res = { rank: v >= .92 ? 'S' : v >= .80 ? 'A' : v >= .64 ? 'B' : 'C', note: why(this.qs, v, .62, [.92, .80, .64], `最险离压溃 ${Math.round(this.low)} 米`, '离压溃再远些'), v, low: this.low, faint: s.faint, flips: s.flips, time: this.time, tally: this.tally, maxC: this.maxC, score: this.score }; this.ui.win(); this.hud.over();
+    this.cancel(); this.rv = this.got = null; this.state = 'win'; this.wt = 0; this.shown = 0; A.win(); this.go('all', 1.6); let a = 0, b = 0; this.qs.forEach(([q, w]) => { a += [0, .35, .65, .88, 1][q] * w; b += w; }); a = b ? a / b : 0; const s = this.sim, m = this.E.mark(), sp = clamp(m.v);
+    const v = a * .62 + sp * .30 + (1 - Math.min(2, s.faint) / 2) * .08; this.score += Math.round(sp * 4800) + (2 - Math.min(2, s.faint)) * 400; this.E.progress = 1; this.res = { rank: v >= .92 ? 'S' : v >= .80 ? 'A' : v >= .64 ? 'B' : 'C', note: why(this.qs, v, .62, [.92, .80, .64], m.note, m.miss), v, low: sp, faint: s.faint, flips: s.flips, time: this.time, tally: this.tally, maxC: this.maxC, score: this.score }; this.ui.win(); this.hud.over();
   },
-  // 浮到亮处，机械臂把铁盒举到窗前
-  ashore(dt) {
-    const s = this.sim; this.wt += dt; s.d = Math.min(D0 * 1.6, s.d + dt * 60); s.vs = damp(s.vs, 6, 1, dt); this.az = Math.sin(this.wt * .22) * .18; for (let k = 0; k < 5; k++) s.lv[k] = Math.max(0, s.lv[k] - dt * .12);
-    if (this.wt > 2.4 && !this.shown) { this.shown = 1; this.hud.call([{ who: 'mate', text: '里面是鸦牌的账本封皮。', mood: 'alert', img: 'assets/sub/box.webp' }, { who: 'partner', text: '账本在鸦牌厂的地下。', mood: 'alert' }, { name: '小野', face: 'assets/v8/ye-calm.webp', text: '我是小野。赢了就能进厂。', mood: 'calm', on: () => A.phone && A.phone() }], () => this.ui.result(this.res)); }
+  // 赢了：这一场自己的收尾演完，就出结算
+  ashore(dt, gd) {
+    const s = this.sim; this.wt += dt; this.az = Math.sin(this.wt * .22) * .12; for (let k = 0; k < 5; k++) s.lv[k] = Math.max(0, s.lv[k] - dt * .10); const busy = this.E.closing(dt, gd);
+    if (this.wt > 2.4 && !busy && !this.shown) { this.shown = 1; this.ui.result(this.res); }
   },
 
   // ---- 声音跟着状态走 ----
@@ -198,16 +198,16 @@ export const G = {
   mist(dt) { const s = this.sim, live = this.state === 'play' && !this.over && !this.rv, V_ = f => !f.done && !f.blind && f.view === this.view, d = s.still > 0 ? 0 : dt; this.fog.step(d, s.shut && s.air > RED, live ? this.faults.filter(f => V_(f) && f.k >= 0 && !(f.constructor.name === 'Cell')) : []); },
   fogs(dt, gd) {
     const F = this.fog; this.mist(gd); F.pull(dt, !this.close); if (this.held && this.tool === PU) { const q = this.scr(this.held.a()); F.wipe(q.x, q.y, dt); } // 正吸着的那处，雾也跟着散
-    if (F.thick(this.lead()) && !this.ui.told.fog && this.sayT > 1.5) { this.ui.tell('fog'); this.say('起雾了，用气压枪吸走。', 'alert'); this.cry = 1; } if (this.cry && this.hud.sayT <= 0) this.cry = 0; if (this.cry && grip.t) { this.cry = 0; this.hud.sayT = 0; } // 头一回说一声，以后只闪那件工具
+    if (F.thick(this.lead()) && !this.E.told('fog') && this.sayT > 1.5) { this.E.tell('fog'); this.say('起雾了，用气压枪吸走。', 'alert'); this.cry = 1; } if (this.cry && this.hud.sayT <= 0) this.cry = 0; if (this.cry && grip.t) { this.cry = 0; this.hud.sayT = 0; } // 头一回说一声，以后只闪那件工具
   },
   drop() { this.held = this.weld = null; if (grip.on) grip.broke(grip.mode === 'trace' ? .5 : .25); }, cancel() { this.free(); this.hud.cancel(); }, // drop 是故障自己说“这一下断了”，工具还咬着
 
-  // ---- 主阀：找到、拉总闸、铜圈夹出来以后飞到镜头前转一圈 ----
+  // ---- 主阀：找到、拉总闸、钢球夹出来以后飞到镜头前转一圈 ----
   found() { this.say('阀没坏，后面有东西顶着。', 'alert'); },
-  blackout() { if (this.sim.shut) this.yell('我拉总闸，你快点。', 'alert'); else { this.tips.sea = -2.5; this.yell('海水灌进来了，关门！', 'panic'); this.cue = 1; } this.tween(this.m, 'lever', 1, .3); A.blackout(); this.flash = .2; this.shake = 6; },
-  freed() { const n = this.parts.ring; this.black = true; /* 阀芯到位以前，灯先不亮 */ this.rv = { t: 0, p: n.getWorldPosition(V()), q: n.quaternion.clone() }; this.go('all', .9); A.ringOut(); },
+  blackout() { if (this.sim.shut) this.yell('我拉总闸，你快点。', 'alert'); else { this.tips.sea = -2.5; this.yell('海水灌进来了，关门！', 'panic', 1); this.cue = 1; } this.tween(this.m, 'lever', 1, .3); A.blackout(); this.flash = .2; this.shake = 6; },
+  freed() { const n = this.parts.ball; this.black = true; /* 阀芯到位以前，灯先不亮 */ this.rv = { t: 0, p: n.getWorldPosition(V()), q: n.quaternion.clone() }; this.go('all', .9); A.ringOut(); },
   show_(dt) {
-    const r = this.rv, n = this.parts.ring, c = this.cam, D = 1.3; n.visible = true; r.t += dt; this.hud.pops = []; if (r.t > 1.5 && !r.said) { r.said = 1; this.hud.call([{ who: 'mate', text: '又是乌鸦，这只刻着 A。', mood: 'alert' }], () => { r.end = r.t; }); }
+    const r = this.rv, n = this.parts.ball, c = this.cam, D = 1.3; n.visible = true; r.t += dt; this.hud.pops = []; if (r.t > 1.8) r.end ||= r.t;
     const a = sm(0, 1, clamp(r.t / 1.1)), z = r.end ? sm(0, 1, clamp((r.t - r.end) / .45)) : 0, p = this.wld(this.w / 2, this.h * lerp(.39, -.6, z), D), q = c.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.16 + Math.sin(r.t * .9) * .10, (1 - a) * -TAU - .17 + .09 * Math.sin(r.t * 1.25), 0))); n.position.lerpVectors(r.p, p, a); n.quaternion.slerpQuaternions(r.q, q, a); n.scale.setScalar(lerp(1, 2 * D * TN * .315 / (this.parts.R * 2), a));
     if (z >= 1) { n.visible = false; n.scale.setScalar(1); this.rv = null; }
   },
@@ -220,12 +220,12 @@ export const G = {
     home() { if (G.rv || G.close) return; if (G.cur) G.go('all'); }, see(f) { if (G.rv) return; if (f.blind) { if (G.tool === XR) G.go(f.view); else { A.click(.6); G.hud.flash(XR, 'ask'); } return; } if (!grip.t && G.host.ready()) G.aim(f); },
     at(x, y) { if (G.close) return true; if (G.airy) { const t = G.find(x, y); if (t) { G.hud.hit(t); return true; } } return false; },
     orbit(dx, dy) { if (G.cur || G.air || G.airy || G.close) return; G.az = clamp(G.az - dx / G.w * 2.0, -.6, .6); G.el = clamp(G.el - dy / G.h * 1.2, -.35, .35); }, dial() { G.host.home(); },
-    act(on) { if (!G.sim.set(on)) return; A.door(on); G.shake = Math.max(G.shake, 3); G.plan = null; if (on && G.e.seep && !G.tips.seep) { G.tips.seep = 1; G.yell('关门也不管用！', 'panic'); } }, // on 为真是关门
+    act(on) { if (G.E?.door?.(on) || !G.sim.set(on)) return; A.door(on); G.shake = Math.max(G.shake, 3); G.plan = null; }, // on 为真是关门
     picked: () => G.pick(), repick: k => { if (k === XR && G.view === 'all') G.pick(); }, hold(on) { G.paused = on; if (on) A.quiet(); }, sound: m => A.setMute(m), voice: (s, m, who) => A.voice && A.voice(s, m, who), again: () => G.start(G.hard), quit: () => G.ui.quit(),
   },
   // ---- 提示 ----
-  lead() { if (this.over || this.endT > 0) return null; if (this.cur) return this.cur.done ? null : this.cur; const L = this.shown_(); return L.length ? L.reduce((a, f) => this.gain(f) > this.gain(a) ? f : a) : null; }, // 一次只管一处
-  shown_() { return this.faults.filter(f => !f.done && !f.blind && f.t > .5 && f.view === this.view); }, // 画面里看得到的坏处
+  lead() { if (this.over || this.endT > 0) return null; if (this.cur) return this.cur.done || this.E?.mute(this.cur) ? null : this.cur; const L = this.shown_(); return L.length ? L.reduce((a, f) => this.gain(f) > this.gain(a) ? f : a) : null; }, // 一次只管一处
+  shown_() { return this.faults.filter(f => !f.done && !f.blind && !f.keep && !this.E?.mute(f) && f.t > .5 && f.view === this.view); }, // 画面里看得到、该修、现在能修（mute 是这会儿先别碰）的坏处。留着别修的（keep）不催，照样点得中
 };
 // 公用的连招、探针、雾、续命针（../chain.js、../xray.js、../fog.js）从这里问深潜器的事
 wire(G, A, { grip, size, quick, flat, pump: PULL, stepped() { G.plan = null; }, knock() { G.kick = 1; G.spin += 1.4; buzz([12, 18, 26]); }, shot() { G.sim.still = HALT; G.flash = .12; G.plan = null; } });

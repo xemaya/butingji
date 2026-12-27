@@ -1,9 +1,9 @@
-import { THREE, V, TAU, clamp, mod, at, mg, mesh, grp, cvTex } from '../kit.js';
+import { THREE, V, TAU, clamp, damp, mod, at, mg, mesh, grp, cvTex } from '../kit.js';
 import { Cutaway } from './cutaway.js';
 import { Ground } from './ground.js';
 import { aim } from '../light.js';
 import { Seams } from '../chain.js';
-import { makeRing } from '../ring.js';
+import { Props, clip } from './props.js';
 import { shell, inner, plate } from '../xray.js';
 import { L, rail } from './layout.js';
 import { Y,G,B,C,D,W,A,R,T,E,pi,h,cube,along,face,ring,arc,paint,SetOf,auger,cutter,tunnel,refuge } from './iron.js';
@@ -175,6 +175,7 @@ export class Body{
       if(key==='Aid'){o.rotation.y=h;o.material.color.set(0x438582);}
       hull.add(o);
     }
+    this.props=new Props(hull,p,m,bolt,this.shelter);
     this.seams=new Seams(hull,{r:.032,max:192});
     this.chips=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.94}),65);
     this.chips.frustumCulled=false;
@@ -188,24 +189,24 @@ export class Body{
     this.hood.position.set(-8.2,.9,1.7);hull.add(this.hood);
     this.lamp=new THREE.PointLight(0x89edff,2.1,4.6,1.8);this.lamp.position.set(-3.13,1.13,2.12);hull.add(this.lamp);
     this.crown=new THREE.PointLight(0xffbe67,3.1,5.17,1.7);this.crown.position.set(4.0,1.64,2.32);hull.add(this.crown);
-    this.install(m);this.reset();
+    this.hub=V(3.75,0,0);this.tag=V();
+    this.install(m);this.reset(0);
   }
   install(m){
     this.flare=new THREE.PointLight(0xffffff,0,5.8,1.66);
     this.flare.position.set(4.9,.76,.32);this.hull.add(this.flare);
     const hull=this.hull;
-    // 探针裁去工位外壳，夹出的铜圈另用没有裁切的版本展示。
+    // 探针裁去工位外壳。
     const seen=new Set();
     hull.traverse(o=>{if(o.isMesh&&!seen.has(o.material)){seen.add(o.material);shell(o.material);}});
     this.room=grp();
     const back=plate(5.9,1.52);back.position.z=-.45;this.room.add(back);
     const section=this.section=new Cutaway(this.m,m);
-    this.snag=section.nail;this.cable=section.wire;this.coin=makeRing('E',.19);
+    this.snag=section.nail;this.cable=section.wire;this.coin=clip(this.m);
     this.room.add(section.root,this.coin);
     this.room.traverse(o=>{if(o.isMesh&&o!==back)o.material=inner(o.material.clone(),[.035,.038,.039]);});
-    this.ring=makeRing('E',.177);
-    this.room.visible=this.ring.visible=false;
-    hull.add(this.room,this.ring);
+    this.room.visible=false;
+    hull.add(this.room);
     const clay=m.enamel.clone();clay.color.set(0x684632);
     this.mud=mesh(new THREE.DodecahedronGeometry(.29,1),clay);this.mud.position.set(...L.Clay);
     this.plug=mesh(new THREE.IcosahedronGeometry(.266,1),clay.clone());this.plug.position.set(...L.Gate);
@@ -222,48 +223,45 @@ export class Body{
   gatePlug(k){this.plug.visible=k>.01;this.plug.scale.setScalar(k);}
   inside(f){
     // 以探针扫过的那条线为原点，阀盘、刀梁和夹取位置共用同一坐标。
-    const a=V(...rail(f.final,1.5));
+    const a=V(...rail(f.low,1.5));
     this.room.position.set(0,a.y,a.z);
     this.room.children[0].position.x=a.x;
-    this.section.select(f);this.coin.visible=f.final;
-    this.coin.position.set(f.pos.x,0,0);
+    this.section.select(f);this.coin.visible=f.inside==='beam'||f.inside==='clip';
+    this.coin.position.set(f.pos.x,0,.05);
   }
   moveInside(o,p){o.position.copy(p).sub(this.room.position);}
   window(on){this.room.visible=on;}
-  reset(){
-    this.kick=0;this.restart=0;this.exit=0;this.jammed=false;this.buried=0;this.room.visible=this.ring.visible=this.mud.visible=this.plug.visible=false;
+  reset(ep=0){
+    this.sign=0;this.props.reset(ep);
+    this.kick=0;this.restart=0;this.exit=0;this.jammed=false;this.buried=0;this.room.visible=this.mud.visible=this.plug.visible=false;
+    this.mud.material.emissive.setRGB(0,0,0);this.plug.material.emissive.setRGB(0,0,0);
     this.oil(1);this.seams.clear();
     for(const k of ['Ram','Gate','Oil','Clay','Plate','Head','Joint']){
       this[k].visible=true;this[k].position.set(...L[k]);this[k].material.emissive.setRGB(0,0,0);
     }
   }
   frame(game,dt){
-    const s=game.sim,t=game.now,v=game.state==='lost'?0:s.rpm;
+    const s=game.sim,t=game.now,v=game.state==='lost'?0:s.rpm,stop=s.jam||s.hush;
+    // 灯色、落土、地面都跟真土压走。表骗人时，机器和地面不骗人
+    const p=s.real??s.pressure;
     if(this.room.visible)this.section.step(t);
-    this.ring.visible=!!game.reveal;
-    if(game.reveal){
-      const q=game.reveal.t,k=clamp(q*2.45);
-      this.ring.position.copy(game.wld(game.w*.505,game.h*.356,1.69));
-      this.ring.quaternion.copy(game.cam.quaternion);this.ring.rotateY(Math.sin(q*2)*.44);
-      this.ring.scale.setScalar(.69+1.18*k);
-    }
     this.kick=Math.max(0,this.kick-dt*4.88);
     this.Head.position.z=L.Head[2]-.07*this.kick;
     this.drift+=dt*(s.vent?1.86:.53)*v;this.ph+=dt*v;
     // 每次刀梁越过敲击座，低音和节拍圈同时到位。钢索卡住时只剩电机回弹。
     const theta=(game.turn??this.ph)*TAU/6+.12;
-    if(s.jam){
+    if(stop){
       if(!this.jammed){this.anchor=this.head.rotation.x;this.jammed=true;}
       this.head.rotation.x=this.anchor+s.opening*.86+.027*Math.sin(t*12);
     }else{
       if(this.jammed){this.restart=this.head.rotation.x-theta;this.jammed=false;}
       this.head.rotation.x=theta+this.restart;
     }
-    this.head.position.x=3.08+.063*this.kick+.017*Math.sin(this.ph*7)*s.pressure;
+    this.head.position.x=3.08+.063*this.kick+.017*Math.sin(this.ph*7)*p;
     this.drive.rotation.x-=dt*v*2.33;
     this.screw.rotation.x=this.drift*.21*9*TAU;
     this.push.forEach((o,i)=>o.position.x=-4.35+.448*Math.sin(this.ph*2.65+i*2.8));
-    const danger=clamp((Math.abs(s.pressure-.5)-.16)*4.12);
+    const danger=s.legs?clamp((Math.max(...s.str)-.55)*2.2):clamp((Math.abs(p-.5)-.16)*4.12);
     const pulse=.6+.4*Math.cos(TAU*(game.turn||this.ph));
     const lost=game.state==='lost';
     this.buried=clamp(this.buried+dt*(lost?.97:-3));
@@ -274,22 +272,24 @@ export class Body{
     this.flare.color.setRGB(1,1-.94*danger,.78-.76*danger);
     this.flare.intensity=2.1*danger*pulse+this.exit*12+2.45*(s.flash||0);
     const {bay,walls}=this.shelter;
-    bay.visible=this.exit>0;
-    if(bay.visible){
+    bay.visible=this.exit>0&&this.props.ep===4;
+    if(bay.visible&&this.props.ep!==3){
       const z=this.exit*this.exit;
       for(let j=0;j<2;j++){
         walls[j].position.set((j?1:-1)*(.54+z*1.04),-.44*z,.52+.46*z);
         walls[j].rotation.z=(j?.22:-.13)*z;
       }
     }
-    this.crown.intensity=(3.4+.73*pulse+s.pressure)*(1-this.buried);
+    this.crown.intensity=(3.4+.73*pulse+p)*(1-this.buried);
+    this.crown.color.setHex(s.light>0?0x62b8ff:s.light<0?0xff5a26:0xffbe67);
     const fall=this.fall;
-    fall.visible=s.pressure<.29||this.buried>0;
+    const shed=s.legs?0:Math.max(0,-this.sign);
+    fall.visible=shed>.05||this.buried>0;
     if(fall.visible){
       const q=this.q;
       for(let i=0;i<fall.count;i++){
         const u=mod(i*.732+t*(.67+.16*(i%3)),1);
-        const k=(.022+.064*mod(i*.39,1))*Math.max(danger,this.buried*3);
+        const k=(.022+.064*mod(i*.39,1))*Math.max(shed*1.25,this.buried*3);
         q.position.set(-6.9+mod(i*.312,1)*10.82,2.74-u*u*5.31,2.34+.307*Math.cos(i));
         q.rotation.set(i+4*t,i*3-u*8,0);q.scale.set(1.56*k,k,k);q.updateMatrix();fall.setMatrixAt(i,q.matrix);
       }
@@ -305,11 +305,20 @@ export class Body{
         x=-5.294-u*.43;y=-.94-u*u*1.94;z=1.88+.25*Math.cos(i);k*=s.vent?1:.42;
       }else{
         const w=mod(i*.736+this.ph*.75,1);
-        x=3.28+w*.72;y=1.81-w*w*4.54;z=-1.35+Math.sin(i)*.62-w*.6;k*=s.jam?0:.94*v;
+        x=3.28+w*.72;y=1.81-w*w*4.54;z=-1.35+Math.sin(i)*.62-w*.6;k*=stop||s.park?0:.94*v*(s.light>0?.25:1);
         if(this.exit>0){x+=this.exit*1.47;y-=this.exit*.42;k*=1.88-1.83*this.exit;}
       }
       q.position.set(x,y,z);q.rotation.set(a,a*1.8,0);q.scale.set(1.34*k,k,.89*k);q.updateMatrix();chips.setMatrixAt(i,q.matrix);
     }
-    chips.instanceMatrix.needsUpdate=true;this.seams.step(dt);
+    chips.instanceMatrix.needsUpdate=true;this.seams.step(dt);this.props.frame(game,dt);
+  }
+  // 土压偏了，地面自己会说：偏高脚下冒泥、地面抖，偏低头顶掉土、刀盘空转。sign 是正高负低，0 到 1
+  show(game,dt){
+    const s=game.sim,d=s.legs||s.hush?0:s.real-.5,k=clamp((Math.abs(d)-.12)/.13)*Math.sign(d);
+    this.sign=damp(this.sign,k,7,dt);
+    if(this.sign<.15||Math.random()>dt*26*this.sign)return;
+    const q=this.jet||=V(),up=this.up||=V(.1,1.5,.25);
+    q.set(-4.4+Math.random()*8.2,-1.95,2.3+Math.random()*.3);
+    game.fx.oil(q,3,up,2.1);game.fx.smoke(q,1,.15,{vy:1.5,life:.8,s1:.7,a:.42});
   }
 }

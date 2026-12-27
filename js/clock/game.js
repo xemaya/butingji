@@ -2,8 +2,9 @@
 import { V, TAU, clamp, lerp, sm } from '../kit.js';
 import { S as A } from './audio.js';
 import { L } from './layout.js';
-import { Sim, START, WARN } from './sim.js';
-import { JOBS, mission } from './mission.js';
+import { Sim, WARN } from './sim.js';
+import { trips, mission } from './mission.js';
+import { episode } from '../episode.js';
 import { grip, flat, size, close, PUMP } from './bite.js';
 import { XR, PU } from './tools.js';
 import { wire, fits, begin, offer, takePart, givePart, shots, far, lit } from '../chain.js';
@@ -32,6 +33,10 @@ export const G = {
   cd: 1,
   get tool() {
     return this.hud.tool;
+  },
+  get aligning() {
+    const g=this.sim.nav.gate;
+    return !!g && g.kind!=='fleet' && !g.open && !grip.t;
   },
   get scan() {
     return this.faults.find(f => f.blind && !f.done);
@@ -140,12 +145,17 @@ export const G = {
   },
   start(hard) {
     this.clean();
+    const part = episode('clock');
     this.hud.start(hard);
     Object.assign(this, {
       state: 'play',
       hard: !!hard,
       paused: false,
-      sim: new Sim(hard, Math.floor(Math.random() * 0x100000000)),
+      episode: part,
+      epilogue: trips[part].ending,
+      objective: trips[part].aim,
+      instruction: '',
+      sim: new Sim(hard, Math.floor(Math.random() * 0x100000000), part),
       assigned: 0,
       progress: 0,
       faults: [],
@@ -153,6 +163,7 @@ export const G = {
       combo: 0,
       maxC: 0,
       score: 0,
+      res: null,
       tally: [0, 0, 0, 0, 0],
       qs: [],
       end: 0,
@@ -205,7 +216,7 @@ export const G = {
     this.go(1.05);
   },
   add(f) {
-    this.assigned++;
+    if (!f.fallout) this.assigned++;
     this.faults.push(f);
     f.born?.();
     if (f.blind) {
@@ -219,9 +230,10 @@ export const G = {
     const s = this.sim,
       weight = this.qs.reduce((n, a) => n + a[1], 0) || 1;
     const quality = this.qs.reduce((n, [q, w]) => n + [0, 0.35, 0.65, 0.88, 1][q] * w, 0) / weight;
-    const safety = clamp(s.low / (this.hard ? 110 : 176)),
-      tempo = clamp((252 - this.time) / 67);
-    const control = clamp(1 - 0.11 * s.scuffs - 0.054 * s.misses);
+    const safety = clamp(s.low / (s.capacity * (this.hard ? .21 : .33))),
+      pace = trips[this.episode].pace,
+      tempo = clamp((pace - this.time) / (pace * .26));
+    const control = clamp(1 - .11 * s.scuffs - .054 * s.misses - .16 * s.nav.stats.spills);
     const v = 0.63 * quality + 0.14 * safety + 0.1 * tempo + 0.13 * control;
     const cuts = [0.94, 0.801, 0.638];
     this.score += Math.round(this.sim.v) * 5;
@@ -235,7 +247,7 @@ export const G = {
         0.63,
         cuts,
         '最近离礁 ' + Math.round(this.sim.low) + ' 米',
-        s.misses ? '等摆轮回到刻度' : s.scuffs ? '跟着箭头转向' : '换工具再快一点'
+        s.nav.stats.spills ? '先抽干积水，保住右轴' : s.misses ? '等圈合拢再敲' : s.scuffs ? '跟着箭头转向' : '换工具再快一点'
       ),
       time: this.time,
       maxC: this.maxC,
@@ -334,7 +346,8 @@ export const G = {
     if (this.silent || Math.floor(from * 2) === n) return;
     const high = !(n % 2),
       echo = this.scan?.key === 'Ring' && !high;
-    A.tick(high, this.sim.err, echo);
+    // 灯塔的第三拍故意留空。灯光、声音和可命中的拍点同源。
+    if (!this.sim.nav.light || (high && (n / 2) % 3 !== 2)) A.tick(high, this.sim.err, echo);
     if (
       this.steer &&
       this.sim.err >= WARN &&
@@ -348,20 +361,22 @@ export const G = {
       this.yell('看舵上的箭头！', 'panic');
     }
   },
-  reveal() {
+  reveal(seal = false) {
     this.hud.clearHelm();
-    const o = this.body.award;
-    this.silent = true;
+    const o = seal ? this.body.receipt : this.body.award;
+    const from = seal ? this.body.seal.getWorldPosition(V()) : this.body.Ring.getWorldPosition(V());
+    this.objective = seal ? '核对铅封' : '拆下铜箍';
+    this.silent = !seal;
     this.lastTurn = this.turn;
     this.hud.pops = [];
     A.quiet();
     A.clearWater();
-    this.rv = { from: this.body.Ring.position.clone(), t: 0 };
+    this.rv = { from, seal, o, t: 0 };
     o.visible = true;
   },
   revealFrame(dt) {
     const r = this.rv,
-      o = this.body.award;
+      o = r.o;
     r.t += dt;
     const a = sm(0, 0.93, r.t),
       z = r.end ? sm(r.end, r.end + 0.45, r.t) : 0;
@@ -373,12 +388,14 @@ export const G = {
     o.scale.setScalar(lerp(1, (2 * d * TN * 0.29) / 0.153, a));
     if (r.t > 1.2 && !r.said) {
       r.said = true;
-      if (this.ui.told.ring) {
+      const memory = r.seal ? 'pilotSeal' : 'pilotRing';
+      if (this.ui.told[memory]) {
         r.end = r.t;
         return;
       }
-      this.ui.tell('ring');
-      this.hud.call([{ who: 'mate', text: '渡鸦。第七只，刻着 E。', mood: 'alert' }], () => {
+      this.ui.tell(memory);
+      const text = r.seal ? '鸦印，17 号。正是废港的泊位！' : '又是 17 号。渡鸦用这道箍卡住了钟！';
+      this.hud.call([{ who: 'partner', text, mood: 'alert' }], () => {
         r.end = r.t;
       });
     }
@@ -433,11 +450,19 @@ export const G = {
     }
     for (const f of this.faults) f.upd(shots.lag(f, gd));
     this.faults = this.faults.filter(f => !f.dead);
-    const unfinished = this.faults.reduce((n, f) => n + (f.done ? 0 : 1 - (f.st + f.p) / f.steps.length), 0);
-    this.progress = Math.max(this.progress, clamp((this.assigned - unfinished) / JOBS));
+    // 额外盐蚀只增加维修量，不能反向减少已完成的主任务。
+    const unfinished = this.faults.reduce((n, f) => n + (f.done || f.fallout ? 0 : 1 - (f.st + f.p) / f.steps.length), 0);
+    const share = this.episode === 4 ? .84 : 1;
+    const done = share * (this.assigned - unfinished) / trips[this.episode].jobs + (1 - share) * s.nav.escorted;
+    this.progress = Math.max(this.progress, Math.min(.999, done));
     const t = this.turn,
       scuffs = s.scuffs;
     s.step(gd, this.faults, this.finale ? 1.13 : 1, stilled);
+    const gate = s.nav.gate;
+    if (gate && !s.nav.fleet) {
+      const pull = gate.kind === 'line' ? '拉开挂钩' : '取下铅封';
+      this.objective = gate.open ? pull : '驶入标门';
+    }
     shots.step(gd);
     this.turn = s.turn;
     this.beat(t);
@@ -456,7 +481,7 @@ export const G = {
       h.buzz([35, 38, 35]);
       this.yell('擦礁了！回到虚线。', 'panic');
     }
-    if (!this.closeCall && s.v < START * 0.23) {
+    if (!this.closeCall && s.v < s.capacity * 0.23) {
       this.closeCall = true;
       A.rocks();
       this.yell('礁在船头，快！', 'panic');
@@ -535,7 +560,7 @@ export const G = {
   },
   host: {
     live: () => G.state === 'play' && !G.paused && !G.hud.calling && !G.rv,
-    ready: () => G.ct >= 0.76 && !G.leave && !G.hud.les && !G.hud.calling && !G.rv && !G.sim.lesson,
+    ready: () => G.ct >= 0.76 && !G.leave && !G.hud.les && !G.hud.calling && !G.rv && !G.sim.lesson && !G.aligning,
     need: f => f.need(),
     near: f => G.cur === f,
     close: f => G.aim(f),

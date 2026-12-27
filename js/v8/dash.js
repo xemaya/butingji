@@ -65,11 +65,26 @@ export function dashboard(g,G) {
   }
   // 同一位置的两点分道排列，不能为了看得见后车故意把它挪后。
   const close=Math.abs(s.d - Math.round(s.d/LAP)*LAP)<220;
+  if (s.sprint) {
+    const [x,y]=trackPosition(s.other);g.strokeStyle='#ff673c';g.lineWidth=1.2;
+    g.beginPath();g.arc(x,y-(close?3.5:0),6.5+1.5*Math.cos(s.t*7),0,Math.PI*2);g.stroke();
+  }
   dot(s.other,red,close?-3.5:0);
   dot(s.distance,white,close?3.5:0);
-  const ignition=s.race.id===1 && !water;
-  const meter=oil?'油压':water?'液位':'水温', pct=oil?s.oil:water?s.coolant:s.T;
-  const risk=oil?pct<.45:water?pct<.66:pct>.8;
+  const arc = s.arc>.16;
+  const tight = s.loaded && s.strain>.48 && !G.damage?.once.has('strain');
+  const pressure=G.cur?.constructor.name==='Core' && !G.cur.st && [2,5].includes(s.race.id);
+  const seal=G.damage?.seal>0 && !G.damage.once.has('burst');
+  const hot = s.coolingLoad > .60 && !s.stopped;
+  const unusual=arc||tight||pressure||seal||hot;
+  if (s.t-G.cleanExit<1.05 && !s.stopped) {
+    const [cx,cy]=trackPosition(s.distance);
+    g.strokeStyle=mint;g.lineWidth=1.8;g.beginPath();g.arc(cx,cy,7+(s.t-G.cleanExit)*3,0,Math.PI*2);g.stroke();
+  }
+  const ignition=s.race.id===1 && !water && !unusual;
+  const meter=hot?'积热':seal?'爆管':pressure?'水压':arc?'串火':tight?'张力':oil?'油压':water?'液位':'水温';
+  const pct=hot?Math.min(1,s.coolingLoad):seal?Math.min(1,G.damage.seal/4.2):pressure?(s.waterJet?1:.24):arc?s.arc:tight?s.strain:oil?s.oil:water?s.coolant:s.T;
+  const risk=unusual?pct>.63:oil?pct<.45:water?pct<.66:pct>.8;
   const col=risk?red:oil?amber:mint;
   if (ignition) {
     const firing=L.order[Math.floor(G.m.cyc*8)%8];
@@ -85,13 +100,16 @@ export function dashboard(g,G) {
   }
   g.fillStyle='#394443'; g.fillRect(5,52,116,1);
   if (s.stopped) {
-    text('停站 '+s.pitTime.toFixed(1)+'s',6,69,12,amber);
-    text(s.rivalWait?'对手 '+Math.ceil(s.rivalWait)+'s':'对手出站',120,69,10,red,'right');
+    text('牵引 '+Math.round(s.speed*3.6),6,69,12,amber);
+    text('渡鸦 '+Math.round(s.rivalSpeed*3.6),120,69,11,red,'right');
   } else {
-    text(Math.round(s.speed*3.6),6,71,17);
-    text('km/h',40,70,10,'#a7b5ae');
-    if (ignition) text((8-(G.deadset?.size||0))+' / 8 缸',120,70,11,G.deadset?.size?red:mint,'right');
-    else text(meter+' '+Math.round(pct*100),120,70,11,col,'right');
+    // 与赛道上的白车、红车同色，减速时可以直接比较还快多少。
+    text('我',4,70,10,white);
+    text(Math.round(s.speed*3.6),39,71,13,white,'right');
+    text('鸦',44,70,10,red);
+    text(Math.round(s.rivalSpeed*3.6),79,71,13,red,'right');
+    if (ignition) text((8-(G.deadset?.size||0))+'/8 缸',122,70,11,G.deadset?.size?red:mint,'right');
+    else text(meter+Math.round(pct*100),123,70,10,col,'right');
   }
   g.restore();
 }
@@ -101,24 +119,44 @@ export function objectiveFor(G) {
   const label=s.stopped ? G.service : G.pitChoice ? '可进站' :
     s.race.pit&&!s.serviced ? (s.callPit?'准备进站':'等进站') :
     s.remaining<600 ? '终点 '+Math.ceil(s.remaining)+'m' : '第 '+G.mile+' / '+s.race.laps+' 圈';
-  return {objective:label, progress:s.progress, measure:s.d < -.5?'落后':s.d>.5?'领先':'并排'};
+  const rateLabel=Math.round(s.speed*3.6)===Math.round(s.rivalSpeed*3.6)?'同速':s.vs>0?(s.d<-.5?'追近':'拉开'):(s.d>.5?'被追近':'被甩开');
+  return {objective:label, progress:s.progress, measure:s.d < -.5?'落后':s.d>.5?'领先':'并排',rateLabel};
 }
 export function instruction(G) {
   const s=G.sim;
   if (G.grid>0) return '';
-  if (s.stopped) return G.service==='点火'?'点左下「点火」出站':G.service==='启动'?'启动中':'';
+  if (s.stopped) return G.service==='点火'?'点左下「点火」脱钩':G.service==='启动'?'启动中':'';
   if (G.pitChoice) return '现在点进站，或下圈自动进站';
   if (s.race.pit && !s.serviced && !s.callPit && s.lap===1) return '下一弯后自动进站';
+  if (s.coolingLoad > .74) {
+    const act = s.hotPart === '排气管' ? '拧紧排气管' : s.hotPart === '皮带' ? '换皮带' : '清理风扇';
+    return (s.coolingLoad >= 1 ? '动力受限，' : '积热过高，') + act;
+  }
+  if(s.arc>.5 && !s.slow)return '电弧快串过去了，先减速';
+  if(s.loaded && s.strain>.76 && !G.damage.once.has('strain'))return '皮带在抖，点减速卸力';
   if (s.oilTurn) return s.slow ? '稳住油压，出弯再加速' : '左弯将至，减速护住油压';
   if (s.remaining<215) return s.d<0 ? '冲刺，抢到他前面！' : '冲刺，守到终点！';
+  if(s.t-G.cleanExit<.95)return '出弯加速！';
+  if(s.exitSoon && s.slow && s.T<.66)return '要出弯了，点加速';
+  if(s.t-G.outOfBend<2.5 && s.slow && s.T<.66)return '直道到了，点加速';
+  if(!s.exitSoon && s.next<.8 && s.T>.56 && !s.slow)return '弯道亮黄，点减速';
   if (s.T>.8 && !s.slow) return '水温高，点减速';
-  if (s.slow && s.T<.46) return '温度下来了，点加速';
+  if (s.slow && (s.next>.8 && s.T<.66 || s.T<.37)) return '温度下来了，点加速';
   if (s.oilRisk && G.doses && !s.still) return '机油少，往注油口推一针可补满';
   return '';
 }
 export function lights(g,G) {
   const s=G.sim;
   if (G.hud.calling || G.hud.les || G.paused || G.over) return;
+  if(G.view==='all' && !G.cur && s.arc>.12){
+    const live=G.open_().find(f=>f.cyl && !f.st);
+    if (live) {
+      const target=G.scr(live.a());
+      g.save(); g.beginPath();
+      g.arc(target.x,target.y,28,-Math.PI/2,(2*s.arc-.5)*Math.PI);
+      g.strokeStyle=s.arc>.65?'#ff5c31':'#ffd362'; g.lineWidth=4;g.stroke();g.restore();
+    }
+  }
   const grid=G.grid>0 || s.t<.63;
   g.save();
   if (grid) {

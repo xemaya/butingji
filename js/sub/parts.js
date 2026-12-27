@@ -45,16 +45,17 @@ const WALL = `vec2 p=vP.xy,d=p-uP.xy;float r=length(d);vec3 c=vec3(.050,.082,.09
 const FOAM = `vec2 p=vP.xy;float bx=min(min(abs(p.x+3.03),abs(p.x+1.65)),abs(p.x+.26));vec3 c=vec3(.105,.098,.078)*(.7+.6*fb(p*11.))+vec3(.035)*step(.62,vn(p*46.));float rb=max(smoothstep(.014,.008,abs(fract(p.x*4.6)-.5)/4.6),smoothstep(.012,.007,abs(fract((p.y-2.3)*5.2+.5)-.5)/5.2));c+=rb*vec3(.085,.088,.080);c=mix(c,vec3(.012,.018,.020),smoothstep(.022,.012,bx));
  bool wet=abs(p.x-uP.x)<.80&&(uP.x<-3.03?p.x<-3.03:uP.x<-1.65?p.x>-3.03&&p.x<-1.65:uP.x<-.26?p.x>-1.65&&p.x<-.26:p.x>-.26);if(wet&&uW2>.01){float x=p.x-uP.x,h=2.30-.24+.25*uW2+x*uR+(sin(uT*2.1)*.050*sin(x*2.4+1.57)+sin(x*13.+uT*4.3)*.010+sin(x*29.-uT*6.)*.005);float dy=h-p.y;float in_=smoothstep(-.003,.003,dy);vec3 w=vec3(.020,.150,.190)*(1.+.8*caus(p*1.6))*exp(-max(dy,0.)*1.6);c=mix(c,c*.35+w,in_);c+=vec3(.55,.95,1.)*smoothstep(.012,.002,abs(dy))*.8;}
  vec2 e=p-uP.xy;float s=smoothstep(.013,.008,abs(e.y+.09))*step(-.13,e.x)*step(e.x,-.13+.26*uCt);c=mix(c,vec3(.0),s);c+=vec3(1.6,.5,.08)*s*step(uCt,.995)*smoothstep(.05,.0,abs(e.x+.13-.26*uCt));oC=vec4(c,1.);`;
-// 四只阀芯：老周每两秒推一次，三只走到底，一只停在半路，后面多一圈影子
+// 四只阀芯：老周每两秒推一次，三只走到底，一只停在半路，底下顶着一颗球
 const CORE = `vec2 p=vP.xy-uP.xy;vec3 c=vec3(.040,.060,.066)*(.8+.4*fb(vP.xy*13.));for(int i=0;i<4;i++){float x=p.x-(-.33+.22*float(i)),y=p.y;float w=abs(x);if(w>.10)continue;bool bad=float(i)==uI;float bore=smoothstep(.070,.066,w)*smoothstep(.235,.230,abs(y));c=mix(c,vec3(.070,.105,.115)*(1.-.5*w/.07),bore);c+=vec3(.16,.22,.23)*smoothstep(.006,.002,abs(w-.070))*step(abs(y),.235);
   float e=.135-(bad?.085:.285)*uB;float on=step(e,y)*step(y,.235);float seg=fract((y-e)*8.6);float rw=mix(.042,.062,step(.32,seg));float in_=smoothstep(rw,rw-.004,w)*on;vec3 m=vec3(.62,.72,.74)*(.35+.65*sqrt(max(0.,1.-w*w/(rw*rw))));c=mix(c,m,in_);
   c+=vec3(.10,.15,.16)*smoothstep(.006,.0,abs(fract((y+uT*.0)*14.)-.5)*.07)*smoothstep(.052,.040,w)*(1.-in_)*step(abs(y),.225)*.6;
-  if(bad&&uB2>0.){float q=length(vec2(x,(y+.005)*2.6));float a=smoothstep(.062,.056,q)*smoothstep(.024,.032,q);c=mix(c,vec3(.95,.50,.26)*(.55+.45*smoothstep(.0,.05,x+y*2.)),a);}}oC=vec4(c,1.);`;
+  if(bad&&uB2>0.){float q=length(vec2(x,y+.008));c=mix(c,vec3(.86,.97,1.05)*(.40+.75*sqrt(max(0.,1.-q*q/.00336))),smoothstep(.058,.054,q));}}oC=vec4(c,1.);`;
 
 export class Parts {
   constructor(boat, env) {
     const R = this.root = new THREE.Group(), add = o => { R.add(o); return o; }; this.boat = boat; this.R = .056; boat.root.add(R);
-    this.ring = add(makeRing('A', this.R)); this.rm = this.ring.children[0].material; this.rm.envMap = env; this.rm.emissive.set(0x000000); this.ring.traverse(o => { o.frustumCulled = false; });
+    const bm = this.rm = new THREE.MeshStandardMaterial({ color: 0xb8c2c6, metalness: 1, roughness: .16, envMap: env, envMapIntensity: 2.4 }), seam = new THREE.MeshStandardMaterial({ color: 0x3a4246, metalness: 1, roughness: .5, envMap: env }); // 塞在主阀里的钢球，腰上一道磨痕，看得出在滚
+    this.ball = add(grp(mesh(new THREE.SphereGeometry(this.R, 32, 22), bm), mesh(new THREE.TorusGeometry(this.R * .992, this.R * .035, 5, 36), seam))); this.ball.traverse(o => { o.frustumCulled = false; });
     // 接线盒里的水
     this.bw = v1(); this.box = add(quad(.98, .30, skin('float h=uW1*.72+sin(vP.x*17.+uT*1.7)*.022+sin(vP.x*41.-uT*2.3)*.010,y=vU.y-h;if(y>0.)discard;vec3 e=lit(vP,vec3(0.,.4,.9),0);vec3 c=vec3(.020,.026,.024)*(1.+e)+e*vec3(.30,.34,.32)*smoothstep(-.10,-.0,y)*(.35+.65*vn(vec2(vP.x*22.+uT,3.)));oC=vec4(c,.90);', { uW1: this.bw }, { transparent: true }))); this.box.position.set(C[ELEC][0] + .06, C[ELEC][1] + .15, -.36);
     // 尼龙绳：四截，敲一下碎一截，最后一团让抓钳夹走
@@ -69,10 +70,9 @@ export class Parts {
     const W = L.wall, cw = [C[GAS][0] + (W.x[0] + W.x[1]) / 2, C[GAS][1] + (W.y[0] + W.y[1]) / 2, W.z - .01], xr = (w, h, p, code, u) => { const m = skin(code, u, {}); m.fragmentShader = m.fragmentShader; const o = add(quad(w, h, inner(m))); o.position.set(...p); return o; };
     this.wu = { uP: { value: V() }, uQ: v1(1), uG: v1() }; this.fu = { uP: { value: V() }, uW2: v1(1), uR: v1(), uCt: v1() }; this.cu = { uP: { value: V(L.core.c[0], L.core.c[1] + L.spools.y, 0) }, uI: v1(), uB: v1(), uB2: v1(1) };
     this.view = { wall: [xr(2.0, 1.7, cw, WALL, this.wu)], foam: [xr(6.6, 1.3, [-1.65, 2.30, .02], FOAM, this.fu)], core: [xr(1.3, .9, [L.core.c[0], L.core.c[1] + L.spools.y, L.spools.z], CORE, this.cu)] }; this.back = add(plate(9, 7)); this.back.position.set(-1.6, .6, -.62); this.show(null);
-    // 机械臂夹着的铁盒
-    const im = new THREE.MeshStandardMaterial({ color: 0x3f4a44, metalness: .55, roughness: .55, envMapIntensity: .8 }), br = new THREE.MeshStandardMaterial({ color: 0xa8843c, metalness: .9, roughness: .4 }), bx = new THREE.BoxGeometry(.36, .24, .22), lid = new THREE.BoxGeometry(.38, .05, .24), k = grp(new THREE.Mesh(bx, im), new THREE.Mesh(lid, im)); k.children[1].position.y = .12; for (const x of [-.10, .10]) { const o = new THREE.Mesh(new THREE.BoxGeometry(.045, .09, .02), br); o.position.set(x, .10, .125); k.add(o); } k.position.set(1.36, -.84, -.02); k.rotation.set(.12, -.25, -.28); boat.n.arm1.add(k); this.reset();
+    this.reset();
   }
-  reset() { this.ring.visible = false; this.ring.scale.setScalar(1); this.beatN = -1; this.show(null); }
+  reset() { this.ball.visible = false; this.ball.scale.setScalar(1); this.beatN = -1; this.show(null); }
   show(kind) { for (const k in this.view) for (const o of this.view[k]) o.visible = k === kind; this.back.visible = !!kind; }
   // 递过来的新零件，只给图标用
   icons() {
@@ -86,9 +86,9 @@ export class Parts {
     const w = b.wall; this.pan.visible = !!w && !!w.on && w.off < 1; if (w) { this.wu.uP.value.copy(w.p); this.wu.uQ.value = w.q; this.wu.uG.value = w.glue; this.ct.value = w.cut; this.pan.position.set(w.p.x, w.p.y - w.off * w.off * .5, w.p.z + .03 + w.off * .10); this.pan.rotation.set(w.off * .8, 0, w.off * .5); }
     const f = b.foam; if (f) { this.fu.uP.value.copy(f.p); this.fu.uW2.value = f.lv; this.fu.uCt.value = f.cut; this.fu.uR.value = -Math.tan(G.list); if (f.cut >= 1 && f.lv > .04 && !st) for (let i = 0; i < 2; i++) if (Math.random() < gd * 60 * f.lv) G.fx.add({ ty: 3, x: f.p.x + rnd(-.12, .12), y: f.p.y - .10, z: .10, vx: rnd(-.1, .1), vy: rnd(-.3, 0), vz: rnd(.1, .3), g: 3, s0: rnd(.010, .022), s1: .010, life: rnd(.5, .9), c: [.5, .8, .9], a: .9 }); }
     const c = b.core; if (c) { const u = this.t % 2, k = u < .16 ? u / .16 : u < .75 ? 1 : Math.max(0, 1 - (u - .75) / .6), n = Math.floor(this.t / 2); c.beat = k; this.cu.uB.value = k; this.cu.uI.value = c.i; if (n !== this.beatN) { this.beatN = n; if (c.stuck && !G.e.black && G.state === 'play' && !G.over) A.knock && A.knock(G.view === 'core' ? 1 : .4); } if (c.stuck && !G.rv) this.lodge(c, m); }
-    if (G.rv) this.rime(clamp(1 - (G.rv.t - .3) / 1.1)); /* 飞到镜头前，霜退掉，露出铜色 */ else if (!c) this.ring.visible = false;
+    if (G.rv) this.rime(clamp(1 - (G.rv.t - .3) / 1.1)); /* 飞到镜头前，霜退掉，露出钢色 */ else if (!c) this.ball.visible = false;
   }
-  lodge(c, m) { // 铜圈胀在阀孔里：斜着露出半圈；夹住以后转过来正对着人
-    const n = this.ring, z = L.spools.z; n.visible = m.open > .05; const p = V(L.core.c[0] + L.spools.x[c.i], L.core.c[1] + L.spools.y, z - .035); c.tu = damp(c.tu || 0, c.at ? 1 : 0, 8, 1 / 60); if (c.at) n.position.copy(c.at); else n.position.copy(p); n.rotation.set(lerp(-.85, -.1, c.tu), 0, lerp(.25, 0, c.tu)); n.scale.setScalar(1.16 - .12 * c.frost); this.rime(c.frost); }
-  rime(f) { this.rm.emissive.setRGB(.10 * f, .17 * f, .22 * f); this.rm.color.setRGB(lerp(.62, .75, f), lerp(.42, 1, f), lerp(.33, 1.1, f)); }
+  lodge(c, m) { // 钢球胀在阀孔里，露出半个；冻缩了，边上空出一圈缝。夹住往外拽，它在钳口里打滚
+    const n = this.ball, z = L.spools.z; n.visible = m.open > .05; if (c.at) { n.position.copy(c.at); n.rotation.x += .16; n.rotation.y += .07; } else { n.position.set(L.core.c[0] + L.spools.x[c.i] + (c.frost > .5 ? Math.sin(this.t * 31) * .0016 : 0), L.core.c[1] + L.spools.y, z - .012); n.rotation.set(.5, .35, .3); } n.scale.setScalar(1.24 - .30 * c.frost); this.rime(c.frost); }
+  rime(f) { this.rm.emissive.setRGB(.12 * f, .19 * f, .24 * f); this.rm.color.setRGB(lerp(.60, .80, f), lerp(.66, 1, f), lerp(.70, 1.1, f)); this.rm.roughness = lerp(.16, .62, f); }
 }

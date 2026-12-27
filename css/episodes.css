@@ -1,0 +1,76 @@
+/* 七章的机务工单。左列四行有固定命中区，背景保留机器页的实时镜头。 */
+.episodes{
+  --paper:#f6eedc;--patina:#15211f;--gold:#ffd284;
+  --xs:calc(var(--sl) + clamp(12px,2.55vw,40px));
+  --xe:calc(var(--sr) + clamp(12px,2.6vw,45px));
+  --ys:calc(var(--st) + clamp(8px,4vh,50px));
+  --ye:calc(var(--sb) + clamp(10px,5vh,48px));
+  --fs:clamp(14px,min(4.4vh,2.45vw),27px);
+  --column:clamp(250px,42vw,680px);
+  position:fixed;inset:0;z-index:25;isolation:isolate;overflow:hidden;user-select:none;
+  font:700 var(--fs)/1.28 "PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--paper);touch-action:manipulation;outline:0;
+  background:linear-gradient(98deg,#091413f7 0%,#091413d6 40%,#09141327 53%,transparent 90%);
+  -webkit-tap-highlight-color:transparent;
+}
+.episodes::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(0deg,#060e0deb 4%,#081111dc 17%,#0811118a 32%,transparent 58%,#05100f20 75%,#061210cd 100%)}
+.episodes *{box-sizing:border-box;margin:0}
+.episodes button{font:inherit;cursor:pointer;appearance:none;-webkit-appearance:none;touch-action:manipulation;color:inherit;border:0;padding:0;background:none}
+.episodes button:focus-visible{outline:3px solid var(--gold);outline-offset:-3px}
+.episodes button:active{filter:brightness(.85)}
+.ep-ticket{position:absolute;left:var(--xs);top:var(--ys);bottom:var(--ye);width:var(--column);
+   max-height:640px;margin:auto 0;display:flex;flex-direction:column;
+   background:linear-gradient(125deg,#1b2b29fa,#0e1717f8);border:1px solid #a7af994d;
+   box-shadow:0 8px 26px #0008,inset 0 1px #ffffff22;clip-path:polygon(0 0,100% 0,100% 92%,94% 100%,0 100%)}
+.ep-heading{height:21%;display:flex;align-items:center;gap:.8em;position:relative;padding:0 1.05em 0 .82em;border-bottom:3px solid var(--unit-color)}
+.ep-heading::after{content:"";position:absolute;height:6px;width:23%;right:0;bottom:-2px;opacity:.6;background:repeating-linear-gradient(-62deg,var(--unit-color) 0 6px,transparent 6px 10px)}
+.ep-chapter{font:italic 900 2em/.9 B612,"Arial Black",sans-serif;letter-spacing:-.07em;color:var(--unit-color)}
+.ep-heading h1{font-weight:900;letter-spacing:.025em;font-size:1.35em;white-space:nowrap}
+.ep-heading small{margin-left:auto;font-size:.84em;font-weight:700;color:#d1d6c8}
+.ep-rows{display:grid;grid-template-rows:repeat(4,1fr);min-height:0;flex:1}
+.episodes .ep-row{display:flex;align-items:center;border-top:1px solid #0008;box-shadow:inset 0 1px #d9efe122;
+   padding:0 1.4em 0 1.1em;gap:1em;position:relative;text-align:left;white-space:nowrap}
+.ep-row i{font:700 1em/1 B612,Arial,sans-serif;color:#a3b5ae}
+.ep-row strong{font-size:1.14em;letter-spacing:.04em}
+.ep-row em{margin-left:auto;color:var(--gold);font:italic 900 1.45em/1 B612,Arial,sans-serif}
+.episodes .ep-row[aria-pressed=true]{background:linear-gradient(110deg,#ffffed,#e8ddbf);color:#111b1a;box-shadow:inset .42em 0 var(--unit-color)}
+.ep-row[aria-pressed=true] i,.ep-row[aria-pressed=true] em{color:#864522}
+.ep-row[aria-pressed=true] em:empty::after{content:"›";font:900 1.4em/.8 Arial;color:#18211f}
+.ep-hero{position:absolute;left:calc(var(--xs) + var(--column) + 3.1vw);top:var(--ys);display:flex;align-items:center;gap:.65em;
+   text-shadow:0 1px 5px black;padding-right:.75em;background:linear-gradient(90deg,#06121090,#061210ad 73%,transparent)}
+.ep-hero img{width:max(42px,2.96em);height:max(42px,2.96em);border-radius:50%;border:2px solid var(--unit-color);background:#132826;display:block}
+.ep-radio{display:flex;gap:.12em;flex-direction:column}
+.ep-radio span{font-size:.78em;color:#e6e3d0}
+.ep-radio strong{font-size:1.06em}
+.episodes .ep-back{position:absolute;top:var(--ys);right:var(--xe);min-height:max(42px,2.63em);color:#f2ead3;border:1px solid #d3d5bd70;border-radius:4px;background:#07100ece;padding:0 .9em}
+.ep-back::before{content:"‹";font:800 1.25em/1 Arial;margin-right:.28em}
+.ep-brief{position:absolute;left:calc(var(--xs) + var(--column) + 3.1vw);right:var(--xe);bottom:var(--ye);
+   display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto auto;align-items:end;gap:.37em 1em;text-shadow:0 1px 6px #000}
+.ep-brief p{font-size:1.01em;line-height:1.43;grid-column:1/-1;text-wrap:pretty}
+.ep-goal{grid-column:1/-1;color:var(--gold);font-size:1.07em;font-weight:900;line-height:1.3}
+.ep-wins{grid-column:1;grid-row:3;align-self:center;color:#c0d3cc;font-size:.90em;font-weight:600}
+.episodes .ep-play{grid-column:2;grid-row:3;background:#fc6b41;color:#151d1a;font-weight:900;font-size:1.21em;min-height:max(44px,2.65em);border-radius:4px;min-width:7.3em;box-shadow:inset 0 2px #ffded451,0 2px #772309}
+.ep-play::after{content:"➜";display:inline-block;margin-left:1.12em}
+@media(max-height:320px){.episodes{--ys:calc(var(--st) + 6px);--ye:calc(var(--sb) + 8px);--fs:14px}
+  .ep-brief{gap:.22em .65em}.ep-brief p{font-size:.94em}.ep-goal{font-size:1em}
+  .ep-heading{height:19%}.episodes .ep-play{min-height:42px;font-size:1.16em}}
+@media(max-width:695px){.episodes{--column:39vw;--xs:calc(var(--sl) + 11px);--xe:calc(var(--sr) + 11px);--fs:14px}
+  .ep-heading{gap:.55em}.ep-heading h1{font-size:1.2em}.ep-row strong{font-size:1.04em}
+  .episodes .ep-play{min-width:5.8em}.ep-brief{column-gap:.35em}.ep-wins{font-size:.86em}}
+@media(prefers-reduced-motion:no-preference){.ep-ticket{animation:ep-slide .22s ease-out both}.ep-brief{animation:ep-enter .23s ease-out both}}
+@keyframes ep-slide{from{opacity:0;transform:translateX(-1.4em)}}@keyframes ep-enter{from{opacity:0;transform:translateY(.6em)}}
+.h-page .h-choose {min-width:64px}
+.h-page:has(.h-choose) .h-row {gap:8px}
+.h-page:has(.h-choose) .h-row button{padding:0 18px}
+.h-page:has(.h-choose) .run-msg{max-width:min(83vw,630px);text-wrap:balance}
+@media(max-height:340px){.h-page:has(.h-choose) .run-msg{font-size:13px}.h-page:has(.h-choose) .h-row button{padding:0 14px}}
+
+/* 山谷邮路结尾还要按停机。到达村口才需要抓钳。 */
+.post-flight :is(.h-num,.h-mini,.h-gas,.h-cards,.h-tip,.h-say,.h-mate,.h-part),
+.post-flight:not(.post-parcel) .h-rail,
+.post-flight.post-parcel .h-pal,.post-flight.post-proof .h-pal{visibility:hidden!important;pointer-events:none!important}
+.post-flight .h-pal.post-ready b{color:#082e23;background:#9affe0;box-shadow:0 0 18px #64ffc3}
+
+.hud.post-flight::before{background:none}
+.post-flight .h-pal.idle:not(.once){visibility:hidden!important;pointer-events:none!important}

@@ -3,6 +3,8 @@ import { CHAPTERS, achievements, portrait, relic, pad, clock } from './shift.js'
 import { openPractice, closePractice } from './practice.js';
 import { MACHINES } from './machines.js';
 import { TITLE } from './words.js';
+import {readEpisodes} from './episode.js';
+import {entries,latestEntry,notebook} from './field-notes.js';
 import {recordsFor} from './v8/races.js';
 
 const path = {
@@ -37,10 +39,13 @@ export function makeDesk({app, get, save, rec, storyIndex, current, choose, star
     if (m.id==='v8') {
       const record=recordsFor({get},hard);
       const n=Object.values(record).filter(x=>x.rank).length;
-      if (n===5) return '+'+record[5].delta.toFixed(1)+' 米';
+      if (n===5) return record[5].legacy?'旧赛制通关':'+'+record[5].delta.toFixed(1)+' 米';
       if (n) return n+' / 5 场';
-      if (r) return '旧版通关';
     }
+    const n=Object.keys(readEpisodes({get},m.id,hard)).length;
+    if(n>0 && n<4)return n+' / 4 场';
+    const old=rec(m).legacy?.[hard?'h':'n'];
+    if(!r && old)return '旧版　'+old.rank;
     return r?Number(r.score).toLocaleString():'未完成';
   };
   const read = id => get('shift.'+id,null);
@@ -48,7 +53,7 @@ export function makeDesk({app, get, save, rec, storyIndex, current, choose, star
   const won = row => !!(row.n||row.h);
   let mode='home', sheet='', opener=null, chapter=0;
   const back = text=>b('close',svg('back') + text, 'desk-back');
-  const heading = (a,suffix) => `<header>${back('返回')}<h2>${a}</h2><span>${suffix}</span></header>`;
+  const heading = (a,suffix,extra='') => `<header>${back('返回')}<h2>${a}</h2><span>${suffix}</span>${extra}</header>`;
   scene.innerHTML = `<div class="desk-copy">
     <div class="desk-logo">${logo}</div>
     <div class="desk-keys">${b('start',svg('go')+'<span></span>','desk-play')}${b('grid',svg('grid')+'<span>选关</span><small></small>','desk-grid')}</div>
@@ -70,12 +75,17 @@ export function makeDesk({app, get, save, rec, storyIndex, current, choose, star
     const volumeBtn=ui('[data-action="volume"]');
     volumeBtn.innerHTML=svg(settings.sound()?'sound':'mute'); volumeBtn.setAttribute('aria-label','声音'); volumeBtn.setAttribute('aria-pressed',settings.sound());
     document.documentElement.classList.toggle('quiet',settings.motion());
-    ui('.desk-play span').textContent = won(list[k]) ? '再次挑战' : done || get('shift.attempt','')===m.id ? '继续故事' : '开始游戏';
+    const resume=get('story.resume','')===m.id;
+    ui('.desk-play span').textContent = resume ? get('story.hard',false)?'继续严苛':'继续游戏' :
+      won(list[k]) ? '再次挑战' : done || get('shift.attempt','')===m.id ? '继续游戏' : '开始游戏';
     ui('.desk-grid small').textContent=pad(MACHINES.length);
+    const fresh=latestEntry(get), archive=ui('[data-action=case]');
+    archive.classList.toggle('fresh',!!fresh);
+    archive.setAttribute('aria-label',fresh?'档案，有新手记':'档案');
     ui('.desk-play').setAttribute('aria-description',MACHINES[k].name);
     scene.dataset.current=m.id;
   }
-  function show(what) {
+  function show(what,selected) {
     if (!sheet) opener=document.activeElement;
     sheet=what; panel.hidden=false;
     const R=rows(), completed=R.filter(won).length;
@@ -84,17 +94,30 @@ export function makeDesk({app, get, save, rec, storyIndex, current, choose, star
     if(what==='grid') {
       html=heading('选择关卡',`已完成　${completed} / ${MACHINES.length}`)+
        '<div class="desk-map">'+MACHINES.map((m,i)=>{
-         const r=R[i], active=i===current();
-         return b('pick-'+i,`<img src="${m.still}" alt=""><span class="map-num">${pad(i+1)}</span><span class="map-name">${m.name}</span>${won(r)?`<em>${grade(r.h||r.n)}</em>`:''}`,'desk-card'+(active?' focus':'')); }).join('')+'</div>';
+         const r=R[i], active=i===current(), c=CHAPTERS[m.id], v=m.id==='v8';
+         const count=h=>Object.values(v?recordsFor({get},h):readEpisodes({get},m.id,h)).filter(x=>x.rank).length;
+         const n=Math.max(count(false),count(true));
+         return b('pick-'+i,`<img src="${m.still}" alt=""><span class="map-num">${pad(i+1)}</span><span class="map-name">${m.name}</span><span class="map-person">${c.name}　${n}/${v?5:4}</span>${won(r)?`<em>${grade(r.h||r.n)}</em>`:''}`,'desk-card'+(active?' focus':'')); }).join('')+'</div>';
+    } else if(what==='notes') {
+      const m=MACHINES[chapter], c=CHAPTERS[m.id];
+      const fresh=latestEntry(get);
+      if(selected==null && fresh?.id===m.id){
+        selected=fresh.n-1;
+        save('notes.new',null);
+        sync();
+      }
+      html=heading(c.name+'的手记',c.title)+notebook(get,m.id,selected);
     } else if(what==='case') {
       const m=MACHINES[chapter], c=CHAPTERS[m.id], r=R[chapter], stats=r.stats, last=stats?.last;
-      html=heading('修理档案',`铜圈　${completed} / ${MACHINES.length}`)+
-        '<div class="rings">'+MACHINES.map((x,i)=>b('ring-'+i,won(R[i])?`<img src="${relic(x.id)}" alt="第${i+1}关铜圈">`:`<i>${pad(i+1)}</i>`,chapter===i?'active':'')).join('')+'</div>'+
+      const notes=entries(get,m.id);
+      html=heading('修理档案',`纪念章　${completed} / ${MACHINES.length}`,
+        b('notes',svg('book')+'现场手记 '+notes.filter(x=>x.open).length+'/'+notes.length,'field-open'))+
+        '<div class="rings">'+MACHINES.map((x,i)=>b('ring-'+i,won(R[i])?`<img src="${relic(x.id)}" alt="第${i+1}章纪念章">`:`<i>${pad(i+1)}</i>`,chapter===i?'active':'')).join('')+'</div>'+
         `<article class="case-paper"><img class="case-portrait" src="${portrait(c)}" alt=""><div><small>${c.name}　/　${c.role}</small><h3>${pad(chapter+1)}　${c.title}</h3><p>${won(r)?c.proof:c.hook}</p></div>
         <aside><div>标准　<b>${grade(r.n)}</b><span>${gradeLine(m,r.n,false)}</span></div>
         <div>严苛　<b>${grade(r.h)}</b><span>${gradeLine(m,r.h,true)}</span></div>
         ${b('pick-'+chapter, m.name + svg('arrow'))}</aside></article>
-        <footer>${completed===8?'T A K E　 O V E R　 ·　 八枚铜圈集齐，轮到你接班了。':last?`上次用时 ${clock(last.time)}　　　精准 ${last.perfect} 次　　　换手连修 ${last.links} 次`:'每关结束自动保存成绩和线索。'}</footer>`;
+        <footer>${completed===8?'八章全部完成。选择一枚纪念章，回看这场胜利。':last?`上次用时 ${clock(last.time)}　　　精准 ${last.perfect} 次　　　换手连修 ${last.links} 次`:'每场结束自动保存，八章可以自由选择。'}</footer>`;
     } else if(what==='badges') {
       const badges=achievements(R);
       html=heading('个人成就',`已获得　${badges.filter(x=>x.done).length} / ${badges.length}`)+
@@ -119,7 +142,7 @@ export function makeDesk({app, get, save, rec, storyIndex, current, choose, star
   }
   function home(){ if(sheet) close(); app.dataset.view=mode='home'; choose(storyIndex()); sync(); }
   function machine(i){ if(sheet) close(); app.dataset.view=mode='machine'; choose(i); sync(); }
-  function backKey(){ if(closePractice())return true; if(sheet){ close(); return true; } if(mode==='machine'){home();return true;}return false; }
+  function backKey(){ if(closePractice())return true; if(sheet==='notes'){show('case');panel.querySelector('.field-open').focus();return true;} if(sheet){ close(); return true; } if(mode==='machine'){home();return true;}return false; }
   function exec(e){
     // 标题右侧直接点机器也能看镜头，保留原有选关海报上的入口。
     if (mode==='home' && !sheet && e.target===scene && e.clientX>scene.clientWidth*.54 &&
@@ -128,7 +151,7 @@ export function makeDesk({app, get, save, rec, storyIndex, current, choose, star
     e.stopPropagation();
     const [action,v]=target.dataset.action.split('-');
     if(action==='confirmHard'){ save('hard.read',true);close();start(true);return; }
-    if(action==='start'){start(false);return;}
+    if(action==='start'){start(get('story.resume','')===MACHINES[current()].id && get('story.hard',false)===true);return;}
     if(action==='volume'){volume(settings.sound());sync();tick();return;}
     tick();
     if(action==='practice'){
@@ -136,7 +159,15 @@ export function makeDesk({app, get, save, rec, storyIndex, current, choose, star
       openPractice(app,{tools:practiceTools,feedback:()=>tick(),restore:()=>{sheet='';}});
     }
     else if(action==='home')home();
-    else if(action==='close')close();
+    else if(action==='close')backKey();
+    else if(action==='case'){
+      const id=latestEntry(get)?.id || get('story.resume','') || get('shift.last','');
+      const index=MACHINES.findIndex(m=>m.id===id);
+      chapter=index>=0?index:current();
+      show('case');
+    }
+    else if(action==='notes')show('notes');
+    else if(action==='note'){show('notes',Number(v));panel.querySelector('[aria-pressed=true]').focus({preventScroll:true});}
     else if(action==='toggle'){
       const enabled = !settings[v]();
       if(v==='sound')volume(!enabled);

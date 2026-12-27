@@ -15,10 +15,16 @@ parser.add_argument('--hard', action='store_true')
 args = parser.parse_args()
 args.out.mkdir(exist_ok=True, parents=True)
 w,h = map(int,args.size.split('x'))
-run = r"""async ([id,slow])=>{
+# A full playable scene with at least one concealed fault on each machine.
+scenes=dict(engine=4,v8=3,sub=4,tbm=4,fan=4,loco=4,clock=1,rocket=2)
+run = r"""async ([id,slow,ext])=>{
   const {Player} = await import('/tools/test/play.js');
   const {Xray} = await import('/js/xray.js');
-  const p=new Player(window,{slow}), T=p.thumb, G=JH.G, r=JH.r;
+  const p=new Player(window,{slow,raceCrew:id==="v8"}), T=p.thumb, G=JH.G, r=JH.r;
+  if(ext){
+    const mod=await import('/tools/test/'+id+'.js');
+    await (mod.drive||mod.driveLoco)(p);
+  }
   const samples=[], seen={}, failures=[];
   let scan, frame, injected=false;
   const paint=Xray.prototype.readout;
@@ -47,7 +53,7 @@ run = r"""async ([id,slow])=>{
     if(!injected && (id==='fan'||id==='engine')){
       injected=true;
       await this.sec(.52);
-      if(id==='fan'){
+      if(!scan.lay){
         const look=scan.look, z=G.scr(scan.pos);
         const direction=z.x>(look.a.x+look.b.x)/2?-1:1;
         const y=z.y-look.oy+7;
@@ -99,9 +105,11 @@ with sync_playwright() as pw:
         c.route('**/favicon.ico',lambda r:r.fulfill(status=204))
         p=c.new_page()
         p.on('pageerror',lambda e:issues.append(str(e)))
-        p.goto(f'{args.base}/{stage}.html?phone#full-{int(args.hard)}')
+        key='race' if stage=='v8' else 'episode'
+        ext=stage not in ('v8','clock') and (Path(__file__).parent/'test'/(stage+'.js')).is_file()
+        p.goto(f'{args.base}/{stage}.html?phone&{key}={scenes[stage]}#full-{int(args.hard)}')
         p.wait_for_function('window.JH?.G?.hud?.on && JH.G.state==="play"')
-        p.evaluate("a=>{("+run+")(a).then(x=>window.done=x).catch(e=>window.failed=String(e.stack));}",[stage,args.slow])
+        p.evaluate("a=>{("+run+")(a).then(x=>window.done=x).catch(e=>window.failed=String(e.stack));}",[stage,args.slow,ext])
         while True:
             p.wait_for_function('window.snap||window.done||window.failed',timeout=60000)
             if p.evaluate('!!window.failed'):raise RuntimeError(p.evaluate('window.failed'))

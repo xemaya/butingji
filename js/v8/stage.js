@@ -80,14 +80,15 @@ c=mix(c,vec3(.008,.012,.018),smoothstep(26.,60.,abs(w.x)));gl_FragColor=vec4(c*e
     }
     // 同一地面上的远车道。只压缩纵向车距，渡鸦超车时从车头前方掠过，不挡手。
     const R=this.riv, C=this.car;
-    const lane=show? -9.1 : -8.2-.45*s.bend;
+    const towing=s.stopped || (s.release && s.t-s.release.t<1.15);
+    const lane=show? -9.1 : towing ? -9.75 : -8.2-.45*s.bend;
     const scale=4.55;
     const x=show? -7+(far-10)*.55 : -8.9 + far*.68;
     const lit = this.lit = damp(this.lit, !show && G.unlit ? 0 : 1, 7, dt);
     R.position.set(x,GY+.012*Math.sin(G.now*31),lane);
     R.rotation.y=show?0:.013*m.lean;
     R.scale.setScalar(scale);
-    R.visible=(play||show) && !o.inBay && !xr && (show||!(s.stopped||s.rivalWait)) && x<24 && x>-48;
+    R.visible=(play||show) && !o.inBay && !xr && (show||!s.stopped||Math.abs(s.distance-s.pitAt)>130) && x<24 && x>-48;
     if(R.visible){
       C.rotate(show?m.road:s.other);C.light(lit*(o.lamp??1));
       this.lamp.forEach(q=>{q.scale.setScalar(.76);q.material.color.setScalar(.62*lit*(o.lamp??1));});

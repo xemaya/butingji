@@ -104,6 +104,6 @@ export class Storm {
     u.clear.value=clear;u.tilt.value=.062*Math.sin(t*.8)+.112*(1-clear);
     this.light.intensity=.84+blitz*3.0+clear;
     this.flow.value=(G.turn||0)*.49;
-    this.rain.visible=!G.cur&&!G.reveal&&!G.scanning;
+    this.rain.visible=!G.cur&&!G.scanning;
   }
 }

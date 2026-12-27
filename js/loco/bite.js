@@ -6,6 +6,7 @@ import { G } from './game.js';
 import { S as A } from './audio.js';
 
 const T = {
+  Bell: [.76,.162,.4], Brake: [.83,.175,.41], Hitch:[.82,.171,.42],
   Nut:    [.81,.20,.43],  Cart:  [.92,.22,.44],  Core: [.89,.23,.43],
   Block:  [.85,.24,.45],  Cup:   [.78,.18,.42],  Pin:  [.91,.14,.46],
   Grate:  [.95,.25,.42],  Relief:[.80,.17,.41],  Sand: [.83,.16,.43],

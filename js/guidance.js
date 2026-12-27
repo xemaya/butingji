@@ -24,7 +24,7 @@ export function objective(id,d) {
   if(!item)return null;
   const step=Number.isInteger(d.mile) ? Math.max(1,Math.min(d.mile,item.steps?.length||1)) : 1;
   const fraction=Number.isFinite(d.progress) ? Math.min(1,Math.max(0,d.progress)) : 0;
-  if(id==='v8' && Number.isFinite(d.progress)) return {name:d.objective||item.steps[step-1],at:Math.floor(fraction*100),length:100};
+  if((id==='v8' || d.objective) && Number.isFinite(d.progress)) return {name:d.objective||item.steps[step-1],at:Math.floor(fraction*100),length:100};
   if(item.steps) return {name:d.objective||item.steps[step-1], at:step, length:item.steps.length};
   return {name:d.objective||item.route, at:Math.floor(fraction*100+.00001), length:100};
 }
@@ -32,11 +32,13 @@ export function objective(id,d) {
 // 只有点了才能改变局面时才引导。强制操作、教程、暂停和严苛模式由原有界面接管。
 export function crewAdvice(id, act, held) {
   if (!act || act.stuck || act.busy || act.steer) return '';
+  if (act.advice != null) return act.advice;
   const high=act.line!=null && act.v>=act.line;
   if (id==='engine') return high ? held?'左侧过热':'右侧过热' : '';
   if (id==='sub') return act.want ? held ? (act.v>=.68?'需换气':'抽水') : '挡住水' : '';
+  if (id==='v8' && act.exit && act.v<=.66) return held?'出弯加速':'';
   if (id==='v8' && act.oilTurn) return held?'':'左弯减速';
-  if (id==='v8') return held ? act.v<=.49?'已降温':'' : high?'水温高':act.bend&&act.v>=.72?'弯道':'';
+  if (id==='v8') return held ? act.v<=(act.bend?.37:.49)?'已降温':!act.bend&&act.v<=.66?'直道抢速':'' : high?'水温高':act.bend&&act.v>=.55?'入弯减速':'';
   if (id==='rocket') return held ? act.v<=.58?'已降温':'' : high?'喷管热':'';
   if (id==='tbm') return act.want ? held ? '压力低':'压力高' : '';
   if (id==='fan') return act.want ? held ? '可加速' : act.index?'降转速':'温度高' : '';
@@ -52,10 +54,12 @@ export function nextAction(h,d) {
   if(id==='v8' && d.act?.busy==='发车')return '绿灯亮起后自动起步。';
   if (d.instruction&&!h.hard&&(id!=='v8'||!d.cards?.length))return d.instruction;
   if (h.one) return '点「'+(h.one.text||h.one)+'」继续。';
-  if (id==='v8' && d.act?.busy==='停站' && h.hard)return '按正时记号装复，点火后才能离开维修区。';
+  if (id==='v8' && d.act?.busy==='牵引' && !d.cards?.length && !h.grip.t)
+    return '维修车正在牵引，等检修提示亮起。';
+  if (id==='v8' && d.act?.busy==='牵引' && h.hard)return '按正时记号装复，点火后才能离开维修区。';
   if (d.act?.busy && id!=='v8')return d.act.busy+'，等它完成。';
   if (d.act?.steer && d.act.guide && !h.hard) return '船偏了，点「'+(d.act.guide<0?'左':'右')+'」回到航道。';
-  if (h.hard) return chapter.controls;
+  if (h.hard) return h.currentScene?.hint || chapter.controls;
   if(d.hunt)return GESTURES[4];
   if(d.part && !d.part.held) return '用机械抓钳点助手递来的'+d.part.name+'。';
   if (d.tip?.waiting && d.tip.text)return d.tip.text+'，再点要修的地方。';
@@ -74,5 +78,5 @@ export function nextAction(h,d) {
       return '先选'+h.o.tools[k].name+'，再点'+part+'。';
     }
   }
-  return chapter.controls;
+  return h.currentScene?.hint || chapter.controls;
 }

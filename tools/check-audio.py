@@ -69,15 +69,17 @@ with sync_playwright() as pw:
         live('night')
         d.locator('#go').tap()
         d.wait_for_function('HOME.s.state==="play"')
-        s=page.frames[-1]
+        s=next(f for f in page.frames if '/'+stage+'.html' in f.url)
+        s.locator('[data-ready="1"] [data-act=go]').tap()
         s.wait_for_function('window.JH?.G?.hud?.on')
         live(theme)
-        s.wait_for_function('JH.G.hud.calling || JH.G.hud.host.live()')
+        # Some scene generators open their call in the next frame.
+        s.wait_for_function('JH.G.hud.calling || JH.G.hud.reading?.act')
         if s.evaluate('!!JH.G.hud.calling'):
             s.locator('.h-call.on .h-skip').tap(timeout=6000)
         s.wait_for_function('JH.G.hud.host.live() && !JH.G.hud.calling')
-        s.evaluate('JH.G.hud.pause(true)')
-        s.wait_for_function('JH.G.hud.paused')
+        s.locator('.h-pz').tap()
+        s.wait_for_function('JH.G.hud.paused',timeout=5500)
         off()
         s.evaluate('JH.G.hud.sound()')
         s.evaluate('JH.G.hud.pause(false)')
@@ -93,4 +95,5 @@ with sync_playwright() as pw:
         print(stage,item,flush=True)
         (opt.out/'report.json').write_text(json.dumps(dict(cues=records,issues=issues),indent=2,ensure_ascii=False)+'\n')
     assert not issues,issues
-    b.close()
+    page.goto('about:blank',wait_until='commit')
+    page.close()

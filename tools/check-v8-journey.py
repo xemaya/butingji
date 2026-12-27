@@ -44,7 +44,7 @@ with sync_playwright() as pw:
     frame.locator('[data-pk=finish][data-ready="1"]').wait_for()
     take('early-final')
     assert store('best.v8') is None and store('shift.v8') is None
-    assert list(store('v8.races.1.n'))==['5']
+    assert list(store('v8.races.2.n'))==['5']
     assert frame.locator('.pk-finish [data-act=next]').count()==0
     frame.locator('.pk-finish [data-act=races]').tap()
     q.wait_for();assert q.locator('[aria-pressed=true]').get_attribute('data-race')=='1'
@@ -64,7 +64,7 @@ with sync_playwright() as pw:
     print('no input',f,flush=True);assert f['broken'] and f['boils']==3
     frame.locator('.pk-finish[data-ready="1"]').wait_for()
     take('no-input-dnf')
-    assert list(store('v8.races.1.n'))==['5']
+    assert list(store('v8.races.2.n'))==['5']
     frame.locator('.pk-finish [data-act=retry]').tap()
     assert frame.evaluate('JH.G.raceId===2 && !JH.G.over && JH.G.sim.t===0')
     frame.evaluate('JH_HOLD=false')
@@ -72,7 +72,7 @@ with sync_playwright() as pw:
     assert q.locator('[aria-pressed=true]').get_attribute('data-race')=='1'
     assert q.locator('[data-won="1"]').count()==1
     take('after-reload')
-    assert not store('v8.races.1.h')
+    assert not store('v8.races.2.h')
     frame.evaluate('APP.back()' if lib['z'] else 'dispatchEvent(new KeyboardEvent("keydown",{code:"Escape"}))')
     home.wait_for_function('HOME.s.state==="title"')
     old={'n':{'rank':'A','score':96220}}

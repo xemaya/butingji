@@ -11,8 +11,8 @@ const MT = {
   lampw: [0xffe2b0, .3, 0, 16, 30], leda: [0xffa020, .3, 0, 17, 6], ledg: [0x30ff80, .3, 0, 17, 5],
 };
 const NB = 32, OCT = 'vec3 oct(vec2 e){vec3 v=vec3(e,1.-abs(e.x)-abs(e.y));if(v.z<0.)v.xy=(1.-abs(v.yx))*vec2(v.x>=0.?1.:-1.,v.y>=0.?1.:-1.);return normalize(v);}';
-const VS = `precision highp float;precision highp int;precision highp sampler2D;in vec4 pq;in vec2 nu;in vec2 uv;in vec4 k;uniform sampler2D tN;uniform float uSt;uniform mat4 projectionMatrix,viewMatrix;out vec3 vP,vN,vT;out vec2 vU;out vec3 vL;flat out ivec4 vK;flat out vec4 vO;${OCT}
-void main(){int b=int(pq.w+.5);vec4 r0=texelFetch(tN,ivec2(0,b),0),r1=texelFetch(tN,ivec2(1,b),0),r2=texelFetch(tN,ivec2(2,b),0);vO=texelFetch(tN,ivec2(3,b),0);vec4 p=vec4(pq.xyz*uSt,1.);vL=p.xyz;vP=vec3(dot(r0,p),dot(r1,p),dot(r2,p));vec3 n=oct(nu);vN=vec3(dot(r0.xyz,n),dot(r1.xyz,n),dot(r2.xyz,n));
+const VS = `precision highp float;precision highp int;precision highp sampler2D;in vec4 pq;in vec2 nu;in vec2 uv;in vec4 k;uniform sampler2D tN;uniform float uSt,t;uniform vec4 uWv;uniform mat4 projectionMatrix,viewMatrix;out vec3 vP,vN,vT;out vec2 vU;out vec3 vL;flat out ivec4 vK;flat out vec4 vO;${OCT}
+void main(){int b=int(pq.w+.5);vec4 r0=texelFetch(tN,ivec2(0,b),0),r1=texelFetch(tN,ivec2(1,b),0),r2=texelFetch(tN,ivec2(2,b),0);vO=texelFetch(tN,ivec2(3,b),0);vec4 p=vec4(pq.xyz*uSt,1.);vL=p.xyz;vP=vec3(dot(r0,p),dot(r1,p),dot(r2,p));if(uWv.z>0.){vec2 d=vP.xy-uWv.xy;float a=uWv.z*exp(-dot(d,d)*5.)*smoothstep(-.35,-.05,vP.z);vP.xy+=a*vec2(sin(t*83.+vP.x*7.),cos(t*71.+vP.y*9.));}vec3 n=oct(nu);vN=vec3(dot(r0.xyz,n),dot(r1.xyz,n),dot(r2.xyz,n));
 float g=float(int(k.w+.5)&127)*.0490874;vec3 a1=normalize(cross(abs(n.z)<.9137?vec3(0.,0.,1.):vec3(1.,0.,0.),n)),tl=a1*cos(g)+cross(n,a1)*sin(g);vT=vec3(dot(r0.xyz,tl),dot(r1.xyz,tl),dot(r2.xyz,tl));vU=uv;vK=ivec4(k+.5);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`;
 const FS = `precision highp float;precision highp int;precision highp sampler2D;
 layout(location=0) out vec4 oC;in vec3 vP,vN,vT,vL;in vec2 vU;flat in ivec4 vK;flat in vec4 vO;uniform sampler2D tA,tB,tDt,tM;uniform vec4 uMa,uMb;uniform float uDe[7];

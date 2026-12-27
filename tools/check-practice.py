@@ -46,11 +46,15 @@ with sync_playwright() as pw:
             assert not bad,(size,bad)
         def saved():
             return p.evaluate('Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.startsWith("butingji.")))')
-        assert desk.locator('#desk').get_attribute('data-current')=='tbm'
+        assert desk.locator('#desk').get_attribute('data-current')=='engine'
         assert desk.locator('.station-id,#casestrip,.desk-show').count()==0
-        assert desk.evaluate('HOME.s.cur')==3
+        assert desk.evaluate('HOME.s.cur')==0
         tap('.desk-grid')
-        assert desk.locator('.desk-card em').count()==6
+        assert desk.locator('.desk-card em').count()==0
+        actual=saved()
+        for k,v in sample.items():
+            assert json.loads(actual['butingji.'+k])==v
+        assert desk.evaluate("HOME.s.cur") == 0
         assert desk.locator('.desk-card').count()==8
         assert desk.locator('.desk-card').nth(3).locator('em').count()==0
         assert desk.locator('.desk-card').nth(4).locator('em').count()==0
@@ -119,15 +123,23 @@ with sync_playwright() as pw:
         snap('checked')
         tap('[data-leave]')
         assert mem==saved()
-        tap('.desk-play')
-        p.wait_for_function('frames[0].HOME.s.state==="play" && frames[0].frames[0]?.JH?.G?.hud?.on')
+        tap('.desk-grid')
+        tap('[data-action="pick-3"]')
+        desk.wait_for_function("HOME.s.live?.ready && HOME.s.cur===3")
+        tap('#go')
+        p.wait_for_function('frames[0].HOME.s.state==="play"')
         stage=next(f for f in p.frames if '/tbm.html' in f.url)
+        stage.locator('.episodes[data-ready="1"] [data-act=go]').tap()
+        stage.wait_for_function('JH.G.hud.on')
         stage.locator('.h-call.on .h-skip').tap()
         stage.wait_for_function('JH.G.hud.les')
         stage.locator('.h-pal').tap()
         stage.wait_for_function('JH.G.hud.les?.st===1')
         stage.locator('.h-pal').tap()
-        stage.wait_for_function('JH.G.hud.on&&!JH.G.hud.les&&JH.G.hud.reading?.spots?.length')
+        # The first fault is hidden until the player halts the cutter and scans it.
+        stage.wait_for_function('JH.G.hud.on&&!JH.G.hud.les&&JH.G.hud.one&&JH.G.hud.now-JH.G.hud.oneT>.45')
+        stage.locator('.h-pal .ring').tap()
+        stage.wait_for_function('JH.G.hud.on&&!JH.G.hud.one&&JH.G.hud.reading?.cards?.length')
         stage.locator('.h-pz').tap()
         stage.wait_for_function('JH.G.hud.paused')
         snap('pause')
@@ -143,7 +155,7 @@ with sync_playwright() as pw:
         assert stage.evaluate('JH.G.hud.paused') and stage.evaluate(state)==a and saved()==mem
         stage.get_by_text('继续',exact=True).tap()
         stage.wait_for_function('!JH.G.hud.paused')
-        results[size]={'oldCompletionsKept':6,'story':4,'motions':completed,'pauseStatePreserved':True}
+        results[size]={'oldScoresKept':8,'newAwards':0,'story':1,'motions':completed,'pauseStatePreserved':True}
         print(size,'OK',flush=True)
         c.close()
         (args.out/'result.json').write_text(json.dumps({'results':results,'errors':errors},ensure_ascii=False,indent=2))

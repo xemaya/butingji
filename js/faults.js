@@ -23,7 +23,7 @@ export class Union extends Fault { // 油管接头没拧紧
   upd(dt) { super.upd(dt); if (this.done) return; if (Math.random() < dt * 34 * (1 - this.p * .8)) G.fx.oil(this.hole(), 2, P(this.k, .9, .5, 0).sub(P(this.k, 0, 0, 0)).setZ(1.5), 2.2); if (this.t > 20 && !this.ran && !this.touched) { this.ran = 1; G.flow(); } } // 拖太久，油流到最底下的缸
 }
 export class Wet extends Fault { // 迎风那边进了水，火花塞打不着
-  constructor(k) { super({ k, label: `${k + 1} 号缸进水`, pos: P(k, 0, 3.5, .72), steps: [{ k: PU, m: 'pump', dir: -1, oil: 'air', h: '往前推，吹干' }] }); } fx(e) { hurt(this, e, COLD); }
+  constructor(k) { super({ k, label: `${k + 1} 号缸进水`, pos: P(k, 0, 3.5, .72), steps: [{ k: PU, m: 'pump', dir: -1, oil: 'air', h: '往左上推，吹干' }] }); } fx(e) { hurt(this, e, COLD); }
   born() { cyl(this.k).wet = 1; cyl(this.k).out = 1; G.fx.steam(this.hole(), 5, { a: .3, s1: .8 }); } gone() { const c = cyl(this.k); c.wet = 0; c.fly = 0; c.out = 0; A.zap(); G.fx.spark(this.hole(), 12, 3, [2, 4, 7]); }
   on(dk) { const c = cyl(this.k); c.wet = 1 - this.p * .9; c.fly = this.p * .5; for (let i = 0; i < dk * 40; i++) G.fx.steam(this.hole(), 1, { a: .3, s0: .08, s1: .5, life: .4, vx: rnd(-2.4, 2.4), vy: rnd(-1.6, 2.4), vz: 2 }); }
   upd(dt) { super.upd(dt); if (!this.done && Math.random() < dt * 7) { G.fx.spark(this.hole().add(V(rnd(-.2, .2), rnd(-.2, .2), 0)), 4, 1.6, [1.4, 3, 7]); A.nz(.02, 5200, 3, .10); } }
@@ -58,7 +58,7 @@ export class Seam extends Weld { // 观察窗的缝烧裂了，往外喷火。�
   }
 }
 export class Flood extends Fault { // 漏的油都流到最低的缸里，活塞顶不动。先吸出来，再拧紧底下的塞子
-  constructor(k) { super({ k, label: `${k + 1} 号缸灌油`, pos: DRAIN(k), steps: [{ k: PU, m: 'pump', dir: 1, oil: 'old', h: '往回拉，吸油', t: [1.6, 3, 6] }, turn(1.6, 1, [2.6, 4.8, 9])], v: 0 }); } fx(e) { hurt(this, e, COLD); e.shake += .5; } part() { return G.parts.drain[this.k]; }
+  constructor(k) { super({ k, label: `${k + 1} 号缸灌油`, pos: DRAIN(k), steps: [{ k: PU, m: 'pump', dir: 1, oil: 'old', h: '往右下拉，吸油', t: [1.6, 3, 6] }, turn(1.6, 1, [2.6, 4.8, 9])], v: 0 }); } fx(e) { hurt(this, e, COLD); e.shake += .5; } part() { return G.parts.drain[this.k]; }
   born() { cyl(this.k).out = 1; } gone() { cyl(this.k).out = 0; G.parts.lv[this.k] = 0; G.parts.drain[this.k].position.z = .60; } on() { if (this.st) G.parts.drain[this.k].position.z = .66 - .06 * this.p; else this.v = 1 - this.p; }
   get smoky() { return !this.st && this.w > .6; }
   upd(dt) { super.upd(dt); if (this.done) return; this.w = (this.w || 0) + dt; if (!this.st) { if (!this.p) this.v = Math.min(1, this.v + dt * .8); } else this.v = 0; G.parts.lv[this.k] = this.v; if (Math.random() < dt * (this.st ? 9 * (1 - this.p) : 16)) G.fx.oil(this.hole(), 1, V(0, -1, .4), .8); }
@@ -92,13 +92,13 @@ export class Gears extends Fault { // 抽出整组齿轮：一抽，九个缸全
   put(p) { G.e.gearOut = p ? .16 * Math.min(1, this.q || 0) : this.done ? G.e.gearOut : 0; } gone() { if (this.done) G.stall(); }
 }
 export class Hoop extends Fault { // 齿轮后面套着一只不该有的铜圈，正顶着裂纹
-  constructor() { super({ boss: 1, w: 1, view: 'crank', label: '有只铜圈', steps: [{ k: GR, m: 'pull', d: 92, k2: .55, way: -.5, h: '夹出来', t: [4, 8, 14] }] }); } hole() { return V(0, 0, .36); }
+  constructor() { super({ boss: 1, w: 1, view: 'crank', label: '有东西顶着', steps: [{ k: GR, m: 'pull', d: 92, k2: .55, way: -.5, h: '夹出来', t: [4, 8, 14] }] }); } hole() { return V(0, 0, .36); }
   put(p) { const r = G.parts.ring; r.position.copy(p ? G.e.crank.worldToLocal(p.clone()) : V(.03, -.01, .31)); } gone() { if (this.done) G.reveal(); }
 }
 export class Crack extends Fault { // 镜头跟着曲轴一起转，裂纹在画面里是稳的
   constructor(i) { const L = CRACKS[i]; super({ i, boss: 1, w: 2, view: 'crank', label: '曲轴裂了', steps: [{ k: TO, m: 'trace', v: 24, h: '沿着裂纹拖' }] }); this.cutline(L.map(p => V(p[0], p[1], .27)), .02); this.C = this.L; this.m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(L.map(p => V(p[0], p[1], .262)), false, 'catmullrom', .1), 50, .013, 5), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, .8, .08) })); this.m.userData.keep = 1; G.e.crank.add(this.m); }
   at(i) { const p = this.C[clamp(Math.floor(i), 0, this.C.length - 1)]; return cr(p.x, p.y, .27); } get L() { return this.C ? this.C.map(p => cr(p.x, p.y, .27)) : this.L_; } set L(v) { this.L_ = v; } hole() { return this.at(this.C.length * .5); } a() { return this.at(this.i); }
-  on(j) { G.bead(this, j); const w = this.at(j); G.fx.spark(w, 2, 3, [5, 5.5, 7]); } gone() { if (this.m) { G.bin(this.m); this.m = null; } } upd(dt) { super.upd(dt); if (!this.done && Math.random() < dt * 7) G.fx.spark(this.at(rnd(this.i, this.C.length - 1)), 2, 1.5, [5, 1.6, .3]); }
+  on(j) { G.bead(this, j); const w = this.at(j); G.fx.spark(w, 2, 3, [5, 5.5, 7]); } gone() { if (this.m) { G.bin(this.m); this.m.material.dispose(); this.m = null; } } upd(dt) { super.upd(dt); if (!this.done && Math.random() < dt * 7) G.fx.spark(this.at(rnd(this.i, this.C.length - 1)), 2, 1.5, [5, 1.6, .3]); }
 }
 export class Gate extends Fault { // 黄点转到正上方时敲两下，把齿轮组敲回去。全场只有这两下要踩点
   constructor() { super({ boss: 1, w: 2, view: 'open', beat: 1, label: '装回齿轮', n: 0, er: 0, steps: [{ k: IW, m: 'tap', n: 2, h: '黄点到顶上时敲' }] }); } hole() { return V(0, 1.17, G.e.gears.position.z + .2); } get off() { const q = mod(G.e.ang - Math.PI, TAU) / TAU; return Math.min(q, 1 - q) / Math.max(.2, G.rps * G.slow); } set off(v) { } get late() { return mod(G.e.ang - Math.PI, TAU) < Math.PI; } // 离正上方还差几秒

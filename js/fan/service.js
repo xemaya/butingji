@@ -1,8 +1,7 @@
 // 外露管路、五个小叶轮、风扇动平衡台。只把探针窗口里的那块外壳裁开。
-import { THREE as T, V, mesh, grp, mg, at, tube, TAU, clamp, sm, rnd } from '../kit.js';
+import { THREE as T, V, mesh, grp, mg, at, tube, TAU, clamp, rnd } from '../kit.js';
 import { shell as cut, inner, plate } from '../xray.js';
 import { Seams } from '../chain.js';
-import { makeRing } from '../ring.js';
 import { L, bore, slot } from './layout.js';
 import { B, Z, O, Q, rail, row, batch, blade } from './metal.js';
 const bolt=(r=.17)=>mg([Z(0,0,0,r,.105,6),Z(0,0,.062,r*.68,.048,14),B(.042,0,.09,.122,.027,.014)]);
@@ -20,7 +19,7 @@ function mounts(b,P){
   const hose=[[-3.07,1.22,1.01],[-2.42,1.135,1.149],[-1.39,1.271,1.016],[-.47,1.34,.967],[.74,1.42,.89],[2.56,1.194,.872],[3.12,1.024,.828],[3.87,.75,1.081]];
   a.add(P.haze,tube(hose,.097,48,9));
   a.add(P.coolant,tube(hose.map(([x,y,z])=>[x,y+.123,z-.042]),.037,48,7));
-  for(const [k,r,c] of [['lock',.197,P.gold],['gate',.176,P.bronze],['jet',.194,P.iron],['seal',.188,P.steel],['port',.133,P.coolant]]){
+  for(const [k,r,c] of [['lock',.197,P.gold],['gate',.176,P.bronze],['jet',.194,P.iron],['plug',.15,P.bronze],['seal',.188,P.steel],['port',.133,P.coolant]]){
     const [x,y,z]=L[k];
     a.add(P.dark,Z(x,y,z-.139,r+.051,.223,28));
     a.add(P.steel,O(x,y,z-.029,r+.039,.031,30));
@@ -103,8 +102,14 @@ function inspection(b,P){
     ha.add(P.haze,at(B(0,0,0,.116,.746,.119),L.slotX+.082,1.605*Math.cos(a),1.605*Math.sin(a),a));
   }
   ha.bake();hid(station);haInner.bake();b.stations=station;b.root.add(station);
-  const ring=b.ring=makeRing('O',.222);b.root.add(ring);ring.children[0].material.envMapIntensity=1.31;
-  const dark=b.embedded=ring.clone();core.add(dark);dark.rotation.y=-Q;
+  // 渡鸦塞进来的追踪器：黑盒、短天线、一粒红灯。
+  const spy=grp(),sp=batch(spy);
+  sp.add(P.night,B(0,0,0,.35,.25,.13,.036));
+  sp.add(P.steel,B(0,.118,0,.37,.026,.15,.009),B(0,-.118,0,.37,.026,.15,.009),at(Z(0,0,0,.013,.22,8),.13,.235,0,Q));
+  sp.add(new T.MeshBasicMaterial({color:0xff3a24}),Z(-.095,.03,.072,.037,.03,14));sp.bake();
+  const bug=b.bug=spy;b.root.add(bug);
+  const dark=b.embedded=grp();spy.children.forEach(o=>dark.add(new T.Mesh(o.geometry,o.material)));
+  core.add(dark);dark.rotation.y=-Q;
   b.catch=mesh(B(0,0,0,.062,.061,.37,.019),P.steel,false);core.add(b.catch);
   hid(core,[.093,.142,.174]);
   const shadow=plate(3.99,3.94);shadow.position.set(L.slotX+.106,0,0);shadow.rotation.y=-Q;core.add(shadow);
@@ -127,12 +132,12 @@ export const service={
   spill(v){this.puddle.visible=v>0;this.puddle.scale.set(clamp(v,.016,1),clamp(v,.016,1),1);},
   release(){
     this.pulled=false;this.carrier.visible=this.catch.visible=this.embedded.visible=false;
-    this.ring.visible=false;this.ring.scale.setScalar(1);this.ring.rotation.set(0,-Q,0);
+    this.bug.visible=false;this.bug.rotation.set(0,-Q,0);
     this.wheels.forEach(w=>w.visible=true);
   },
   reset(){
     this.release();this.seams.clear();this.spill(0);this.fill(1);
-    for(const k of ['lock','gate','jet','seal','port','oil','jam','lip']){
+    for(const k of ['lock','gate','jet','seal','port','plug','oil','jam','lip']){
       const q=this[k];q.position.set(...L[k]);q.material.emissive.setRGB(0,0,0);q.rotation.set(0,0,0);
     }
     for(const k of ['box','vanes','weight','dock','tag','stations','lip','jam'])this[k].visible=false;
@@ -185,14 +190,9 @@ export const service={
       this.broken.rotation.z=.213*Math.sin(G.now*9);
       this.broken.position.y=L.railY+.053*Math.sin(G.now*12);
     }
-    const r=this.ring;
-    r.visible=!!(hidden?.final&&hidden.st===2||G.reveal);
-    if(hidden?.final&&hidden.st===2&&!hidden.hd)r.position.copy(hidden.hole()).x-=.096;
-    if(G.reveal){
-      const v=G.reveal,k=sm(0,.66,v.t),out=v.finish==null?0:sm(0,.31,v.t-v.finish);
-      r.position.copy(G.wld(G.w*.5,G.h*(.35-.8*out),2.21));
-      r.quaternion.copy(G.cam.quaternion);r.rotateY(TAU*(1-k)-.34);r.rotateX(.21*Math.sin(G.now*2));r.scale.setScalar(.14+1.25*k);
-    }
+    const r=this.bug;
+    r.visible=!!(hidden?.final&&hidden.st===2);
+    if(r.visible&&!hidden.hd)r.position.copy(hidden.hole()).x-=.096;
     this.port.material.emissive.setRGB(0,.062+.11*Math.min(1,G.portT||0),.094);
   },
 };
