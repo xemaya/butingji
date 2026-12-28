@@ -362,6 +362,7 @@ export class Hud {
   pop(at, q, n = 0) {
     const before=this.log.run.points;
     this.note(at,this.log.rate(q,n),q);
+    this.pops[0].rating=true;
     return this.log.run.points-before;
   }
   note(at, s, q = 1) { this.pops = [{ at: typeof at === 'function' ? at : () => at, s: String(s), q, t: 0 }]; } // 同时只留一个，连着来也不会叠
@@ -650,7 +651,36 @@ export class Hud {
     }
   }
   floats(dt) {
-    const g = this.g, B = this.box; this.pops = this.pops.filter(f => (f.t += dt) < 1.1); for (const f of this.pops) { const s = f.at(), k = f.t, z = k < .12 ? 2 - k / .12 : 1, fs = f.q === 4 ? 34 : 28; g.save(); g.globalAlpha = k > .75 ? clamp(1 - (k - .75) / .35) : 1; g.font = `900 ${fs}px "Noto Sans SC",sans-serif`; const w = g.measureText(f.s).width / 2 * z + 12, top = B.solid.reduce((a, q) => q.t < 40 && s.x + w > q.l && s.x - w < q.r ? Math.max(a, q.b) : a, 0); g.translate(clamp(s.x, w, B.W - w), clamp(s.y - 58 - k * 22, top + fs * z + 4, B.bite.b - 8)); g.scale(z, z); g.textAlign = 'center'; g.lineWidth = 7; g.strokeStyle = f.q === 4 ? '#7a4d06' : 'rgba(10,16,15,.9)'; g.strokeText(f.s, 0, 0); g.fillStyle = COL[f.q]; g.fillText(f.s, 0, 0); g.restore(); }
+    const g=this.g,B=this.box,d=this.reading;
+    this.pops=this.pops.filter(f=>(f.t+=dt)<(f.rating?.78:1.1));
+    for(const f of this.pops){
+      const p=f.at(),t=f.t;
+      if(!p||!Number.isFinite(p.x+p.y))continue;
+      const k=this.log.reduced?1:1+.17*Math.max(0,1-t/.12);
+      const fs=Math.min(f.rating?23:20,Math.max(15,this.H*.061));
+      g.save();
+      g.font='900 '+fs+'px "Noto Sans SC",sans-serif';
+      const w=g.measureText(f.s).width*k/2+6,h=fs*k*.7;
+      const targets=(d?.spots||[]).filter(q=>q.top).map(q=>({l:q.x-q.r,t:q.y-q.r,r:q.x+q.r,b:q.y+q.r}));
+      const blocked=[...B.solid,...targets];
+      // 评分从刚完成的零件旁飘起。优先让出下一处的触点和操控提示。
+      const places=[[0,-48],[-w-32,-28],[w+32,-28],[0,43],[-w-32,28],[w+32,28]];
+      let best;
+      for(const [dx,dy] of places){
+        const x=clamp(p.x+dx,w+4,B.W-w-4),y=clamp(p.y+dy-(this.log.reduced?0:15*t),h+5,B.bite.b-h-3);
+        const hits=blocked.reduce((n,q)=>n+(q.l<x+w&&q.r>x-w&&q.t<y+h&&q.b>y-h?1:0),0);
+        if(!best||hits<best.hits)best={x,y,hits};
+        if(!hits)break;
+      }
+      if(!f.rating||!best.hits){
+        g.translate(best.x,best.y);g.scale(k,k);
+        g.globalAlpha=clamp(((f.rating?.78:1.1)-t)/.26);
+        g.textAlign='center';g.textBaseline='middle';
+        g.lineWidth=4;g.strokeStyle='#08151adb';g.strokeText(f.s,0,0);
+        g.fillStyle=COL[f.q];g.fillText(f.s,0,0);
+      }
+      g.restore();
+    }
   }
 
   // ================= 摆位 =================

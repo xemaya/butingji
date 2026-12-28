@@ -311,5 +311,6 @@ addEventListener('message',e=>{
   }
 });
 desk=makeDesk({app,get:store.get,save:saveOption,rec,current:()=>cur,choose:to,start,film,preview,tick:()=>S.tick(),volume:mute,logo:mark(),practiceTools:()=>live?.f.contentWindow?.JH?.G?.hud?.o?.tools});
-arm(0);
+// 让启动转子先出第一帧，再争用 GPU。回访直接热身。
+arm(window.APP&&!store.get('intro.tornado',false)&&!quiet()?640:0);
 window.HOME={score,to,start,film,stop,cancel,desk,skipIntro:()=>caseOpen?(caseOpen(),true):loading.skip?.(),get s(){return {cur,aim:cur,state,live:live&&{i:live.i,p:live.p,ready:live.ready},want,frames:document.querySelectorAll('iframe').length};}};

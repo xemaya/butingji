@@ -31,7 +31,7 @@ function environment(){
   const tx=new T.CanvasTexture(c);tx.mapping=T.EquirectangularReflectionMapping;tx.colorSpace=T.SRGBColorSpace;return tx;
 }
 export function makeVortex(canvas){
-  const r=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'low-power'});
+  const r=new T.WebGLRenderer({canvas,alpha:true,antialias:!window.APP,powerPreference:'low-power'});
   const scene=new T.Scene(), cam=new T.PerspectiveCamera(37,1,.08,45);
   scene.environment=environment();
   scene.environmentIntensity=1.8;
@@ -97,7 +97,7 @@ export function makeVortex(canvas){
     if(!W||!H)return;
     if(W!==w||H!==h){
       w=W;h=H;ratio=w/h;
-      const scale=Math.min(1.6,devicePixelRatio||1,Math.sqrt(1000000/(w*h)));
+      const scale=Math.min(1.6,devicePixelRatio||1,Math.sqrt((window.APP?310000:1000000)/(w*h)));
       r.setSize(Math.round(w*scale),Math.round(h*scale),false);cam.aspect=ratio;cam.updateProjectionMatrix();
     }
     const storm=smooth(.35,2.55,t), snap=smooth(2.56,2.86,t),settle=smooth(2.87,3.38,t);

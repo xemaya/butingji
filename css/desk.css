@@ -86,16 +86,16 @@
 @media(max-height:310px){.field-paper{gap:4px;padding:1% 5%}#drawer .field-page p{font-size:13px;line-height:1.37}.field-who img{height:24px}.field-page figcaption{padding:2.5% 3%}}
 /* 工具箱左盖与实时取景窗 */
 #app[data-view=home] #desk{
-  --panel:43%;pointer-events:auto;overflow:hidden;isolation:isolate;
-  background:linear-gradient(90deg,#091517 0 31%,#091517c0 41%,transparent 54%),linear-gradient(0deg,#02080ae0,transparent 30%,transparent 82%,#02080950)
+  --panel:43%;pointer-events:auto;overflow:hidden;
+  background:transparent
 }
-#desk::before,#desk::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
-#desk::before{clip-path:polygon(0 0,47% 0,39% 100%,0 100%);background:
-  repeating-linear-gradient(0deg,#9cc9ce06 0 1px,transparent 1px 4px),
-  radial-gradient(ellipse at 26% -35%,#3a5253,#142629 49%,#091516 84%)}
-#desk::after{clip-path:polygon(46.6% 0,47.2% 0,39.2% 100%,38.6% 100%);background:linear-gradient(#cdd9d79c,#62868180 20%,#16282a 21% 64%,#ff743d 65% 79%,#ffa870 80%,#09201f 80.4%)}
+/* 拆成独立的合成层，避免 WebView 在视频帧下重复光栅化整块大面积裁剪。 */
+#desk::before{content:"";position:absolute;inset:0 57% 0 -12%;pointer-events:none;transform:skewX(-10deg) translateZ(0);background:radial-gradient(ellipse at 46% -15%,#35494d,#132426 62%,#091516);border-right:max(3px,.43vw) solid #718480;box-shadow:5px 0 24px #050d11c0}
+#desk::after{content:"";position:absolute;top:64%;bottom:20%;left:calc(43% - 3.88vh);width:max(3px,.43vw);background:#ff783f;transform:skewX(-10deg) translateZ(0);pointer-events:none}
+#desk .desk-copy,#desk .desk-corner,#desk .desk-preview{transform:translateZ(0);backface-visibility:hidden}
+#desk .desk-preview{background:linear-gradient(0deg,#02080af5,transparent 29%,transparent 88%,#02080955)}
 .desk-copy{position:absolute;inset:calc(var(--st) + 4.7vh) auto calc(var(--sb) + 3vh) max(4.1vw,calc(var(--sl) + 10px));width:min(34vw,calc(323*var(--D)));display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;z-index:1}
-#desk .desk-logo{flex:0 1 30%;min-height:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;filter:drop-shadow(0 3px 1px #020708a1)}
+#desk .desk-logo{flex:0 1 30%;min-height:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;}
 #desk .desk-logo svg{width:100%;height:auto;max-height:80%;stroke:none;fill:none;stroke-linejoin:miter;stroke-linecap:butt;overflow:visible}
 #desk .desk-logo small{font:italic 900 max(9px,calc(11*var(--D)))/1.05 var(--num);letter-spacing:.48em;color:#c7d2c9;display:flex;gap:.65em;align-items:center;justify-content:center;width:100%;padding-left:.28em}
 .desk-logo small:before,.desk-logo small:after{content:"";height:3px;flex:1;transform:skewX(-25deg);background:repeating-linear-gradient(90deg,#ff814d 0 4px,transparent 4px 6px)}
@@ -115,7 +115,7 @@
 #desk .desk-stages button[aria-pressed=true] i{background:#ff7845;box-shadow:0 0 9px #ff6f3948}
 .desk-keys{gap:calc(9*var(--D));margin-top:1vh}
 #desk .desk-keys button{height:max(43px,calc(49*var(--D)));border-radius:3px}
-#desk .desk-play{flex:1;font-size:max(16px,calc(19*var(--D)));letter-spacing:.08em;background:linear-gradient(170deg,#ff9965,#ff6730 68%);box-shadow:inset 0 1px #ffd49c,inset 0 -3px #af3819;color:#22140e;clip-path:polygon(0 0,100% 0,100% 79%,94% 100%,0 100%)}
+#desk .desk-play{flex:1;font-size:max(16px,calc(19*var(--D)));letter-spacing:.08em;background:linear-gradient(170deg,#ff9965,#ff6730 68%);box-shadow:inset 0 1px #ffd49c,inset 0 -3px #af3819;color:#22140e}
 #desk .desk-play svg{fill:currentColor;stroke-width:1;width:1em}
 #desk .desk-level{width:27%;color:#d5dcd0;font-size:max(13px,calc(15*var(--D)));background:#253c3d;border:1px solid #91adad6e}
 #desk .desk-level[aria-pressed=true]{color:#ff9262;border-color:#ff7843}

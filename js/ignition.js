@@ -46,7 +46,7 @@ export function ignition(sound,settings){
   root.addEventListener('click',e=>{e.stopPropagation();release();});
   root.addEventListener('pointerdown',e=>e.stopPropagation());
   if(!reduced){
-    if(!short||window.APP){
+    if(!short){
       import('./vortex.js').then(({makeVortex})=>{
         if(ending||short&&performance.now()-born>410)return;
         rotor=makeVortex(canvas);
