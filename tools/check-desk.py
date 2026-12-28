@@ -17,6 +17,24 @@ def check(response):
     if response.status>=400 or not response.url.startswith(args.base):
         errors.append((response.url,response.status))
 
+def check_title(home):
+    # 检查实际着色。即使路径存在，横线也可能只画出下面的黑影。
+    visible=home.locator('.desk-logo svg').evaluate("""async svg=>{
+      const img=new Image(), canvas=document.createElement('canvas');
+      const {width,height}=svg.viewBox.baseVal;
+      canvas.width=width; canvas.height=height;
+      img.src='data:image/svg+xml,'+encodeURIComponent(new XMLSerializer().serializeToString(svg));
+      await img.decode();
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(img,0,0,width,height);
+      // 「风」顶横的左、中、右，避开与两侧竖笔相交的部分。
+      return [156,176,196].every(x=>{
+        const [r,g,b,a]=ctx.getImageData(x,17,1,1).data;
+        return a>240 && Math.min(r,g,b)>180;
+      });
+    }""")
+    assert visible,'标题「风」的顶横没有正常着色'
+
 with sync_playwright() as pw:
     browser=pw.chromium.launch(channel='chrome',headless=True,args=['--enable-unsafe-swiftshader'])
     for dim in args.sizes.split(','):
@@ -44,6 +62,7 @@ with sync_playwright() as pw:
             if out: errors.append((key,dim,out))
         try:
             snap('title')
+            check_title(home)
             tap('[data-action="practice"]')
             home.wait_for_function("document.querySelectorAll('.bench nav img').length===6 && [...document.querySelectorAll('.bench nav img')].every(x=>x.naturalWidth)")
             snap('practice')

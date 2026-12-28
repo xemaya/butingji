@@ -17,11 +17,12 @@ export function logo() {
 document.title = TITLE; const e = document.getElementById('logo'); if (e) e.innerHTML = logo();
 
 // 一行的金属字标。笔画来自原来的灯箱，底色和弧面反光独立。
+// 渐变按整字的 100 单位字格计算。「风」的顶横单独成路径，按笔画包围盒计算时高度为零。
 export function mark() {
   return `<svg viewBox="0 0 458 122" role="img" aria-label="${TITLE}">
     <defs>
-      <linearGradient id="ivory" x2="0" y2="1"><stop stop-color="#fffdf1"/><stop offset=".46" stop-color="#f9f2dd"/><stop offset="1" stop-color="#e5dab7"/></linearGradient>
-      <linearGradient id="hot" x2="0" y2="1"><stop stop-color="#ff946b"/><stop offset=".48" stop-color="#ff6941"/><stop offset="1" stop-color="#ec4a28"/></linearGradient>
+      <linearGradient id="ivory" gradientUnits="userSpaceOnUse" x2="0" y2="100"><stop stop-color="#fffdf1"/><stop offset=".46" stop-color="#f9f2dd"/><stop offset="1" stop-color="#e5dab7"/></linearGradient>
+      <linearGradient id="hot" gradientUnits="userSpaceOnUse" x2="0" y2="100"><stop stop-color="#ff946b"/><stop offset=".48" stop-color="#ff6941"/><stop offset="1" stop-color="#ec4a28"/></linearGradient>
     </defs>
     <g transform="translate(17 7) skewX(-7)" stroke-miterlimit="6" fill="none">
       <g stroke="#050908" transform="translate(0,5)">${word(TITLE,0,0,100,12)}</g>
