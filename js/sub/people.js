@@ -99,10 +99,10 @@ export class Pod {
   // 晃一下：起步、到站、挨撞
   kick(v) { this.av += v; }
   // calm 稳了，bad 被卡住或者撞懵了，red 水漫上来几成，out 灯灭；tilt 往哪边歪，turn 上下过门时竖起来多少
-  step(dt, { safe = false, bad = 0, red = 0, lost = false, tilt = 0, turn = 0, up = 0, joy = 0 }) {
+  step(dt, { safe = false, bad = 0, red = 0, lost = false, tilt = 0, turn = 0, up = 0, joy = 0, tap = 0 }) {
     this.bad = damp(this.bad, bad, 9, dt); this.red = damp(this.red, red, 7, dt); this.on = damp(this.on, lost ? 0 : 1, 2.2, dt); this.steady = damp(this.steady || 0, safe ? 1 : 0, 3, dt);
     const u = this.u, hz = lerp(lerp(.30, 1.5, this.bad), 2.8, this.red); this.ph = (this.ph + dt * hz) % 1; const b = (.5 - .5 * Math.cos(this.ph * TAU)) ** 1.35; this.beat = lerp(b, .86 + .06 * b + joy * .3 * (.5 + .5 * Math.sin(G.now * 9)), this.steady); const lo = lerp(.16, .34, Math.max(this.bad, this.red)), k = lerp(lo + (1.15 - lo) * this.beat, .62 + joy * .25 * this.beat, this.steady) * this.on, C = [0, 1, 2].map(i => lerp(lerp(CALM[i], WARN[i], this.bad), BAD[i], this.red));
-    u.uLc.value.setRGB(...C.map(v => v * k * 1.45)); u.uRc.value.setRGB(...C.map((v, i) => v * k * .11 * Math.max(this.red, this.bad * .5) + [.10, .085, .06][i] * this.on)); u.uWin.value = this.on * (.62 + .38 * this.beat); u.uTe.value = up / SIZE; u.uDn.value = damp(u.uDn.value, bad && tilt ? 1 : u.uDn.value > .35 ? .45 : 0, 12, dt); // 压瘪的地方只弹回来一半
+    u.uLc.value.setRGB(...C.map(v => v * k * (1.45 + 3.2 * tap))); u.uRc.value.setRGB(...C.map((v, i) => v * k * .11 * Math.max(this.red, this.bad * .5) + [.10, .085, .06][i] * this.on)); u.uWin.value = this.on * (.62 + .38 * this.beat); u.uTe.value = up / SIZE; u.uDn.value = damp(u.uDn.value, bad && tilt ? 1 : u.uDn.value > .35 ? .45 : 0, 12, dt); // 压瘪的地方只弹回来一半
     this.av += ((tilt - this.rot) * 62 - this.av * 6.5) * Math.min(dt, .033); this.rot += this.av * Math.min(dt, .033); this.o.rotation.z = this.rot + turn;
   }
 }

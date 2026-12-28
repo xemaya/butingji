@@ -179,16 +179,16 @@ class ValveRow extends Xray {
     return q;
   }
 }
-export class Core extends Hidden(Fault) { // 主阀：找出哪只阀芯不到底，拧开盖子（老周拉总闸），冻缩里面的钢球，夹出来
+export class Core extends Hidden(Fault) { // 主阀：探针找出哪只阀芯推到半途弹回来，冻缩里面的钢球，夹出来。盖子跟着探针找到的那只自己翻开
   constructor() {
-    const S = L.spools, i = spool0 = pick(4, spool0), at = j => V(CORE.x + S.x[j], CORE.y + S.y, S.z + .06), pos = at(i); super({ k: -1, i0: i, boss: 1, blind: 1, view: 'core', label: '先点 X 光探针', cause: '主阀的阀芯被顶住了', w: 4, cold: 0, pos, steps: [{ k: XR, m: 'scan', h: '' }, { k: IW, m: 'turn', dir: -1, n: 2, h: '逆时针画圈' }, { k: LN, m:'paint', v: .42, h: '来回喷，把钢球冻小' }, { k: GR, m: 'pull', d: 110, k2: .7, t: [3, 5, 8], h: '往外拖，拔出钢球' }] });
+    const S = L.spools, i = spool0 = pick(4, spool0), at = j => V(CORE.x + S.x[j], CORE.y + S.y, S.z + .06), pos = at(i); super({ k: -1, i0: i, boss: 1, blind: 1, view: 'core', label: '主阀推不动', cause: '主阀的阀芯被顶住了', w: 4, cold: 0, pos, steps: [{ k: XR, m: 'scan', h: '' }, { k: LN, m: 'paint', v: .42, h: '来回喷，把钢球冻小' }, { k: GR, m: 'pull', d: 110, k2: .7, t: [3, 5, 8], h: '往外拖，拔出钢球' }] });
     this.x = new ValveRow(this, { view: 'core', kind: 'core', a: at(0), b: at(3), pos, half: .151, near: .16, keep: .105, hint: '先点下方的探针，再照黄盖。', hint2: '钢球顶住阀芯了。看到橙色就停住。', beat: v => { this.loud = v; } });
   }
-  fx(e) { if (this.st < 2) e.seep = .030; else { e.sea = true; e.black = true; } }
-  a() { return this.jaw && this.st === 3 ? this.jaw.clone() : this.hole(); } hole() { return this.pos.clone().add(V(0, 0, this.st > 1 ? -.05 : 0)); } part() { return G.boat.n['lid' + this.i0]; }
+  fx(e) { e.seep = .030; }
+  a() { return this.jaw && this.st === 2 ? this.jaw.clone() : this.hole(); } hole() { return this.pos.clone().add(V(0, 0, this.st > 0 ? -.05 : 0)); } part() { return G.boat.n['lid' + this.i0]; }
   born() { this.v = G.bits.core = { i: this.i0, beat: 0, stuck: 1, frost: 0, at: null, in: 1 }; } gone() { const n = this.part(); n.visible = true; n.position.copy(n.userData.p0); this.x.shut = 1; this.v.in = this.v.stuck = this.v.frost = 0; if (G.state === 'play') G.freed(); }
-  seen() { this.label='拧开阀盖'; G.tween(G.m, 'open', 1, .5); A.creak(); this.x.shut = 1; G.found(); } put(p) { this.v.at = p; }
-  on() { if (this.st === 1) { const n = this.part(); n.position.z = n.userData.p0.z + this.p * .09; } else if (this.st === 2) { this.v.frost = this.p; if (Math.random() < .2) A.crackle(); } }
-  left(i) { if (i === 1) { this.label='用液氮冻住钢球';this.part().visible = false; A.clink(); G.blackout(); } else if (i === 2) { this.label='用抓钳拔出钢球';this.cold = COLD; this.v.frost = 1; A.ice(); G.fx.shards(this.hole(), 10); } }
-  upd(dt) { super.upd(dt); if (this.done) return; if (this.st < 3) { if (this.st === 2 && G.held !== this) { this.p = Math.max(0, this.p - dt * .12); this.v.frost = this.p; } return; } this.v.frost = clamp(this.cold / COLD); if ((this.cold -= dt) > 0 || G.held === this && this.q > .3) return; this.st = 2; this.qs.length = 2; this.p = this.tw = 0; this.touched = 0; this.bad += .5; this.v.frost = 0; this.put(null); this.label='再冻一次'; G.note('钢球又胀住了', this.hole(), 1); A.slip(); stepped(this); } // 已经拽出来一截就不再胀住
+  seen() { this.label = '冻小钢球'; G.tween(G.m, 'open', 1, .5); A.creak(); this.part().visible = false; A.clink(); this.x.shut = 1; G.found(); } put(p) { this.v.at = p; }
+  on() { if (this.st === 1) { this.v.frost = this.p; if (Math.random() < .2) A.crackle(); } }
+  left(i) { if (i === 1) { this.label = '趁冷夹出钢球'; this.cold = COLD; this.v.frost = 1; A.ice(); G.fx.shards(this.hole(), 10); } }
+  upd(dt) { super.upd(dt); if (this.done || !this.st) return; if (this.st < 2) { if (G.held !== this) { this.p = Math.max(0, this.p - dt * .12); this.v.frost = this.p; } return; } this.v.frost = clamp(this.cold / COLD); if ((this.cold -= dt) > 0 || G.held === this && this.q > .3) return; this.st = 1; this.qs.length = 1; this.p = this.tw = 0; this.touched = 0; this.bad += .5; this.v.frost = 0; this.put(null); this.label = '再冻一次'; G.note('钢球又胀住了', this.hole(), 1); A.slip(); stepped(this); } // 已经拽出来一截就不再胀住
 }

@@ -9,7 +9,7 @@ export const buzz = v => G.hud.buzz(v);
 // r 推近后画面半宽是多少，p 零件半径，s 工具大小，都是世界单位。五个球都是正面开窗，一律从正面看
 const T = {
   Flange: { r: .60, p: .12, s: .34 }, Rift: { p: .05, s: .36 }, Pane: { r: .56, p: .08, s: .28 }, Fuse: { r: .54, p: .13, s: .30 }, Cell: { r: .74, p: .24, s: .42 }, Rope: { r: .60, p: .16, s: .34 }, Mud: { r: .66, p: .25, s: .42 },
-  Bearing: { r: .50, p: .15, s: .32 }, Can: { r: .66, p: .21, s: .36 }, Wall: { r: .50, p: .12, s: .32 }, Foam: { r: .56, p: .14, s: .34 }, Crack: { p: .05, s: .36 }, Rent: { p: .05, s: .36 }, Keep: { r: .60, p: .12, s: .34 }, Loose: { r: .60, p: .12, s: .34 }, Wheel: { r: .62, p: .15, s: .34 }, Rack: { r: .80, p: .22, s: .40 }, Grab: { r: .92, p: .15, s: .36 }, Cut: { r: .95, p: .13, s: .36 }, Hang: { r: 1.75, p: .16, s: .42 },
+  Bearing: { r: .50, p: .15, s: .32 }, Can: { r: .66, p: .21, s: .36 }, Wall: { r: .50, p: .12, s: .32 }, Foam: { r: .56, p: .14, s: .34 }, Crack: { p: .05, s: .36 }, Rent: { p: .05, s: .36 }, Keep: { r: .60, p: .12, s: .34 }, Loose: { r: .60, p: .12, s: .34 }, Wheel: { r: .62, p: .15, s: .34 }, Rack: { r: .80, p: .22, s: .40 }, Grab: { r: .92, p: .15, s: .36 }, Cut: { r: .95, p: .13, s: .36 }, Dock: { r: 1.05, p: .26, s: .44 }, Beam: { r: .95, p: .24, s: .42 }, Shear: { p: .06, s: .42 }, Valve: { r: .66, p: .13, s: .34 }, Bail: { r: .66, p: .16, s: .40 }, Draw: { r: .74, p: .16, s: .40 }, Puff: { r: .66, p: .16, s: .40 }, Sample: { r: .95, p: .15, s: .40 }, Scrap: { r: .95, p: .24, s: .42 }, Hang: { r: 1.75, p: .16, s: .42 },
   Core: { r: .46, p: .10, s: .28 }, Shot: { r: .46, p: .08, s: .30 },
 };
 export const size = f => (T[kind(f)] || T.Flange).p;
@@ -18,7 +18,7 @@ export const size = f => (T[kind(f)] || T.Flange).p;
 export function close(f) { // 描线的最长占画面宽两成七，拇指在旁边走得开
   const B = G.hud.box.bite, t = T[kind(f)], wide = f.L && !t.r;
   if (!f.look) { if (wide) { const b = new THREE.Box3().setFromPoints(f.L); f.look = b.getCenter(V()); f.tall = 0; f.span = f.L.reduce((a, p) => { const o = p.clone().sub(f.look), y = Math.abs(o.dot(U0)); f.tall = Math.max(f.tall, y); return Math.max(a, Math.abs(o.dot(R0)), y); }, 0); } else { f.look = f.looks ? f.looks() : (f.pos || f.hole()).clone(); if (f.off && f.off.isVector3) f.look.addScaledVector(f.off, .5); } }
-  const r = t.r || f.span, H = B.b - B.t, W = B.r - B.l, lo = Math.min(16, H * .08), k = wide ? Math.min(G.w * .135 / r, (H * .5 - lo - 36) / f.tall, H * .5 / .34) /* 竖着的裂缝，两头也要让开工具栏 */ : Math.min(W * .5 / r, H * .5 / (r * .82)), d = G.h / 2 / TN / k, pos = f.look.clone().addScaledVector(FRONT, d); return { pos, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, f.look, UP)), d, x: B.x, y: B.y + lo };
+  const r = t.r || f.span, H = B.b - B.t, W = B.r - B.l, lo = Math.min(16, H * .08), k = wide ? Math.min(G.w * .135 / r, (H * .5 - lo - 36) / f.tall, H * .5 / .34) /* 竖着的裂缝，两头也要让开工具栏 */ : Math.min(W * .5 / r, H * .5 / (r * .82)), d = G.h / 2 / TN / k, pos = f.look.clone().addScaledVector(FRONT, d); const room = t.s * k * 1.55 + 14, top = B.t + (wide ? f.tall * k + 30 : 46), y = Math.max(Math.min(B.y + lo, B.b - room), Math.min(top, B.y + lo)); /* 工具往右下伸，枪尾也要在工具栏上面 */ return { pos, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, f.look, UP)), d, x: B.x, y };
 }
 // 一个方向在推近以后的画面里是多少像素（往下为正）。镜头还在路上时也按到位以后算
 export const flat = (f, o) => { const q = G.h / 2 / TN / close(f).d; return { x: o.dot(R0) * q, y: -o.dot(U0) * q }; };

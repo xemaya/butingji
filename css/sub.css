@@ -6,14 +6,7 @@ body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif
 #gone,#boot{position:absolute;inset:0;z-index:9;display:grid;place-content:center;justify-items:center;text-align:center;padding:20px;transition:opacity .4s,visibility 0s .4s}#gone{background:rgba(8,13,12,.86);opacity:0;visibility:hidden}#app.gone #gone{opacity:1;visibility:visible}#gone button{font:inherit;color:#101816;background:var(--bone);border:0;border-radius:4px;padding:13px 24px;cursor:pointer}
 #boot{background:var(--deep)}#boot.ok{opacity:0;visibility:hidden}
 
-/* 关门后闷度环照常报险，“开门”操作仍为青色。 */
-.hud .h-pal.on.thin-air{--c:var(--red)}
-.hud .h-pal.on.thin-air .ring{box-shadow:0 0 0 3px #101816,0 0 16px #ff58398c}
-/* 门开着就是在换气：闷度环照常报，键上“关门”两个字不发红、不跳，免得像在催关门。 */
-.hud .h-pal.hot:not(.on) .ring{animation:none}
-.hud .h-pal.hot:not(.on) b{background:var(--bone);color:var(--ink)}
-
-/* 破水后不再需要修理，让开艇体与样本箱。保留语音与暂停。 */
+/* 箱子举起来以后不再需要修理，让开艇体与样本箱。保留语音与暂停。 */
 .hud.breaking-surface :is(.h-rail,.h-pal,.h-mini,.h-cards,.h-tip,.h-ask,.h-mate,.h-part,.h-gas,.h-num){visibility:hidden!important;pointer-events:none!important}
 .hud .h-num.on-cell:not(.restored)>em{color:#ffcf7c;white-space:nowrap}
 .hud .h-num.on-cell.low:not(.restored)>em{color:#ffe1c3;background:#922d17;border-radius:3px;padding:1px 3px}

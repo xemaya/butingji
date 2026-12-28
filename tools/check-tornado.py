@@ -92,7 +92,7 @@ RUN="""async a=>{
   try{
     if(a.idle){
       for(let i=0;i<60*350 && h.on;i++){
-        if(h.calling)await p.story();
+        if(h.calling||h.les)await p.story();
         else await p.step();
       }
       for(let i=0;i<900&&!h.end.classList.contains('on')&&UI.screen!=='result';i++)await p.step();

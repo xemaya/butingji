@@ -66,15 +66,32 @@ test('火箭只有复燃、温度合适、故障清空时才有冲刺',()=>{
  assert.equal(run(0,0).drive,0);assert.equal(run(99,1).drive,0);assert.equal(run(99,0,1).drive,0);
 });
 
-test('主阀开盖后，开门有水压，关门有空气成本，合适时机通风能降下来',()=>{
- function door(shut,vent=false){
-   const s=new Boat(false), e=cleanBoat();e.sea=e.black=true;
-   for(let i=0;i<7*60;i++){s.shut=shut && !(vent&&i>=5*60&&i<6*60);s.step(1/60,e);}
-   return s;
- }
- const open=door(false),closed=door(true),brief=door(true,true);
- assert.ok(open.lv[CREW]>closed.lv[CREW]);
- assert.ok(closed.air>.65 && brief.air<closed.air && open.air<brief.air);
+test('深潜器推进时漏口耗尽安全距离，悬停能抽水，修好漏口会延长航程',()=>{
+  for (const hard of [false,true]) {
+    const s=new Boat(hard), e=cleanBoat();
+    const run=n=>{for(let i=0;i<n*60;i++)s.step(1/60,e);};
+    e.leak[0]=.044;
+    const initial=s.left(e);
+    assert.ok(s.set(true));
+    assert.ok(!s.set(true));
+    run(5);const wet=s.danger;
+    assert.ok(s.left(e)<initial && wet>.4 && s.push>.9);
+    s.set(false);run(3);
+    assert.ok(s.danger<wet && s.push<.1 && s.pumpEff>0);
+    const available=s.left(e);e.leak[0]=0;
+    assert.ok(s.left(e)>available);
+    s.set(true);run(5);assert.ok(s.lv[CREW]===0);
+  }
+});
+test('上浮过程中悬停也耗电，推进能上浮但压差更大，破舱带来实际负重',()=>{
+  const s=new Boat(false),e=cleanBoat();
+  s.lift();const u=s.up,at=u.h;
+  for(let i=0;i<120;i++)s.step(1/60,e);
+  const charge=u.bat;
+  assert.ok(charge<1 && u.h>at-3 && s.push===0);
+  s.set(true);for(let i=0;i<180;i++)s.step(1/60,e);
+  assert.ok(u.bat<charge && u.h<at-10 && u.gas[CREW]>0);
+  const clear=s.rise;u.broken[1]=true;assert.ok(s.rise<clear);
 });
 test('满载机车持续漏汽会失去牵引力，堵住后停止恶化但不返还距离',async()=>{
   const {Sim}=await import('../js/loco/sim.js');

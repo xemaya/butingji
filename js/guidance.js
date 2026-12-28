@@ -1,7 +1,7 @@
 // 目标取自机器实际阶段或航程。进度独立于主仪表，修得慢也不会提前填满。
 export const GUIDE = {
   engine: { meter:'高度', goal:'修好发动机，别让飞机撞上山脊。', controls:'优先保护亮着的气缸。换边会损失高度。', steps:['恢复点火','灭火补窗','清掉积油','查找弯杆','穿过雷暴','修复曲轴','飞越山脊'] },
-  sub: { meter:'距压溃', goal:'堵住渗水，抛掉压载铁，浮出水面。', controls:'关门能挡水。漏点堵好就开门抽水，让老周换气。', steps:['堵住进水','恢复供电','重开水泵','查找漏气','隔水灭火','恢复换气','抛压载铁','堵漏出水'] },
+  sub: { meter:'距离', goal:'把两个人和证据带回水面。', controls:'推进能追上目标，悬停更稳。看绿线够不够到下一处。', route:'沿海沟前进' },
   v8: { meter:'领先', goal:'四场各自计时。就算被超，也能追回来。', controls:'过弯减速降温，出弯加速。白点是小野，红点是对手。', steps:['控制水温','拧紧卡箍','稳住引擎','清掉泥沙','恢复水泵','寻找暗漏','接回四缸','最后一圈'] },
   tbm: { meter:'地面', goal:'在地面塌陷前，打通通往避难舱的路。', controls:'压力低就点推进，压力高就点排土。指针留在中间。', route:'打通隧道' },
   fan: { meter:'距失速', goal:'守住飞行速度，靠剩下的引擎穿过风暴。', controls:'速度低就加速。温度逼近红线时减速，降温再加速。', route:'飞出风暴' },
@@ -35,7 +35,7 @@ export function crewAdvice(id, act, held) {
   if (act.advice != null) return act.advice;
   const high=act.line!=null && act.v>=act.line;
   if (id==='engine') return high ? held?'左侧过热':'右侧过热' : '';
-  if (id==='sub') return act.want ? held ? (act.v>=.68?'需换气':'抽水') : '挡住水' : '';
+  if (id==='sub') return '';
   if (id==='v8' && act.exit && act.v<=.66) return held?'出弯加速':'';
   if (id==='v8' && act.oilTurn) return held?'':'左弯减速';
   if (id==='v8') return held ? act.v<=(act.bend?.37:.49)?'已降温':!act.bend&&act.v<=.66?'直道抢速':'' : high?'水温高':act.bend&&act.v>=.55?'入弯减速':'';
