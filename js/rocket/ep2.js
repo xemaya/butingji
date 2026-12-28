@@ -113,10 +113,11 @@ export class Ep2 extends Ep {
       const x0 = w.x, x1 = x0 + w.d * this.speed * this.P * dt, i = w.d > 0 ? Math.floor(x0 + 1e-6) + 1 : Math.ceil(x0 - 1e-6) - 1; w.x = x1; if ((x1 - i) * w.d >= -2e-6) { /* 差一点点也算到了，不然正好停在边上，这一节就被跳过去 */ const j = mod(i); if (this.node[j].clamp) { w.x = i; this.turn(i); w.x = i + w.d * 1e-3; } else if (j === DOWN) { w.x = i; G.fx.fire(V(...L.pumps[1]), 16, 1.4); G.fx.spark(V(...L.pumps[1]), 20, 4); A.burst(); G.jolt(1.6); this.end = '震动冲进下泵了'; return; } else { w.x = i + w.d * 1e-5; this.past(i); G.fx.spark(V(...NODE[j].p), 6, 2); G.shake = Math.max(G.shake, 5); if (j !== UP) A.clang(.5); } }
       if ((this.tq -= dt) <= 0) { const near = this.ahead ? .2 : clamp(1 - this.way(w.d).far / 4); this.tq = .52 - .3 * near; A.tn(52 + 46 * near, .13, .34 + .4 * near, 'sine', 36, 0, 0, 1); }
     }
-    const a = this.way(w.d), run = !this.calm && !a.stop, near = run && a.far < K.near[1]; if (run && on && a.far < K.near[0] && !this.warn) { this.warn = 1; A.alarm(); this.yell('快到下泵了，关火！', 'panic', () => !this.on); } if (near && !on && !this.cold) { this.cold = 1; this.yell('下泵在颤，冻它一下。', 'alert', () => this.on || !!G.cur); } if (!a.stop && a.far > 1.9) this.warn = 0;
+    const a = this.way(w.d), run = !this.calm && !a.stop, near = run && a.far < K.near[1]; if (run && on && a.far < K.near[0] && !this.warn) { this.warn = 1; A.alarm(); this.yell('快到下泵了，关火！', 'panic', () => !this.on); } if (near && !on && !this.low && !this.cold) { this.cold = 1; this.yell('下泵在颤，冻它一下。', 'alert', () => this.on || this.low || !!G.cur); } if (!a.stop && a.far > 1.9) this.warn = 0;
     if (near && !this.frost) this.frost = this.add(new Frost(this)); else if (!near && this.frost && !this.frost.p && G.cur !== this.frost) { this.frost.dead = true; this.frost = null; }
     this.rec = this.go ? this.pick() : null; this.score = clamp(1 - Math.max(0, G.time - (this.h ? 42 : 45)) / 60); this.tail = `关了 ${this.offs} 次火`;
   }
+  get urge() { return !!this.low; }
   get low() { return !this.on && this.live && !this.safe && this.c.left < 2.2; }
   get loose() { return this.node.map(n => n.tight).find(t => t && !t.done && !t.dead) || null; }
   acts() { if (this.on || !this.go || this.calm || this.trapped) return []; return this.node.filter(n => n.i !== UP && n.i !== DOWN && !n.clamp && !(mod(Math.round(this.w.x)) === n.i && Math.abs(this.w.x - Math.round(this.w.x)) < .12)).map(n => this.seat(n.i)); }
@@ -130,7 +131,7 @@ export class Ep2 extends Ep {
   }
   get gauge() { const c = this.c, d = Math.max(0, c.win[0] - c.r); this.d0 ??= d; return { v: this.safe ? 0 : Math.ceil(d * 10), name: '离目标轨道', unit: '公里', bar: clamp(1 - d / this.d0), low: false }; }
   get goal() {
-    const f = this.shaker; if (this.safe || !this.go || this.shut) return this.goal_; if (this.low) return '点火，别掉下去'; if (this.lid) return this.on ? '关火，合上泵盖' : '合上泵盖'; if (f && (this.trapped || this.calm)) return f.done ? '取出来了' : f.blind ? this.on ? '拿探针照上泵' : '点火，照上泵' : this.on ? '关火，取出黑盒子' : f.st > 1 ? '夹出黑盒子' : '切开泵壳';
+    const f = this.shaker; if (this.safe || !this.go) return this.goal_; if (this.shut) return this.on ? '飞进绿窗' : this.goal_; if (this.low) return '点火，别掉下去'; if (this.lid) return this.on ? '关火，合上泵盖' : '合上泵盖'; if (f && (this.trapped || this.calm)) return f.done ? '取出来了' : f.blind ? this.on ? '拿探针照上泵' : '点火，照上泵' : this.on ? '关火，取出黑盒子' : f.st > 1 ? '夹出黑盒子' : '切开泵壳';
     if (this.trapped) return '困住了'; if (this.frost) return this.on ? '关火，冻住下泵' : '冻住下泵'; return (this.on ? '关火，' : '') + (this.ahead ? '夹住它后面' : '夹住它前面');
   }
   get progress() { const f = this.shaker, v = this.safe ? 1 : Math.min(2, this.node.filter(n => n.clamp).length) * .2 + (f ? .06 + .12 * Math.min(3, f.st) : 0) + (this.calm ? .10 : 0) + (this.shut ? .10 : 0); return this.pm = Math.max(this.pm || 0, Math.min(1, v)); }
@@ -146,7 +147,7 @@ export class Ep2 extends Ep {
     if (!G.cur) { const e = Math.min(a.far, 6), W = S(w.x, w.x + w.d * e, Math.ceil(e * 8)); line(p, W, '#0c1413', .5, 8); line(p, W, a.stop ? '#ffd23a' : '#ff8a4a', on ? .95 : .55, 4, [9, 12], on ? -now * 60 : 0); if (!a.stop) { const d = G.scr(V(...NODE[DOWN].p)); g_ring(p, d, 30 + (a.far < 1.6 ? 3 * Math.sin(now * 14) : 0), a.far < 1.6 ? RED : '#ff8a4a'); } }
     const j = on ? 1 : .22, B = S(w.x - .22, w.x + .22, 14).map((q, i) => ({ x: q.x + Math.sin(now * 61 + i * 2.1) * 3 * j, y: q.y + (i % 2 ? 1 : -1) * (5 + 3 * Math.sin(now * 47 + i)) * Math.sin(Math.PI * i / 14) * (on ? 1 : .7) })); line(p, B, '#0c1413', .8, 10); line(p, B, a.far < 1.6 && !a.stop ? '#ff5a3a' : '#ffd23a', 1, 5);
     if (!G.cur && !T) { const q = G.scr(at_(w.x)), n = Math.max(1, Math.ceil(a.far - .02)), y = q.y > G.h * .5 ? -30 : 32, s = this.rec && !on ? G.scr(this.rec.a()) : null, dx = s && Math.abs(q.x - s.x) < 74 ? (q.x < s.x ? -1 : 1) * (74 - Math.abs(q.x - s.x)) : 0; /* 别和“夹这儿”叠在一起 */ word(p, clamp(q.x + dx, 60, G.w - 60), q.y + y, a.stop ? '要掉头' : `离下泵 ${n} 节`, a.stop ? GO : a.far < 1.6 ? RED : '#ffd23a', 14); }
-    const r = this.rec; if (r && !r.done && !on && !G.cur && !(this.frost && !this.frost.done)) { const s = G.scr(r.a()), z = 26; brackets(p, s.x, s.y, z + 2.5 * Math.sin(now * 6), GO, 1); word(p, s.x, s.y + (NODE[r.nd].p[1] > .3 || r.nd === 3 ? 44 : -42), this.ahead ? '夹这头' : '夹这儿', GO); }
+    const r = this.rec; if (!this.urge && r && !r.done && !on && !G.cur && !(this.frost && !this.frost.done)) { const s = G.scr(r.a()), z = 26; brackets(p, s.x, s.y, z + 2.5 * Math.sin(now * 6), GO, 1); word(p, s.x, s.y + (NODE[r.nd].p[1] > .3 || r.nd === 3 ? 44 : -42), this.ahead ? '夹这头' : '夹这儿', GO); }
     for (const n of this.node) if (n.clamp && !G.cur && n.clamp.life < .7) { const s = G.scr(V(...NODE[n.i].p)); fuse(p, s.x, s.y, 22, n.clamp.life, n.clamp.life < .4); }
   }
   // ================= 夹出来以后 =================

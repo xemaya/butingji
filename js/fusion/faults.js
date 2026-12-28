@@ -13,7 +13,7 @@ export class Shoe extends Fault {
   constructor(i, o = {}) {
     super({ i, side: SIDE[i], sk: 1, label: NAME[i] + '磁靴歪了', steps: [{ k: GR, m: 'fit', h: '拖进圆圈', t: [3.2, 6, 11] }], fix: 4, w: 1.2, ...o }); this.fr = frame(i); this.home = this.fr.o.clone().addScaledVector(this.fr.n, .035).setY(.555);
   }
-  get free() { return this.gap >= NEAR; } get gap() { return G.sim.gapOf(this.i); } get ang() { return this.fr.a; }
+  get free() { return this.gap >= NEAR && !G.sim.rough; } get gap() { return G.sim.gapOf(this.i); } get ang() { return this.fr.a; }
   hole() { return this.home.clone(); } a() { return this.home.clone().addScaledVector(this.fr.t, this.sk * OFF * this.side); } get off() { return this.fr.t.clone().multiplyScalar(this.sk * OFF * this.side); }
   born() { this.bump = G.sim.open(this.i, this.cm, this.g, this.keep); G.body.slide(this.i, 1); A.clang(.8); G.fx.spark(this.a(), 26, 3.2, [6, 3, 1.2]); G.kickCam = 1; }
   // 顺着轨道的那一份：手指往座的方向走了多少像素，占全程几成
@@ -26,7 +26,7 @@ export class Shoe extends Fault {
     super.upd(dt); if (this.done) return; if (G.hud.grip.t !== this && !this.snap) this.to = this.sk; if (this.sk < .12 && this.to < .12) this.snap = 1; const d = this.snap ? this.sk : this.sk - (this.to ?? 1); this.bump.busy = d > .004 ? 1 : 0; if (d <= .004) { this.strain = 0; return; }
     if (this.snap) { this.set(Math.max(0, this.sk - dt * .9)); if (this.sk <= .015) { this.snap = 0; this.seat(); } return; }
     // 顶死：手不脱开，只是拉不动，抖一下、写一遍为什么。光退开了就接着走
-    if (!this.free) { if (!this.hd) return; const t = this.strain = (this.strain || 0) + dt; G.shake = Math.max(G.shake, .55); if (t > .2 && !(this.told > G.now)) { this.told = G.now + 2.6; this.bad += .15; A.slip(); G.hud.buzz([24, 30, 24]); G.fx.spark(this.a(), 10, 2.2); G.note('顶住了', this.a(), 1); G.jam(this); } return; }
+    if (!this.free) { if (!this.hd) return; const t = this.strain = (this.strain || 0) + dt; G.shake = Math.max(G.shake, .55); if (t > .2 && !(this.told > G.now)) { this.told = G.now + 2.6; this.bad += .15; A.slip(); G.hud.buzz([24, 30, 24]); G.fx.spark(this.a(), 10, 2.2); G.note(G.sim.rough ? '光在晃' : '顶住了', this.a(), 1); G.jam(this); } return; }
     this.strain = 0; const v = (.45 + 1.7 * d) * clamp((this.gap - NEAR) / 3 + .5, .5, 1); this.set(this.sk - Math.min(d, v * dt)); if (this.sk <= .015) this.seat();
   }
   hold() { }
@@ -35,6 +35,6 @@ export class Shoe extends Fault {
   gone() { A.clang(1); G.hud.buzz([30, 20, 50]); G.fx.spark(this.a(), 24, 3, [2.2, 4, 7]); }
   wall() { return polar(angle(this.i), 3.86, .02); }
   put() { }
-  hint() { return [GR, this.free ? '拖进圆圈' : G.sim.tight ? '等光退开' : '光顶着，先点「稳环」']; }
+  hint() { return [GR, this.free ? '拖进圆圈' : G.sim.rough ? '光在晃，先别切' : G.sim.tight ? '等光退开' : '光顶着，先点「稳环」']; }
   draw(o) { const s = o.at(this), h = G.scr(this.hole()), p = o.p, r = o.R(s, this); if (!this.free) o.shut(s, this); p.ring(h.x, h.y, r * .82, this.free); if (this.touched && this.sk < .985) o.gauge(s, 1 - this.sk, this); else o.mark(s, this); if (Math.hypot(h.x - s.x, h.y - s.y) > r * 1.7) o.link(s, h); }
 }

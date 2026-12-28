@@ -20,6 +20,7 @@ a.add_argument('--slow',type=float,default=1)
 a.add_argument('--seed',type=int,default=1227)
 a.add_argument('--moves',action='store_true')
 a.add_argument('--strategy',default='normal')
+a.add_argument('--expect-loss',action='store_true',help='验证指定错误打法会输，重试时工具栏重新出现')
 a.add_argument('--think',type=float,default=0,help='每次操作前的反应延迟，单位秒（星形、深潜、聚变、火箭）')
 a.add_argument('--pit',default='1')
 a.add_argument('--idle',action='store_true')
@@ -224,7 +225,7 @@ def run(b,m,n):
         savekey=('v8.races.3.' if m=='v8' else 'stories.1.'+m+'.')+('h' if opt.hard else 'n')
         saved=p.evaluate("([k,n])=>JSON.parse(localStorage.getItem('butingji.'+k))?.[n]?.rank||''",[savekey,n])
         result['saved']=saved
-        if opt.idle:
+        if opt.idle or opt.expect_loss:
             assert result['end'] and not saved and not result['win'],result
             ctl=stage.locator('[data-act=retry]' if m=='v8' else '.h-page.on .h-re')
             ctl.tap()
@@ -242,7 +243,7 @@ def run(b,m,n):
             stage.locator('[data-pk=finish] [data-act=exit]' if m=='v8' else '.h-page.on .h-row button:last-child').tap()
             home.wait_for_function('HOME.s.state==="title"')
             assert home.locator('[data-action=stage-'+str(n)+']').get_attribute('data-won')=='1'
-        if not result['end'] or bool(result['win'])==opt.idle:issues.append((label,'unexpected outcome'))
+        if not result['end'] or bool(result['win'])==(opt.idle or opt.expect_loss):issues.append((label,'unexpected outcome'))
         runs.append(dict(id=m,n=n,**result))
         print(label,result['win'],result['rank'],result['time'],result.get('delta'),str(result['overlaps'])[:124],str(issues[t:])[:150],flush=True)
     except Exception as exc:
@@ -251,7 +252,9 @@ def run(b,m,n):
         try:p.screenshot(path=directory/(label+'-error.png'),timeout=2400)
         except Exception:pass
     finally:
-        (directory/'report.json').write_text(json.dumps(dict(runs=runs,issues=issues),ensure_ascii=False,indent=2))
+        (directory/'report.json').write_text(json.dumps(dict(build=opt.apk.name if opt.apk else 'source',size=[w,h],side='L' if opt.left else 'R',
+                hard=opt.hard,seed=opt.seed,strategy='idle' if opt.idle else opt.strategy,think=opt.think,
+                transport='cdp' if opt.touch else 'pointer',slow=opt.slow,runs=runs,issues=issues),ensure_ascii=False,indent=2))
         c.close()
 with sync_playwright() as pw:
     b=pw.chromium.launch(channel='chrome',headless=True,args=['--mute-audio','--enable-unsafe-swiftshader','--disable-background-timer-throttling'])

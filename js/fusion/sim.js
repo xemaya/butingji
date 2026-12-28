@@ -13,10 +13,10 @@ const wrap = a => a - TAU * Math.round(a / TAU);
 export class Sim {
   constructor(hard) {
     Object.assign(this, { hard: !!hard, tight: false, tk: 0, heat: .10, b: [], power: 1, city: .3, rate: 0, low: CLEAR, peak: 0, dead: '', at: 0,
-      lots: [], now: -1, order: [], flow: 0, live: 1, hits: 0, marks: [], safe: 0, lean: { x: 0, y: 0 }, pull: { x: 0, y: 0 }, ease: .4, show: new Float32Array(8), dim: 1, feed: 1, warmK: 1, spot: null, t: 0, last: -9, slosh: 0, wheel: 0, amb: 0 }); // wheel：环灭了，靠飞轮供电；amb：没接上的几片还有几成应急灯
+      lots: [], now: -1, order: [], flow: 0, live: 1, hits: 0, marks: [], safe: 0, lean: { x: 0, y: 0 }, pull: { x: 0, y: 0 }, ease: .4, show: new Float32Array(8), dim: 1, feed: 1, warmK: 1, spot: null, t: 0, last: -9, slosh: 0, jig: 0, wheel: 0, amb: 0 }); // wheel：环灭了，靠飞轮供电；amb：没接上的几片还有几成应急灯
   }
   // 每次把电放出去，松着的地方都会往外一窜。来回乱切，窜得比退得快
-  set(on) { on = !!on; if (on === this.tight) return; this.tight = on; const k = clamp(1 - (this.t - this.last) / 2.5); this.last = this.t; this.slosh = Math.max(this.slosh, .25 + .75 * k); if (!on) for (const q of this.b) if (q.off > .25 && !(q.to > 0)) q.kick += K.jolt * (1 + 2.4 * k); }
+  set(on) { on = !!on; if (on === this.tight) return; this.tight = on; const k = clamp(1 - (this.t - this.last) / 2.5); this.last = this.t; this.jig += k; const j = Math.max(0, this.jig - 1.2); this.slosh = Math.max(this.slosh, .25 + .75 * k); if (!on) for (const q of this.b) if (q.off > .25 && !(q.to > 0)) q.kick += K.jolt * (1 + 2.4 * k + 1.6 * j); } // jig：几秒里连着切了多少下，切得越密，光晃得越凶
   // ---- 光环的形状 ----
   bump(i) { return this.b.find(q => q.i === i); }
   // i 号磁靴被撬开：现在鼓出 cm 厘米；g 鼓得多快；hold 稳环以后最多压回到鼓着几厘米
@@ -45,6 +45,7 @@ export class Sim {
   plan(L) { this.lots = L.map(o => ({ v: 0, on: o.v >= 1, ...o })); this.now = this.lots.findIndex(o => !o.on); }
   // 现在有没有电在走：环着着就有；环灭了，飞轮还转、又有地方要电，也有
   get src() { return this.live > .5 ? 1 : this.wheel > 0 && (this.tight || this.cur && !this.cur.on) ? 1 : 0; }
+  get rough() { return this.jig > 1.35; } // 一秒左右一下连着切四下，光一直在晃，磁靴拉不动
   get fuse() { return (1 - this.heat) / (K.heat * (this.hard ? 1.22 : 1) * this.warmK || 1e-3); } // 一直稳环，还有几秒烧断
   get left() { return this.lots.filter(o => !o.on).length; }
   get cur() { return this.lots[this.now] || null; }
@@ -63,7 +64,7 @@ export class Sim {
     this.safe = 1.6; this.lean.x *= .45; this.lean.y *= .45; for (const q of this.b) { q.back = Math.min(q.cm, K.off) * Math.exp(-(wrap(a - q.a) ** 2) / .5); q.kick = 0; } if (this.spot) this.spot.cm = 0; this.onGraze && this.onGraze(a, this.drop(a));
   }
   step(dt) {
-    this.t += dt; this.slosh *= Math.exp(-dt * 1.6); const h = this.hard ? 1.22 : 1, was = this.gap; this.tk = damp(this.tk, this.tight ? 1 : 0, 7, dt); this.flow = damp(this.flow, this.dead || !this.src ? 0 : this.tight ? -1 : 1, 9, dt); this.safe = Math.max(0, this.safe - dt);
+    this.t += dt; this.slosh *= Math.exp(-dt * 1.6); this.jig *= Math.exp(-dt * .3); const h = this.hard ? 1.22 : 1, was = this.gap; this.tk = damp(this.tk, this.tight ? 1 : 0, 7, dt); this.flow = damp(this.flow, this.dead || !this.src ? 0 : this.tight ? -1 : 1, 9, dt); this.safe = Math.max(0, this.safe - dt);
     this.heat = clamp(this.heat + (this.tight ? K.heat * h * this.warmK : -K.cool / h) * dt, 0, 1); this.peak = Math.max(this.peak, this.heat);
     for (const q of this.b) { if (q.back > 0) { const k = Math.min(q.back, dt * 26); q.back -= k; q.cm = Math.max(0, q.cm - k); continue; } q.t += dt; if (q.off && !q.busy && q.t > K.late) q.hold = Math.min(CLEAR + 3, q.hold + K.creep * h * dt); this.swell(q, dt, this.tight, h); }
     this.b = this.b.filter(q => q.off || q.cm > .01); this.sway(this.lean, dt, this.tight); for (const m of this.marks) m.k = Math.min(1, m.k + dt * 3);

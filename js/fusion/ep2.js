@@ -53,7 +53,7 @@ const near = (a, w, h, y) => ({ at: polar(a, 3.60, y), w, h, n: V(-Math.cos(a) *
 export class Ep2 extends Ep {
   constructor(G) {
     super(G, 2); const s = this.s; this.all = 3; this.th = 0; s.plan([{ id: LOT.SOUTH, name: '街口', v: 1, old: 1 }, { id: LOT.EAST2, name: '后街', v: 1, old: 1 }, { id: LOT.SOUTH2, name: '医院', v: 1, old: 1 }, { id: LOT.WEST2, name: '河西' }, { id: LOT.WEST, name: '城西' }, { id: LOT.EAST, name: '城东' }, { id: LOT.NORTH, name: '江北' }]);
-    s.feed = K.feed; s.spot = { a: deg(186), cm: 2.2, w: .30, hot: 1 }; s.peek = S => this.peek(S); this.press = 0; this.v = K.fast; this.passed = 0; this.open = 0; this.jet = 0; this.demo = 1; this.where = { TILE, SHOE, PORT, SEG }; this.build();
+    s.feed = K.feed; s.spot = { a: deg(186), cm: 2.2, w: .30, hot: 1 }; s.peek = S => this.peek(S); this.press = 0; this.v = K.fast; this.passed = 0; this.grace = 0; this.open = 0; this.jet = 0; this.demo = 1; this.where = { TILE, SHOE, PORT, SEG }; this.build();
     this.film = track([[0, V(0, 6.2, 12.6), V(0, .1, -.2)], [1.3, V(-2.6, 4.6, 10.4), V(3.8, 3.2, .2)], [2.6, V(-2.4, 5.6, 6.2), V(2.6, 4.0, -8)], [4.2, V(-1.0, 6.4, -5), V(-3, -3.5, -40)], [6.4, V(-1.5, 5.6, -13.5), V(-5, -10, -58)]]); this.filmT = 6.2;
     this.end = [{ text: '江那边也亮了。', mood: 'joy' }];
   }
@@ -68,7 +68,7 @@ export class Ep2 extends Ep {
     yield () => wrap(p.a - SHOE) < .22; this.shoe = this.add(new Shoe(1, { cm: 4.6, g: .22, keep: 4.4, label: '右后磁靴歪了' })); this.goal = '换砖，扶正磁靴'; if (this.first('two')) this.yell('热斑太快会撞墙！', 'alert', () => this.shoe.done);
     yield () => wrap(p.a - SHOE) < -.45; this.demo = 0; const both = () => { this.done = this.tile.done + this.shoe.done; return this.done > 1; }, free = () => !H.grip.touch && !H.grip.t && G.ct >= 1;
     // 头一回：砖换好了，手空着，热斑正要到歪磁靴，才停下来教稳环；等它过去，再教送电
-    if (!this.hard && !this.told('tight')) { yield () => both() || s.tight || this.tile.done && free() && this.ahead(SHOE) < deg(64) && this.ahead(SHOE) > deg(12); if (!both()) yield* this.teach('tight', true, '点「稳环」，热斑慢点过，撞不到墙'); }
+    if (!this.hard && !this.told('tight')) { yield () => both() || s.tight || this.tile.done && free() && this.ahead(SHOE) < deg(64) && this.ahead(SHOE) > deg(12); if (!both()) { const lap = this.passed; yield* this.teach('tight', true, '点「稳环」，热斑慢点过，撞不到墙'); this.grace = lap + 1; } } // 刚教完的这一趟撞不到墙，手快切回送电也不罚
     if (!this.hard && !this.told('cool')) { yield () => both() || !s.tight || this.ahead(SHOE) > TAU - 2 && this.ahead(SHOE) < TAU - .42 && (free() || s.heat > .55); if (!both() && s.tight) yield* this.teach('cool', false, '热斑过去了，点「送电」，线圈才会凉'); }
     yield both; yield .4;
     this.goal = '拧松排热口'; this.calm = this.t; const c = this.add(new Clamp(this)); if (this.first('three')) this.yell('把热斑放出去，先拧松排热口。', 'calm', () => c.done);
@@ -85,8 +85,8 @@ export class Ep2 extends Ep {
   ahead(a) { const p = this.s.spot; return p ? ((p.a - a) % TAU + TAU) % TAU : 9; } // 热斑还有多远才到 a
   step(dt) {
     const s = this.s, p = s.spot; if (this.jet > 0) this.jet -= dt; const op = this.go || this.lk ? 1 : 0; this.open = damp(this.open, op, op ? 14 : 9, dt); s.feed = s.spot ? this.lk ? .16 : K.feed : 2.6; if (!p) return;
-    this.v = damp(this.v, this.run, 7, dt); p.a -= this.v * dt; if (this.shoe && this.ahead(SHOE) > TAU - .3 && !this.by) { this.by = 1; this.passed++; } else if (this.ahead(SHOE) < Math.PI) this.by = 0; const d = wrap(p.a - TILE); if (Math.abs(d) < .28) { if (this.tile) this.tile.scorch(dt); else this.th = Math.min(.3, (this.th || 0) + dt * .5); }
-    const x = wrap(p.a - SHOE); let to = this.base + (this.demo ? .62 : 1) * this.fling(s.tk) * Math.exp(-x * x / .09); if (this.demo) to = Math.min(to, 11); else if (!this.hard && !this.told('tight') && this.passed < 3) to = Math.min(to, 16 - (this.shoe && s.bump(1) ? s.bump(1).cm : 0)); p.cm = s.safe > .2 ? damp(p.cm, 1, 9, dt) : damp(p.cm, to, 9, dt);
+    this.v = damp(this.v, this.run, 7, dt); p.a -= this.v * dt; if (this.shoe && this.ahead(SHOE) > Math.PI && this.ahead(SHOE) < TAU - .7 && !this.by) { this.by = 1; this.passed++; } else if (this.ahead(SHOE) < Math.PI) this.by = 0; const d = wrap(p.a - TILE); if (Math.abs(d) < .28) { if (this.tile) this.tile.scorch(dt); else this.th = Math.min(.3, (this.th || 0) + dt * .5); }
+    const x = wrap(p.a - SHOE); let to = this.base + (this.demo ? .62 : 1) * this.fling(s.tk) * Math.exp(-x * x / .09); if (this.demo) to = Math.min(to, 11); else if (!this.hard && (!this.told('tight') && this.passed < 3 || this.passed < this.grace)) to = Math.min(to, 16 - (this.shoe && s.bump(1) ? s.bump(1).cm : 0)); p.cm = s.safe > .2 ? damp(p.cm, 1, 9, dt) : damp(p.cm, to, 9, dt);
     if (Math.random() < dt * 16) G.fx.spark(polar(p.a, R + .1, .1), 2, 1.8, [6, 4, 2]);
     if (this.loose) { if (s.tight) this.press = Math.min(1, this.press + dt / K.press); if (this.go && this.ahead(PORT) > TAU - .5) this.eject(); }
   }

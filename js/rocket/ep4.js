@@ -78,6 +78,7 @@ export class Ep4 extends Ep {
   get inWin() { const c = this.c; return c.x >= c.win[0] && c.x <= c.win[1]; }
   get quiet() { const c = this.c; return Math.max(0, Math.min(c.left, (c.win[1] - c.x) / K.slide[0])); } // 现在关火，能安静几秒
   get need() { return this.n < N ? K.say[this.h] * (1 - this.heard[this.n]) : 0; } // 这句还差几秒
+  get urge() { return !!this.low && !this.freeze && this.frost<1 && !(this.thaw?.p>0); }
   get low() { return !this.on && this.live && !this.safe && this.c.left < 2.2; }
   still() { return this.on; } why() { return '关火接着弄'; }
   press(on) {
@@ -98,11 +99,16 @@ export class Ep4 extends Ep {
     const o = this.sending; this.sending = !on && this.still_ > K.hush && this.inWin && !this.turn && !this.cut_ && this.n < N; if (this.sending && !o) A.nz(.3, 1600, 1, .16, 600);
     if (this.sending) { const i = this.n, a = this.heard[i], b = this.heard[i] = Math.min(1, a + dt / K.say[h]), w = LINES[i].length; if (Math.floor(a * w) !== Math.floor(b * w)) A.tn(300 + 60 * (Math.floor(b * w) % 3), .10, .10, 'triangle', 260, 0, 0, 1); if (b >= 1) this.done_(i); }
     // 点火那一下把天线震歪了
-    if (on && this.n >= 1 && this.burn > .7 && !this.dish) { this.dish = this.add(new Dish(this)); this.turn = 1; A.creak(1); G.jolt(.6); this.yell('天线震歪了，关火拧正。', 'alert', () => G.cur === this.dish || this.sending); }
+    if (on && this.n >= 1 && this.burn > .7 && !this.dish) { this.dish = this.add(new Dish(this)); this.turn = 1; A.creak(1); G.jolt(.6); this.yell('天线震歪了，关了火再拧。', 'alert', () => G.cur === this.dish || this.sending); }
     // 点火口结霜
     if (on) this.frost = Math.max(0, this.frost - dt * 2); else if (this.still_ > K.rime[0] && !(this.thaw && this.thaw.p > 0)) { const f = this.frost; this.frost = Math.min(1, f + dt * K.rime[1]); if (f < 1 && this.frost >= 1) { A.ice(); A.choke(); if (!G.cur) this.bot('点火口冻死了，先烤开！', 'panic', () => G.cur === this.thaw); } } if (this.thaw && this.thaw.p > 0) this.frost = this.rime || this.frost;
     if (!on && this.frost > K.rime[2] && !this.thaw) { this.thaw = this.add(new Thaw(this)); if (this.first('ice')) this.bot('点火口在结霜，趁薄烤开。', 'alert', () => this.on || G.cur === this.thaw); }
-    if (this.low && !this.cry) { this.cry = 1; A.alarm(); this.yell('快掉下去了，点火！', 'panic', () => this.on); } if (c.left > 4) this.cry = 0;
+    if (this.urge && !this.cry) {
+      this.cry = 1;
+      A.alarm();
+      this.yell('快掉下去了，点火！','panic',()=>!this.urge);
+    }
+    if (c.left > 4 || this.frost>=1) this.cry = 0;
     if (c.left <= .02) { if (!this.fall) G.jolt(.8); this.fall += dt; G.shake = Math.max(G.shake, 8); if (this.fall > K.grace) { this.end = '掉回大气层了'; return; } } else if (c.left > 2) this.fall = 0;
     this.g = damp(this.g, on ? 0 : .62 * clamp(1 - c.left / 3), 1.6, dt);
     // 山里一直在敲：点一下、停一下。烧着火听着发闷
@@ -118,11 +124,15 @@ export class Ep4 extends Ep {
   // ================= 给界面 =================
   get gauge() { return { v: this.n, name: '消息传出', unit: '/ 3 句', bar: (this.n + (this.n < N ? this.heard[this.n] : 0)) / N, low: false }; }
   get goal() {
-    if (this.safe || this.sent || !this.live || this.freeze) return this.goal_; if (this.n >= N) return '三句都传出去了'; if (this.frost >= 1) return '烤开点火口'; if (this.cut_) return this.on && this.root_ ? '关火，' + this.goal_ : this.goal_; if (this.turn) return this.on ? '关火，拧正天线' : '拧正天线';
+    if (!this.safe && this.live && !this.freeze && !this.on) {
+      if (this.frost>=1 || this.thaw?.p>0) return '烤开点火口';
+      if (this.urge) return '点火，别掉下去';
+    }
+    if (this.sent && this.on && !this.safe) return '飞到轨道上'; if (this.safe || this.sent || !this.live || this.freeze) return this.goal_; if (this.n >= N) return '三句都传出去了'; if (this.frost >= 1) return '烤开点火口'; if (this.cut_) return this.on && this.root_ ? '关火，' + this.goal_ : this.goal_; if (this.turn) return this.on ? '关火，拧正天线' : '拧正天线';
     if (!this.inWin) return '等绿窗过来'; return this.on ? '关火，接着听' : ['听清是哪个村', '听清要几副担架', '喊完最后一句'][this.n];
   }
   get progress() { return this.pm = Math.max(this.pm || 0, this.safe ? 1 : clamp(.26 * (this.n + (this.n < N ? this.heard[this.n] : 0)) + (this.root_ && this.root_.done ? .06 : 0) + (this.plug && this.plug.done ? .06 : 0))); }
-  act() { const low = this.low, f = this.frost >= 1; return { v: this.frost, line: null, want: false, on: this.on, busy: this.freeze ? '没信号' : '', now: low, even: !low, advice: !this.live || this.safe || this.freeze ? '' : f && !this.on ? '冻住了' : low ? '快点火' : '' }; }
+  act() { const low = this.urge, f = this.frost >= 1; return { v: this.frost, line: null, want: false, on: this.on, busy: this.freeze ? '没信号' : '', now: low, even: !low, advice: !this.live || this.safe || this.freeze ? '' : f && !this.on ? '冻住了' : low ? '快点火' : '' }; }
   get mini() {
     const t = this.G.now, q = this.quiet, c = this.c, w = this.inWin; return c.mini(t, { h: 1, low: this.low, extra: g => {
       const far = Math.max(0, (c.win[0] - c.x) / K.slide[+this.on]), T = this.safe || this.sent ? ['', ''] : w ? ['能安静', Math.floor(q) + ' 秒'] : ['绿窗还有', Math.ceil(far) + ' 秒']; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = '700 11px "Noto Sans SC",sans-serif'; g.fillStyle = '#d9e2dc'; g.lineWidth = 3; g.strokeStyle = 'rgba(8,16,20,.9)'; g.lineJoin = 'round'; g.strokeText(T[0], 8, 69); g.fillText(T[0], 8, 69); g.font = '900 16px "Noto Sans SC",sans-serif'; g.strokeText(T[1], w ? 46 : 57, 69); g.fillStyle = w && q < this.need && !this.cut_ ? '#ffb45a' : w ? '#8dffcf' : INK; if (this.low) g.fillStyle = RED; g.fillText(T[1], w ? 46 : 57, 69);
