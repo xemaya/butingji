@@ -44,14 +44,18 @@ def machine(m):
     w = R / f'assets/cards/{i}-wide.webp'
     if w.exists(): z, k = webp(w), w.stat().st_size / 1024; say(z == (1600, 740) and k <= 200, f'主界面大图 {z[0]}×{z[1]}，{k:.0f} KB（1600×740，200 KB 以内）')
     else: say(False, f'缺 {rel(w)}', DRAFT)
-    A = R / 'assets' / i; files = [p for p in A.rglob('*') if p.is_file()]; say(bool(files), f"assets/{i}/ {'有' if files else '还没有'}模型和贴图", DRAFT)
+    A = R / 'assets' / i; files = [p for p in A.rglob('*') if p.is_file()]
+    procedural = i in ('mech','fusion')
+    if not procedural: say(bool(files), f"assets/{i}/ {'有' if files else '还没有'}模型和贴图", DRAFT)
     odd = [rel(p) for p in files if p.suffix in ('.glb', '.avif') or p.stat().st_size > 32 << 20]; say(not odd, '没有网页版载不了的格式' if not odd else '网页版载不了：' + '、'.join(odd))
     if (A / 'm').exists(): k = sum(p.stat().st_size for p in (A / 'm').rglob('*') if p.is_file()) / 1048576; say(k <= 8, f'手机档 {k:.1f} MB（8 MB 以内）')
     note = R / f'docs/{i}.md'
+    if procedural: note=next((R/'docs/ideas/tornado').glob(f'*-{i}.md'),note)
     say(note.exists(), f'设计文档 {rel(note)}', True)
     # 每一关真正的模型入口。运行时按几何结构生成的机器没有独立贴图烘焙。
-    runtime = i in ('tbm','fan','loco','clock')
+    runtime = procedural or i in ('tbm','fan','loco','clock')
     source = R / ('tools/blender/build.py' if i=='engine' else f'js/{i}/body.js' if runtime else f'tools/blender/{i}/build.py')
+    if procedural: source = R / f'js/{i}/model.js'
     if i == 'v8': source = R/'tools/blender/v8/build.sh'
     say(source.is_file(), f'{"运行时三维模型" if runtime else "建模入口"} {rel(source)}', DRAFT)
     if page.exists():

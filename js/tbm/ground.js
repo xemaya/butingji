@@ -1,4 +1,4 @@
-// 盾尾后方露出的厂房和隧道断面。地基挠度只从已有地面余量与土压读取，不参与计算。
+// 盾尾后方露出的厂房和隧道断面。沉多少只看裂了几道和真压力，不参与计算。
 import { THREE, grp, mesh, cyl, sm, clamp, mod } from '../kit.js';
 import { SetOf, cube, plate } from './iron.js';
 
@@ -75,7 +75,7 @@ export class Ground {
     g.visible=game.dist>9.9&&!game.show?.active&&s.progress<1&&!(s.legs&&game.state!=='menu');
     if(!g.visible)return;
     const risk=sm(.19,.47,Math.abs(p-.5));
-    const damage=1-s.support*.01,shift=clamp((p-.5)*3.2,-1,1);
+    const damage=s.ep===3?0:1-s.support*.01,shift=clamp((p-.5)*3.2,-1,1);
     const load=clamp(damage*1.12+.38*risk);
     const sink=.32*damage+.32*fall-.18*shift*risk-.30*Math.max(0,game.body?.sign||0);
     const short=clamp((game.w/game.h-2.15)*1.63);

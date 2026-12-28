@@ -515,6 +515,8 @@ export class Hud {
        /助手递来|先选抓钳，再点右边/.test(E.line.textContent))this.sayT=0;
     if (this.sayT > 0) this.sayT -= dt; this.set('say', this.sayT > 0 ? this.pals ? 2 : 1 : 0, v => { cls(E.mate, 'off', v !== 1); cls(E.say, 'off', v !== 2); if (v !== 1) this.mood('calm'); if (v !== 2 && this.P) this.face('calm'); });
     if (d.mini) { const m = this.mg, k = E.mini.width / this.o.mini[0]; m.setTransform(k, 0, 0, k, 0, 0); m.clearRect(0, 0, ...this.o.mini); d.mini(m); }
+    // 节拍灯只描述当前画的工具。上一场的节拍不能把下一场的普通敲击变成等拍。
+    this.pen.hot = undefined;
     g.lineCap = g.lineJoin = 'round'; if (note) this.spread(d.notes); else { if (!this.hard && !G.t) for (const s of d.spots || []) this.pen.ring(s.x, s.y, s.r, !!s.top && !(this.giving && s.t === this.pt.t)); d.draw && d.draw(this.pen); if (show && G.t && G.mode!=='pump' && G.mode!=='paint' && !G.touch && !(this.left && this.sayT > 0) && (this.seen[id]<3 || this.idle>1.4)) { const m = this.box.thumb; this.pen.ghost(this.left ? { ...m, x: this.W - m.x } : m, G.mode, t.way); } } this.floats(dt);
   }
   // 把橙色针和青色计时条的解释贴着工具盘放。手正在操作或会压住目标时留给游戏画面。

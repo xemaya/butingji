@@ -241,7 +241,7 @@ export class Body{
     }
   }
   frame(game,dt){
-    const s=game.sim,t=game.now,v=game.state==='lost'?0:s.rpm,stop=s.jam||s.hush;
+    const s=game.sim,t=game.now,v=game.state==='lost'?0:s.rpm,stop=s.jam||s.halted;
     // 灯色、落土、地面都跟真土压走。表骗人时，机器和地面不骗人
     const p=s.real??s.pressure;
     if(this.room.visible)this.section.step(t);
@@ -262,7 +262,7 @@ export class Body{
     this.drive.rotation.x-=dt*v*2.33;
     this.screw.rotation.x=this.drift*.21*9*TAU;
     this.push.forEach((o,i)=>o.position.x=-4.35+.448*Math.sin(this.ph*2.65+i*2.8));
-    const danger=s.legs?clamp((Math.max(...s.str)-.55)*2.2):clamp((Math.abs(p-.5)-.16)*4.12);
+    const danger=clamp(Math.max((Math.abs(p-.5)-.16)*4.12,s.strain||0));
     const pulse=.6+.4*Math.cos(TAU*(game.turn||this.ph));
     const lost=game.state==='lost';
     this.buried=clamp(this.buried+dt*(lost?.97:-3));
@@ -282,7 +282,7 @@ export class Body{
       const z=this.exit*this.exit;
       const k=.09+.91*this.crack;
       for(let j=0;j<2;j++){
-        const rattle=s.hold&&s.open?.017*Math.sin(24*t+j):0;
+        const rattle=s.hold&&!s.halted?.017*Math.sin(24*t+j):0;
         walls[j].position.set((j?1:-1)*(.293+.397*k+z*1.14)+rattle,-.103*k-.57*z,.75+.285*z);
         walls[j].rotation.z=(j?.35:-.26)*(z+.35*k);
       }
@@ -308,12 +308,12 @@ export class Body{
       let x,y,z,k=.058+.047*mod(i*.73,1);
       const u=mod(i*.571+this.drift*.21,1),a=i*13.37+t*4;
       if(i<28){
-        x=-.16-u*5.09;y=-.78+.125*Math.sin(a);z=1.691+.048*Math.cos(a);k*=1.02;
+        x=-.16-u*5.09;y=-.78+.125*Math.sin(a);z=1.691+.048*Math.cos(a);k*=1.02*(s.soil??1);
       }else if(i<42){
-        x=-5.294-u*.43;y=-.94-u*u*1.94;z=1.88+.25*Math.cos(i);k*=s.vent?1:.42;
+        x=-5.294-u*.43;y=-.94-u*u*1.94;z=1.88+.25*Math.cos(i);k*=s.vent?1:.62*(s.flow??.7);
       }else{
         const w=mod(i*.736+this.ph*.75,1);
-        x=3.28+w*.72;y=1.81-w*w*4.54;z=-1.35+Math.sin(i)*.62-w*.6;k*=stop||s.park?0:.94*v*(s.light>0?.25:1);
+        x=3.28+w*.72;y=1.81-w*w*4.54;z=-1.35+Math.sin(i)*.62-w*.6;k*=stop?0:s.light>0?.12:s.light<0?1.5:.94*v;
         if(this.exit>0){x+=this.exit*1.47;y-=this.exit*.42;k*=1.88-1.83*this.exit;}
       }
       q.position.set(x,y,z);q.rotation.set(a,a*1.8,0);q.scale.set(1.34*k,k,.89*k);q.updateMatrix();chips.setMatrixAt(i,q.matrix);
@@ -322,7 +322,7 @@ export class Body{
   }
   // 土压偏了，地面自己会说：偏高脚下冒泥、地面抖，偏低头顶掉土、刀盘空转。sign 是正高负低，0 到 1
   show(game,dt){
-    const s=game.sim,d=s.legs||s.hush?0:s.real-.5,k=clamp((Math.abs(d)-.12)/.13)*Math.sign(d);
+    const s=game.sim,d=s.ep===4?s.real-.5:0,k=clamp((Math.abs(d)-.12)/.13)*Math.sign(d);
     this.sign=damp(this.sign,k,7,dt);
     if(this.sign<.15||Math.random()>dt*26*this.sign)return;
     const q=this.jet||=V(),up=this.up||=V(.1,1.5,.25);

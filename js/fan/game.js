@@ -1,14 +1,12 @@
 import { V, TAU, clamp, lerp, sm } from '../kit.js';
-import { why } from '../hud.js';
-import { IW } from './tools.js';
 import { wire, begin, fits, far, shots, offer, takePart, givePart, lit } from '../chain.js';
 import { TO, LN, XR, PU } from './tools.js';
 import { S as A } from './audio.js';
-import { L, phase } from './layout.js';
-import { Sim, START, RED } from './sim.js';
+import { L } from './layout.js';
+import { Sim } from './sim.js';
 import { mission, plan } from './mission.js';
 import { episode } from '../episode.js';
-import { cue } from './cue.js';
+import { scene } from './scene.js';
 import { grip, size, close, flat, PUMP } from './bite.js';
 const TN=Math.tan(18*Math.PI/180);
 const PORT=V(...L.port);
@@ -21,13 +19,11 @@ export const G={
   get scanning(){return this.tool===XR&&this.scan&&!this.cur;},
   get over(){return this.state!=='play';},
   get offer(){return offer();},
-  get port(){return !this.cur&&!this.scan&&!this.leave&&!this.sim.breakout&&!this.rule?.lure&&!this.rule?.gone&&!this.rule?.dash;},
-  get air(){return this.fog.air;},
-  get airy(){return !this.scanning&&this.fog.ready();},
-  // 界面可选：这三样没有话说时是 undefined，界面照旧。
-  get objective(){return this.over?undefined:this.rule?.goal;},
-  get progress(){return this.over?undefined:this.rule?.part;},
-  get advice(){return this.over?undefined:this.rule?.advice;},
+  get port(){return !this.cur&&!this.scan&&!this.leave&&!this.rule?.gone&&!this.rule?.dash&&!this.rule?.hold&&!this.scene;},
+  get air(){return false;},
+  get airy(){return false;},
+  get scene(){return scene.on;},
+  get sceneT(){return scene.t;},
   get why(){return this.state==='lost'?this.rule.why:undefined;},
   get fz(){return this.hud.touch?1.3:1;},
   pace(){return this.sim.rpm;},
@@ -52,13 +48,9 @@ export const G={
     const watch=!this.over&&!this.scanning&&this.rule?.watch?.(this);if(watch)return watch;
     if(this.scanning){
       const top=this.hud.box.solid[1].b+3,bot=this.hud.box.solid[3].t-8;
-      if(this.scan.final){
-        // 矮屏的探针贴着故障牌右侧滑，给下方工具栏和旁边的手指各留一条通路。
-        const mid=this.w*.5+(this.h<315?116:0);
-        return this.fit({l:mid-this.w*.33,r:mid+this.w*.33,t:top,b:bot-4},V(L.slotX,0,.768),2.18,1.88,V(-1,.013,.017));
-      }
-      return this.fit({l:this.w*.19,r:this.w*.81,t:top,b:top+(bot-top)*.68},
-        V(.27,L.railY,L.railZ),2.98,.636,V(0,.034,1));
+      // 矮屏的探针给下方工具栏和右上小图各留一条通路。
+      const mid=this.w*.5+(this.h<315?28:0);
+      return this.fit({l:mid-this.w*.33,r:mid+this.w*.33,t:top,b:bot-4},V(L.slotX,0,.768),2.18,1.88,V(-1,.013,.017));
     }
     if(this.sim.index){
       const top=this.hud.box.solid[1].b,bot=this.hud.box.solid[3].t;
@@ -95,26 +87,27 @@ export const G={
   },
 
   reset(hard=false){
-    this.free();this.hud.cancel();this.faults.forEach(f=>f.gone&&f.gone());
+    this.free();this.hud.cancel();scene.stop();this.faults.forEach(f=>{if(!f.done)f.gone?.();});
     this.hard=!!hard;
     const sim=new Sim(hard),ep=episode('fan'),what=plan(ep);
-    this.bark=null;this.ep=ep;this.count=what.count;this.rule=sim.rule=new what.Rule(this,sim);this.body.guest.reset();cue.reset();
+    this.bark=null;this.ep=ep;this.rule=sim.rule=new what.Rule(this,sim);this.body.guest.reset();
     this.body.reset();this.fx.a.length=0;this.fog.clear();A.quiet();shots.start(PORT,2);
     Object.assign(this,{hard:!!hard,paused:false,sim,faults:[],cur:null,found:false,got:null,order:0,
       near:0,spin:0,kick:0,ang:null,leave:0,fl:1,bk:null,warn:false,swing:0,miss:0,combo:0,maxC:0,score:0,tally:[0,0,0,0,0],
-      end:0,time:0,slot:2,finishTime:0,res:null,wait:null,run:mission(ep),used:0,lastFix:-100,linkCount:0,qs:[],mistT:0,fire:false,portT:0});
+      end:0,time:0,slot:2,finishTime:0,res:null,wait:null,set:false,run:mission(ep),focus:null,track:[],trackT:0,used:0,lastFix:-100,linkCount:0,qs:[],mistT:0,fire:false,portT:0});
   },
   start(hard){
-    this.reset(hard);this.hud.P.flip=plan(this.ep).flip||['加速','减速'];
+    this.reset(hard);this.hud.P.flip=['加速','减速'];
     this.hud.start(hard);this.hud.palText();this.state='play';this.go(1.2);
-    const say=plan(this.ep).call,key='call'+this.ep;
-    if(say&&!this.ui.told[key])this.hud.call(say,()=>this.ui.tell(key));
+    // 看过一次的话不再重放，征兆照样演
+    const key='open'+this.ep,again=!!this.ui.told[key];
+    scene.open(plan(this.ep),again);this.ui.told[key]=1;
   },
   menu(){this.reset();this.hud.stop();this.state='menu';this.go(.84);},
   add(f){
     this.faults.push(f);if(f.born)f.born();
     if(f.x&&this.tool===XR)this.go(.4);
-    A.radio();return f;
+    if(!this.scene)A.radio();return f;
   },
   yell(text,mood='calm',whileTrue=null){
     if(this.hud.les || this.hud.calling)return;
@@ -123,24 +116,23 @@ export const G={
   },
   say(text,mood){if(!this.hud.les&&!this.hud.calling)this.hud.say(text,mood);},
   win(){
+    if(this.over)return;
     this.finish('win');const s=this.sim;
     const grade=[0,.35,.65,.88,1],weight=this.qs.reduce((a,p)=>a+p[1],0)||1;
     const q=this.qs.reduce((a,[k,w])=>a+grade[k]*w,0)/weight;
-    const v=q*.58+clamp(s.low/(START*(this.hard?.22:.58)))*.22+.12*clamp(1-s.surges/2)+.08*clamp(1-this.miss/4);
-    const cuts=[.92,.80,.64];
-    const mastery=this.rule.mastery;
-    const top=v>=cuts[0] && !mastery?.tip;
-    const note=this.rule.grading?.({q,top}) ?? (v>=cuts[0]&&mastery?.tip
-      ? '\n'+mastery.tip
-      : why(this.qs,v,.58,cuts,`离失速只差 ${Math.ceil(s.low)} 节`,
-        s.surges?'红线前减速':this.rule.tip||(this.miss?'等黄叶过圈':'提早加速')));
-    A.win();this.score+=Math.round(s.v)*14;
-    this.res={rank:top?'S':v>=cuts[1]?'A':v>=cuts[2]?'B':'C',text:mastery?.label,score:this.score,low:s.low,surges:s.surges,
-      lead:s.v,offTime:s.offTime,time:this.time,maxC:this.maxC,tally:this.tally,links:this.linkCount,miss:this.miss,note};
+    // 只看三件事：最低掉到多高、修得准不准、过热断火几次。早几秒晚几秒不算分。
+    const high=clamp(s.low/(this.hard?26:[42,42,24,42][this.ep-1]));
+    const v=high*.45+q*.40+.15*clamp(1-s.surges/2)-Math.min(.12,.06*(this.rule.errs||0));
+    const cuts=[.76,.76,.56],[did,hint]=this.rule.deed(s),top=v>=cuts[0]&&did;
+    A.win();this.score+=Math.round(s.low*22+q*900);
+    this.res={rank:top?'S':v>=cuts[1]?'A':v>=cuts[2]?'B':'C',score:this.score,low:s.low,surges:s.surges,q,
+      offTime:s.offTime,time:this.time,maxC:this.maxC,tally:this.tally,links:this.linkCount,miss:this.miss,note:!top&&v>=cuts[1]?'\n'+hint:this.rule.grading({q,top})};
+    scene.close(plan(this.ep));
+    if(this.ep===3)for(let i=0;i<34;i++)A.nz(.05,1500+Math.random()*900,1.4,.10,900,'bandpass',A.T(1.1+Math.random()*2.2));
   },
   finish(how){
-    this.coasting=this.sim.ease;this.free();this.cur=null;this.body.bug.visible=false;this.go(.82);
-    this.state=how;this.end=how==='win'?2.53:1.92;this.finishTime=0;A.quiet();this.hud.over();this.fog.clear();
+    this.free();this.cur=null;this.body.bug.visible=false;this.go(.82);
+    this.state=how;this.end=how==='win'?4.4:3.4;this.finishTime=0;A.quiet();this.hud.over();this.fog.clear();
   },
   press(f,x,y){
     if(f.done||!fits(f))return false;
@@ -160,10 +152,7 @@ export const G={
   pick(){
     A.sel();
     if(this.scan){
-      if(this.tool===XR){
-        this.cur=null;
-        if(!this.hard)this.say(this.scan.final?'沿风扇下半圈扫，找黑盒。':'扫底下一排，找不转的叶轮。');
-      }
+      if(this.tool===XR)this.cur=null;
       this.go(.39);
     }
   },
@@ -171,9 +160,9 @@ export const G={
     this.qs.push([q,w]);this.tally[q]++;this.combo=q>=3?this.combo+1:0;this.maxC=Math.max(this.maxC,this.combo);
     const quick=this.time-this.lastFix<6.8&&q>=3&&this.lastTool!==this.tool;
     this.lastFix=this.time;this.lastTool=this.tool;
-    if(quick){this.linkCount++;this.sim.boost+=.78;}
+    if(quick)this.linkCount++;
     this.score+=Math.round([0,40,120,240,400][q]*(1+this.combo*.1)*w)+(quick?125:0);
-    this.sim.repair(q,this.cur?.cooling||0);A.rate(q,this.combo);this.score += this.hud.pop(()=>this.scr(at),q,this.combo);
+    this.sim.repair(q);A.rate(q,this.combo);this.score += this.hud.pop(()=>this.scr(at),q,this.combo);
   },
   note(text,at,q=1){this.hud.note(()=>this.scr(at),text,q);},
   knock(f){
@@ -181,27 +170,27 @@ export const G={
     this.hud.buzz([12,18,26]);this.fx.spark(f.hole(),7,1.82);
   },
   slip(){A.slip();this.hud.buzz(14);},
-  load(f){return f.load*(1-.60*(f.st+f.p)/f.steps.length)*(f.fire&&f.t>10?1.64:1);},
-  gain(f){return f.blind?10:this.load(f)/f.fix+(f.fire&&this.sim.heat>.63?.47:0)+(f.hot>0&&f.hot<2.3?.8:0)+this.rule.gain(f);},
+  gain(f){return f.blind?10:f.load*(1-.6*(f.st+f.p)/f.steps.length)/f.fix+(f.hot>0&&f.hot<2.6?.8:0)+this.rule.gain(f);},
+  // 标红的牌子、亮的工具、画的圈都认这一处。选定了就不换，除非它修好、现在动不了，或者玩家去碰了别的。
   first(){
     if(this.cur&&!this.cur.done)return this.cur;
-    // 正在扫探针就让它保持主目标。其余时候只从能看见、够得着的工位中选。
     if(this.scanning)return this.scan;
+    const L=this.faults.filter(f=>!f.done&&!f.dead&&!f.blind&&!this.rule.dim(f));
+    if(this.focus&&L.includes(this.focus))return this.focus;
+    this.focus=null;
+    if(this.rule.labels())return null; // 两处都能先修：都亮圈，不替玩家挑
     let first=null,best=-Infinity;
-    for(const f of this.faults){
-      if(f.done||f.dead||f.blind||this.fog.of(f)>=.6)continue;
-      const load=this.gain(f);
-      if(load>best){first=f;best=load;}
-    }
-    return first;
+    for(const f of L){const v=this.gain(f);if(v>best){first=f;best=v;}}
+    return this.focus=first;
   },
   aim(f){
-    if(this.cur===f)return;
-    this.free();this.cur=f;this.go(.31);
+    if(this.cur===f||!f.hole)return; // “先修哪一处？”那块牌只是问话，点它不推近
+    this.free();this.cur=f;if(!f.aid&&!f.rest)this.focus=f;this.go(.31);
   },
   find(x,y){
     let b=null,m=Infinity;
-    const group=shots.open(this.tool)&&this.port?[...this.faults,shots.aid]:this.faults;
+    const group=[...this.faults];if(shots.open(this.tool)&&this.port)group.push(shots.aid);
+    if(this.tool===LN&&this.rule.rest)group.push(this.rule.rest);
     for(const f of group){
       if(f.blind||f.done||this.cur&&f!==this.cur)continue;
       const s=this.scr(f.a()),d=far(f,x,y);
@@ -211,7 +200,6 @@ export const G={
     return b;
   },
   bitten(dt){
-    const s=this.sim;
     this.kick=Math.max(0,this.kick-dt*6.2);
     const a=grip.t&&grip.mode==='turn'?grip.ang:null;
     if(a!=null&&this.ang!=null){let d=a-this.ang;this.spin+=d-TAU*Math.round(d/TAU);}
@@ -221,8 +209,6 @@ export const G={
     const f=this.cur;
     if(f&&f.done&&!this.leave){this.free();this.leave=f.aid?.17:.34;if(f.aid)shots.again();}
     if(f&&!f.done&&grip.t&&!fits(f))this.free();
-    // 要敲的活：扳手换对、镜头到位就算开始，不用先点一下圈。冻着又收着油时先不咬，手留给换挡。
-    if(f&&!grip.t&&!this.leave&&!f.done&&!f.blind&&this.tool===IW&&f.s.m==='tap'&&fits(f)&&this.host.ready()&&!this.airy&&!(s.ease&&this.rule.block(f)))this.hud.hit(f);
     if(this.leave&&(this.leave-=dt)<=0){
       this.leave=0;this.cur=null;this.go(.43);
     }
@@ -234,47 +220,34 @@ export const G={
     A.loop('fire',this.faults.some(f=>f.fire&&!f.done)?.55:0);
     A.loop('spray',this.spray===LN?1:0);A.loop('weld',this.weld||this.spray===TO?1:0);
   },
-  mist(dt,ds){
-    const s=this.sim,F=this.fog;
-    const exposed=this.faults.filter(f=>!f.blind&&!f.done);
-    if(!this.rule?.dry&&(s.surge>1||exposed.some(f=>f.wet&&f.st===0&&f.t<2.4)))this.mistT=1.51;
-    if(this.rule?.dry){
-      this.mistT=0;
-      if(this.foggy){F.clear();this.foggy=false;}
-      return;
-    }
-    if(this.mistT>0)this.foggy=true;
-    this.mistT=Math.max(0,this.mistT-ds);
-    F.step(ds,this.mistT>0,exposed);F.pull(dt,!this.scanning);
-    if(this.held&&this.tool===PU){const a=this.scr(this.held.a());F.wipe(a.x,a.y,dt);}
-    if(!this.rule?.dry&&!this.cur&&!this.scan&&!this.ui.told.fog&&this.hud.sayT<=0&&F.thick(this.first())){
-      this.ui.tell('fog');this.say('油雾挡住了，用气压枪往右下拉。','alert');
-    }
-  },
   step(dt){
-    const s=this.sim,m=this.turn,sl=this.state==='lost'?.05:1;
+    const s=this.sim,r=this.rule,sl=this.state==='lost'?.05:1;
     this.now+=dt;this.swing=Math.max(0,this.swing-dt*6);this.fire=lit();
     this.turn+=dt*this.pace()*sl;this.coreTurn+=dt*s.core*sl;
     this.portT=Math.max(0,this.portT-dt);
     if(this.over)this.finishTime+=dt;
     this.camera(dt);
     if(this.over){
-      if(this.end>0&&(this.end-=dt)<=0){this.ui.result();}
+      if(this.state!=='menu'){scene.step(dt);scene.draw();}
+      if(this.end>0&&(this.end-=dt)<=0){scene.stop();this.ui.result();}
       return;
     }
-    if(this.hud.calling||this.hud.frozen)return;
-    if(this.hud.les){
-      this.rule.teach(dt);s.spool(dt);this.rule.spool?.(dt);A.motor(s);
+    if(this.hud.calling)return;
+    // 开场：高度、温度、路程都不动，演完再交给玩家
+    if(scene.on){
+      if(!this.set){this.set=true;this.run.next();}
+      const on=scene.step(dt);r.scene?.(scene.t,dt);s.spool(dt);A.motor(s);
+      for(const f of this.faults)f.tint?.();
       return;
     }
-    this.hud.step(dt);this.bitten(dt);
-    const ds=shots.still>0?0:dt;this.time+=dt;
-    while(!this.wait||this.wait(this.rule?.still?dt:ds)){
-      const r=this.run.next();
-      if(r.done||this.over)return;
-      if(typeof r.value==='number'){let t=r.value;this.wait=d=>(t-=d)<=0;}
-      else this.wait=r.value;
-      if(this.hud.frozen)return;
+    this.hud.step(dt);this.bitten(dt);this.time+=dt;
+    if(r.hold){r.trophy-=dt;s.spool(dt);this.loops();return;}
+    const still=shots.still>0;
+    while(!this.wait||this.wait(dt)){
+      const q=this.run.next();
+      if(q.done||this.over)return;
+      if(typeof q.value==='number'){let t=q.value;this.wait=d=>(t-=d)<=0;}
+      else this.wait=q.value;
     }
     for(const f of this.faults)f.upd(shots.lag(f,dt));
     const f=this.held;
@@ -282,47 +255,32 @@ export const G={
     if(!this.held)this.spray=0;
     this.faults=this.faults.filter(f=>!f.dead);
     const before=s.surges;
-    let drag=0,fire=0,late=0,work=this.qs.length;
-    for(const t of this.faults){
-      if(t.done)continue;
-      // 拖着不修会越坏越快，不会一直僵着。
-      late+=Math.max(0,t.t-(t.blind?40:26))*.07;
-      drag+=this.load(t);fire+=(t.fire||0)*(1-t.p*.62);
-      work+=(t.st+t.p)/t.steps.length;
+    r.step(dt);if(this.over)return;
+    s.step(dt,still);shots.step(dt);
+    if((this.trackT-=dt)<=0){this.trackT=.2;this.track.push([s.elapsed,s.v]);}
+    if(shots.aid&&shots.aid!==this.cur){shots.aid.axial=s.index;shots.aid.pos.set(...(s.index?L.inlet:L.port));}
+    s.rattle=clamp(s.over*.45+(s.surge>0?.6:0));
+    if(s.thump){
+      A.tn(62,.20,.62,'sine',38);A.nz(.12,190,1.2,.5,90,'lowpass');r.shake=Math.max(r.shake,.5);this.hud.buzz([30,30,30]);
+      if(!this.warn){this.warn=true;this.yell('发动机在咚咚响，太烫了。','alert',()=>s.over>0);}
     }
-    this.rule.overdue=Math.min(4,late);
-    if(ds>0){this.rule.step(ds);s.step(ds,drag,fire,Math.min(.93,.93*work/this.count));}
-    else this.rule.still?.(dt);
-    shots.step(dt);
-    // 镜头转到进气口时改用左侧的副注油口，续命针也必须点真实可见的工位。
-    if(shots.aid&&shots.aid!==this.cur){
-      shots.aid.axial=s.index;shots.aid.pos.set(...(s.index?L.inlet:L.port));
-    }
-    this.mist(dt,ds);
-    // 低压盘的第 0 片每次经过当前检修口，只响一次。
-    const offset=s.index?phase(this.slot):.25;
-    if(Math.floor(m+offset)!==Math.floor(this.turn+offset)&&s.rattle>.1)A.rub(s.rattle);
     if(s.surges!==before){
-      A.burst();this.combo=0;this.hud.buzz([42,36,50]);
-      this.yell(this.rule.recovering?'又熄火了！咱们得再点一次。':this.rule.burst||'引擎烫得受不住了！','panic');
-    }else if(s.heat>=RED&&!this.warn&&!s.ease&&!s.breakout&&this.rule.want){
-      A.low();this.warn=true;
-      if(!this.rule.lure&&!this.rule.crust&&!this.rule.dash&&!this.rule.dry&&!this.rule.net&&!this.hud.les&&this.hud.sayT<=0)
-        this.yell('越来越烫了，得减速！','alert',()=>!s.ease&&this.rule.want&&!this.rule.lure&&!this.rule.dash);
+      A.burst();A.thunder();this.combo=0;this.hud.buzz([42,36,50]);
+      const p=V(-4.6,.1,.6);this.fx.pop(p,4,[7,2.8,.7]);this.fx.fire(p,18,2.6);
+      this.yell('呛火了！推力断了！','panic',()=>s.surge>0);
     }
-    // 喊话跟着状态走：不用减了，或者已经减了，这句马上收回
+    if(s.heat<s.line-.06)this.warn=false;
+    // 喊话跟着状态走：说的事过去了，这句马上收回
     if(this.bark&&(!this.hud.pals||this.hud.e.say.textContent!==this.bark.text||this.hud.sayT<=0))this.bark=null;
     if(this.bark&&!this.bark.whileTrue()){this.hud.sayT=0;this.bark=null;}
-    if(s.heat<RED-.08)this.warn=false;
-
-    if(s.v<=0){this.finish('lost');A.fail();return;}
+    if((this.rule.down||s.v<=0)){this.track.push([s.elapsed,0]);this.finish('lost');scene.replay(this.track,s.log);A.fail();return;}
     this.loops();
   },
   host:{
-    live:()=>!G.over&&!G.paused&&!G.hud.calling,
-    ready:()=>G.ct>=.68&&!G.leave&&!G.hud.calling,
+    live:()=>!G.over&&!G.paused&&!G.hud.calling&&!G.scene,
+    ready:()=>G.ct>=.68&&!G.leave&&!G.hud.calling&&!G.scene&&!G.rule?.hold,
     need:f=>f.need(),near:f=>G.cur===f,close:f=>G.aim(f),
-    find:(x,y)=>G.airy?null:G.find(x,y),
+    find:(x,y)=>G.find(x,y),
     bite(f){
       G.aim(f);
       if(f.want&&f.want!==G.got){G.got=null;return;}
@@ -330,7 +288,7 @@ export const G={
     },
     wrong(f,k){
       if(k<0)return;
-      G.bk={f,t:0};A.wrong();G.combo=0;if(G.hard)G.sim.hurt(5);
+      G.bk={f,t:0};A.wrong();G.combo=0;G.miss++;
     },
     take:takePart,give:givePart,
     loose(stay){G.free();if(!stay)G.host.home();},
@@ -342,10 +300,9 @@ export const G={
     dial(){G.host.home();},
     at(x,y){
       if(G.scanning)return true;
-      if(G.airy){const f=G.find(x,y);if(f){G.hud.hit(f);return true;}}
       return false;
     },
-    act(on){G.sim.handle(on);if(!G.over){G.rule?.shift?.(on);A.throttle(on);}},
+    act(on){G.sim.handle(on);if(!G.over&&!G.scene)A.throttle(on);},
     picked:()=>G.pick(),repick:k=>{if(k===XR)G.pick();},
     hold(on){G.paused=on;if(on)A.quiet();},
     sound:m=>A.setMute(m),voice:(s,m,w)=>A.voice(s,m,w),
@@ -354,5 +311,5 @@ export const G={
 };
 wire(G,A,{grip,size,flat,pump:PUMP,seams:()=>G.body.seams,knock:f=>G.knock(f),quick:()=>G.rule.quick(grip.t),
   shot(){G.portT=5;G.hud.buzz(30);},
-  stepped(f){G.spray=0;if(f.want&&!G.ui.told.fresh){G.ui.tell('fresh');G.say('选抓钳，点右边的新件。');}},
+  stepped(){G.spray=0;},
 });

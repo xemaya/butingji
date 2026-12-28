@@ -1,4 +1,4 @@
-// 六根刀梁轮流吃岩，每到主梁落一次重音。排土挡把咬岩声让给丝杠摩擦。
+// 六根刀梁轮流吃岩，每到主梁落一次重音。停推时把咬岩声收掉。
 import { A as Base } from '../audio.js';
 export const S=Object.assign(Object.create(Base),{
   on:false,mute:false,loops:{},
@@ -30,6 +30,8 @@ export const S=Object.assign(Object.create(Base),{
     if(k>0){this.tn(74,.3,.30*n,'sine',41,0,this.eng);this.nz(.26,300,1.1,.34*n,120,'lowpass',this.T(.05),this.eng);}
     else for(let i=0;i<4;i++)this.nz(.035,1900+i*430,3,.26*n,1200,'bandpass',this.T(i*.07),this.eng);
   },
+  // 拼好一圈隧道壁
+  clank(){this.tn(146,.16,.30,'triangle',88);this.nz(.05,1700,3,.26,700);this.nz(.09,420,1.4,.3,190,'bandpass',this.T(.07));},
   rap(v=1){this.tn(196,.13,.5*v,'triangle',92);this.nz(.03,1400,3,.4*v,500);},
   rock(){
     if(!this.on)return;

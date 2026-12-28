@@ -15,6 +15,20 @@ const dark=f=>f.part()?.material.emissive.setRGB(0,0,0);
 export function refuse(f,text){
   G.note(text,f.hole(),1);A.slip();G.hud.buzz([14,40,14]);f.bad+=.15;G.free();
 }
+// 正在受力的活：没停推，工具咬着也使不上劲。停稳了手上接着做，不用重新点。
+export const parked=B=>class extends B{
+  get barred(){return !this.blind&&!G.sim.halted?'先停推':null;}
+  refuse(){
+    if(!this.barred)return false;
+    if(!(this.no2>0)){this.no2=1.1;G.note(this.barred,this.hole(),1);A.slip();G.hud.buzz([14,40,14]);G.law?.balked(this);}
+    return true;
+  }
+  down(x,y){return this.refuse()?false:super.down(x,y);}
+  move(x,y){if(!this.refuse())super.move(x,y);}
+  stroke(k,d){if(!this.refuse())super.stroke(k,d);}
+  hold(...a){if(!this.refuse())super.hold(...a);}
+  upd(dt){if(this.no2>0)this.no2-=dt;super.upd(dt);}
+};
 class Part extends Fault {
   constructor(id,label,load,bias,steps,opt={}){
     super({id,label,load,bias,steps,pos:V(...L[id]),...opt});
@@ -26,21 +40,28 @@ class Part extends Fault {
   }
   gone(){dark(this);}
 }
+// 空下来能提前做的准备。不做不扣分，做了下一回省力；真出了事就自己收起来
+export class Prep extends Fault{
+  constructor({at,...o}){super({key:'a',load:.12,top:.05,prep:1,pos:V(...at),...o});}
+  gone(){if(!this.quit){G.law.stock[this.key]=true;G.fx.spark(this.hole(),8,2);}}
+  leave(){this.quit=1;this.done=this.dead=true;}
+}
 export class Ram extends Part{
-  constructor(){super('Ram','油缸松了',1.05,-.023,[turn()]);}
+  constructor(){super('Ram','油缸松了',1.05,0,[turn()]);}
   born(){G.body.Ram.position.z+=.087;}
   on(){G.body.Ram.position.z=L.Ram[2]+.087*(1-this.p);}
   gone(){super.gone();G.body.Ram.position.z=L.Ram[2];}
 }
-export class Gate extends Part{
-  constructor(){super('Gate','排土口堵了',1.16,.026,[{k:PU,m:'pump',dir:1,oil:'mud',h:'向右下拉，抽泥'}]);}
+export class Gate extends parked(Part){
+  constructor(){super('Gate','排土口积了泥',1.16,0,[{k:PU,m:'pump',dir:1,oil:'mud',h:'向右下拉，抽泥'}]);}
   born(){G.body.gatePlug(1);}
   on(){G.body.gatePlug(1-this.p);}
   gone(){super.gone();G.body.gatePlug(0);}
 }
+
 export class Oil extends Part{
   constructor(){
-    super('Oil','油路堵了',1.26,-.021,[
+    super('Oil','油路堵了',1.26,0,[
       {k:PU,m:'pump',dir:1,oil:'old',h:'向右下拉，抽旧油'},
       {k:PU,m:'pump',dir:-1,oil:'new',h:'向左上推，注新油'},
     ]);
@@ -52,7 +73,7 @@ export class Oil extends Part{
 }
 export class Plate extends Part{
   constructor(){
-    super('Plate','管片卡扣断了',1.37,-.011,[pull,{k:GR,m:'fit',want:'clamp',h:'把卡扣推回圈里'}]);
+    super('Plate','管片卡扣断了',1.37,0,[pull,{k:GR,m:'fit',want:'clamp',h:'把卡扣推回圈里'}]);
     this.off=V(.62,.02,.14);
   }
   born(){this.part().rotation.z=-.51;}
@@ -81,27 +102,11 @@ export class Clay extends Hot{
   gone(){this.part().visible=false;}
   draw(o){if(this.s.m==='tap')o.p.hot=undefined;super.draw(o);}
 }
-export class Joint extends Hot{
-  constructor(){
-    super({label:'接头卡死',load:1.4,bias:.02,pos:V(...L.Joint),secs:G.hard?6.26:9,
-      steps:[{k:TO,m:'hold',v:.72,fire:true,h:'按住，烧热接头',or:{...turn(6.85),dir:-1,h:'逆时针硬拧',t:[5,8,12]}},
-             {...turn(1.46),dir:-1,h:'趁热逆时针拧'}]});
-  }
-  part(){return G.body.Joint;}
-  tint(){
-    const v=this.warm?this.hot/this.secs:this.heat;
-    this.part().material.emissive.setRGB(.23+v*2.4,.038+v*.19,.006);
-    this.label=this.warm?'趁热拧开':'接头卡死';
-  }
-  strain(){G.fx.spark(this.hole(),3,1);}
-  gone(){dark(this);}
-}
-
-// 吹凉前焊道会再次开裂。压力仍高时，切回排土能缩短泥雾持续时间。
+// 漏浆的嘶嘶声盖住回声。吹凉前焊道会再次开裂。
 export class Seam extends Weld{
   constructor(){
     const p=V(...L.Seam),P=[[-.54,.16],[-.34,-.071],[-.19,.045],[.041,-.065],[.31,.053],[.47,-.14]];
-    super({label:'隔板漏浆',load:1.5,bias:-.028,steps:[WELD,CHILL],secs:G.hard?6:8.5},
+    super({label:'隔板漏浆',hiss:1,load:1.5,bias:0,steps:[WELD,CHILL],secs:G.hard?6:8.5},
       P.map(([x,y])=>p.clone().add(V(x,y,0))),0,.022);
   }
   born(){G.body.seams.clear();this.split();}
@@ -112,7 +117,7 @@ export class Seam extends Weld{
 }
 export class Head extends Part{
   constructor(restart=false,opt={}){
-    super('Head',restart?'刀盘停了':'刀盘跳了',1.34,0,[tap],{restart,beat:true,err:0,last:-Infinity,hit:0,fix:5.3,...opt});
+    super('Head',restart?'刀盘抱死了':'刀盘跳了',1.34,0,[tap],{restart,beat:true,err:0,last:-Infinity,hit:0,fix:5.3,...opt});
   }
   phase(){return mod(this.cycles(),1);}
   cycles(){return G.turn;}
@@ -121,13 +126,12 @@ export class Head extends Part{
   down(){
     const dt=this.late(),e=Math.abs(dt),lap=Math.round(this.cycles());
     this.touched=1;
-    if(lap===this.last||e>(this.inside==='knock'?(G.hard?.115:.165):(G.hard?.16:.23))){
+    if(lap===this.last||e>(G.hard?.17:.24)){
       this.bad=Math.min(2,this.bad+.55);A.slip();
       G.note(lap===this.last?'等下一拍':dt<0?'早了':'晚了',this.hole(),1);return false;
     }
     this.last=lap;this.err+=e;this.p=++this.hit/3;
-    if(this.inside==='knock'){A.rap(1);G.hud.buzz(24);G.kick=1;}
-    else{G.knock(this);A.clang(e<.10?.92:.55);G.body.kick=1;}
+    G.knock(this);A.clang(e<.10?.92:.55);G.body.kick=1;
     if(this.restart)G.sim.opening=this.hit/3;
     if(this.hit>=3)this.next(this.err/3<.093?4:this.err/3<.14?3:2);
     return false;
@@ -160,20 +164,15 @@ export class Hidden extends Fault{
   gone(){this.x.shut=1;G.body.section.clear();}
 }
 export {pull,tap,turn,dark};
-export class Nail extends Hidden{
-  constructor(){super({label:'油缸不动了',load:1.22,bias:-.014,hint2:'对准不转的阀，别松手。',steps:[{...pull,h:'向右拉，拔出铁钉'}]});}
-  left(i){if(i===0)this.label='铁钉卡住了';}
-  put(p){G.body.moveInside(G.body.snag,p||this.hole());}
-}
 // 渡鸦夹在表管上的夹子。夹着它，指针就不说实话
 export class Clip extends Hidden{
-  constructor(){super({inside:'clip',label:'查查表管',load:.9,hint:'用探针找夹子。',hint2:'对准红爪，别松手。',steps:[{...pull,h:'向右拉，拽掉夹子'}]});}
+  constructor(){super({inside:'clip',label:'表管在响',load:.9,hint:'用探针找夹子。',hint2:'对准红爪，别松手。',steps:[{...pull,h:'向右拉，拽掉夹子'}]});}
   left(i){if(i===0)this.label='表管上有夹子';}
   put(p){G.body.moveInside(G.body.coin,p||this.hole());}
 }
-export class Core extends Hidden{
+export class Core extends parked(Hidden){
   constructor(){
-    super({low:true,label:'刀盘卡死',load:1.07,hint2:'对准钢索，别松手。',
+    super({low:true,label:'表管又响了',load:1.07,hint2:'对准钢索，别松手。',
       steps:[{k:TO,m:'trace',v:19,fire:true,h:'沿虚线慢慢割'},{...pull,h:'向右拉，拽掉夹子'}]});
     this.ws=1;
     // 横向钢索，沿垂直于绳股的斜线切入。
@@ -181,7 +180,7 @@ export class Core extends Hidden{
   }
   a(){return this.st===this.ws?this.at(this.i):this.hole();}
   left(i){
-    if(i===0){this.label='钢索缠住了';G.yell('沿虚线往右上割！','alert');}
+    if(i===0){this.label='钢索压住表管';}
     if(i===1){this.label='底下还有个夹子';G.body.cable.visible=false;G.fx.spark(this.hole(),11,2.58);}
   }
   put(p){G.body.moveInside(G.body.coin,p||this.hole());}

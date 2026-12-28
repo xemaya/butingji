@@ -98,16 +98,24 @@ export class Guest {
     this.lip.visible=this.spikes.visible=this.line.visible=false;
   }
   // 冰：整圈多厚、裂了几成、坏处各盖了多少
-  ice(all,crack,faults){
+  ice(all,crack,faults,rule){
     const on=all>.02;this.lip.visible=this.line.visible=on;this.spikes.visible=all>.5;
     this.coat.uI.value=all;this.coat.uC.value=crack;this.pipes.uI.value=Math.min(1,all);
     this.spikes.scale.setScalar(1);
     for(const c of this.caps)if(c.f&&(c.f.done||c.f.dead||!faults.includes(c.f)))c.f=null;
     for(const f of faults){
-      if(!f.icy||f.done||this.caps.some(c=>c.f===f))continue;
-      const c=this.caps.find(c=>!c.f);if(c){c.f=f;c.o.position.copy(f.mid?f.mid():f.pos);c.o.position.z+=.04;}
+      if(!f.icy||f.done||f.id==='crust'||this.caps.some(c=>c.f===f))continue;
+      // 阀门上盖两块：靠火的一块先透亮，另一块还白着
+      for(const side of f.id==='gate'?[1,-1]:[0]){
+        const c=this.caps.find(c=>!c.f);
+        if(c){c.f=f;c.side=side;c.o.position.copy(f.mid?f.mid():f.pos);c.o.position.z+=.04;c.o.position.x+=side*.15;}
+      }
     }
-    for(const c of this.caps){c.o.visible=!!c.f&&c.f.ice>.03;c.uI.value=c.f?c.f.ice:0;}
+    for(const c of this.caps){
+      const v=c.f?clamp(c.f.ice+(c.side<0?.14:c.side>0&&rule?.roast(c.f)?-.32*(1-c.f.ice)-.1:0)):0;
+      c.o.visible=!!c.f&&c.f.ice>.03&&v>.02;c.uI.value=v;
+      c.m.opacity=c.side>0?.34+.46*v:.80;
+    }
   }
   drips(fx,p,wide,n){
     for(let i=0;i<n;i++)fx.add({ty:3,x:p.x+rnd(-wide,wide),y:p.y+rnd(-.12,.05),z:p.z+rnd(-.05,.12),vx:rnd(.2,1.1),vy:rnd(-.5,.1),vz:rnd(.1,.5),g:6,s0:rnd(.022,.05),s1:.014,life:rnd(.4,.85),c:[.42,.74,.95],a:.9});

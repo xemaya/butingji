@@ -17,7 +17,7 @@ import { UI, home } from './ui.js';
 import { grip, pose } from './bite.js';
 import { Body, lighting } from './body.js';
 import { Show } from './show.js';
-import { dress, overlay } from './dial.js';
+import { overlay } from './dial.js';
 const el = id => document.getElementById(id), cv = el('gl'); let r, scene, hand, tools, probe, last = 0, gone = false;
 
 let quality=1, slow=0, fast=0;
@@ -52,7 +52,7 @@ async function boot() {
   home.send('load',{p:.79});tools=buildGear();
   G.body=new Body(materials());scene.add(G.body.root);await G.body.ready;
   G.fx=new Fx(scene);G.fog=new Fog(scene,{size:1.01,thick:.66,grow:.71,late:.37,gap:.38,fade:.41,near:.43,col:[.31,.24,.14]});
-  dress(UI);UI.init(gearIcons(r,tools,scene.environment));
+  UI.init(gearIcons(r,tools,scene.environment));
   r.toneMappingExposure=.82;
   tools.forEach(t=>{t.visible=false;scene.add(t);});
   hand=new Hand({tools,table:TOOLS,cam:G.cam});

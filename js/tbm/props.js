@@ -1,12 +1,12 @@
 // 各场自己的物件：楼脚和两组油缸、避难舱门、注浆孔盖。开机时一次建好，换场只管显隐。
-import { THREE, V, TAU, clamp, damp, mesh, grp, mod } from '../kit.js';
+import { THREE, V, TAU, clamp, damp, mesh, grp, mod, sm } from '../kit.js';
 import { SetOf, cube, cyl, face, Y, B, C, A, W, R } from './iron.js';
 import { L, rail } from './layout.js';
 
 const BASE=1.72,TOP=3.12;
 export class Props{
   constructor(hull,p,m,bolt,shelter){
-    this.house(hull,p,m,bolt);this.ports(hull,p);this.door(p,m,bolt,shelter);this.reset(0);
+    this.house(hull,p,m,bolt);this.ports(hull,p);this.door(p,m,bolt,shelter);this.extras(hull,p,m);this.reset(0);
   }
   house(hull,p,m,bolt){
     const g=this.home=grp(),slab=new SetOf(p);
@@ -34,8 +34,59 @@ export class Props{
       const nut=bolt(m.brass,...at,.165,6,true);g.add(nut);
       return {side,skin,rod:r,nut,at,y:TOP};
     });
+    // 三根柱脚跟着地层往后退。柱子压在哪，一眼看得见
+    this.pillars=[0,1,2].map(()=>{
+      const a=new SetOf(p);
+      a.add(0x8f8672,cube(1,1.02,.9),0,.0,-.2);a.add(0x6d6656,cube(1.06,.2,1.0),0,-.5,-.2);a.add(0xa79c80,cube(1.05,.1,.98),0,.48,-.2);
+      for(let i=0;i<3;i++)a.add(0x554f42,cube(.03,.8,.02),-.3+i*.3,0,.26);
+      const o=a.finish(false);g.add(o);return o;
+    });
+    // 楼里的灯灭一扇，墙上多一道缝
+    this.dark=[-3.0+.86*7+.0,-3.0+.86*3,-3.0].map(x=>{const o=mesh(new THREE.BoxGeometry(.5,.54,.06),new THREE.MeshStandardMaterial({color:0x1c2426,roughness:.9}),false);o.position.set(x,.92,.235);this.slab.add(o);return o;});
+    this.rifts=[[2.2,.9],[-.2,1.1],[-2.3,.8]].map(([x,h],j)=>{
+      const k=j%2?-1:1,s=new THREE.Shape([[0,0],[.12*k,.24*h],[.02*k,.44*h],[.2*k,.95*h],[.09*k,.46*h],[.19*k,.25*h],[.07*k,0]].map(q=>new THREE.Vector2(...q)));
+      const o=mesh(new THREE.ShapeGeometry(s),new THREE.MeshBasicMaterial({color:0xff8a4a,side:THREE.DoubleSide}),false);o.position.set(x,.36,.262);o.scale.set(1.5,1.7,1);this.slab.add(o);return o;});
+    // 三楼那盏灯，用线吊着
+    const cord=new THREE.Group(),bulb=mesh(new THREE.SphereGeometry(.10,14,10),new THREE.MeshBasicMaterial({color:0xfff0b8,toneMapped:false}),false);
+    const wire=mesh(cube(.02,.34,.02),new THREE.MeshBasicMaterial({color:0x15191a}),false);wire.position.y=-.17;bulb.position.y=-.38;cord.add(wire,bulb);
+    const room=new SetOf(p);room.add(0xffcf7a,cube(.94,.66,.04),0,0,0,'e');room.add(0x22292a,cube(1.04,.06,.1),0,.35,.02);room.add(0x22292a,cube(1.04,.06,.1),0,-.35,.02);
+    for(const x of [-.5,.5])room.add(0x22292a,cube(.06,.72,.1),x,0,.02);
+    const win=room.finish(false);win.position.set(.44,1.62,.225);cord.position.set(.44,1.94,.30);this.slab.add(win,cord);
+    this.cord=cord;this.bulb=bulb;
+    // 平衡泵：一只油壶，两根管子各通一只顶缸
+    const q=new SetOf(p),[bx,by,bz]=L.Bal;
+    q.add(B,cube(1.5,.1,.5),0,-.32,-.3);q.add(0x43605c,cube(.9,.5,.36),0,0,-.26);q.add(Y,cube(.94,.07,.4),0,.27,-.26);
+    q.add(C,face(.2,.12,24),0,0,-.04);q.add(A,face(.12,.14,8),0,0,-.02,'s');
+    for(const k of [-1,1])q.pipe(k<0?R:0x3aa0a8,[[k*.4,-.05,-.2],[k*.9,-.2,-.2],[k*1.5,-.16,-.25],[k*2.0,-.12,-.3]],.05);
+    this.pumpBox=q.finish(false);this.pumpBox.position.set(bx,by,bz);g.add(this.pumpBox);
     hull.add(g);
   }
+  extras(hull,p,m){
+    // 第一场塌出来的洞口
+    const v=new SetOf(p);
+    for(let i=0;i<13;i++){
+      const g=new THREE.DodecahedronGeometry(.10+.035*(i%3),0);g.rotateX(i*1.7).rotateY(i);
+      v.add([0x7d6146,0x5a4431,0x94724e][i%3],g,.36*Math.cos(i*TAU/13),.34*Math.sin(i*TAU/13),0,'rock');
+    }
+    v.add(0x020304,face(.33,.05,22),0,0,-.05);v.add(0x3b2a1d,face(.44,.04,22),0,0,-.1);
+    this.hollow=v.finish(false);this.hollow.position.set(L.Pit[0],L.Pit[1],L.Pit[2]-.04);hull.add(this.hollow);
+    this.slug=mesh(new THREE.SphereGeometry(.33,20,12),new THREE.MeshStandardMaterial({color:0xb9bcb2,roughness:.88}),false);
+    this.slug.position.copy(this.hollow.position);hull.add(this.slug);
+    // 后头追过来的水：一片亮面，前沿有一道白线
+    const sea=this.sea=new THREE.Mesh(new THREE.PlaneGeometry(1,3.4,1,1).rotateX(-TAU/4),new THREE.MeshStandardMaterial({color:0x1c6f9e,emissive:0x0c3a5c,roughness:.12,metalness:.35,transparent:true,opacity:.86}));
+    const lip=this.lip=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,3.4,8).rotateX(TAU/4),new THREE.MeshBasicMaterial({color:0xa6e6ff,transparent:true,opacity:.9}));
+    hull.add(sea,lip);
+    // 两个工友的头灯：第三场在门里，第四场在机舱后头
+    this.lamps=[0,1].map(i=>{
+      const o=grp(),b=mesh(new THREE.SphereGeometry(.07,14,10),new THREE.MeshBasicMaterial({color:0xfff3c4,toneMapped:false}),false),l=new THREE.PointLight(0xffe6a8,0,3.6,1.7);
+      const halo=new THREE.Mesh(new THREE.CircleGeometry(.24,24),new THREE.MeshBasicMaterial({color:0xffdf90,transparent:true,opacity:.28,depthWrite:false,blending:THREE.AdditiveBlending}));
+      l.position.z=.4;o.add(b,halo,l);o.userData={l,b,halo};hull.add(o);return o;});
+    // 原图卷
+    const roll=new SetOf(p);roll.add(0xe9dfbf,along2(.075,.62));roll.add(0xb8442e,along2(.081,.07));
+    this.roll=roll.finish(false);hull.add(this.roll);
+  }
+  hidePit(){this.hollow.visible=this.slug.visible=false;}
+  pit(k){this.hollow.visible=true;this.slug.visible=k>.01;this.slug.scale.set(.2+.86*k,.2+.86*k,.42);}
   ports(hull,p){
     const a=new SetOf(p);
     for(const low of [false,true])for(let i=0;i<4;i++){
@@ -100,13 +151,10 @@ export class Props{
   // 门栓在世界里的位置，给镜头和手势用
   latch(i){this.bay.updateWorldMatrix(true,true);return this.bars[i].userData.at.clone().applyMatrix4(this.bay.matrixWorld);}
   slide(i,p){const o=this.bars[i];o.position.copy(p?this.bay.worldToLocal(p.clone()):o.userData.at);}
-  relock(now){
-    this.lockAt=now;
-    this.bars.slice(0,2).forEach(o=>{o.visible=true;o.rotation.z=0;});
-  }
   reset(ep){
-    this.lockAt=null;
-    this.ep=ep;this.home.visible=ep===2;this.caps.visible=ep===1||ep===4;
+    this.ep=ep;this.home.visible=ep===2;this.caps.visible=ep!==2;
+    this.hollow.visible=this.slug.visible=this.roll.visible=false;this.gave=0;this.lamps.forEach(o=>o.visible=false);
+    this.bay.position.x=5.09;this.dist=9;this.sea.visible=this.lip.visible=false;
     this.leaf.visible=ep===3;this.swing=0;this.tilt=0;
     this.bay.scale.setScalar(ep===3?1.36:1);
     this.bars.forEach(o=>{o.visible=ep===3;o.position.copy(o.userData.at);o.rotation.z=0;o.material.emissive.setRGB(0,0,0);});
@@ -117,43 +165,57 @@ export class Props{
     const live=game.state!=='menu',s=game.sim,t=game.now;
     this.home.visible=live&&this.ep===2;
     if(this.home.visible){
-      const lost=game.state==='lost';
+      const lost=game.state==='lost',lean=clamp(s.tilt||0,-1.15,1.15)+(lost?.35*Math.sign(s.tilt||1):0);
+      const shake=(s.swing||0)*Math.sin(t*3.1);
       for(const j of this.jacks){
-        const i=j.side>0?1:0,on=s.test?clamp(.5+j.side*s.test.pos*.6):clamp(.5+j.side*s.w*.5),str=s.str[i];
-        // 扛着的那侧压短、发红、冒火星；卸了载的那侧顶杆伸长，和楼脚之间露出缝
-        const low=TOP-on*(.27+.3*str)-(lost?.5:0);
-        j.y=damp(j.y,low+(str>.75&&on>.6?.012*Math.sin(t*41):0),9,dt);
-        j.rod.position.y=j.y-BASE-.02-(on<.3?.09:0);
-        const heat=on*on*(.5+.8*Math.max(0,str-.25));
-        j.skin.emissive.setRGB(heat*1.1,heat*.06,0);
-        if(live&&!game.over&&on>.7&&Math.random()<dt*(3+str*18)){
-          this.p||=V();this.p.set(j.at[0]+(Math.random()-.5)*1.1,j.y-.1,2.0);
-          game.fx.spark(this.p,str>.6?4:2,1.3+str*1.6);
+        // 歪向哪边，哪边的顶杆就短。坏着的那只发红、冒火星
+        const i=j.side>0?1:0,bad=s.sick[i],want=TOP-.10-(s.sag||0)*.2-j.side*lean*.21-(lost?.45:0)+(j.side*.03*shake);
+        j.y=damp(j.y,want,9,dt);j.rod.position.y=j.y-BASE-.02;
+        const heat=bad*(.35+.25*Math.sin(t*6));j.skin.emissive.setRGB(heat*1.05,heat*.06,0);
+        if(live&&!game.over&&bad&&s.load>.5&&Math.random()<dt*9){
+          this.p||=V();this.p.set(j.at[0]+(Math.random()-.5)*1.1,j.y-.1,2.0);game.fx.spark(this.p,3,2);
         }
       }
       const [a,b]=this.jacks,k=b.at[0]-a.at[0];
       this.slab.position.set((a.at[0]+b.at[0])/2,(a.y+b.y)/2+.2,1.5);
       this.slab.rotation.z=Math.atan2(b.y-a.y,k)*1.35;
+      this.cord.rotation.z=damp(this.cord.rotation.z,-this.slab.rotation.z*2.2+shake*.35,5,dt);
+      this.dark.forEach((o,i)=>o.visible=s.cracks>i);this.rifts.forEach((o,i)=>o.visible=s.cracks>i);
+      const P=game.law?.pillars||[];
+      this.pillars.forEach((o,i)=>{
+        const q=P[i];o.visible=!!q;if(!q)return;
+        const w=(q.b-q.a)*1.5,x=L.Bal[0]+((q.a+q.b)/2-s.pos)*1.5;
+        o.position.set(x,this.slab.position.y-.66,1.12);o.scale.x=w;o.visible=Math.abs(x+1.6)<9.5;
+      });
+    }
+    // 水头离机尾多远，就画多远
+    this.sea.visible=this.lip.visible=live&&!game.show?.active&&s.lead<9;
+    if(this.sea.visible){
+      const edge=-6.3-Math.max(-1.5,s.lead)*1.35,left=-24,y=-1.78+.03*Math.sin(t*1.7)+(game.state==='lost'?this.flood=(this.flood||0)+dt*.7:this.flood=0);
+      this.sea.position.set((edge+left)/2,y,.55);this.sea.scale.x=edge-left;this.lip.position.set(edge,y+.02,.55);
+    }
+    if(this.ep===4){
+      this.lamps.forEach((o,i)=>{o.visible=live&&game.state!=='win';o.position.set(-5.05+i*.5,1.02+.02*Math.sin(t*3+i*2),1.98);o.userData.l.intensity=.8;});
     }
     if(this.ep===3){
-      if(this.lockAt!=null){
-        for(let i=0;i<2;i++){
-          const bolt=this.bars[i],q=clamp((t-this.lockAt-.16*i)/.42);
-          bolt.position.copy(bolt.userData.at);bolt.position.x+=.96*(1-q)**2;
-          bolt.material.emissive.setRGB(.85*Math.sin(q*Math.PI),.05,0);
-        }
-        if(t-this.lockAt>.59)this.lockAt=null;
-      }
       const w=this.walls,show=live;
-      this.bay.visible=show;
+      // 门藏在土里，问清楚、又靠近了才露出来
+      this.dist=damp(this.dist,show?game.law?.gap??0:0,6,dt);
+      this.bay.position.x=5.09+this.dist*1.7+(s.ram||0)*.05*Math.sin(t*31);this.bay.visible=show&&this.dist<2.6;
       if(show)w.forEach((o,j)=>{
         // 开门后碎石向两侧滑落，露出舱内的两组呼吸器。
         o.position.set((j?1.8:-1.77)+(j?1:-1)*this.swing*.34,-.24-.33*this.swing,.046);
         o.rotation.z=j?.22:-.13;
       });
-      this.swing=clamp(this.swing+dt*(s.progress>=1&&game.state!=='lost'?.9:-3));
+      this.swing=clamp(this.swing+dt*(s.safe&&game.state!=='lost'?.55:-3));
       const q=this.swing;this.leaf.rotation.y=-2.0*q*q*(3-2*q);
       this.bars.forEach(o=>{if(q>0)o.visible=false;});
+      // 先滚出一卷图，再亮起两盏头灯
+      if(q>.02){
+        this.gave+=dt;const g=this.gave,k=sm(0,.8,g-.35),z=sm(.8,2,g);
+        this.roll.visible=g>.35;this.roll.position.set(4.72-.75*k,-1.1-.42*k*k,.9+1.35*k);this.roll.rotation.set(9*k,.5,.12);
+        this.lamps.forEach((o,i)=>{const on=clamp((g-1.3-i*.35)*3);o.visible=on>0;o.position.set(4.95+i*.55,.42-i*.12,.62+.25*z);o.userData.l.intensity=2.6*on;o.userData.halo.material.opacity=.34*on;});
+      }
     }
   }
 }
@@ -219,4 +281,5 @@ export class Soil{
     });
   }
 }
+const along2=(r,l)=>new THREE.CylinderGeometry(r,r,l,16).rotateZ(TAU/4);
 const m0=c=>new THREE.MeshStandardMaterial({color:c,roughness:.9,metalness:.05});

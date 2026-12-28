@@ -1,4 +1,4 @@
-// 每件工具只有一套动作。涡扇单独判断叶片什么时候经过固定的检修窗。
+// 每件工具只有一套动作。坏一处拖累多少，写在 sim.js 的 EFF 里。
 import { V, mod } from '../kit.js';
 import { Fault, Hot, Weld, WELD, CHILL, qt } from '../chain.js';
 import { Xray } from '../xray.js';
@@ -11,7 +11,6 @@ const turn=(n=1.62)=>({k:IW,m:'turn',n,h:'顺时针画圈'});
 const scan={k:XR,m:'scan',h:''};
 const pull={k:GR,m:'pull',d:82,way:0,h:'向右拉出'};
 const suck={k:PU,m:'pump',dir:1,oil:'old',h:'右下拉，抽旧油'};
-const fit=want=>({k:GR,m:'fit',want,h:'拖到空圈里'});
 const tap=n=>({k:IW,m:'tap',n,h:n===1?'黄叶过圈，敲一下':'黄叶过圈，敲三次'});
 const clear=f=>f.part()?.material.emissive.setRGB(0,0,0);
 
@@ -49,10 +48,7 @@ export class Burn extends Part {
 }
 export class Seal extends Part {
   constructor(){super('seal','轴承发烫',1.41,[CHILL,turn(1.23)],{cooling:.14});}
-  hint(){
-    if(this.chill&&!this.st&&G.rule.block(this))return [LN,G.sim.ease?'等温度退进蓝段':'先减速，霜才挂得住'];
-    return super.hint();
-  }
+  hint(){return this.chill&&!this.st&&G.rule.block(this)?[LN,'还太烫，霜挂不住']:super.hint();}
   left(i){if(i===0)this.label='拧紧轴盖';}
   upd(dt){
     super.upd(dt);if(this.done)return;
@@ -72,28 +68,9 @@ export class Net extends Lip {
     super('net','进气口缠网');
     this.steps=[{...pull,d:102,h:'夹住绳结，向右拉'}];
   }
-  get free(){return G.sim.ease && G.sim.rpm<.76;}
-  hint(){return this.free?super.hint():[GR,G.sim.ease?'等网松开':'先减速，让网松开'];}
-}
-// 先冻脆再敲，拖走堵在引气口的碎块。回温后保留已经敲开的部分。
-export class Jam extends Hot {
-  constructor(name='碎片烧红了'){
-    super({id:'jam',label:name,load:1.27,pos:V(...L.jam),secs:G.hard?5.8:8.5,late:'又热了',steps:[
-      {k:LN,m:'paint',v:.67,h:'来回涂，把铁片冻脆'},{k:IW,m:'tap',n:2,h:'趁冷敲两下'},pull,
-    ]});this.name=name;
-  }
-  part(){return G.body.jam;}
-  born(){this.put(null);this.part().visible=true;}
-  put(p){this.part().position.copy(p||this.pos);}
-  tint(){
-    const k=this.prep?this.heat:this.warm?this.hot/this.secs:.72;
-    this.part().material.emissive.setRGB(.53*(1-k),.055+k*.43,.012+k*.84);
-    this.part().rotation.z=this.out*.64;
-  }
-  left(i){super.left(i);this.label=i?'夹出碎片':'趁冷敲碎';if(i===1)G.fx.spark(this.hole(),14,2,[.5,3,7]);}
-  cooled(){this.label=this.name;}
-  gone(){this.part().visible=false;}
-  draw(o){if(this.s.m==='tap')o.p.hot=undefined;super.draw(o);}
+  // 风扇一慢下来，绳结自己就松。顶着油门也咬得住，只是拉不动。
+  get free(){return G.sim.ease&&G.sim.rpm<.80;}
+  hint(){return this.free?super.hint():[GR,G.sim.ease?'绳结正在松':'网绷得太紧，拉不动'];}
 }
 export class Gate extends Hot {
   constructor(){
@@ -113,7 +90,7 @@ export class Gate extends Hot {
 
 export class Duct extends Weld {
   constructor(wet=false){
-    super({wet,label:wet?'油管漏油':'气管裂开',load:wet?1.75:1.36,fire:wet?.78:.15,cooling:.13,
+    super({wet,kind:wet?'line':'duct',label:wet?'油管漏油':'气管裂开',load:wet?1.75:1.36,fire:wet?.78:.15,cooling:.13,
       steps:wet?[{...suck,h:'右下拉，吸走积油'},WELD,CHILL]:[WELD,CHILL]},L.seam.map(p=>V(...p)),+wet,.022);
   }
   born(){G.body.seams.clear();if(this.wet)G.body.spill(1);else this.split();}
@@ -126,44 +103,6 @@ export class Duct extends Weld {
   gone(){super.gone();G.body.spill(0);}
 }
 export class Line extends Duct {constructor(){super(true);}}
-
-// 第四场这块铁片卡得浅。减速能用抓钳直接拉走；保持推力也能把它冻脆后敲碎。
-// 选定路线以真正咬住的工具为准。中途想换办法，重新点住这处就能换。
-export class Shard extends Part {
-  constructor(){
-    super('jam','铁片卡住',1.45,[{k:LN,m:'paint',v:.70,h:'喷冷铁片，冻脆它'},
-      {k:IW,m:'tap',n:2,h:'敲两下，打碎铁片'}]);
-    this.freeze=this.steps;
-    this.extract=[{...pull,d:108,h:'向右拉出铁片'}];
-  }
-  born(){this.part().visible=true;this.put(null);}
-  get free(){return G.sim.ease&&G.sim.rpm<.74;}
-  need(){
-    if(this.st)return IW;
-    if(G.hud.grip.t===this)return this.direct?GR:LN;
-    return G.sim.ease?[GR,LN]:[LN,GR];
-  }
-  use(k){
-    if(this.st)return;
-    this.direct=k===GR;
-    this.steps=this.direct?this.extract:this.freeze;
-    if(this.direct){this.chilled=Math.max(this.chilled||0,this.p);this.p=0;}
-    else if(this.chilled){this.p=this.chilled;this.chilled=0;}
-  }
-  hint(){
-    if(this.direct&&!this.free)return [GR,G.sim.ease?'等铁片松动':'先减速再拉'];
-    return super.hint();
-  }
-  put(p){this.part().position.copy(p||this.pos);}
-  left(i){
-    if(!i&&!this.direct)this.label='敲碎铁片';
-  }
-  gone(){
-    super.gone();this.part().visible=false;
-    if(!this.direct)G.fx.spark(this.hole(),12,1.85,[1.6,3,6]);
-    if(this.done)G.rule.shardPath=this.direct?'pull':'freeze';
-  }
-}
 
 // 相位来自低压轴。早了、晚了、同一片连续敲都不算。已经敲准的次数保留。
 class Timing extends Fault {
@@ -178,7 +117,7 @@ class Timing extends Fault {
     if(fast||lap===this.last||e>(G.hard?.151:.225)){
       // 每敲一下都有回话。刚咬住的那一下敲偏了只提醒，不扣分。
       if(this.bt!==G.now){this.bad=Math.min(2,this.bad+.55);G.miss++;}
-      A.slip();G.note(fast?G.sim.ease?'等它转慢':'先减速':lap===this.last?'等下一圈':dt<0?'早了':'晚了',this.hole(),1);return false;
+      A.slip();G.note(fast?'转太快':lap===this.last?'等下一圈':dt<0?'早了':'晚了',this.hole(),1);return false;
     }
     this.last=lap;this.err=(this.err||0)+e;this.hit=(this.hit||0)+1;this.p=this.hit/this.s.n;
     G.knock(this);A.clang(e<.09?.92:.54);G.sim.rattle=Math.max(0,G.sim.rattle-.21);
@@ -186,7 +125,7 @@ class Timing extends Fault {
     return false;
   }
   get fast(){return !G.sim.ease||G.sim.rpm>.733;}
-  hint(){return this.beat&&this.fast?[IW,G.sim.ease?'等风扇转慢':'先点减速']:super.hint();}
+  hint(){return this.beat&&this.fast?[IW,G.sim.ease?'风扇正在慢下来':'转太快，敲不准']:super.hint();}
   draw(o){
     if(!this.beat){super.draw(o);return;}
     const p=o.at(this),r=o.mark(p,this);
@@ -215,67 +154,51 @@ class Hidden extends Timing {
   }
   gone(){this.x.shut=1;G.body.release();}
 }
-export class Impeller extends Hidden {
-  constructor(){super(false,[scan,pull,fit('blade')]);this.off=V(.61,.02,.12);}
-  left(i){
-    if(i===0){this.label='夹出断叶';G.yell('这片叶子断了，得换。','alert');}
-    else if(i===1){this.label='换叶轮';G.body.pulled=true;G.body.carrier.visible=false;}
-    else G.sim.rattle=.05;
-  }
-  put(p){
-    const b=G.body;
-    b.pulled=!!p||this.st===2;b.carrier.visible=!!p;
-    if(p)b.carrier.position.copy(p);
-  }
-}
 export class Core extends Hidden {
   constructor(){super(true,[scan,tap(1),pull]);}
   left(i){
     if(i===0){
       G.slot=this.inner;G.sim.index=true;
-      this.label='敲开锁片';G.yell('黑盒卡在桨叶上。转慢了才好敲。','alert');
+      this.label='敲开锁片';G.yell('是个黑盒，卡在桨叶根上。','alert');
     }
     if(i===1){this.label='夹出追踪器';G.fx.spark(this.hole(),11,1.7);}
   }
-  gone(){super.gone();if(this.done&&G.state==='play')G.yell('怪不得甩不掉！拆了追踪器，得补块配重。','alert');}
+  gone(){super.gone();if(this.done&&G.state==='play')G.rule.caught(this.pos);}
   put(p){G.body.bug.position.copy(p||this.hole());}
 }
-export class Weight extends Timing {
-  constructor(){
-    const inner=G.slot??2;
-    super({label:'装上配重',pos:slot(inner),inner,load:.79,steps:[fit('weight'),tap(3)],axial:true});
-    this.off=V(0,.015,.67);
-  }
-  put(p){const q=G.body.weight;q.visible=!!p;if(p)q.position.copy(p);}
-  left(i){
-    if(i===0){this.label='敲紧配重';G.yell('看黄叶，每转一圈敲一下。','alert',()=>!this.done);this.put(this.pos);}
-  }
-  gone(){G.body.weight.visible=false;}
-}
-
-// 进气口整圈冰壳。只有烫到化冰线以上才震得裂，冷着敲只会弹开。
+// 进气口整圈冰壳。裂纹没连成一圈之前，敲只能震下一点冰屑。
 export class Crust extends Fault {
-  constructor(){super({id:'crust',label:'冰壳裂开',load:1.5,pos:V(...L.lip),steps:[{k:IW,m:'tap',n:4,h:'冰裂了，连敲四下',t:[2.6,4.6,9]}]});}
-  on(n){G.fx.spark(this.hole(),16,2.6,[2.4,4.4,6]);G.rule.crack=n/this.s.n;}
+  constructor(){super({id:'crust',label:'整圈冻死',load:1.5,pos:V(...L.lip),steps:[{k:IW,m:'tap',n:4,h:'冰裂了，敲四下',t:[2.6,4.6,9]}]});}
+  hint(){return G.rule.crack>=1?super.hint():[IW,'裂纹还没连成一圈'];}
+  upd(dt){super.upd(dt);this.label=G.rule.crack>=1?'冰裂了':'整圈冻死';}
+  on(){G.fx.spark(this.hole(),16,2.6,[2.4,4.4,6]);G.body.guest.shards(G.fx,this.hole(),9,2);}
 }
-// 点火口。转速不够就点，火立刻被吹灭，还要赔上一截转速。
+// 点火口。转速不够就点，只冒一股白烟。
 export class Ignite extends Fault {
-  constructor(){super({id:'plug',label:'等转速到线',load:.2,pos:V(...L.plug),steps:[{k:TO,m:'hold',v:1.15,fire:true,h:'按住，点火'}]});}
+  constructor(){super({id:'plug',label:'点火口',load:.2,pos:V(...L.plug),steps:[{k:TO,m:'hold',v:1,fire:true,h:'按住，点火'}]});}
   part(){return G.body.plug;}
+  hint(){return G.rule.ready?super.hint():[TO,'转速还不够'];}
   down(x,y){
-    if(!G.rule.ready){this.p=0;G.rule.flameout(this);return false;}
+    if(!G.rule.ready){this.p=0;G.rule.puff(this);return false;}
     return super.down(x,y);
   }
   hold(...a){
-    if(!G.rule.ready){this.p=0;G.rule.flameout(this);G.drop(.8);return;}
+    if(!G.rule.ready){this.p=0;G.rule.puff(this);G.drop(.8);return;}
     super.hold(...a);
   }
   upd(dt){
     super.upd(dt);if(this.done)return;
-    const on=G.rule.ready;this.label=on?(G.cur&&G.cur!==this?'松手去点火':'点火口就绪'):'等扇叶转快';
-    const v=on?.7+.3*Math.sin(G.now*13):.15;
+    const v=G.rule.ready?.7+.3*Math.sin(G.now*13):.15;
     this.part().material.emissive.setRGB(.2*v,.9*v,1.4*v);
     if(G.held===this&&Math.random()<dt*30)G.fx.spark(this.hole(),3,1.6,[3,5,9]);
   }
   gone(){clear(this);if(this.done)G.rule.light();}
+}
+// 手空着时可以给轴承喷一层冷。不算故障，不计分，凉下来 8 度，歇八秒才能再喷。
+export class Rest extends Fault {
+  constructor(){super({id:'rest',label:'给轴承降温',load:0,pos:V(...L.seal),steps:[{k:LN,m:'paint',v:.70,h:'来回涂，给轴承降温'}]});}
+  next(){
+    this.coat=null;this.done=true;G.drop(.25);A.seat();
+    G.sim.heat=Math.max(.2,G.sim.heat-.08);G.note('凉了 8 度',this.hole(),3);G.fx.steam(this.hole(),9,{a:.4,s1:.6,life:.8});
+  }
 }

@@ -3,3 +3,17 @@
 body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;color:#ece8d6;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 #app{position:fixed;inset:0;overflow:hidden;touch-action:none}#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
 #boot{position:absolute;inset:0;z-index:9;display:grid;place-content:center;text-align:center;padding:20px;background:#071624;transition:opacity .4s,visibility 0s .4s}#boot.ok{opacity:0;visibility:hidden;pointer-events:none}
+/* 过场：接手前收起操作界面，只留现场和一句话 */
+.hud.fan-hold{opacity:0}.hud.fan-hold,.hud.fan-hold *{pointer-events:none!important}
+.hud{transition:opacity .35s}
+.fan-scene{position:absolute;inset:0;z-index:5;pointer-events:none;visibility:hidden}.fan-scene.show{visibility:visible}.fan-scene.tap{pointer-events:auto}
+.fan-line{position:absolute;left:50%;bottom:calc(9% + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:86%;margin:0;padding:7px 16px 8px;border-radius:7px;background:rgba(5,16,24,.80);color:#fff5dc;font-size:19px;line-height:1.35;white-space:nowrap;opacity:0;transition:opacity .2s}
+.fan-line.on{opacity:1}.fan-line b{color:#ffcd77;margin-right:10px;font-size:15px}
+.fan-lamps{position:absolute;left:12%;right:12%;top:7%;display:flex;gap:2.4%;opacity:0}.fan-lamps.on{opacity:1}
+.fan-lamps i{flex:1;height:13px;border-radius:7px;background:#16242e;box-shadow:inset 0 0 0 1.5px #31495a;transition:background .16s,box-shadow .16s}
+.fan-lamps i.on{background:#ffe1a0;box-shadow:0 0 16px 3px #ffbf61b0}
+.fan-replay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none}
+/* 拇指外圈上的蓝线：第一场过了它冰才化 */
+.h-pal .fan-blue{position:absolute;inset:-3px;border-radius:50%;pointer-events:none;transform:rotate(calc(var(--blue,.55)*1turn))}
+.h-pal .fan-blue::before{content:"";position:absolute;left:50%;top:-2px;width:4px;height:13px;margin-left:-2px;border-radius:2px;background:#6fd3ff;box-shadow:0 0 0 1.5px #08202e}
+.fan-blue[hidden]{display:none}

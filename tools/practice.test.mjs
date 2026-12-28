@@ -19,13 +19,15 @@ const make=(tool,action)=>{
   return p;
 };
 test('新机独立记分，旧关不代替新关通关，八环故事不跳章',()=>{
-  assert.deepEqual(MACHINES.map(m=>m.id),['engine','sub','v8','tbm','fan','loco','clock','rocket']);
+  assert.deepEqual(MACHINES.map(m=>m.id),['engine','sub','v8','tbm','fan','mech','clock','rocket']);
   assert.deepEqual(Object.keys(GUIDE),Object.keys(CHAPTERS));
   const earned=new Set(['engine','sub','v8','vault','cipher','loco','clock','rocket']);
   const rows=MACHINES.map(m=>({...m,n:earned.has(m.id)?{rank:'A'}:null}));
   assert.equal(storyTarget(rows,'cipher'),3);
   rows[3].n={rank:'B'};
   assert.equal(storyTarget(rows,'vault'),4);
+  rows[4].n={rank:'S'};
+  assert.equal(storyTarget(rows,'loco'),5);
   for(const m of MACHINES){
     assert.ok(GUIDE[m.id].controls && GUIDE[m.id].goal);
     const state=objective(m.id,{mile:1,progress:.2});

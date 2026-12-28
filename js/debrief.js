@@ -149,7 +149,7 @@ export class Debrief {
     this.story.querySelector('strong').textContent=chapter;
     this.story.querySelector('.run-msg').textContent=ending;
     const meter=h.reading?.recordMeter || h.reading?.measure || c.meter;
-    const reading=meter==='封塔倒计时'?'封塔还剩':meter==='距礁石'?'离礁最近':meter==='火距'?'山火最近':meter==='高度'?'最低高度':meter+'最低';
+    const reading=meter==='封塔倒计时'?'封塔还剩':meter==='距礁石'?'离礁最近':meter==='火距'?'山火最近':meter==='高度'?'最低高度':meter==='领先积水'?'最少领先':meter+'最低';
     const unit=h.reading?.recordUnit ?? h.reading?.unit ?? h.o.unit ?? '';
     stats.innerHTML=`<header><span>用时</span><b>${clock(data.time)}</b></header>
       ${graph?`<div class="curve">${graph}<span>${reading}<b>${low}${unit}</b></span></div>`:''}

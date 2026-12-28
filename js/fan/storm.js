@@ -4,7 +4,7 @@ import { THREE as T, clamp, sm } from '../kit.js';
 const vert=`varying vec2 coord;
 void main(){coord=uv;gl_Position=vec4(position.xy,.99999,1.);}`;
 const frag=`varying vec2 coord;
-uniform float dist, danger, flash, clear, tilt, film, sunX;
+uniform float dist, danger, flash, clear, tilt, film, sunX, high, road, press, peak;
 float hash(vec2 p){
   vec3 s=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
   s+=dot(s,s.yzx+33.33);
@@ -36,6 +36,17 @@ void main(){
     float e=min(abs(X),abs(branch)*2.+.0002);
     float arc=(.38*exp(-90.*e)+.95*exp(-530.*e))*smoothstep(.06,.31,Y)*(1.-smoothstep(.44,.79,Y));
     night+=vec3(.61,.81,1.)*flash*arc;
+  }
+  if(high<2.){
+    // 脚下的雪山。飞得越低，山脊越往上顶；前面真有山头时，它从左边长出来。
+    float hill=n(vec2(uv.x*3.1-road*2.3,3.7))*.17+n(vec2(uv.x*9.-road*6.7,8.1))*.06;
+    float top=-.60+.44*(1.-high)+hill+peak*.42*smoothstep(.34,.0,abs(uv.x+.18));
+    float snow=smoothstep(.0,.075,top-uv.y);
+    vec3 rock=mix(vec3(.32,.43,.52),vec3(.045,.085,.125),snow)*(.72+.5*n(uv*vec2(34.,19.)-vec2(road*24.,0.)));
+    night=mix(night,rock,smoothstep(-.004,.004,top-uv.y));
+    // 下沉气流：一道道往下压的白丝
+    float fall=pow(n(vec2(uv.x*46.+uv.y*5.,uv.y*3.2+dist*3.4)),5.);
+    night+=press*fall*vec3(.44,.60,.70);
   }
   vec3 dawn=mix(vec3(1.,.68,.34),vec3(.09,.51,.84),smoothstep(-.12,.52,y));
   float ridge=.1+cloud(vec2(uv.x*7.-dist*.031,5.16))*.18;
@@ -80,7 +91,7 @@ const streakFrag=`varying float opacity;
 void main(){gl_FragColor=vec4(.68,.89,1.,opacity);}`;
 export class Storm {
   constructor(g){
-    this.u={film:{value:0},sunX:{value:0},dist:{value:0},danger:{value:0},clear:{value:0},tilt:{value:0},flash:{value:0}};
+    this.u={film:{value:0},sunX:{value:0},dist:{value:0},danger:{value:0},clear:{value:0},tilt:{value:0},flash:{value:0},high:{value:9},road:{value:0},press:{value:0},peak:{value:0}};
     const bg=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({depthWrite:false,uniforms:this.u,vertexShader:vert,fragmentShader:frag}));
     bg.frustumCulled=false;bg.renderOrder=-77;g.add(bg);
     let k=7371;const rand=()=> (k=k*16807%2147483647)/2147483647;
@@ -98,10 +109,14 @@ export class Storm {
   }
   step(G) {
     const s=G.sim,u=this.u,t=G.now;
-    const clear=G.state==='win'?clamp((G.finishTime||0)*.74):sm(.91,1,s.progress||0)*.65;
+    const r=G.state==='menu'?null:G.rule;
+    const clear=G.state==='win'?clamp((G.finishTime||0)*.74):0;
     const a=(t+2.1)%9.33,blitz=(Math.exp(-a*14)+.68*Math.exp(-Math.abs(a-.277)*23))*(1-clear);
-    u.dist.value=t;u.flash.value=blitz;u.danger.value=clamp(1-(s.v||0)/40);
-    u.clear.value=clear;u.tilt.value=.062*Math.sin(t*.8)+.112*(1-clear);
+    u.dist.value=t;u.flash.value=blitz;u.danger.value=r?clamp(1-s.v/28):0;
+    u.high.value=r?s.v/100:9;u.road.value=r?s.total-s.km:0;
+    const w=r?.wall?1:0,o=r?.next,p=o?.kind==='peak'&&!o.hide?clamp(1-(s.km-o.at)/1.6):0;
+    u.press.value+=(w-u.press.value)*.06;u.peak.value+=(p-u.peak.value)*.05;
+    u.clear.value=clear;u.tilt.value=r?.03*Math.sin(t*.8)-(G.state==='win'?0:1.25*(r.pitch+r.lean)):.062*Math.sin(t*.8)+.112*(1-clear);
     this.light.intensity=.84+blitz*3.0+clear;
     this.flow.value=(G.turn||0)*.49;
     this.rain.visible=!G.cur&&!G.scanning;

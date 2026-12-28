@@ -183,14 +183,14 @@ function burner(P,b){
 function jet(parent){
   const m=new T.ShaderMaterial({
     transparent:true,blending:T.AdditiveBlending,side:T.DoubleSide,forceSinglePass:true,depthWrite:false,
-    uniforms:{time:{value:0},power:{value:.7},heat:{value:0},lit:{value:1}},
+    uniforms:{time:{value:0},power:{value:.7},heat:{value:0},lit:{value:1},full:{value:1}},
     vertexShader:`varying vec3 pt;varying float edge;
       void main(){
         pt=position;vec4 v=modelViewMatrix*vec4(position,1.);
         edge=abs(dot(normalize(normalMatrix*normal),normalize(-v.xyz)));
         gl_Position=projectionMatrix*v;
       }`,
-    fragmentShader:`varying vec3 pt;varying float edge;uniform float time,power,heat,lit;
+    fragmentShader:`varying vec3 pt;varying float edge;uniform float time,power,heat,lit,full;
      float hash(vec2 p){
        vec3 k=fract(vec3(p.xyx)*vec3(.1031,.1137,.1489));
        k+=dot(k,k.yzx+21.27);
@@ -219,6 +219,7 @@ function jet(parent){
         amp=streak*smoothstep(.57,1.21,x)*(1.-smoothstep(1.58,2.38,x));
         c=mix(vec3(.25,.65,1.),vec3(.99,.285,.055),smoothstep(.84,1.32,x+v*.34));
       }
+      amp*=max(full,smoothstep(-.15,.15,pt.y));
       gl_FragColor=vec4(c,lit*amp*(.17+.43*power)*(.40+.57*edge));
      }`
   });
@@ -229,10 +230,21 @@ function jet(parent){
   ref.renderOrder=3;parent.add(ref);return m.uniforms;
 }
 
+// 只着半圈时，下半圈的燃烧室是黑的
+function halved(m){
+  const u={value:1};
+  m.onBeforeCompile=q=>{
+    q.uniforms.uFull=u;
+    q.vertexShader='varying vec3 vAt;\n'+q.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvAt=position;');
+    q.fragmentShader='varying vec3 vAt;uniform float uFull;\n'+q.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=max(smoothstep(-.12,.10,vAt.y),uFull);');
+  };
+  m.customProgramCacheKey=()=>'half';return u;
+}
+
 export class Body {
   constructor(M){
     this.root=grp();this.low=grp();this.high=grp();this.root.add(this.low,this.high);
-    this.P=palette(M);this.P.chalk=new T.MeshBasicMaterial({color:0xedebda});
+    this.P=palette(M);this.half=[this.P.orange,this.P.ember].map(halved);this.P.chalk=new T.MeshBasicMaterial({color:0xedebda});
     rotors(this.P,this);nacelle(this.P,this);burner(this.P,this);
     this.faceLamp=new T.PointLight(0x8ad7ff,2.87,5.85,1.56);this.faceLamp.position.set(-3.32,.84,2.87);
     this.root.add(this.faceLamp);
@@ -260,6 +272,7 @@ export class Body {
       }
       this.P.orange.emissiveIntensity=(.85-.22*near)*fl;this.lastNear=near;
     }
+    const full=s.half??1;for(const u of this.half)u.value=full;this.plume.full.value=full;
     this.plume.time.value=G.now;this.plume.power.value=thrust*fl;this.plume.lit.value=fl;this.plume.heat.value=heat;
     this.burn.intensity=(1.15+.05*Math.cos(G.now*39)+thrust*.76+heat*.62)*(1-.24*near)*fl;
     if(this.lastFlame!==fl){this.P.orange.emissiveIntensity=(.85-.22*near)*fl;this.P.ember.emissiveIntensity=.85*fl;this.lastFlame=fl;}
