@@ -45,6 +45,7 @@ export class Sim {
   plan(L) { this.lots = L.map(o => ({ v: 0, on: o.v >= 1, ...o })); this.now = this.lots.findIndex(o => !o.on); }
   // 现在有没有电在走：环着着就有；环灭了，飞轮还转、又有地方要电，也有
   get src() { return this.live > .5 ? 1 : this.wheel > 0 && (this.tight || this.cur && !this.cur.on) ? 1 : 0; }
+  get fuse() { return (1 - this.heat) / (K.heat * (this.hard ? 1.22 : 1) * this.warmK || 1e-3); } // 一直稳环，还有几秒烧断
   get left() { return this.lots.filter(o => !o.on).length; }
   get cur() { return this.lots[this.now] || null; }
   get pace() { const g = clamp(this.gap / CLEAR); return (K.slow + K.fast * g * g) * this.feed * this.src; } // 一秒亮几成

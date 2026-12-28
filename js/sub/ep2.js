@@ -31,13 +31,13 @@ class Valve extends Fault {
 // 前舱水太高：气压枪往外抽，爪子跟着抬起来
 class Bail extends Fault {
   constructor(e) { super({ k: CREW, label: '水快淹过仪表', cause: '前舱水放多了', w: .7, pri: 45, pos: P(CREW, -.86, -.66, wall(CREW, -.86, -.66) + .16), steps: [{ k: PU, m: 'pump', dir: 1, oil: 'new', h: '往回拉，抽出去' }] }); this.e = e; } fx() { }
-  on(d) { const v = G.sim.lv; v[CREW] = Math.max(0, v[CREW] - .15 * Math.max(0, d)); } gone() { if (G.state === 'play' && !G.over) this.e.bail(); }
+  on(d) { const v = G.sim.lv, e = this.e, lo = e.got < 3 ? e.need + .04 : 0; if (v[CREW] > lo) v[CREW] = Math.max(lo, v[CREW] - .15 * Math.max(0, d)); } /* 抽到还够得着为止，不用再放一回水 */ gone() { if (G.state === 'play' && !G.over) this.e.bail(); }
 }
 // 管嘴伸进绿水里，拉两次活塞，两管
 class Sample extends Fault {
   constructor(e) { const s = { k: PU, m: 'pump', dir: 1, oil: 'green', h: '往回拉，吸满一管' }; super({ k: -1, label: '够着绿水了', cause: '管口的绿水', w: 1.6, pri: 36, pos: TIP.clone(), steps: [s, s] }); this.e = e; } fx() { }
   // 够不着的时候活塞退回原处，不然拉到头的活塞再也拉不动
-  use() { this.kk = 0; } stroke(k, dk) { if (this.kst !== this.st) { this.kst = this.st; this.kk = 0; } /* 换了一管，从头算 */ if (!this.e.near) { grip.k = grip.kw = this.kk || 0; if (!(this.pin > 0)) { this.pin = .6; A.slip(); G.note('够不着了', this.hole(), 1); G.drop(.3); } return; } this.kk = k; super.stroke(k, dk); } on() { this.e.fill(this.st, this.p); } left(i) { this.e.bag(i); }
+  use() { this.kk = 0; } stroke(k, dk) { if (this.kst !== this.st) { this.kst = this.st; this.kk = 0; } /* 换了一管，从头算 */ if (!this.e.near) { grip.k = grip.kw = this.kk || 0; if (!(this.pin > 0)) { this.pin = .6; A.slip(); G.note('够不着了', this.hole(), 1); G.drop(.3); if (this.e.T - (this.sl_ ?? -9) > 2.5) this.e.slips++; this.sl_ = this.e.T; } return; } this.kk = k; super.stroke(k, dk); } on() { this.e.fill(this.st, this.p); } left(i) { this.e.bag(i); }
 }
 class Scrap extends Fault { // 铁皮卷进桨里：夹出来
   constructor(e) { super({ k: -1, label: '铁皮卡住桨', cause: '冲过来的废铁', w: 1, pri: 6, pos: V(-4.86, -.05, .62), steps: [{ k: GR, m: 'pull', d: 96, way: Math.PI * .75, h: '往左下拖，扯出来' }] }); this.e = e; } // 桨慢一半
@@ -50,7 +50,7 @@ export class Press extends Voyage {
     const sea = this.sea = new THREE.Group(), w = this.w_ = new THREE.Group(); this.root.add(sea); sea.position.copy(PIN); sea.add(w); w.position.copy(PIN).negate(); this.bed = new Bed(w); this.piers = new Piers(w, 4); this.pipe = new Outfall(w, PIN.x + MOUTH[0], PIN.y + MOUTH[1]); this.surge = new Surge(this.root);
     this.tubes = [new Tube(this.root), new Tube(this.root)]; this.chip = flake(this.root); const c = this.crate = new Crate(this.root, KEEP_AT, false); c.o.scale.setScalar(1.12); this.inside = c.o.children.slice(3, 5); this.inside.forEach(q => q.visible = false);
     this.tin = new THREE.Mesh(new THREE.PlaneGeometry(.95, .62, 7, 5), new THREE.MeshStandardMaterial({ color: 0xa8512a, metalness: .5, roughness: .6, side: THREE.DoubleSide, emissive: 0x241006, emissiveIntensity: 1, envMapIntensity: .9 })); { const a = this.tin.geometry.attributes.position; for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i); a.setZ(i, .18 * Math.sin(x * 6 + 1) + .10 * Math.cos(y * 9 + x * 4)); a.setY(i, y * (1 + .25 * Math.sin(x * 9))); } this.tin.geometry.computeVertexNormals(); } this.tin.frustumCulled = false; this.tin.visible = false; this.root.add(this.tin);
-    Object.assign(this, { T: 0, got: 0, left: 1, w: 0, need: NEED[0], near_k: 0, sg: [{ t: FIRST, d: SHORT }], n: 0, flow: 0, back: 0, washed: 0, tore: 0, peak: 0 }); while (this.sg.length < 4) this.more(); this.place(0);
+    Object.assign(this, { T: 0, got: 0, left: 1, w: 0, need: NEED[0], near_k: 0, sg: [{ t: FIRST, d: SHORT }], n: 0, flow: 0, back: 0, washed: 0, slips: 0, overs: 0, adrift: 0, tore: 0, peak: 0 }); while (this.sg.length < 4) this.more(); this.place(0);
   }
   get gap() { return WAY - this.x; } get near() { return G.sim.lv[CREW] >= this.need - .006 && this.gap < 1.4; } get meter() { return { record: Math.round(100 * clamp(this.left)), recordMeter: '绿水还剩', recordUnit: '%' }; }
   get enough() { return this.got < 2 ? .38 : this.got < 3 ? .48 : 0; }
@@ -87,6 +87,7 @@ export class Press extends Voyage {
   step(gd, dt) {
     const s = G.sim; if (this.going) this.T += gd; this.gear = (this.scrap ? .5 : 1) * (this.phase ? .62 : 1); this.cap = WAY; this.flood(gd); super.step(gd, dt); if (!this.phase && this.gap < 9) { this.phase = 'take'; for (const q of this.sg) if (q.t > this.T + 6) q.d = SHORT; }
     if (this.going && this.got < 3) this.left = Math.max(0, this.left - gd / WASH[+G.hard]); this.near_k = damp(this.near_k, this.phase ? 1 : 0, 2.2, dt); this.peak = Math.max(this.peak, s.danger); this.place(dt); this.ship(dt);
+    if (this.phase && !this.end_) { const v = s.lv[CREW]; if (v > .53 && !this.hi_) { this.hi_ = 1; this.overs++; } else if (v < .46) this.hi_ = 0; if (this.gap < 1.4) this.at_ = 1; else if (this.gap > 3 && this.at_) { this.at_ = 0; this.adrift++; } } /* 取样稳不稳：水放过头几回，被冲开几回 */
     const g = this.got, far = this.gap > 1.4; this.goal = !this.phase ? '开到管口' : g >= 3 ? '拧紧前舱阀门' : far ? this.poured ? '推回管口' : '靠上管口' : g < 2 ? s.lv[CREW] < this.need ? '压低船头' : '吸两管绿水' : s.lv[CREW] < this.need ? '再压低一点' : '撕下那块漆';
     this.gauge = this.phase ? { v: g, name: '样本', unit: '/ 3', bar: this.left, low: this.left < .25 } : { v: Math.ceil(this.gap), name: '离管口', unit: '米', bar: this.left, low: this.left < .25 }; this.progress = clamp((this.phase ? .5 : .5 * this.x / WAY) + g * .15);
     this.instruction = G.hard || !this.phase ? '' : far ? '推进，顶到管口上' : this.vf?.open && s.lv[CREW] < this.need ? '船头在往下压' : ''; this.coach(gd);
@@ -119,7 +120,8 @@ export class Press extends Voyage {
     yield d => { t += d; const a = sm(0, .45, t), b = sm(2.1, 2.6, t), D = 3.2, hold = G.wld(G.w * .5, G.h * .42, D), size = lerp(s0, 1.7, a) * lerp(1, .29 / 1.7, b), box = this.crate.o.position.clone().add(V(.12, -.01, .24)); o.position.lerpVectors(p0, hold, a); if (b > 0) o.position.lerpVectors(hold, box, b); o.scale.setScalar(size); o.rotation.y = .5 * Math.sin(t * 1.3) * (1 - b); o.rotation.z = G.list * a * (1 - b); return t > 2.65; };
     A.seat(); G.shake = 4; G.fx.pop(this.crate.o.position.clone().add(V(0, 0, .4)), 1.4, [1.2, 2.2, 1.4]); this.shout('够他们解释的了。', 'joy'); yield 1.4; G.win();
   }
-  mark() { const v = clamp((this.left - .08) / .34) * .8 + .2 - .12 * this.washed - .10 * (this.rips || 0); return { v: clamp(v), note: `绿水还剩 ${Math.round(this.left * 10)} 成`, miss: this.washed ? '水头来时别停在空地上' : this.rips ? '长的水头别硬顶' : '修好漏口，一口气多过一个管墩' }; }
+  // 评分看取样稳不稳：在管口被冲开、水放过头、够不着还拉，各扣一点；路上被冲回去、漏口撕大也扣
+  mark() { const { adrift: n, overs: o, slips: k, washed: w, left } = this, r = this.rips || 0; return { v: clamp(1 - .16 * n - .16 * o - .10 * k - .15 * w - .12 * r - .8 * clamp(.35 - left)), note: `${n ? `取样时被冲开 ${n} 次` : o ? `水放多了 ${o} 次` : '取样没被冲开'}，绿水还剩 ${Math.round(left * 10)} 成`, miss: w ? '水头来时别停在空地上' : n ? '水头快到就推进，顶住管口' : o ? '够得着就拧上，别多放水' : r ? '长的水头别硬顶' : '够着了再拉' }; }
   closing(dt) { this.place(dt); this.crate.step(dt); return false; }
 
   // ---- 镜头：赶路时和第一场一样；到了管口往左上让，右下角留给爪子和管口 ----

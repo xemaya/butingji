@@ -37,7 +37,7 @@ export const UI = {
   quit() { if (!home.inside && !window.JH_BOT) { location.href = 'index.html' + location.search; return; } this.lost(false); G.menu(true); this.st('menu'); this.hush(); home.send('exit'); },
 
   frame(dt) {
-    this.hud.root.classList.toggle('breaking-surface',G.state==='play'&&G.E?.id==='e4'&&G.E.lift_>0);
+    this.hud.root.classList.toggle('breaking-surface',G.state==='play'&&(G.E?.id==='e4'&&G.E.lift_>0||!!G.E?.bye));
     if (G.state !== 'play') { this.hud.frame(dt, {}); return; } const s = G.sim, off = G.over || !!G.rv, f = G.cur, near = !!f, see = off ? [] : G.shown_(), top = off ? null : G.lead(), bit = grip.t, ga = G.gauge;
     const inspecting=!!G.rv;
     const spots = see.filter(x => (x !== f || !bit) && G.fog.of(x) < .6).map(x => { const p = O.at(x); return { t: x, x: p.x, y: p.y, r: G.view === 'all' && !near ? 22 : O.R(p, x), top: x === top || !!(x.back && G.E?.tie) }; }); // 雾盖住的坏处不画圈，照样点得中

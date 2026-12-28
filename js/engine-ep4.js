@@ -46,11 +46,11 @@ export class Ep4 extends Ep {
   // 拉开机匣，桨停了
   stall() { G.gearsIn = false; this.dead = true; this.want = false; this.re = 1; this.stops++; this.inside = false; G.sim.set(false); G.hud.hold(false); A.pull(); A.creak(); A.dead(); G.shake = 14; G.mute = 2.4; G.fog.clear(); G.hud.sayT = 0; }
   // 点着了，机头抬起来。外头总有一处被这一下震松
-  catch() { this.dead = this.want = false; this.re = 1; this.inside = false; if (this.job) this.job.shut = true; if (this.light) { this.light = null; } G.revive(); const s = G.sim; s.set(true); s.lag = RULE.lag; if (!G.hud.held) G.hud.hold(true); if (G.view !== 'all' || G.cur) G.go('all', .7); G.hud.sayT = 0; this.lap = this.done > 3 ? 3 : .9; }
+  catch() { this.dead = this.want = false; this.climbUntil=this.t+2; this.re = 1; this.inside = false; if (this.job) this.job.shut = true; if (this.light) { this.light = null; } G.revive(); const s = G.sim; s.set(true); s.lag = RULE.lag; if (!G.hud.held) G.hud.hold(true); if (G.view !== 'all' || G.cur) G.go('all', .7); G.hud.sayT = 0; this.lap = this.done > 3 ? 3 : .9; }
   loosen() { const f = worse([1, 2, 3, 6, 7, 8]) || worse(); if (f) this.yell(this.stops > 1 ? CRY[f.constructor.name] : '这一下把外头震松了！', 'panic', () => !f.done); }
 
   step(gd) {
-    const s = G.sim, R = RULE; this.shuts(); this.low = this.dead ? this.done > 3 ? '都修好了，点火！' : '再不点火要撞山了！' : '要撞山了，拉起来！'; if (this.end?.complete) { G.win(); return; } if (this.film || this.stop || !this.live || s.still > 0 && !this.dead || G.rv) return; this.t += gd; this.grace = Math.max(0, this.grace - gd); G.goal = this.done < 4 ? `修好 ${this.done}/4` : '飞到跑道';
+    const s = G.sim, R = RULE; this.shuts(); this.low = this.dead ? this.done > 3 ? '都修好了，点火！' : '点爬升，快点火！' : '要撞山了，点爬升！'; if (this.end?.complete) { G.win(); return; } if (this.film || this.stop || !this.live || s.still > 0 && !this.dead || G.rv) return; this.t += gd; this.grace = Math.max(0, this.grace - gd); G.goal = this.done < 4 ? `修好 ${this.done}/4` : '飞到跑道';
     if ((this.hangT -= gd) <= 0) { this.hangT = .15; this.hang = s.hang({ late: this.dead && this.want ? this.wake * (1 - this.re) : this.wake, power: Math.max(.2, this.power), sag: R.sag }); }
     if (this.dead) this.fix(gd); else if (this.done === 0) { this.rattle(gd); if ((this.wear += gd / R.wear) >= 1) { G.failText = '钢楔把曲轴顶断了'; A.burst(); G.lose(); return; } if (this.wear > .55 && !this.cried) { this.cried = 1; this.yell('再不停机，曲轴要断了！', 'panic', () => !this.done && !this.dead, true); } }
     if (this.lap > 0 && (this.lap -= gd) <= 0 && s.x < GATE - 120) this.loosen(); G.failText = this.dead ? '停机太久，没能拉起来' : this.fail;
@@ -59,9 +59,36 @@ export class Ep4 extends Ep {
   rattle(gd) { if ((this.knock += gd / BEAT) < 1) return; this.knock -= 1; A.clink(); A.knock?.(.5 + .5 * this.wear); G.shake = Math.max(G.shake, 4 + 5 * this.wear); G.hud.buzz(8); }
   // 停着机：机匣开合、一件接一件修
   fix(gd) {
-    const j = this.job; if (this.light) { this.re = Math.max(this.re, .5); if (this.light.done) this.catch(); return; }
-    if (!this.want) { this.re = Math.max(0, this.re - gd / .9); if (this.re <= .35 && !this.inside) { this.inside = true; G.go('crank', .55); } }
-    else { this.re = Math.min(1, this.re + gd / RULE.wake); if (this.done > 3) { if (this.re >= .42) { this.re = .5; this.light = G.add(new Relight()); if (!G.hard) G.hud.flash(IW, 'ask'); } return; } if (this.re > .55 && G.view !== 'all') G.go('all', .6); if (this.re >= 1) this.catch(); return; }
+    const j=this.job;
+    if (this.light) {
+      this.re=Math.max(this.re,.5);
+      if (this.light.done) this.catch();
+      return;
+    }
+    if (this.want) {
+      this.re=Math.min(1,this.re+gd/RULE.wake);
+      if (this.done>3) {
+        if (this.re<.42) return;
+        this.re=.5;
+        this.light=G.add(new Relight());
+        if (this.first('sparkDemo')) {
+          G.hud.sayT=0;
+          G.hud.call([{text:'最后六下得咱们敲。拿扳手，两圈一合就敲一下。',img:'assets/engine/relight.svg'}],()=>{
+            this.tell('sparkDemo');
+            if (this.light) G.hud.flash(IW,'ask');
+          });
+        } else if (!G.hard) G.hud.flash(IW,'ask');
+        return;
+      }
+      if (this.re>.55 && G.view!=='all') G.go('all',.6);
+      if (this.re>=1) this.catch();
+      return;
+    }
+    this.re=Math.max(0,this.re-gd/.9);
+    if (this.re<=.35 && !this.inside) {
+      this.inside=true;
+      G.go('crank',.55);
+    }
     if (this.re > 0 || this.done > 3) return; if (!j) { this.job = G.add(JOBS[this.done]()); return; } if (j.done) { this.grades.push(j.qs.at(-1) || 2); this.job = null; this.done++; if (this.done === 1) this.restoreSeal(); A.click(1); }
   }
   shuts() { if (this.latch) { this.latch.shut = !this.ready; if (this.latch.done) this.latch = null; } else if (this.live && !this.dead && this.done < 4 && !this.film) this.latch = G.add(new Latch()); if (this.job && !this.job.done) this.job.shut = !(this.dead && !this.want && this.re <= 0); }
@@ -70,7 +97,18 @@ export class Ep4 extends Ep {
   urge(s) { if (this.film) return null; if (!this.dead) return super.urge(s); if (this.want || this.light || G.rv) return null; return this.done > 3 || this.hang <= 2 ? 'up' : null; }
   tick(gd, dt) {
     if (this.end) { this.press = this.end.press; this.easy = 0; G.act = this.end.dial; G.sim.haste = 1; return; }
-    super.tick(gd, dt); if (this.dead && G.act) { G.act.line = null; G.act.advice = this.press ? this.done > 3 ? '修好了' : '快点火' : ''; if (this.light) G.act.busy = '点火中'; }
+    super.tick(gd, dt);
+    if (this.dead) {
+      G.act.line = null;
+      G.act.modeText='停机中';
+      G.act.advice = this.press ? this.done > 3 ? '修好了' : '快点火' : '';
+      if(this.want || this.light) G.act.busy=this.light ? '等敲击' : '点火中';
+    } else if (G.sim.up && this.t < this.climbUntil) {
+      // 自动复飞的两秒让玩家看清飞机抬头。普通爬升和降落照常响应。
+      G.act.busy='正爬升';
+      G.act.advice='';
+      G.act.want=false;
+    }
   }
   open(s) { s.U.haste = this.done < 4 ? 1.8 : 3; return !this.dead && this.done > 0 && super.open(s); }
   event() { if (!this.dead && this.outside.length < 2) super.event(); }
@@ -78,14 +116,14 @@ export class Ep4 extends Ep {
   // 头一回蹭到树梢，借这一颠弹起来，正停着机也顺势点着；再碰就是真撞了
   touch() {
     const s = G.sim; if (this.grace > 0) { s.alt = s.ground(s.x) + 6; s.vs = Math.max(s.vs, 4); return true; } if (this.saved) return false; this.saved = 1; this.grace = 2.6; if (this.light && !this.light.done) this.light.finish(); if (this.dead) this.catch();
-    s.alt = s.ground(s.x) + RULE.save; s.vs = 9; A.burst(); A.clang(1); G.shake = 24; G.flash = .5; G.hud.buzz([60, 40, 90]); for (let i = 0; i < 22; i++) G.fx.smoke(V(rnd(-4, 4), rnd(-4.6, -3.4), rnd(.6, 1.6)), 1, .5, { a: .5, vx: rnd(-1, 1), vy: rnd(1.4, 3.6), s1: rnd(1, 2), life: rnd(.8, 1.5) }); this.yell('蹭到树梢了，拉起来！', 'panic', () => this.grace > 0, true); return true;
+    s.alt = s.ground(s.x) + RULE.save; s.vs = 9; A.burst(); A.clang(1); G.shake = 24; G.flash = .5; G.hud.buzz([60, 40, 90]); for (let i = 0; i < 22; i++) G.fx.smoke(V(rnd(-4, 4), rnd(-4.6, -3.4), rnd(.6, 1.6)), 1, .5, { a: .5, vx: rnd(-1, 1), vy: rnd(1.4, 3.6), s1: rnd(1, 2), life: rnd(.8, 1.5) }); if (!s.up) this.yell('蹭到树梢了，点爬升！', 'panic', () => this.grace > 0 && !s.up, true); return true;
   }
 
   // ---- 流程 ----
   *run() {
     const s = G.sim, first = !this.told.s4; this.t0 = 0;
     if (first) { this.tell('s4'); yield* this.show(new Cut({ make: makeRattle, dur: 5.2, lines: [[0, '', ''], [2.5, '阿岚', '听见了？有东西卡在里面。']], cues: [[.5, () => A.zap()], ...[1, 2, 3, 4, 5, 6, 7].map(i => [i * BEAT, () => { A.clink(); A.clang(.18); }])] })); }
-    yield .7; this.live = true; this.yell('曲轴里卡着东西，得停机取。', 'alert', () => !this.dead && !this.done); yield .8;
+    yield .7; this.live = true; this.yell('停机修一会儿，就得点火爬高。没修完，下回接着来。', 'alert', () => !this.dead && !this.done); yield .8;
     if (this.first('latch')) { yield () => this.stops || this.latch && !this.latch.shut && !G.cur; if (!this.stops) yield* this.hand(this.latch, GR, '选抓钳，拉开机匣，桨就停了。'); this.tell('latch'); } // 自己先拉开过的，不再教
     yield () => this.stops; if (this.first('wake')) { yield () => !this.dead || !this.want && this.hang <= 4 && !G.cur || this.hang <= 2; if (this.dead && !this.want && this.done < 4) yield* this.relearn(); }
     yield () => this.done > 3 && !this.dead; this.look.rain = .14; this.look.warm = .75; this.yell('全修好了，找跑道！', 'joy'); if (s.x < 1300) { yield () => s.x > 1240 && !this.outside.length && !G.cur || s.x > 1400; if (s.x < 1560) this.loosen(); }
@@ -115,7 +153,7 @@ export class Ep4 extends Ep {
   // 检修把手：四个角的框，旁边写现在拉开能停几秒
   handle(g) {
     const s = G.scr(this.latch.hole()), n = this.hang, ok = n >= 4, r = (G.h < 330 ? 17 : 21) + Math.sin(G.now * 4), c = ok ? '#9df06a' : '#ff9a72'; for (const [w, q] of [[6, 'rgba(8,16,14,.85)'], [2.8, c]]) { g.lineWidth = w; g.strokeStyle = q; g.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.moveTo(s.x + a * r, s.y + b * r * .45); g.lineTo(s.x + a * r, s.y + b * r); g.lineTo(s.x + a * r * .45, s.y + b * r); } g.stroke(); }
-    this.tag(g, s.x + r + 52, s.y, n < 1 ? '先爬高' : `能停 ${n >= 24 ? '20 多' : n} 秒`, c);
+    this.tag(g, s.x + r + 52, s.y, n < 1 ? G.sim.up ? '正在爬高' : '先点爬升' : `能停 ${n >= 24 ? '20 多' : n} 秒`, c);
   }
   // 停着机：还能停几秒，写在左手那个键上头
   clock(g) { const b = G.hud.box.solid[5], n = Math.max(0, this.hang), hot = n <= 3; if (!b || G.hud.pals && G.hud.sayT > 0 && !G.hud.left) return; this.tag(g, Math.max(b.l + 50, (b.l + b.r) / 2), b.t - 16, `还能停 ${n >= 24 ? '20 多' : n} 秒`, hot ? '#ff8f6a' : '#ffd98a'); }

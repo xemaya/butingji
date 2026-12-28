@@ -24,7 +24,7 @@ export class Voyage extends Story {
   // ---- 左手 ----
   act() { return this.cine ? null : { v: clamp(G.sim.danger), line: null, on: G.sim.on, want: false, advice: '' }; } // 头像那一圈就是离红线还有多远
   // 停了又推、推了又停，桨在自己搅的水里空转，推不动船。隔开两秒再换，一点事没有
-  thrust(on) { const s = G.sim; if (!s.set(on)) return; const t = G.now - (this.swap ?? -9); this.swap = G.now; if (on && t < 1.7) { s.choke = Math.min(1, s.choke + TUNE.choke); if (s.choke > .6 && !(G.now - (this.spun ?? -9) < 5)) { this.spun = G.now; A.slip(); G.fx.bubbles(PROP, 16, 3, 1); G.note('桨在空转', PROP, 0); } } A.screw(on); G.shake = Math.max(G.shake, on ? 3 : 1.5); this.tell(on ? 'go' : 'stop'); this.switched?.(on); }
+  thrust(on) { const s = G.sim; if (!s.set(on)) return; const t = G.now - (this.swap ?? -9); this.swap = G.now; if (on && t < 1.7) { s.choke = Math.min(1, s.choke + (this.froth ?? TUNE.choke)); if (s.choke > .6 && !(G.now - (this.spun ?? -9) < 5)) { this.spun = G.now; A.slip(); G.fx.bubbles(PROP, 16, 3, 1); G.note('桨在空转', PROP, 0); } } A.screw(on); G.shake = Math.max(G.shake, on ? 3 : 1.5); this.tell(on ? 'go' : 'stop'); this.switched?.(on); }
   // ---- 走 ----
   get top() { return V0 * this.gear * G.sim.motorEff; }
   reach(e = G.e) { const s = G.sim, t = s.left(e); return t <= 0 ? 0 : clamp(this.top * t - (this.top - Math.max(0, this.v)) * .8, 0, 400); }
@@ -48,9 +48,9 @@ export class Voyage extends Story {
     const s = G.sim, f = this.draw_, idle = !this.cine && !this.phase && !s.on && s.push < .1 && this.going; if (f && !f.done) { if (G.cur !== f && (!idle || s.lv[f.k] < .06)) { f.done = f.dead = true; this.draw_ = null; } return; } if (f) { this.draw_ = null; this.drew = (this.drew || 0) + 1; }
     if (!idle) { this.dull = 0; if (s.push > .8) this.drew = 0; return; } let k = 0; for (let i = 1; i < 4; i++) if (s.lv[i] > s.lv[k]) k = i; const wait = !G.cur && !G.hud.grip.t && !G.shown_().length && s.lv[k] > .11 && (this.drew || 0) < 2; this.dull = wait ? (this.dull || 0) + gd : 0; if (this.dull > .9) { this.dull = 0; this.draw_ = G.add(new Draw(k)); this.draw_.t = 1; }
   }
-  // 漏口晾着不管，一边推一边被水流撕大：头十二秒没事，往后慢慢到两倍
+  // 漏口晾着不管，一边推一边被水流撕大：头几秒没事，往后每秒大几成、最多几倍、停着时算几成的时间
   wear(gd) {
-    if (this.cine) return; for (const f of G.faults) { if (f.done || !f.flow || !(f.k >= 0 && f.k < 4) || G.cur === f || f.dry) continue; f.old = (f.old || 0) + gd * (.25 + .75 * G.sim.push); if (f.old < 12) continue; f.big ??= f.q0; f.q0 = Math.min(Math.max(f.q0, f.big * 2), f.q0 * (1 + .07 * gd)); if (f.old > 15 && !f.cry) { f.cry = 1; A.buckle(); G.note('漏口撕大了', f.hole(), 1); } }
+    if (this.cine) return; const [w, up, max, calm] = this.worn || [12, .07, 2, .25]; for (const f of G.faults) { if (f.done || !f.flow || !(f.k >= 0 && f.k < 4) || G.cur === f || f.dry) continue; f.old = (f.old || 0) + gd * (calm + (1 - calm) * G.sim.push); if (f.old < w) continue; f.big ??= f.q0; f.q0 = Math.min(Math.max(f.q0, f.big * max), f.q0 * (1 + up * gd)); if (f.old > w + 3 && !f.cry) { f.cry = 1; A.buckle(); G.note('漏口撕大了', f.hole(), 1); } }
   }
   judge() { if (G.sim.lv[CREW] >= LINE) return this.lose('crew', '水灌满了载人球', this.drownHelp || '船头前的绿线，是现在还能推多远。推到头之前停下来，把漏口堵上。'); return false; }
   gone() { return Math.max(0, this.len - this.x); }
@@ -67,7 +67,7 @@ export class Voyage extends Story {
     const W = MW, H = MH, px = x => this.px(x), t = G.now; g.save(); g.fillStyle = 'rgba(9,18,20,.80)'; g.beginPath(); g.roundRect(0, 0, W, H, 7); g.fill(); g.beginPath(); g.roundRect(0, 0, W, H, 7); g.clip(); this.under_?.(g, px);
     // 沟底
     g.beginPath(); g.moveTo(0, H); for (let i = 0; i <= W; i += 4) g.lineTo(i, H - 8 - 3 * noise(this.x + (i - X0) * this.ahead / (W - X0 - 8))); g.lineTo(W, H); g.closePath(); g.fillStyle = '#3c4f4e'; g.fill();
-    for (const q of this.stops) if (px(q.b) > -4 && px(q.a) < W + 4) this.shelter(g, px(q.a), px(q.b), q);
+    for (const q of this.stops) if (px(q.b) > -4 && px(q.a) < W + 4) this.shelter(g, px(q.a - (q.pad || 0)), px(q.b + (q.pad || 0)), q); // pad：船身有多长，整条船画在檐下才算躲进去
     this.far_?.(g, px); this.bar(g, px); this.boat(g); this.near_?.(g, px);
     const n = this.stops.find(q => q.a > this.x + 1.5 && px(q.a) < W - 12); if (n) label(g, Math.round(n.a - this.x) + '米', clamp((px(n.a) + Math.min(W, px(n.b))) / 2, 18, W - 20), 9, '#f0eee0'); g.restore();
   }
@@ -75,10 +75,10 @@ export class Voyage extends Story {
   // 实线：还能推多远。画不下就用箭头收尾
   bar(g, px) {
     const r = this.r_ = damp(this.r_ ?? this.reach(), this.reach(), 14, 1 / 60), a = X0, b = px(this.x + r), over = b > MW - 7, e = Math.min(b, MW - 7), low = r < 9, c = low ? STOP_ : LINE_; g.lineCap = 'butt';
-    if (r > .6) { g.beginPath(); g.moveTo(a, LANE); g.lineTo(e, LANE); g.strokeStyle = 'rgba(6,14,14,.9)'; g.lineWidth = 8; g.stroke(); g.strokeStyle = c; g.lineWidth = 4.5; g.stroke(); }
+    if (r > .6) { g.beginPath(); g.moveTo(Math.min(a + 8, e), LANE); g.lineTo(e, LANE); g.strokeStyle = 'rgba(6,14,14,.9)'; g.lineWidth = 8; g.stroke(); g.strokeStyle = c; g.lineWidth = 4.5; g.stroke(); }
     if (over) { g.beginPath(); g.moveTo(e - 2, LANE - 6); g.lineTo(e + 5, LANE); g.lineTo(e - 2, LANE + 6); g.fillStyle = c; g.fill(); return; }
     g.fillStyle = STOP_; g.fillRect(e - 1, LANE - 7, 3, 14); if (r > .6) label(g, Math.round(r) + '米', clamp(e, 20, MW - 20), LANE + 15, c); else if (Math.sin(G.now * 9) > -.3) label(g, '水过线了', 54, LANE + 15, STOP_);
   }
-  boat(g) { const y = LANE, r = G.sim.push; g.save(); g.translate(X0 - 10, y); g.rotate(-this.tilt * 1.6); g.fillStyle = '#0b1414'; g.beginPath(); g.ellipse(0, 0, 12.5, 7.5, 0, 0, 7); g.fill(); g.fillStyle = SHIP; g.beginPath(); g.ellipse(0, 0, 10.5, 5.5, 0, 0, 7); g.fill(); g.fillRect(-5, -9, 6, 5); g.fillStyle = '#cfeef0'; g.beginPath(); g.arc(5, 0, 3, 0, 7); g.fill(); if (r > .1) { g.strokeStyle = '#cfeef0'; g.lineWidth = 1.6; for (let i = 0; i < 3; i++) { const x = -13 - ((G.now * 22 + i * 4) % 11); g.globalAlpha = r * (1 - (-13 - x) / 12); g.beginPath(); g.moveTo(x, -3 + i * 3); g.lineTo(x - 4, -3 + i * 3); g.stroke(); } } g.restore(); }
+  boat(g) { const y = LANE, r = G.sim.push; g.save(); g.translate(X0, y); g.rotate(-this.tilt * 1.6); g.fillStyle = '#0b1414'; g.beginPath(); g.ellipse(0, 0, 12.5, 7.5, 0, 0, 7); g.fill(); g.fillStyle = SHIP; g.beginPath(); g.ellipse(0, 0, 10.5, 5.5, 0, 0, 7); g.fill(); g.fillRect(-5, -9, 6, 5); g.fillStyle = '#cfeef0'; g.beginPath(); g.arc(5, 0, 3, 0, 7); g.fill(); if (r > .1) { g.strokeStyle = '#cfeef0'; g.lineWidth = 1.6; for (let i = 0; i < 3; i++) { const x = -13 - ((G.now * 22 + i * 4) % 11); g.globalAlpha = r * (1 - (-13 - x) / 12); g.beginPath(); g.moveTo(x, -3 + i * 3); g.lineTo(x - 4, -3 + i * 3); g.stroke(); } } g.restore(); }
 }
 export function label(g, s, x, y, c) { g.font = NUM; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = 'rgba(6,12,12,.9)'; g.lineJoin = 'round'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); }

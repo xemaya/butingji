@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Rehearsal} from '../js/practice.js';
-import {GUIDE, objective, crewAdvice, nextAction} from '../js/guidance.js';
+import {currentMode,GUIDE, objective, crewAdvice, nextAction} from '../js/guidance.js';
 import {CHAPTERS, storyTarget} from '../js/shift.js';
 import {MACHINES} from '../js/machines.js';
 
@@ -104,4 +104,17 @@ test('离开零件也能用相同的涂抹手势，低帧大步移动能扫出�
   t.down(130,-15);
   for(const [x,y]of [[-46,-18],[46,-18],[46,18],[-46,18],[-46,0],[46,0]])t.pointer(130+x,-15+y);
   t.up();assert.ok(t.done);
+});
+
+test('主角旁的状态和按钮动作互补，松手与按下不颠倒',()=>{
+  for(const [a,b,off,on] of [
+    ['滑翔','爬升','滑翔中','爬升中'],['悬停','推进','悬停中','推进中'],
+    ['推进','停推','推进中','已停推'],['送电','稳环','送电中','稳环中'],
+    ['关火','点火','已关火','已点火'],['加速','减速','加速中','减速中'],
+    ['迈步','撑住','已落脚','已抬腿'],
+  ]){
+    assert.equal(currentMode([a,b],false),off);
+    assert.equal(currentMode([a,b],true),on);
+  }
+  assert.equal(currentMode(undefined,false),'');
 });

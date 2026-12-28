@@ -4,6 +4,17 @@
 //         'idle'  什么都不做                       'mash' 乱切档：不看环，隔零点几秒到一秒多就按一下，照样去修
 //   lag   每一步多想几秒，慢手用 1
 // 只用手指点和划，不改游戏里的数。要不要切档是读游戏里的空隙和线圈来定的，所以只能证明打得通，不能证明看得懂
+// realTouch(p, send)：手指换成浏览器收到的真触摸。send(类型, [[x, y]]) 返回一个等它送到的 Promise，由 cdp 那边接
+// 每一步都先等上一下送到再走，不然手会以为没按上、再按一次，把档又切回去
+export function realTouch(p, send) {
+  const T = p.thumb, h = p.hud, step = p.step.bind(p); let q = Promise.resolve(); const go = (type, pts) => { q = q.then(() => send(type, pts)); };
+  T.down = (x, y) => { Object.assign(T, { x, y, on: true, since: 0 }); go('touchStart', [[x, y]]); };
+  T.move = (x, y) => { T.x = x; T.y = y; go('touchMove', [[x, y]]); };
+  T.up = () => { if (!T.on) return; T.on = false; go('touchEnd', []); };
+  p.step = async (n = 1) => { for (let i = 0; i < n; i++) { await q; await step(1); } };
+  p.tap = async (x, y) => { p.taps++; const was = h.held; T.down(x, y); await p.step(4); const mid = h.held; T.up(); await p.step(2); return mid !== was || h.held !== mid; };
+  return p;
+}
 export function drive(p, { way = 'rule', lag = 0, route = 'a' } = {}) {
   const h = p.hud, L = p.look, G = p.w.JH.G, S = t => p.sec(t * p.slow), M = { t: 0, next: 1 }; p.way = way; p.route = route;
   const free = () => h.on && !h.calling && !h.les && !h.one && !h.stuck && !h.paused && h.host.live(), base = { story: p.story.bind(p), fix: p.fix.bind(p), near: p.near.bind(p), spot: p.spot.bind(p) };
@@ -14,6 +25,8 @@ export function drive(p, { way = 'rule', lag = 0, route = 'a' } = {}) {
     if (!L.length) return null; const S = q.ahead(3), g = q.tightest(S).gap; if (hot > .62) return q.gap < 2.6 ? true : null; if (f && q.gapOf(f.i) < 7.8) return true; if (g < 1.2 || q.gap < 4) return true; return null;
   };
   const brains = {
+    // 偏心：左后、右后一起歪的时候，a 先扶左后（缝窄），b 先扶右后（鼓得快）
+    1: { pick(L) { const l = L.find(f => f.i === 3), r = L.find(f => f.i === 1); return l && r ? route === 'b' ? r : l : undefined; } },
     // 热浪：a 先换裂砖，b 先扶磁靴。看热斑下一处要经过什么来定快慢
     2: {
       gear() {
@@ -37,7 +50,7 @@ export function drive(p, { way = 'rule', lag = 0, route = 'a' } = {}) {
       gear() {
         const e = E(), q = s(), on = h.held, L = bad(), lean = Math.hypot(q.lean.x, q.lean.y); if (on && q.heat > .8) return false;
         if (e.cb && !e.cb.done && G.cur === e.cb && (route === 'b' || e.risky())) return on ? null : q.heat < .5 ? true : null; if (!e.rv && e.snapT < 1.8 && on) return null;
-        if (e.tr && (e.tr === 1 || e.trT < 2.4)) { const l = e.loads(); if (Math.hypot(l.x + 9.5, l.y) > 15) return on ? null : true; }
+        if (e.tr && (e.tr === 1 || e.trT < 2.4)) { const l = e.loads(); if (Math.hypot(l.x + e.tug, l.y) > 15) return on ? null : true; }
         if (L.length) return ring(); if (on) return lean < 9 ? false : null; return q.gap < 4 ? true : null;
       },
       pick(L) { const e = E(), c = L.find(f => f === e.cb); if (!c) return undefined; if (route === 'b' && e.free.S && e.next_('S')) return null; return c; },

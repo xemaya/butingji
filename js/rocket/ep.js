@@ -17,6 +17,8 @@ export class Ep {
   step() { }                      // 每步，在坏处走完以后。续命针停住的时候 dt 是 0
   acts() { return []; }           // 除了坏处，现在还能点的
   shown() { return true; }        // 这一处现在看得见吗。看不见就不画圈，也不说是哪
+  get urge() { return false; }    // 正催着点左下角的键。这时候别处的牌子、圈、提示都收掉，左上角的目标要说同一件事
+  carded() { return true; }       // 这一处现在出不出故障牌
   deny() { return ''; }           // 不让咬：返回写在零件旁边的字
   miss() { return false; }        // 点了空处。返回真就不退回全景
   top() { return undefined; }     // 眼下最该动手的那处。undefined 就照轻重排
@@ -34,6 +36,8 @@ export class Ep {
   say(t, m = 'alert', until) { if (!this.hard) this.bot(t, m, until); } bot(t, m = 'alert', until) { this.G.say(t, m); this.bub = { goal: this.goal_, until }; } yell(t, m = 'panic', until) { this.G.yell(t, m); this.bub = { goal: this.goal_, until }; }
   tidy() { this.dodge(); const b = this.bub, h = this.G.hud; if (!b) return; if (!(h.sayT > 0)) this.bub = null; else if (b.until ? b.until() : b.goal !== this.goal_) { h.sayT = 0; this.bub = null; } }
   get avoid() { return []; } // 不能点、但是要看清的，气泡也让开
+  // 右上角的绿线亮几秒，旁边写上它是什么，见 orbit.js 的 glow、sign
+  beacon(sec) { this.gl_ = this.G.now + sec; } get glow() { return clamp(((this.gl_ || 0) - this.G.now) * 2); }
   flip() { const on = this.G.hud.held; return () => this.G.hud.held !== on; } // 催人按键的话：键一按下就收
   // 气泡压住眼下要点的圈，就往旁边让：先往上，再往下，也不碰界面别的块。让开了就待在那里，不来回跳
   dodge() {

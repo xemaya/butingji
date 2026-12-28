@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="204" viewBox="0 0 360 204">
+  <defs>
+    <linearGradient id="iron" x2="0.35" y2="1">
+      <stop stop-color="#c7d0cc"/><stop offset=".25" stop-color="#515a5c"/><stop offset=".55" stop-color="#222c2f"/><stop offset=".85" stop-color="#666c67"/><stop offset="1" stop-color="#272927"/>
+    </linearGradient>
+    <radialGradient id="lit"><stop stop-color="#fff8c7"/><stop offset=".55" stop-color="#ffbd43"/><stop offset="1" stop-color="#bd4b10"/></radialGradient>
+    <g id="stud"><circle r="13" fill="#181e20" stroke="#121515" stroke-width="4"/><circle r="11" fill="url(#iron)"/><path stroke="#232c2d" stroke-width="4" d="M-6 4 6-4"/></g>
+    <g id="pod"><path d="M-15 -86H15L22 -52H-22Z" stroke="#8c9283" fill="url(#iron)"/><circle cy="-70" r="9" fill="#151e22" stroke="#a4afa7" stroke-width="2"/></g>
+  </defs>
+  <path fill="#0e191c" d="M0 0H360V204H0Z"/>
+  <path d="M0 29H360M0 175H360M0 102H360" stroke="#313e3d" stroke-width="2"/>
+  <use href="#stud" x="26" y="29"/><use href="#stud" x="334" y="29"/><use href="#stud" x="26" y="175"/><use href="#stud" x="334" y="175"/>
+  <g transform="translate(180 102)">
+    <circle r="95" fill="url(#iron)" stroke="#131917" stroke-width="4"/>
+    <circle r="88" fill="#101d22"/>
+    <use href="#pod"/><use href="#pod" transform="rotate(60)"/><use href="#pod" transform="rotate(120)"/>
+    <use href="#pod" transform="rotate(180)"/><use href="#pod" transform="rotate(240)"/><use href="#pod" transform="rotate(300)"/>
+    <circle r="54" fill="#152025" stroke="url(#iron)" stroke-width="12"/>
+    <circle r="27" fill="#071416" stroke="#efd98d" stroke-width="4"/>
+    <circle r="25" fill="url(#lit)" opacity="0">
+      <animate attributeName="opacity" dur="1.35s" values="0;0;1;1;0" keyTimes="0;.68;.71;.84;1" repeatCount="indefinite"/>
+    </circle>
+    <circle r="28" stroke="#99f0ec" stroke-width="5" fill="none">
+      <animate attributeName="r" values="85;28;28" keyTimes="0;.7;1" dur="1.35s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.12;.7;.85;1" dur="1.35s" repeatCount="indefinite"/>
+    </circle>
+    <g fill="none" stroke-linejoin="round" stroke-width="3" stroke="#ffdb76" opacity="0">
+      <path d="M-89 0H-47m-10 -9 10 9 -10 9M89 0H47m10 -9 -10 9 10 9"/>
+      <animate attributeName="opacity" dur="1.35s" values="0;0;1;1;0" keyTimes="0;.68;.71;.84;1" repeatCount="indefinite"/>
+    </g>
+  </g>
+</svg>

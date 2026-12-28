@@ -31,7 +31,13 @@ function look(f) {
   }
 }
 export function close(f) {
-  const l=look(f), B=G.hud.box.bite, p=l.pad||0, short=G.h<320;
+  const l=look(f), p=l.pad||0, short=G.h<320;
+  // 手指焊着时沿用这一次的取景框，工具栏的升降不再改变倍率。
+  // 仍要跟着曲轴转动。转屏或松手后，才按新尺寸取景。
+  const trace=grip.touch && grip.t===f && grip.mode==='trace';
+  if(!trace || !f.traceBox || f.traceBox.w!==G.w || f.traceBox.h!==G.h)
+    f.traceBox=trace ? {w:G.w,h:G.h,box:{...G.hud.box.bite}} : null;
+  const B=f.traceBox?.box || G.hud.box.bite;
   // 矮屏上切套管的下端和夹装行程需要避开收下去的工具栏。
   const extra=short && (kind(f)==='Rod'||kind(f)==='Seam') ? 11 : 0;
   return G.place(l.pts,l.at,l.n,l.up||UP,{

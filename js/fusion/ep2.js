@@ -1,6 +1,6 @@
 // 第二场　热浪
-// 一段白热的光沿着环转。送电它跑得快，稳环它跑得慢。裂砖怕它停得久，松靴怕它冲得猛：看它下一处要经过什么，提前换档
-// 裂砖：夹走、装新砖、压紧，三步。来不及就先喷凉，顶一圈。松靴：一把拉回来
+// 一段白热的光沿着环转。送电它跑得快，稳环它跑得慢。裂砖怕它停得久，歪磁靴怕它冲得猛：看它下一处要经过什么，提前换档
+// 裂砖：夹走、装新砖、压紧，三步。来不及就先喷凉，顶一圈。歪磁靴：一把拉回来
 // 都弄好了，拧松排热口的卡箍。稳环的时候线圈压着盖子，气越憋越足；憋满了，一送电盖子就弹开。热斑正好在白刻痕里，就把它冲出去；开早了，光从口子漏出来
 import { THREE, V, TAU, clamp, lerp, damp, at, cyl, mg, lathe, tube } from '../kit.js';
 import { Fault, qt } from '../chain.js';
@@ -32,7 +32,7 @@ class Tile extends Fault {
     if (this.sp) { this.sp = false; this.coat = null; this.heat = -.45; this.melt = 0; this.p = this.tw = 0; this.touched = 0; A.toolDone && A.toolDone(3, 3); G.fx.steam(this.pos, 12, { s1: .6 }); G.note('凉了', this.pos, 3); G.free(); return; }
     super.next(q);
   }
-  left(i) { const E = this.E; if (i === 0) { E.bad.visible = false; this.melt = 0; this.heat = Math.min(this.heat, .4); A.clang(.7); G.fx.spark(this.pos, 14, 2.6); } else if (i === 1) { E.slab.visible = true; E.slab.position.copy(this.pos); this.heat = 0; this.melt = 0; A.clang(1); E.tell2 && E.tell2(); } }
+  left(i) { const E = this.E; if (i === 0) { E.bad.visible = false; this.melt = 0; this.heat = Math.min(this.heat, .4); A.clang(.7); G.fx.spark(this.pos, 14, 2.6); } else if (i === 1) { E.slab.visible = true; E.slab.position.copy(this.pos); this.heat = 0; this.melt = 0; A.clang(1); } }
   gone() { A.clang(1); G.hud.buzz([30, 20, 40]); }
   // 热斑正压在上面
   scorch(dt) { if (this.safe) return; const was = this.heat; this.heat += K.burn * dt * (this.st === 1 ? 1.5 : 1) * (this.heat < 0 ? .75 : 1) * (G.hard ? 1.12 : 1); if (this.E.demo) this.heat = Math.min(.8, this.heat); if (Math.random() < dt * 22) G.fx.spark(this.pos, 3, 2.4, [7, 3, 1]); if (was < 1 && this.heat >= 1 && !(this.melt > 0)) { this.melt = K.melt; A.alarm(); G.hud.buzz([40, 30, 40]); this.E.yell('砖要烧穿了，快喷凉！', 'panic', () => !(this.melt > 0)); } }
@@ -53,34 +53,40 @@ const near = (a, w, h, y) => ({ at: polar(a, 3.60, y), w, h, n: V(-Math.cos(a) *
 export class Ep2 extends Ep {
   constructor(G) {
     super(G, 2); const s = this.s; this.all = 3; this.th = 0; s.plan([{ id: LOT.SOUTH, name: '街口', v: 1, old: 1 }, { id: LOT.EAST2, name: '后街', v: 1, old: 1 }, { id: LOT.SOUTH2, name: '医院', v: 1, old: 1 }, { id: LOT.WEST2, name: '河西' }, { id: LOT.WEST, name: '城西' }, { id: LOT.EAST, name: '城东' }, { id: LOT.NORTH, name: '江北' }]);
-    s.feed = K.feed; s.spot = { a: deg(236), cm: 2.2, w: .30, hot: 1 }; s.peek = S => this.peek(S); this.press = 0; this.open = 0; this.jet = 0; this.demo = 1; this.where = { TILE, SHOE, PORT, SEG }; this.build();
+    s.feed = K.feed; s.spot = { a: deg(186), cm: 2.2, w: .30, hot: 1 }; s.peek = S => this.peek(S); this.press = 0; this.v = K.fast; this.passed = 0; this.open = 0; this.jet = 0; this.demo = 1; this.where = { TILE, SHOE, PORT, SEG }; this.build();
     this.film = track([[0, V(0, 6.2, 12.6), V(0, .1, -.2)], [1.3, V(-2.6, 4.6, 10.4), V(3.8, 3.2, .2)], [2.6, V(-2.4, 5.6, 6.2), V(2.6, 4.0, -8)], [4.2, V(-1.0, 6.4, -5), V(-3, -3.5, -40)], [6.4, V(-1.5, 5.6, -13.5), V(-5, -10, -58)]]); this.filmT = 6.2;
     this.end = [{ text: '江那边也亮了。', mood: 'joy' }];
   }
   *flow() {
-    const G = this.G, s = this.s, p = s.spot; this.goal = '看热斑往哪跑'; if (this.first('open')) {
-      G.hud.call([{text:'那团白光刚绕过去，江对岸就黑了！',mood:'alert'}],()=>{});
+    const G = this.G, s = this.s, p = s.spot, H = G.hud; this.goal = '看热斑往哪跑';
+    if (this.first('open')) {
+      H.call([{text:'那团白光刚绕过去，江对岸就黑了！',mood:'alert'}],()=>{});
       yield .15;
     }
-    yield () => wrap(p.a - TILE) < .16; this.tile = this.add(new Tile(this)); A.arc(1); G.fx.spark(this.tile.pos, 30, 3.4, [7, 3, 1]); G.kickCam = 1; this.goal = '换掉裂砖'; if (this.first('one')) this.yell('裂砖怕慢，久了会烧穿！', 'alert', () => this.tile.st > 0 || this.shoe);
-    yield () => wrap(p.a - SHOE) < .22; this.shoe = this.add(new Shoe(1, { cm: 4.6, g: .22, keep: 4.4, label: '右后磁靴歪了' })); this.goal = '护住裂砖和松靴'; if (this.first('two')) this.yell('松靴怕快，会往外甩！', 'alert', () => this.shoe.done);
-    yield () => wrap(p.a - SHOE) < -.45; this.demo = 0; yield* this.teach('tight', true, '点「稳环」，它就慢下来', () => this.ahead(TILE) > 1.2); if (this.first('look')) this.yell('别追，看它前面。', 'calm', () => this.done > 0);
-    yield () => { this.done = this.tile.done + this.shoe.done; return this.done > 1; }; yield .4;
-    this.goal = '拧松排热口'; this.calm = this.t; const c = this.add(new Clamp(this)); if (this.first('three')) this.yell('把热排掉，先拧松卡箍。', 'calm', () => c.done);
-    yield () => c.done; this.done = 3; this.loose = 1; this.goal = '等热斑进白线'; if (this.first('four')) this.yell('稳环憋足气，它进了白线再送电！', 'alert', () => this.jet > 0);
+    this.goal = '换掉裂砖';
+    yield () => wrap(p.a - TILE) < .16; this.tile = this.add(new Tile(this)); A.arc(1); G.fx.spark(this.tile.pos, 30, 3.4, [7, 3, 1]); G.kickCam = 1; if (this.first('one')) this.yell('砖裂了，快换掉！', 'alert', () => this.tile.st > 0);
+    yield () => wrap(p.a - SHOE) < .22; this.shoe = this.add(new Shoe(1, { cm: 4.6, g: .22, keep: 4.4, label: '右后磁靴歪了' })); this.goal = '换砖，扶正磁靴'; if (this.first('two')) this.yell('热斑太快会撞墙！', 'alert', () => this.shoe.done);
+    yield () => wrap(p.a - SHOE) < -.45; this.demo = 0; const both = () => { this.done = this.tile.done + this.shoe.done; return this.done > 1; }, free = () => !H.grip.touch && !H.grip.t && G.ct >= 1;
+    // 头一回：砖换好了，手空着，热斑正要到歪磁靴，才停下来教稳环；等它过去，再教送电
+    if (!this.hard && !this.told('tight')) { yield () => both() || s.tight || this.tile.done && free() && this.ahead(SHOE) < deg(64) && this.ahead(SHOE) > deg(12); if (!both()) yield* this.teach('tight', true, '点「稳环」，热斑慢点过，撞不到墙'); }
+    if (!this.hard && !this.told('cool')) { yield () => both() || !s.tight || this.ahead(SHOE) > TAU - 2 && this.ahead(SHOE) < TAU - .42 && (free() || s.heat > .55); if (!both() && s.tight) yield* this.teach('cool', false, '热斑过去了，点「送电」，线圈才会凉'); }
+    yield both; yield .4;
+    this.goal = '拧松排热口'; this.calm = this.t; const c = this.add(new Clamp(this)); if (this.first('three')) this.yell('把热斑放出去，先拧松排热口。', 'calm', () => c.done);
+    yield () => c.done; this.done = 3; this.loose = 1; this.goal = '等热斑进白线'; if (this.first('four')) this.yell('先稳环憋气，热斑进了白线再送电！', 'alert', () => this.jet > 0);
     yield () => !s.spot; yield 1.0; G.win();
   }
-  tell2() { if (this.first('a')) this.yell('新砖不怕它。', 'calm', () => this.tile.done); }
-  speed(k = this.s.tk) { return lerp(K.fast, K.slow, k) * (this.hard ? 1.12 : 1) * (this.loose ? lerp(1.5, 1.15, k) : this.calm ? 1.2 : 1); }
+  speed(k = this.s.tk) { return lerp(K.fast, K.slow, k) * (this.hard ? 1.12 : 1) * (this.loose ? lerp(1.5, this.ahead(PORT) > SEG ? 1.9 : 1.15, k) : this.calm ? 1.2 : 1); }
+  // 卡箍松了以后，热斑离白线还远就先跑一段，不让人憋满了气干等
+  get run() { const k = this.s.tk; return this.loose && !this.go && this.ahead(PORT) > deg(118) ? lerp(deg(150), deg(110), k) : this.speed(k); }
   fling(k) { const f = this.shoe; return f && !f.done ? f.sk * lerp(...K.fling, k) : 0; }
   get base() { return 2.2 + (this.calm ? Math.max(0, this.t - this.calm - 11) * K.wild : 0) + (this.spilt || 0); }
-  // 五秒里它要是经过松靴，虚线就画它会被甩到哪；不经过，就画它跑到哪
+  // 五秒里热斑要是经过歪磁靴，虚线就画它会被甩到哪；不经过，就画它跑到哪
   peek(S) { const p = this.s.spot, k = this.s.tight ? 1 : 0; if (!p) return; const v = this.speed(k) * 5, d = (p.a - SHOE) % TAU, m = (d + TAU) % TAU, on = this.shoe && !this.shoe.done && (m < v || m > TAU - .25); S.spot = on ? { a: SHOE, cm: this.base + this.fling(k), w: .30 } : { a: p.a - v, cm: this.base, w: .30 }; }
   ahead(a) { const p = this.s.spot; return p ? ((p.a - a) % TAU + TAU) % TAU : 9; } // 热斑还有多远才到 a
   step(dt) {
     const s = this.s, p = s.spot; if (this.jet > 0) this.jet -= dt; const op = this.go || this.lk ? 1 : 0; this.open = damp(this.open, op, op ? 14 : 9, dt); s.feed = s.spot ? this.lk ? .16 : K.feed : 2.6; if (!p) return;
-    p.a -= this.speed() * dt; const d = wrap(p.a - TILE); if (Math.abs(d) < .28) { if (this.tile) this.tile.scorch(dt); else this.th = Math.min(.3, (this.th || 0) + dt * .5); }
-    const x = wrap(p.a - SHOE); let to = this.base + (this.demo ? .62 : 1) * this.fling(s.tk) * Math.exp(-x * x / .09); if (this.demo) to = Math.min(to, 11); p.cm = s.safe > .2 ? damp(p.cm, 1, 9, dt) : damp(p.cm, to, 9, dt);
+    this.v = damp(this.v, this.run, 7, dt); p.a -= this.v * dt; if (this.shoe && this.ahead(SHOE) > TAU - .3 && !this.by) { this.by = 1; this.passed++; } else if (this.ahead(SHOE) < Math.PI) this.by = 0; const d = wrap(p.a - TILE); if (Math.abs(d) < .28) { if (this.tile) this.tile.scorch(dt); else this.th = Math.min(.3, (this.th || 0) + dt * .5); }
+    const x = wrap(p.a - SHOE); let to = this.base + (this.demo ? .62 : 1) * this.fling(s.tk) * Math.exp(-x * x / .09); if (this.demo) to = Math.min(to, 11); else if (!this.hard && !this.told('tight') && this.passed < 3) to = Math.min(to, 16 - (this.shoe && s.bump(1) ? s.bump(1).cm : 0)); p.cm = s.safe > .2 ? damp(p.cm, 1, 9, dt) : damp(p.cm, to, 9, dt);
     if (Math.random() < dt * 16) G.fx.spark(polar(p.a, R + .1, .1), 2, 1.8, [6, 4, 2]);
     if (this.loose) { if (s.tight) this.press = Math.min(1, this.press + dt / K.press); if (this.go && this.ahead(PORT) > TAU - .5) this.eject(); }
   }
@@ -93,13 +99,13 @@ export class Ep2 extends Ep {
   leak(on) { if (on && !this.lk) { this.lk = this.s.open('port', 2.5, 1.35, 0); this.lk.a = PORT; A.nz(.7, 2600, .7, .5, 700); } else if (!on && this.lk) { this.lk.off = 0; this.lk = null; } }
   eject() { const s = this.s; this.go = 1; s.spot = null; this.jet = 4.4; this.goal = '亮起来了'; G.kickCam = 3; G.hud.buzz([60, 30, 120]); A.burst(); A.nz(2.4, 1500, .5, .8, 260); G.fx.spark(polar(PORT, 4.2, .7), 60, 6, [7, 5, 3]); G.fx.pop(polar(PORT, 4.2, .7), 3, [5, 4, 2.6]); }
   onGraze() { if (this.shoe && !this.shoe.done && Math.abs(wrap(this.s.at - SHOE)) < .5) this.bub2 = 1; }
-  why(w) { return { tile: '裂砖烧穿了，光漏了出去' }[w]; }
-  adv() { const s = this.s, p = s.spot; if (!p || s.heat > .9) return null; if (!s.tight && this.shoe && !this.shoe.done && this.shoe.sk > .3 && this.ahead(SHOE) < deg(26) && s.hits) return { t: '快甩出去了', want: 1 }; return this.loose && s.tight && s.heat < .85 ? { t: '', want: 0 } : null; }
+  why(w) { return { tile: '裂砖烧穿了，光漏了出去' }[w]; } reading(w) { return { coil: '稳环太久，线圈会烧断；热斑过去就送电。', wall: this.shoe && !this.shoe.done ? '热斑快到歪磁靴时，先稳环。' : '热斑进了白线再送电，别开早。', tile: '热斑到裂砖就送电，让它快点过。' }[w]; }
+  adv() { const s = this.s, p = s.spot; if (!p || s.heat > .9) return null; if (!s.tight && this.shoe && !this.shoe.done && this.shoe.sk > .3 && this.ahead(SHOE) < deg(26) && s.hits) return { t: '快碰墙', want: 1 }; return this.loose && s.tight ? { t: '', want: 0 } : null; }
   // ---- 画 ----
   tag(p, v, t, on) { const g = p.g, s = G.scr(v); g.font = '900 14px "Noto Sans SC",sans-serif'; const w = g.measureText(t).width; g.globalAlpha = on ? 1 : .55; g.fillStyle = on ? '#fff1c9' : 'rgba(10,18,24,.86)'; g.beginPath(); g.roundRect(s.x - w / 2 - 8, s.y - 13, w + 16, 25, 5); g.fill(); g.fillStyle = on ? '#1a1206' : '#e6ddc2'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, s.x, s.y + 1); g.textBaseline = 'alphabetic'; g.globalAlpha = 1; }
   draw(p) {
     const s = this.s; if (G.hard || !s.spot) return; const T = this.tile, H = this.shoe, wide = !G.cur, a = T && !T.safe ? this.ahead(TILE) : 9, b = H && !H.done ? this.ahead(SHOE) : 9;
-    if (wide && G.ct >= .7) { if (a < 9) this.tag(p, polar(TILE, 4.0, 1.52), '怕慢', a < b); if (b < 9) this.tag(p, polar(SHOE, 4.0, 1.52), '怕快', b < a); }
+    if (wide && G.ct >= .7) { if (a < 9) this.tag(p, polar(TILE, 4.0, 1.52), '热斑要快过', a < b); if (b < 9) this.tag(p, polar(SHOE, 4.0, 1.52), '热斑要慢过', b < a); }
     if (T && T.melt > 0) { const q = G.scr(T.pos), k = T.melt / K.melt; p.arc(q.x, q.y, 34, -Math.PI / 2, -Math.PI / 2 + TAU * k); p.ink(6, '#ff5a3a'); }
     if (this.loose && !this.go && G.ct >= .7) { const q = G.scr(polar(PORT, 4.45, .78)), r = 22; p.arc(q.x, q.y, r); p.ink(3, '#ece8d6', .4); p.arc(q.x, q.y, r, -Math.PI / 2, -Math.PI / 2 + TAU * this.press); p.ink(6, this.press > .94 ? '#8dffcf' : '#ffcf6b'); if (wide) this.tag(p, polar(PORT, 4.45, .30), this.press > .94 ? '气满了' : this.lk ? '漏光了' : '气不够', this.press > .94); }
   }

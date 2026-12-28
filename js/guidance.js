@@ -2,7 +2,7 @@
 export const GUIDE = {
   engine: { meter:'距离', goal:'把药送过山谷。', controls:'爬升会升温，滑翔会掉高度。右上虚线是现在收油能滑到的地方。', route:'飞向山谷' },
   sub: { meter:'距离', goal:'把两个人和证据带回水面。', controls:'推进能追上目标，悬停更稳。看绿线够不够到下一处。', route:'沿海沟前进' },
-  v8: { meter:'领先', goal:'四场各自计时。就算被超，也能追回来。', controls:'过弯减速降温，出弯加速。白点是小野，红点是对手。', steps:['控制水温','拧紧卡箍','稳住引擎','清掉泥沙','恢复水泵','寻找暗漏','接回四缸','最后一圈'] },
+  v8: { meter:'领先', goal:'四场各自计时。就算被超，也能追回来。', controls:'过弯减速降温，出弯加速。白点是小野，红点是十七号。图下两列是双方时速。', steps:['控制水温','拧紧卡箍','稳住引擎','清掉泥沙','恢复水泵','寻找暗漏','接回四缸','最后一圈'] },
   tbm: {meter:'还差',goal:'赶在积水前面，把救援线打通。',controls:'推进能甩开积水，停推时方便动手修。水还在涨。',route:'打通隧道'},
   fan: {meter:'离营地',goal:'带着高度翻过雪山，把救援队送到营地。',
   controls:'加速升温，也能爬高。减速降温，也会下沉。看着右上的山脊和风墙来换。',route:'飞往营地'},
@@ -28,6 +28,17 @@ export function objective(id,d) {
   if((id==='v8' || d.objective) && Number.isFinite(d.progress)) return {name:d.objective||item.steps[step-1],at:Math.floor(fraction*100),length:100};
   if(item.steps) return {name:d.objective||item.steps[step-1], at:step, length:item.steps.length};
   return {name:d.objective||item.route, at:Math.floor(fraction*100+.00001), length:100};
+}
+
+// 上一行显示操作后的状态，浅色按钮只写接下来可以做的动作。
+const modes = {
+  '爬升':'爬升中','滑翔':'滑翔中','送电':'送电中','稳环':'稳环中',
+  '点火':'已点火','关火':'已关火','悬停':'悬停中','推进':'推进中',
+  '停推':'已停推','加速':'加速中','减速':'减速中',
+  '撑住':'已抬腿','落脚':'已落脚','迈步':'已落脚',
+};
+export function currentMode(flip,held) {
+  return flip && modes[flip[held?1:0]] || '';
 }
 
 // 只有点了才能改变局面时才引导。强制操作、教程、暂停和严苛模式由原有界面接管。

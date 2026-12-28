@@ -9,7 +9,7 @@ export function drive(p, { way = 'rule', lag = 0, log, from } = {}) {
   const h = p.hud, L = p.look, G = () => p.w.JH.G, E = () => G().ep, ep = () => E() ? E().id : 0, er = a => (Math.random() - .5) * a, S = t => p.sec(t * p.slow), think = (t = .4) => S(t + lag);
   const free = () => h.on && !h.calling && !h.les && !h.one && h.host.ready() && h.host.live(), rings = () => (L.d.spots || []).filter(s => p.clear(s)), goal = () => L.d.objective || '', key = () => h.e.pal.lastChild.textContent;
   const story = p.story.bind(p), fix = p.fix.bind(p), spot = p.spot.bind(p); let on = null, M = {}; if (lag) p.fix = async s => { await p.sec(lag); return fix(s); };
-  const press = async (t = .35) => { await think(t); if (h.host.live() && !h.les) await p.flip(); return true; }, wait = async (n = 6) => { await p.step(n); return true; };
+  const press = async (t = .35) => { await think(t); if (h.host.live() && !h.les && !h.palBusy) await p.flip(); return true; }, wait = async (n = 6) => { await p.step(n); return true; };
   // 拿第 k 件，点画面上的一点
   const at = async (k, v) => { if (h.tool !== k) { await think(.4); await p.tool(k); } await S(.35); await p.until(() => h.host.ready(), 2); const s = G().scr(v); await p.tap(s.x + er(18), s.y + er(18)); await p.sec(.35); return !!L.t; };
   const note = t => { if (log && M.note !== t) { M.note = t; log(G().time.toFixed(1) + ' ' + t); } };
@@ -34,11 +34,12 @@ export function drive(p, { way = 'rule', lag = 0, log, from } = {}) {
     if (way === 'mash') { M.k = (M.k || 0) + 1; if (M.k % 3 === 1) return press(.1); if (rings().length && !L.t) return false; return L.t ? false : wait(20); }
     if (way === 'keep') { if (h.held) return press(.1); if (L.t) return false; return rings().some(s => s.f && s.f.air) ? false : wait(); }
     const low = low3(e); if (L.t && L.t.kin !== 'Claw') return false; if (low && !e.main) { M.up = 1; return press(.05); } if (M.up && c.left > 8) M.up = 0;
-    if (o.length) { // 先修哪头
-      const t = L.t && L.t.kin === 'Claw' && L.t.st ? L.t : o.length > 1 ? o.find(f => f.z === (way === 'below' ? 1 : 0)) : o[0], need = t.z === 0; if (h.held !== need && !(M.up && !need)) return press(.3); if (!t.air) return wait(3); if (L.t && L.t !== t) { await p.blank(); return true; } M.aim = t; return false;
+    if (o.length) { // 先修哪边：手上拔到一半的先焊完；刚被催着点了火，就修这会儿露出来的
+      const q = G().cur, t = L.t && L.t.kin === 'Claw' && L.t.st ? L.t : q && q.kin === 'Claw' && q.st && !q.done && q.air ? q : M.up && e.side ? e.side : o.length > 1 ? o.find(f => f.z === (way === 'below' ? 1 : 0)) : o[0], need = t.z === 0; if (h.held !== need && !(M.up && !need)) return press(.3); if (!t.air) return wait(3); if (L.t && L.t !== t) { await p.blank(); return true; } M.aim = t; return false;
     }
     if (e.main) {
-      const want = way === 'four' ? .45 : .9; if (h.held) { if (e.u > .01 || c.left < (way === 'four' ? 1.7 : 2.95) * (.7 + [0, .1, .3, .6, 1.3][e.teeth]) + .3) return wait(3); return press(.2); }
+      const cost = k => k * (.7 + [0, .1, .3, .6, 1.3][e.teeth]) + .3, short = h.held ? M.short = way === 'four' || !from && e.teeth === 4 && c.left < cost(2.95) : M.short, want = short ? .45 : .9; // 四格全咬着时光点火拉不长，“砸两格”写着来不及，就先砸一格
+      if (h.held) { if (e.u > .01 || c.left < cost(short ? 1.7 : 2.95)) return wait(3); return press(.2); }
       if (e.peak >= want || c.left < .5) { await S(.12 + lag * .15); await p.flip(); return true; } return wait(1);
     }
     if (e.off && !h.held && !e.safe) return press(.2); return wait();

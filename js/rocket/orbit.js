@@ -1,4 +1,4 @@
-// 右上角那张小图，四场都用它：地球弧线、走过的路（实线）、现在关火能滑到哪（虚线）、一段绿色通信窗
+// 右上角那张小图，四场都用它：地球弧线、走过的路（实线）、现在关火能滑到哪（虚线）、一段绿线（通信窗，画面上只叫它“绿线”）
 // 一条航程只有两个数：x 现在飞到哪，r 现在关火能滑到哪。点着火 r 往前跑，关着火只有 x 往前走，x 追上 r 就是掉下来了
 // 所以虚线有多长，就是还能安静多久：(r − x) ÷ 每秒走多少
 import { TAU, clamp, lerp, sm, damp } from '../kit.js';
@@ -16,19 +16,21 @@ export function glide(x, h, r, w) {
   return v => { const u = clamp((v - x) / n), up = h + (1 - h) * sm(x, Math.max(x + .02, w[0]), v), fall = lerp(1 - u ** 3, 1, near); return up * fall + (v > w[1] ? (v - w[1]) * 1.6 : 0) * (over > 0 ? 1 : 0); };
 }
 
-// o：x h r win [a, b]  past 走过的点 [[x, h], …]  now 时间  low 快掉下来了  ship 被什么拖着  extra(g) 这一场自己加画的
+// o：x h r win [a, b]  past 走过的点 [[x, h], …]  now 时间  low 快掉下来了  glow 0 到 1，绿线这会儿亮多少  sign 亮的时候写在它上头的两三个字  extra(g) 这一场自己加画的
 export function chart(o) {
   return g => {
     const t = o.now || 0, w = o.win; g.lineCap = 'round'; g.lineJoin = 'round'; g.fillStyle = 'rgba(12,20,19,.72)'; g.beginPath(); g.roundRect(0, 0, W, H, 6); g.fill(); g.save(); g.beginPath(); g.roundRect(0, 0, W, H, 6); g.clip();
     g.beginPath(); g.arc(CX, CY, R0, 0, TAU); g.fillStyle = '#1d4a5c'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#7fc6dc'; g.stroke();
     // 绿窗：一段宽带，两头各一根竖线，不靠颜色也认得出
-    if (w) { const F = curve(() => 1, clamp(w[0], -.1, 1.1), clamp(w[1], -.1, 1.1), 14), hit = o.r > w[0] && !(o.over && o.r > w[1]); draw(g, F, 11, hit ? 'rgba(95,224,140,.42)' : 'rgba(95,224,140,.24)'); draw(g, F, 2.5, WIN); for (const e of w) draw(g, [spot(e, .84), spot(e, 1.16)], 2.5, WIN); }
+    if (w) { const F = curve(() => 1, clamp(w[0], -.1, 1.1), clamp(w[1], -.1, 1.1), 14), hit = o.r > w[0] && !(o.over && o.r > w[1]); draw(g, F, 11, hit ? 'rgba(95,224,140,.42)' : 'rgba(95,224,140,.24)'); draw(g, F, 2.5, WIN); for (const e of w) draw(g, [spot(e, .84), spot(e, 1.16)], 2.5, WIN);
+      if (o.glow > 0) { const k = o.glow * (.55 + .45 * Math.sin(t * 7)); g.globalAlpha = k; draw(g, F, 13, 'rgba(95,224,140,.75)'); draw(g, F, 5, '#eafff2'); g.globalAlpha = 1; } }
     o.under && o.under(g);
     const f = glide(o.x, o.h, o.r, w || [2, 3]), c = o.low ? RED : INK, D = curve(f, o.x, Math.min(1.12, o.r));
     if (o.past && o.past.length) { const P = [...o.past, [o.x, o.h]].map(p => spot(...p)); draw(g, P, 6, '#0c1413'); draw(g, P, 3.5, INK); }
     if (o.r - o.x > .004) { draw(g, D, 6, 'rgba(12,20,19,.8)'); draw(g, D, 3, c, [5, 5], -t * 9); const e = D[D.length - 1]; g.beginPath(); g.arc(e[0], e[1], 3.4, 0, TAU); g.fillStyle = c; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#0c1413'; g.stroke(); }
     if (!o.bare) { const p = spot(o.x, o.h), q = spot(o.x + .012, o.past && o.past.length ? o.h : o.h + .1), a = Math.atan2(q[1] - p[1], q[0] - p[0]); g.save(); g.translate(...p); g.rotate(a); g.beginPath(); g.moveTo(8, 0); g.lineTo(-5, 5); g.lineTo(-2.5, 0); g.lineTo(-5, -5); g.closePath(); g.fillStyle = o.low && Math.sin(t * 9) > 0 ? RED : INK; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#0c1413'; g.stroke(); g.restore(); }
-    o.extra && o.extra(g); g.restore();
+    o.extra && o.extra(g); if (w && o.glow > 0 && o.sign) { const m = clamp((clamp(w[0]) + clamp(w[1])) / 2), [x, y] = spot(m, 1), n = o.sign.length * 6.5; g.globalAlpha = o.glow; g.font = '900 13px "Noto Sans SC",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = 'rgba(8,16,20,.95)'; const X = clamp(x, n + 3, W - n - 3), Y = y - 16; g.strokeText(o.sign, X, Y); g.fillStyle = WIN; g.fillText(o.sign, X, Y); g.globalAlpha = 1; }
+    g.restore();
   };
 }
 

@@ -65,7 +65,7 @@ export class Ep3 extends Ep {
   out() { const s = this.s; if (this.dark) return; this.dark = 1; s.live = 0; s.amb = .10; s.wheel = 1; for (let i = 0; i < 5; i++) A.dark(i); A.burst(); G.kickCam = 2.4; G.hud.buzz([80, 40, 120]); G.fx.spark(polar(A0, LR, LY), 40, 4); G.fx.spark(polar(B0, LR, LY), 40, 4); this.cuts = [this.make(1, A0, '左后线断了'), this.make(-1, B0, '右前线断了')]; this.hid = new Inside(this, (Math.random() < .5 ? -1 : 1) * (.35 + .5 * Math.random())); this.placeLoose(); }
   make(side, a, l) { return new Cut(this, side, a, l); }
   // 走到头的蓝光照出一处断口，才算找着
-  show(i) { if (this.seen[i]) return; this.seen[i] = 1; const f = this.add(this.cuts[i]); A.arc(1); G.fx.spark(f.pos, 26, 3, [2.4, 4.4, 8]); } hide() { if (this.hidOn) return; this.hidOn = 1; this.add(this.hid); if (this.first('four')) this.yell('光进了盖子，没出来。', 'alert', () => !this.hid.blind); }
+  show(i) { if (this.seen[i]) return; this.seen[i] = 1; const f = this.add(this.cuts[i]); A.arc(1); G.fx.spark(f.pos, 26, 3, [2.4, 4.4, 8]); } hide() { if (this.hidOn) return; this.hidOn = 1; this.add(this.hid); if (this.first('four')) this.yell('蓝光进了盖子，没出来。', 'alert', () => !this.hid.blind); }
   shown() { return true; }
   pickLine(i) { const s = this.s, o = s.lots[i]; if (!this.go || !o) return; if (o.on) { G.note(o.name + '亮着', this.at3[i], 2); return; } if (s.now === i) return; s.now = i; A.sel(); A.tn(220, .12, .2, 'triangle', 330); G.hud.buzz(14); U.uKick.value = .8; G.log.push([+G.time.toFixed(1), 'line', o.name]); if (s.tight && !this.toldSend) { this.toldSend = 1; if (!G.hard) this.say('线接好了，点「送电」。', () => !s.tight); } }
   at(x, y) {
@@ -97,10 +97,10 @@ export class Ep3 extends Ep {
   get hunting() { return this.hidOn && this.hid.blind && G.hud.tool === XR && !G.cur; }
   // 这一场要看窗外那三处，全景抬高一点：环往下挪，前沿让给工具栏
   wide(T) { const s = G.hud.box.solid, low = G.h < 330; return G.fit({ l: G.w * .10, r: G.w * .90, t: s[1].b + (low ? 56 : 60), b: s[3].t + (low ? 78 : 70) }, V(0, .02, -.18), 4.9, low ? 1.95 : 2.1, V(0, low ? .34 : .36, 1)); }
-  view(T) { if (!this.hunting) { if (this.wasH) { this.wasH = 0; G.go(.4); } return this.wide(T); } this.wasH = 1; const B = G.hud.box.bite, s = near(C0, 1.72, .62, .60); return G.fit({ ...B, b: B.b - (G.h < 320 ? 8 : 0) }, s.at, s.w, s.h, s.n); }
+  view(T) { if (!this.hunting) { if (this.wasH) { this.wasH = 0; G.go(.4); } return this.wide(T); } this.wasH = 1; const low = G.h < 320, B = G.hud.box.bite, s = near(C0, 1.72, .62, .60), q = G.fit({ ...B, b: B.b - (low ? 8 : 0) }, s.at, s.w, s.h, s.n); if (low) q.y -= 45; return q; } // 矮屏往上挪：手指在探针窗下面六十来个像素，起手不能碰到工具栏
   grade() { return clamp((this.kept - 6) / 13); } brag() { return `合环前还剩 ${Math.round(this.kept)} 圈`; }
-  why(w) { return { wheel: '飞轮停了，全城黑了', hospital: '医院的备用灯灭了' }[w]; } reading(w) { return { wheel: '车站能还你一股电，别给太晚。', hospital: '医院只能撑三十几秒。', coil: '看清断在哪就送电，别一直稳环。' }[w]; }
-  adv() { const s = this.s; if (s.live > .5) return { t: '', want: 0 }; if (s.tight && s.heat > .68 && !this.ready) return { t: '线圈烫', want: 1 }; if (s.tight && s.cur && !s.cur.on && this.tidyT > 2.2) return { t: '灯停着', want: 0 }; return { t: '', want: 0 }; }
+  why(w) { return { wheel: '飞轮停了，全城黑了', hospital: '医院的备用灯灭了' }[w]; } reading(w) { return { wheel: '车站能还你一股电，别给太晚。', hospital: '医院只能撑三十几秒。', coil: '稳环太久，线圈会烧断；看清断在哪就送电。' }[w]; }
+  adv() { const s = this.s; if (s.live > .5) return { t: '', want: 0 }; if (s.tight && s.cur && !s.cur.on && this.tidyT > 2.2) return { t: '灯停着', want: 0 }; return { t: '', want: 0 }; }
   top() { const s = this.s; return { rateLabel: this.ring > 0 || !this.go ? '' : s.tight ? '停着' : s.cur && !s.cur.on ? '正在亮' : '' }; }
   hunt() { const x = this.hidOn && this.hid.x; return x && x.on && !x.found ? x.look : null; }
   // ---- 画 ----

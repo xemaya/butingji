@@ -30,8 +30,8 @@ export const UI = {
   face(m) { const i = G.hud.log.story?.querySelector('img'); if (i) i.src = faceOf(m); }, // 结算页的头像走公用表，只有平静的一张，这里按输赢换
   // 只在按了就能改变局面的时候说，一次只说一样；不危险就不闪另一档
   advice() {
-    const s = G.sim, own = G.E.adv(); if (own) return own; if (s.live < .5) return null; const L = G.open_();
-    if (s.tight) return s.heat > HOT ? { t: '线圈烫', want: 1 } : G.idleT > 1.4 ? { t: '灯停着', want: G.idleT > 2.6 } : null;
+    const s = G.sim; if (s.tight && s.heat > HOT && !G.E.ready) return { t: `还能稳 ${Math.max(1, Math.ceil(s.fuse))} 秒`, want: 1 }; const own = G.E.adv(); if (own) return own; if (s.live < .5) return null; const L = G.open_();
+    if (s.tight) return G.idleT > 1.4 ? { t: '灯停着', want: G.idleT > 2.6 } : null;
     if (s.safe > 0 || s.heat > .9) return null; if (G.pushy) return { t: '光太近', want: 1 }; if (L.length && s.gap < 4) return { t: '快碰墙', want: 1 }; return null;
   },
   frame(dt) {
@@ -45,14 +45,16 @@ export const UI = {
   },
   // 示范用的手指画在工具跟前，不放到屏幕另一头去
   ghost(f) { const t = G.hud.box.thumb, a = G.scr(f.a()), b = G.hud.box; if (!this.th0) this.th0 = { ...t }; t.x = clamp(a.x + 6, 90, b.W - 90); t.y = clamp(a.y + 74, 110, b.H - 92); t.r = Math.min(t.r, 34); },
-  // 近景和远景都画：光离墙还有多远（两头带短横的尺子），和五秒后光会到哪（虚线）
+  // 全景画虚线：五秒后光会到哪，光边到虚线之间铺一层淡光；虚线碰墙，那截墙先亮起来。近景只留要拖的那条线，手没在拖的时候才亮那截墙。不画尺子
   lines(p) {
-    if (G.hard || G.ct < .7 || G.sim.live < .5) return; const g = p.g, s = G.sim, at = (a, r, y = .05) => G.scr(polar(a, r, y));
+    if (G.hard || G.ct < .7 || G.sim.live < .5 || G.cur && (grip.touch || G.cur.bump && G.cur.bump.busy)) return; const g = p.g, s = G.sim, at = (a, r, y = .05) => G.scr(polar(a, r, y));
     const E = G.E, tilt = E.lean && !G.cur ? [{ ang: Math.atan2(s.lean.y, s.lean.x), to: this.S && Math.atan2(this.S.lean.y, this.S.lean.x) }].filter(q => s.gapAt(q.ang) < 12 || this.S && s.tightest(this.S).gap < 6) : []; // 整个环偏过去的那边
     for (const f of tilt.length ? tilt : G.seen()) {
-      if (f.ang == null || !tilt.length && !s.bump(f.i) || G.cur && G.cur !== f) continue; const c = s.out(f.ang), r0 = R + THIN * .7 + c * (FACE - THIN) / CLEAR, r1 = R + FACE - .03, a = at(f.ang, r0), b = at(f.ang, r1);
-      if (r1 - r0 > .03) { const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, e = G.cur ? 9 : 5, nx = -dy / l * e, ny = dx / l * e; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); for (const m of [a, b]) { g.moveTo(m.x - nx, m.y - ny); g.lineTo(m.x + nx, m.y + ny); } p.ink(G.cur ? 3 : 2.2, '#fff4d2', .9); }
-      if (this.S) { const P = []; for (let i = -9; i <= 9; i++) { const q = (f.to ?? f.ang) + i * .045; P.push(at(q, R + THIN + Math.min(CLEAR, s.out(q, this.S)) * (FACE - THIN) / CLEAR)); } this.dash(g, P, s.out(f.to ?? f.ang, this.S) >= CLEAR); }
+      if (f.ang == null || !tilt.length && !s.bump(f.i) || G.cur && G.cur !== f) continue; if (!this.S) continue; const mid = f.to ?? f.ang, ab = q => at(q, R + THIN + Math.min(CLEAR, s.out(q, this.S)) * (FACE - THIN) / CLEAR), P = [], Q = [], M = [], n = 14, hit = s.out(mid, this.S) >= CLEAR, grow = s.out(mid, this.S) > s.out(mid) + .4;
+      for (let i = -n; i <= n; i++) { const q = mid + i * .032; P.push(ab(q)); Q.push(at(q, R + THIN + s.out(q) * (FACE - THIN) / CLEAR)); if (s.out(q, this.S) >= CLEAR - .4) M.push(at(q, R + FACE)); }
+      if (grow && !G.cur) { const o = Q[n], e = P[n], F = g.createLinearGradient(o.x, o.y, e.x, e.y + .01), c = hit ? '255,132,74' : '150,205,255'; F.addColorStop(0, `rgba(${c},0)`); F.addColorStop(1, `rgba(${c},${hit ? .42 : .30})`); g.beginPath(); P.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](q.x, q.y)); for (let i = Q.length; i--;) g.lineTo(Q[i].x, Q[i].y); g.closePath(); g.fillStyle = F; g.fill(); }
+      if (hit && M.length > 1) { const k = .55 + .45 * Math.sin(G.now * 9); g.beginPath(); M.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](q.x, q.y)); g.strokeStyle = `rgba(255,112,64,${k})`; g.lineWidth = G.cur ? 9 : 6; g.lineCap = 'round'; g.stroke(); g.lineCap = 'butt'; }
+      if (!G.cur) this.dash(g, P, hit);
     }
   },
   // 哪片亮了：小图底下一行小字，不压坏处的圈

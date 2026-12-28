@@ -15,7 +15,7 @@ import { Ep, track, A } from './ep.js';
 import { U } from './glsl.js';
 import { G } from './game.js';
 const DIR = { S: [0, -1], E: [1, 0], W: [-1, 0], N: [0, 1] }, CN = { S: '南', E: '东', W: '西', N: '北' }, ANG = { S: deg(-22.5), E: deg(22.5), W: deg(157.5), N: deg(112.5) }, GRR = 4.50, GY = .62;
-const K = { load: 7, raven: 7.7, swing: 20, still: .4, train: 9.5, warn: 2.6, feed: 2.1, steal: .82, cap: .55, shake: 8.5 };
+const K = { load: 7, raven: 7.7, swing: 20, still: .4, train: 17.5, warn: 2.6, feed: 2.1, steal: .82, cap: .55, shake: 11, air: 8, sway: 1.4 };
 const near = (a, w, h, y, r = 4.18) => ({ at: polar(a, r, y), w, h, n: V(-Math.cos(a) * .72, .72, Math.sin(a) * .72) });
 
 class Gate extends Fault {
@@ -43,7 +43,7 @@ export class Ep4 extends Ep {
   constructor(G) {
     super(G, 4); const s = this.s; this.all = 5; s.plan([{ id: LOT.SOUTH, name: '街口', d: 'S' }, { id: LOT.SOUTH2, name: '医院', d: 'S' }, { id: LOT.EAST2, name: '车站', d: 'E' }, { id: LOT.EAST, name: '城东', d: 'E' }, { id: LOT.WEST2, name: '河西', d: 'W' }, { id: LOT.WEST, name: '城西', d: 'W' }, { id: LOT.NORTH2, name: '江北', d: 'N' }, { id: LOT.NORTH, name: '老城', d: 'N' }]);
     s.now = -1; s.pick = () => -1; s.feed = K.feed; s.amb = .07; s.ease = K.still; s.split = dt => this.split(dt); s.dropOf = a => this.dropOf(a); s.peek = S => this.peek(S); s.lean.y = K.raven; s.pull.y = K.raven;
-    this.rv = 1; this.swing = 0; this.wob = 0; this.kick = 0; this.tr = 0; this.trains = 0; this.op = { S: 0, E: 0, W: 0, N: 0 }; this.free = { S: 0, E: 0, W: 0, N: 0 }; this.lean = 1; this.wk = 0; this.build();
+    this.rv = 1; this.tug = K.train; this.swing = 0; this.wob = 0; this.kick = 0; this.tr = 0; this.trains = 0; this.op = { S: 0, E: 0, W: 0, N: 0 }; this.free = { S: 0, E: 0, W: 0, N: 0 }; this.lean = 1; this.wk = 0; this.build();
     this.film = track([[0, V(0, 6.2, 12.6), V(0, .1, -.2)], [1.3, V(.5, 3.4, 3.2), V(.6, -.8, -12)], [2.4, V(1.03, .1, -12.4), V(.6, -9.0, -32)], [3.5, V(.3, -7.4, -28), V(0, -12.4, -47)], [4.8, V(0, -9.0, -46), V(-.3, -12.2, -64)], [6.0, V(-.2, -11.0, -60.5), V(-2.4, -10.2, -73.6)], [7.4, V(-2.4, WIN.y - .7, -68.4), WIN.clone().add(V(0, -.05, 0))], [9.4, V(WIN.x - .28, WIN.y + .06, WIN.z + 2.15), WIN.clone().add(V(.02, -.02, 0))]]); this.filmT = 9.8;
     this.end = [{ text: '妈，你往窗外看看。', mood: 'joy' }];
   }
@@ -64,7 +64,7 @@ export class Ep4 extends Ep {
   // 开第三路：最早开的那路跳开
   spill() { let o = null; for (const d of 'SEWN') if (this.op[d] && this.next_(d) && (!o || this.op[d] < this.op[o])) o = d; if (o) { this.op[o] = 0; A.clang(.7); G.note('只能开两路', polar(ANG[o], GRR, 1.2), 2); } }
   toggle(d) { if (this.op[d]) this.op[d] = 0; else { if (this.openN >= 2) this.spill(); this.open(d); } A.click(1); A.tn(this.op[d] ? 220 : 330, .14, .2, 'triangle', this.op[d] ? 330 : 180); G.hud.buzz(16); G.log.push([+G.time.toFixed(1), CN[d] + (this.op[d] ? '开' : '关')]); }
-  at(x, y) { for (const q of this.tg || []) if (Math.abs(x - q.x) < q.w / 2 + 5 && Math.abs(y - q.y) < 24) { if (!this.next_(q.d)) { G.note(CN[q.d] + '边都亮了', polar(ANG[q.d], GRR, 1.2), 2); return true; } this.toggle(q.d); return true; } return false; }
+  at(x, y) { const q = (this.tg || []).filter(q => Math.abs(x - q.x) < q.w / 2 + 5 && Math.abs(y - q.y) < 26).sort((a, b) => Math.abs(y - a.y) - Math.abs(y - b.y))[0]; if (q) { if (!this.next_(q.d)) { G.note(CN[q.d] + '边都亮了', polar(ANG[q.d], GRR, 1.2), 2); return true; } this.toggle(q.d); return true; } return false; }
   next_(d) { return this.s.lots.find(o => o.d === d && !o.on) || null; }
   // 电平分给开着的闸。老城那片，黑缆不断就亮不满
   split(dt) {
@@ -73,8 +73,8 @@ export class Ep4 extends Ep {
   }
   dropOf(a) { const O = this.s.order, d = Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? Math.cos(a) > 0 ? 'E' : 'W' : Math.sin(a) > 0 ? 'N' : 'S'; return O.slice().reverse().find(o => o.d === d) || null; }
   onLit(o) { if (!this.next_(o.d)) this.op[o.d] = 0; if (o.name === '车站') this.due = this.t + 2.2; if (this.lit === 5 && !this.trains) this.due ??= this.t + 1; if (this.lit === 6 && this.trains < 2) this.due = this.t + 1.2; }
-  onGraze(a, o) { this.swing *= .3; this.kick = 0; this.wob = 0; if (this.tr) { this.tr = 0; } }
-  flip(on) { const n = G.now - (this.fl_ ?? -9); this.fl_ = G.now; if (n < 1.6) this.wob = Math.min(24, this.wob + K.shake * (1.3 - n / 1.6)); }
+  onGraze(a, o) { this.swing *= .3; this.kick = 0; this.wob = 0; this.air = 4; if (this.tr) { this.tr = 0; } }
+  flip(on) { const n = G.now - (this.fl_ ?? -9); this.fl_ = G.now; if (n < 1.6) this.wob = Math.min(30, this.wob + K.shake * (1.3 - n / 1.6)); }
   // 灯、黑缆、列车各拽多少
   loads(rv = this.rv) { let x = 0, y = rv * K.raven; for (const o of this.s.lots) { const w = (o.on ? 1 : o.v * .8) * K.load; x += DIR[o.d][0] * w; y += DIR[o.d][1] * w; } return { x, y }; }
   risky() { const q = this.loads(0), k = this.s.tight ? K.still : 1; return (Math.hypot(q.x, q.y - K.swing) * k) > 22; }
@@ -84,23 +84,30 @@ export class Ep4 extends Ep {
   snap() { const s = this.s; this.rv = 0; this.snapT = 0; this.swing = -K.swing; s.lean.y -= 2; A.burst(); A.nz(1.6, 500, .8, .5, 120); for (let i = 0; i < 6; i++) A.dark(i); G.kickCam = 3; G.hud.buzz([80, 40, 160]); G.fx.spark(JOINT.at(4.74, .95), 60, 5, [7, 1.8, .8]); }
   step(dt) {
     const s = this.s; if (this.shoe && this.shoe.done && !this.free.N) this.unlock('N'); if (!this.rv) { this.snapT += dt; this.swing = damp(this.swing, 0, this.snapT < 1.1 ? .25 : 1.5, dt); }
+    // 一直送电不歇，光越晃越开；稳环一会儿就收住。和前三场同一个道理：送电往外鼓，稳环退圆
+    this.air = s.tight ? Math.max(0, (this.air || 0) - dt * 6) : (this.air || 0) + (s.left && this.anyOpen ? dt : 0); const lim = Math.min(22, Math.max(0, this.air - K.air) * K.sway); if (this.wob < lim) this.wob = Math.min(lim, this.wob + dt * 3);
     this.wob *= Math.exp(-dt * .42); this.wp = (this.wp || 0) + dt * 1.7;
     // 列车：先亮头灯，再起步
-    const busy = this.cb && (G.cur === this.cb && !this.cb.done || !this.rv && this.snapT < 3.2); // 正在剪缆、刚剪完，列车等一等
+    const busy = this.cb && (G.cur === this.cb && !this.cb.done || !this.rv && this.snapT < 3.2 || s.heat > .4); // 正在剪缆、刚剪完、线圈还烫，列车等一等
     if (this.due && this.t > this.due && !this.tr && !busy && s.left) { this.tr = 1; this.trT = 0; this.due = 0; this.trains++; A.tn(392, .5, .18, 'triangle', 0); A.tn(494, .5, .14, 'triangle', 0); if (this.first('train')) this.yell('列车要开，光会偏东！', 'alert', () => this.tr !== 1); }
     if (this.tr) { this.trT += dt; if (this.tr === 1 && this.trT > K.warn) { this.tr = 2; this.trT = 0; A.nz(2.4, 300, .8, .4, 900); } if (this.tr === 2) { const t = this.trT; this.kick = K.train * sm(0, .5, t) * (1 - sm(1.8, 2.8, t)); if (t > 6) { this.tr = 0; } } }
     const q = this.loads(); s.pull.x = q.x + this.kick + this.wob * Math.cos(this.wp); s.pull.y = q.y + this.swing + this.wob * Math.sin(this.wp); if (this.tr === 2 && this.trT < 1 || !this.rv && this.snapT < 1.2) { s.lean.x = damp(s.lean.x, s.pull.x * (s.tight ? K.still : 1), 2.4, dt); s.lean.y = damp(s.lean.y, s.pull.y * (s.tight ? K.still : 1), 2.4, dt); }
   }
-  why() { return null; } reading(w) { return { wall: '两边对着亮，环才站得稳。', coil: '光退回来就接着送电。' }[w]; }
+  why() { return null; } reading(w) { return { wall: !this.rv && this.snapT < 4 ? '剪断黑缆，光会往南甩。先稳环再剪。' : this.tr === 2 ? '车头灯一亮就稳环，等列车开走。' : '一边亮多了光会撞墙，对面也开。', coil: '稳环太久，线圈会烧断；光退开就送电。' }[w]; }
   adv() { const s = this.s; if (s.heat > .68 && s.tight) return null; if (!s.tight && this.cb && G.cur === this.cb && this.risky()) return { t: '会甩出去', want: 1 }; if (!s.tight && this.tr === 1 && Math.hypot(this.loads().x + K.train, s.lean.y) > 19) return { t: '快碰墙', want: 1 }; if (s.tight && !this.anyOpen) return { t: '', want: 0 }; if (s.tight && s.gap > 11 && !G.cur && G.idleT <= 0 && this.live_ && this.live_.length) { this.stay = (this.stay || 0) + 1 / 60; return this.stay > 2 ? { t: '灯停着', want: this.stay > 4 } : { t: '', want: 0 }; } this.stay = 0; return null; }
   top() { const s = this.s; return { bar: s.lots.reduce((a, o) => a + (o.on ? 1 : o.v), 0) / 8, rateLabel: s.tight ? '停着' : s.flowing ? '正在亮' : '' }; }
   view(T) { const s = G.hud.box.solid, low = G.h < 330; return G.fit({ l: G.w * .10, r: G.w * .90, t: s[1].b + (low ? 36 : 34), b: s[3].t + (low ? 46 : 50) }, V(0, .02, -.18), 4.9, low ? 1.92 : 2.1, V(.02 * Math.sin(G.now * .21), low ? .38 : .41, 1)); }
   // ---- 画 ----
   draw(p) {
-    this.tg = []; if (G.cur || G.ct < .7) return; const g = p.g, s = this.s, w = 58, h = 34; for (const d of 'SEWN') {
-      if (!this.free[d]) continue; const q = G.scr(axes(ANG[d]).at(GRR, GY + .52)), L = s.lots.filter(o => o.d === d), on = this.op[d], all = L.every(o => o.on), stuck = d === 'N' && this.rv && L[1].v >= K.cap && !L[1].on; this.tg.push({ d, x: q.x, y: q.y, w });
-      g.fillStyle = on && !all ? 'rgba(60,42,12,.95)' : 'rgba(8,16,22,.92)'; g.beginPath(); g.roundRect(q.x - w / 2, q.y - h / 2, w, h, 6); g.fill(); g.strokeStyle = stuck ? '#ff7a4a' : on && !all ? '#ffcf6b' : '#8b9aa3'; g.lineWidth = on && !all ? 2.4 : 1.4; g.stroke(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 15px "Noto Sans SC",sans-serif'; g.fillStyle = on || all ? '#fff1c9' : '#aab6bd'; g.fillText(CN[d] + (all ? '亮了' : on ? '开' : '关'), q.x - (all ? 0 : 11), q.y + 1); g.textBaseline = 'alphabetic';
-      if (!all) L.forEach((o, i) => { const x = q.x + 7 + i * 10.5, y = q.y - 7, v = o.on ? 1 : o.v; g.fillStyle = '#1a232b'; g.fillRect(x, y, 8, 14); g.fillStyle = o.on ? '#ffcf6b' : '#c8923e'; g.fillRect(x, y + 14 * (1 - v), 8, 14 * v); g.strokeStyle = stuck && i ? '#ff7a4a' : '#7d8a92'; g.lineWidth = 1.1; g.strokeRect(x, y, 8, 14); });
+    // 一个闸一块牌：闸的名字，一只拨动开关，底下两格是这边的两片灯。开：钮在右、填满、写“开”；关：钮在左、空心、写“关”
+    this.tg = []; if (G.cur || G.ct < .7) return; const g = p.g, s = this.s, w = 88, h = 38, fnt = k => { g.font = `900 ${k}px "Noto Sans SC",sans-serif`; }; for (const d of 'SEWN') {
+      if (!this.free[d]) continue; const q = G.scr(axes(ANG[d]).at(GRR, GY + .52)), L = s.lots.filter(o => o.d === d), on = !!this.op[d], all = L.every(o => o.on), stuck = d === 'N' && this.rv && L[1].v >= K.cap && !L[1].on, x = q.x - w / 2, y = q.y - h / 2; this.tg.push({ d, x: q.x, y: q.y, w });
+      g.fillStyle = 'rgba(8,16,22,.94)'; g.beginPath(); g.roundRect(x, y, w, h, 7); g.fill(); g.strokeStyle = stuck ? '#ff7a4a' : on && !all ? '#ffcf6b' : '#76858e'; g.lineWidth = on && !all ? 2.4 : 1.4; g.stroke(); g.textBaseline = 'middle';
+      if (all) { g.textAlign = 'center'; fnt(14); g.fillStyle = '#ffe9b4'; g.fillText(CN[d] + '边亮了', q.x, q.y + 1); g.textBaseline = 'alphabetic'; continue; }
+      g.textAlign = 'left'; fnt(15); g.fillStyle = on ? '#fff1c9' : '#c3ced4'; g.fillText(CN[d] + '闸', x + 7, y + 14.5);
+      const sx = x + 41, sy = y + 5, sw = 40, sh = 19, r = sh / 2; g.beginPath(); g.roundRect(sx, sy, sw, sh, r); if (on) { g.fillStyle = '#ffc24a'; g.fill(); } g.strokeStyle = on ? '#ffe7ab' : '#93a2ab'; g.lineWidth = 1.6; g.stroke();
+      g.beginPath(); g.arc(on ? sx + sw - r : sx + r, sy + r, r - 3, 0, TAU); g.fillStyle = on ? '#fffaf0' : '#93a2ab'; g.fill(); g.textAlign = 'center'; fnt(12); g.fillStyle = on ? '#2a1a02' : '#c3ced4'; g.fillText(on ? '开' : '关', on ? sx + 13.5 : sx + sw - 13.5, sy + r + .8); g.textBaseline = 'alphabetic';
+      const bw = (w - 14 - 4) / 2; L.forEach((o, i) => { const bx = x + 7 + i * (bw + 4), by = y + h - 9.5, v = o.on ? 1 : o.v; g.fillStyle = '#222d35'; g.fillRect(bx, by, bw, 5); g.fillStyle = o.on ? '#ffcf6b' : '#d79b3f'; g.fillRect(bx, by, bw * v, 5); if (stuck && i) { g.strokeStyle = '#ff7a4a'; g.lineWidth = 1.2; g.strokeRect(bx, by, bw, 5); } });
     }
     if (this.tr === 1) { const q = G.scr(V(15.6, -2.6, -36)), t = '列车要开', W = 78, x = clamp(q.x, 60, G.w - 228), y = Math.max(q.y, G.h < 330 ? 74 : 84); g.fillStyle = 'rgba(8,16,22,.92)'; g.beginPath(); g.roundRect(x - W / 2, y - 13, W, 26, 5); g.fill(); g.fillStyle = '#ffe2a0'; g.font = '900 14px "Noto Sans SC",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, y + 1); g.textBaseline = 'alphabetic'; g.fillStyle = '#ffcf6b'; g.fillRect(x - W / 2, y + 11, W * (1 - this.trT / K.warn), 3); }
   }

@@ -20,8 +20,10 @@ a.add_argument('--slow',type=float,default=1)
 a.add_argument('--seed',type=int,default=1227)
 a.add_argument('--moves',action='store_true')
 a.add_argument('--strategy',default='normal')
+a.add_argument('--think',type=float,default=0,help='每次操作前的反应延迟，单位秒（星形、深潜、聚变、火箭）')
 a.add_argument('--pit',default='1')
 a.add_argument('--idle',action='store_true')
+a.add_argument('--double-tap',action='store_true',help='01-4 在自动点火和复飞时各多按一下，确认不会被打断')
 a.add_argument('--touch',action='store_true',help='请 Chrome 按真实触点分派单指事件，等待每个触点送达再推进模拟时间')
 opt=a.parse_args()
 if opt.touch and (opt.home or not set(opt.ids)<=set(['fusion','rocket','sub'])):
@@ -57,6 +59,27 @@ RUN="""async a=>{
   const {Player}=await import('/tools/test/play.js');
   const {G,UI}=JH,h=G.hud;
   const p=new Player(window,{side:a.side,slow:a.slow});
+  const extra=[];
+  if(a.doubleTap && a.id==='engine' && h.currentScene?.id===4) {
+    const step=p.step.bind(p);
+    p.step=async (...args)=>{
+      await step(...args);
+      const phase=h.palBusy;
+      if(!['点火中','正爬升'].includes(phase) || extra.includes(phase) ||
+          !h.live() || h.pid!=null || h.calling || p.thumb.on)return;
+      const r=h.e.pal.querySelector('.ring').getBoundingClientRect();
+      const e={pointerId:77,pointerType:'touch',clientX:r.left+r.width/2,
+        clientY:r.top+r.height/2,button:0,cancelable:true,bubbles:true};
+      const el=document.elementFromPoint(e.clientX,e.clientY);
+      if(!h.e.pal.contains(el))throw Error('复飞键被遮挡');
+      const engaged=()=>h.held && (phase==='点火中'?G.ep.want:G.sim.up);
+      if(!engaged())throw Error(phase+' 档位与文字不符');
+      el.dispatchEvent(new PointerEvent('pointerdown',{...e,buttons:1}));
+      el.dispatchEvent(new PointerEvent('pointerup',{...e,buttons:0}));
+      if(!engaged())throw Error(phase+' 被第二次按键打断');
+      extra.push(phase);
+    };
+  }
   if(a.touch){
     const {realTouch}=await import('/tools/test/thumb.js');
     realTouch(p,(type,pts)=>new Promise(resolve=>{
@@ -70,7 +93,10 @@ RUN="""async a=>{
       const ret=await step(...args);
       const m=h.grip.mode,t=h.grip.t;
       let label;
-      if(h.calling)label='call';
+      if(Object.keys(p.look.bad).length)label='check-layout';
+      else if(h.calling)label=G.ep?.light?'relight':'call';
+      else if(a.id==='engine'&&G.ep?.dead&&G.ep?.want)label='closing';
+      else if(a.id==='engine'&&h.palBusy==='正爬升')label='climb';
       else if(h.reading?.hunt && h.grip.touch)label='probe';
       else if(t&&['pump','paint','trace','drag'].includes(m) && !t.done && t===h.grip.t){
         const n=t.p??0;
@@ -97,7 +123,13 @@ RUN="""async a=>{
   const mod=await import('/tools/test/'+a.id+'.js');
   const player=mod.drive;
   const start=performance.now();
-  const opts=a.id==='v8'?{kind:a.strategy,pit:a.pit}:a.id==='mech'?{style:'rule'}:{};
+  const way=a.strategy==='normal'?'rule':a.strategy;
+  const opts=a.id==='v8'?{kind:a.strategy,pit:a.pit}
+    :a.id==='mech'?{style:way}
+    :a.id==='engine'?{way,think:a.think}
+    :a.id==='sub'?{think:a.think,plan:way==='rule'?'mix':way}
+    :['rocket','fusion'].includes(a.id)?{way,lag:a.think}:{};
+  if(a.id==='tbm'&&way!=='rule')p.policy=way;
   let result,scene;
   try{
     if(a.idle){
@@ -114,10 +146,10 @@ RUN="""async a=>{
       else result=await p.game(420);
     }
     scene=G.raceId||h.currentScene?.id||null;
-    return {win:result.win,end:result.end,time:result.time,rank:result.rank||'',delta:result.delta,
+    return {extra,win:result.win,end:result.end,time:result.time,rank:result.rank||'',delta:result.delta,
       race:G.raceId?{dives:result.dives,lost:result.lost,lines:result.lines,coast:result.coast,pitTime:result.tow,
-        peak:G.sim.maximum,low:G.sim.minimum,gaps:result.gaps,boils:result.boils,feat:result.feat}:undefined,
-      screen:scene,stops:G.raceId?G.sim.visits:undefined,tow:G.sim.release&&G.sim.towIn?G.sim.release.d-G.sim.towIn.d:undefined,clock:+p.time.toFixed(1),note:result.note||G.why||'',taps:p.taps,elapsed:Math.round(performance.now()-start),
+        low:G.sim.minimum,gaps:result.gaps,boils:result.boils,feat:result.feat}:undefined,
+      screen:scene,stops:G.raceId?G.sim.visits:G.ep?.stops,tow:G.sim.release&&G.sim.towIn?G.sim.release.d-G.sim.towIn.d:undefined,clock:+p.time.toFixed(1),note:result.note||G.why||'',taps:p.taps,elapsed:Math.round(performance.now()-start),
       active:G.faults?.filter(f=>!f.done).map(f=>f.label),objective:h.reading?.objective,
       overlaps:Object.keys(p.look.bad||{}),log:(Array.isArray(p.log)?p.log:p.log?.events)?.slice(-5)};
   }finally{
@@ -156,7 +188,7 @@ def run(b,m,n):
             p.goto(f'http://localhost/{m}.html?phone&{key}={n}#full-{int(opt.hard)}',wait_until='domcontentloaded')
             stage=p.main_frame
         stage.wait_for_function('!!window.JH?.G?.hud?.on')
-        payload=dict(id=m,side=-1 if opt.left else 1,slow=opt.slow,idle=opt.idle,moves=opt.moves,touch=opt.touch,strategy=opt.strategy,pit=opt.pit)
+        payload=dict(id=m,side=-1 if opt.left else 1,slow=opt.slow,idle=opt.idle,moves=opt.moves,touch=opt.touch,think=opt.think,doubleTap=opt.double_tap,strategy=opt.strategy,pit=opt.pit)
         stage.evaluate('''params=>{
           window.takeMove=key=>new Promise(resolve=>{window.moveShot=key;window.resumeMotion=resolve;});
           ('''+RUN+''')(params).then(info=>window.finishCheck=info,err=>window.failedCheck=String(err.stack||err));
@@ -182,6 +214,8 @@ def run(b,m,n):
         error=stage.evaluate('window.failedCheck')
         if error:raise RuntimeError(error)
         result=stage.evaluate('window.finishCheck')
+        if opt.double_tap and m=='engine' and n==4:
+            assert result['extra']==['点火中','正爬升'],result['extra']
         if opt.touch:
             result['touchEvents']=touches
             assert touches or opt.idle,'没有触摸事件'
@@ -195,8 +229,8 @@ def run(b,m,n):
             ctl=stage.locator('[data-act=retry]' if m=='v8' else '.h-page.on .h-re')
             ctl.tap()
             # Test time is frozen after the result. Let the opening shot finish before checking the controls.
-            if m=="mech":
-                stage.evaluate("()=>{for(let i=0;i<180&&JH.G.pre>0;i++)JH.frame(1/60,false);JH.frame(1/60,true)}")
+            if m in ("mech","fusion"):
+                stage.evaluate("()=>{for(let i=0;i<180&&(JH.G.pre>0||JH.G.hud.root.classList.contains('grid-opening'));i++)JH.frame(1/60,false);JH.frame(1/60,true)}")
             stage.wait_for_function('''()=>{
               const h=JH.G.hud;if(!h.on||document.querySelector("#app.lost"))return false;
               const el=h.e.rail,cs=getComputedStyle(el);

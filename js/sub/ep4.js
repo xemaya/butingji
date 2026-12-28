@@ -115,7 +115,8 @@ export class Rise extends Voyage {
     if (u.gas[CREW] >= 1) { const c = COMPS[CREW]; G.boat.implode(CREW); G.fx.implode(V(c.c[0], c.c[1], .3), c.ri, 60); A.crush(); G.shake = 24; return this.lose('ball', '载人球胀裂了', '推进时载人球一直鼓。黄弧走到一半多就停下来：头一回抽气，再鼓就接上泄气管。'); }
     if (u.bat <= 0) return this.lose('bat', this.cut && !this.cut.done ? '没割开拖缆，电耗光了' : '电耗光了，没能浮上去', '停着也耗电。抽完气马上推进，少停几次。'); return false;
   }
-  mark() { const b = this.up.bat, n = Math.round(b * 100); return { v: clamp(.45 + b * 1.6 - .3 * this.pops), note: this.pops ? `${this.pops} 个舱崩了，还剩 ${n}% 电` : `五个舱都没崩，还剩 ${n}% 电`, miss: this.pops ? '两舱一起鼓时，黄弧长的那边先拧' : '抽完气马上推进，少停几次' }; }
+  // 评分看出水时剩多少电：四成二以上才够 S；崩一个舱最多拿 A
+  mark() { const b = this.up.bat, n = Math.round(b * 100); return { v: clamp(b / .565 - .3 * this.pops), note: this.pops ? `${this.pops} 个舱崩了，还剩 ${n}% 电` : `五个舱都没崩，还剩 ${n}% 电`, miss: this.pops ? '两舱一起鼓时，黄弧长的那边先拧' : '抽完气马上推进，电剩到 42%' }; }
 
   *run() {
     const s = G.sim; [.20, .14, .24, .20].forEach((v, k) => s.lv[k] = v); this.cine = true; yield .5; if (!this.old) { G.say('渡鸦电台：“救援艇沉没。我们深表哀悼。”', 'calm'); yield 1.9; this.shout('我还喘着气呢。', 'alert'); yield 1.0; } this.seen();

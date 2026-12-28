@@ -16,6 +16,8 @@ export class Ep {
   // until：这句什么时候过时，过时立刻收掉
   yell(t, m = 'alert', until) { this.G.hud.say(t, m, 'partner'); this.bub = until ? { t, until } : null; }
   say(t, until, m = 'alert') { const h = this.G.hud; if (this.hard || h.les || h.calling || h.sayT > 0) return false; h.say(t, m, 'partner'); this.bub = until ? { t, until } : null; return true; }
+  // 输了以后的一句：对着真正的死因说
+  reading(w) { return { coil: '稳环太久，线圈会烧断；光退开就送电。', wall: '光快碰墙就稳环；扶正了再送电。' }[w]; }
   tidy() { const b = this.bub, h = this.G.hud; if (!b) return; if (!(h.sayT > 0) || h.e.say.textContent !== b.t) { this.bub = null; return; } if (b.until()) { h.sayT = 0; this.bub = null; } }
   // 教“点哪一档”：等手空下来再停，点对了立刻放行
   *teach(k, on, text, when = () => true) {

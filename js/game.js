@@ -97,7 +97,7 @@ export const G = {
   title() { this.state = 'title'; this.reset(); const was = this.view; A.quiet(); if (was === 'title') { this.ct = 1; return; } this.go('title', 1.2); },
 
   // ---- 咬住：点中一处，镜头推近，工具飞过去；松开之前，手在屏幕哪里动都算数 ----
-  aim(f) { if (this.cur === f && !this.endT) return; const all = !this.cur && this.view === 'all'; this.free(); this.mark(); this.cd = all ? .5 : .32; this.far = all; this.cur = f; this.az = this.el = 0; this.view = f.view; if (all) A.whoosh(); },
+  aim(f) { if (this.cur === f && !this.endT) return; const all = !this.cur && this.view === 'all'; this.free(); this.mark(); this.cd = f.s?.m==='trace' ? .22 : all ? .5 : .32; this.far = all; this.cur = f; this.az = this.el = 0; this.view = f.view; if (all) A.whoosh(); },
   bite(f) { begin(f); if (grip.mode === 'turn') grip.ang = .55; if (f.s.m === 'fit' && grip.spec) grip.spec.gain = () => G.sim.up ? .62 : 1.25; /* 爬升时机身在抖，焊和装都慢一半 */ this.fl = this.far ? -1.4 : -.3; this.far = false; },
   pick() { A.sel(); const s = this.scan; if (this.tool === XR) { if (s?.x && s.view != null && !s.done) this.go(s.view); } else if (this.close) this.go('all'); }, // 拿起探针，镜头自己靠近藏着毛病的那一片；换别的工具就退回去
   suck(v) { A.suck(v); }, knock() { this.kick = 1; this.whirl += 1.4; },

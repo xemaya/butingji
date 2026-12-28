@@ -38,7 +38,10 @@ export class Ep1 extends Ep {
   get ready() { return ALL.some(k => this.dry[k] && [1, 8].some(d => this.lit[on(k, d)])); }
 
   step(gd) {
-    const s = G.sim; if (this.stop || s.still > 0) return; this.t += gd; const n = this.n = this.lit.filter(x => x).length; G.goal = `亮着 ${n} 缸`; if (!this.live) return;
+    const s = G.sim; if (this.stop || s.still > 0) return; this.t += gd; const n = this.n = this.lit.filter(x => x).length;
+    // 过了雨墙再判断。安全到能一路滑过山口，才缩短空航。要抢高度或再修，马上恢复正常。
+    s.U.haste=n===9 && s.x>RULE.rain[1] && s.heat<.74 && !s.glide(s.left).hit ? 6 : 3;
+    G.goal = `亮着 ${n} 缸`; if (!this.live) return;
     for (const k of ALL) if (!this.lit[k] && !this.dry[k] && !this.bad(k)) this.dry[k] = true; const E = this.edge; for (const f of G.faults) if (!f.done && f.k != null) f.quiet = !E.has(f.k) && G.cur !== f; this.idle = G.cur ? 0 : this.idle + gd;
     // 火只在爬升时往隔壁传。火星快灭的时候，隔壁一干就接过去
     const fan = s.up && s.thrust > .35 || this.ember > 0; for (const k of ALL) { if (!this.dry[k]) continue; if (fan && [1, 8].some(d => this.lit[on(k, d)])) { if ((this.ig[k] += gd) > RULE.light) this.fire(k); } else this.ig[k] = 0; }
@@ -67,18 +70,18 @@ export class Ep1 extends Ep {
   *run() {
     const s = G.sim; if (!this.told.s1) { this.tell('s1'); yield* this.show(new Cut({ make: makeNotice, dur: 5.9, lines: [[0, '', ''], [2.75, '渡鸦', '停航令：这架老飞机不准飞。'], [4.5, '阿岚', '村里断药了，我得飞。']], cues: [[.95, () => { A.clang(.6); }], [1.38, () => A.click(1)], [1.66, () => { A.click(1); A.seat(); }], [2.86, () => A.slip()]] })); }
     yield .9; for (const L of [[4, 5], [3, 6], [2, 7], [1, 8]]) { L.forEach(k => this.out(k)); yield .62; }
-    for (let k = 1; k < 9; k++) this.put(SICK[k], k); this.live = true; this.yell('还亮着一只。够了。', 'alert', () => this.n < 2); yield .5; const a = this.bad(1);
+    for (let k = 1; k < 9; k++) this.put(SICK[k], k); this.live = true; this.yell('还有一缸亮着。够了。', 'alert', () => this.n < 2); yield .5; const a = this.bad(1);
     if (this.first('blow')) { yield* this.hand(a, PU, '选气压枪，点冒水的缸。'); this.tell('blow'); }
     this.wait = 0; yield () => this.ready && !G.cur || this.n > 1; yield .35; yield* this.key('up', '点「爬升」，火会传过去。', true);
     yield () => s.x > RULE.rain[0] - 210; if (s.x < RULE.rain[0]) this.yell('前头有雨。', 'alert', () => s.x < RULE.rain[0]);
     yield () => s.x > RULE.rain[0] - 50 && !G.cur || s.x > RULE.rain[0] + 60; if (s.x < RULE.rain[1]) yield* this.key('down', '点「滑翔」，雨水就吸不进来。', false);
-    yield () => s.x > RULE.rain[1]; if (s.x < RULE.rain[1] + 60) this.yell('雨过去了。', 'calm', () => s.x < RULE.rain[1] + 200);
+    yield () => s.x > RULE.rain[1]+28; if (s.x < RULE.rain[1] + 85) this.yell('出雨墙了！', 'calm', () => s.x < RULE.rain[1] + 200);
     yield () => s.x > s.len - 460; this.yell('山口就在前头！', 'alert', () => s.x < s.len); yield () => false;
   }
 
   // ---- 画面：响着的缸窗口长亮，灭的整缸压黑，修好没点着的透一点蓝，外面盖一层火舌和水 ----
   draw3(dt) {
-    const F = G.flame, s = G.sim, t = G.now, x = s.x; F.show(true); this.veil = damp(this.veil, this.rain ? 1 : x < RULE.rain[0] ? .5 * clamp(1 - (RULE.rain[0] - x) / 90) : 0, 3, dt); this.look.rain = .55 + 2 * this.veil; this.look.fall = .6 * this.veil;
+    const F = G.flame, s = G.sim, t = G.now, x = s.x; F.show(true); this.veil = damp(this.veil, this.rain ? 1 : x < RULE.rain[0] ? .5 * clamp(1 - (RULE.rain[0] - x) / 90) : 0, 3, dt); this.look.rain = (x>RULE.rain[1] ? .04 : .55) + 2 * this.veil; this.look.fall = .6 * this.veil;
     const q = clamp((x - 1450) / 950), z = G.state === 'win' ? -1.9 : -1.45 + 1.35 * q ** 1.4 + .45 * q * clamp((RULE.pass + 30 - s.alt) / 160, -.6, 1); this.crest = damp(this.crest, z, G.state === 'win' ? 1.3 : 2.4, dt); G.crest.step(this.crest, G.w / G.h);
     for (const k of ALL) {
       const c = G.e.cyls[k], L = this.lit[k], f = this.bad(k), dry = this.dry[k], hot = !k && this.ember > 0 ? .28 + .25 * Math.abs(Math.sin(t * 11)) : 1, g = this.glow[k] = damp(this.glow[k], L ? hot * (.74 + .26 * s.thrust) : 0, L ? 9 : 5, dt); c.keep = .66 * g; c.dim = (1 - g) * (dry ? .35 : 1); if (!L) c.temp = Math.min(c.temp, .4);

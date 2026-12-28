@@ -4,7 +4,7 @@ body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif
 #app{position:fixed;inset:0;overflow:hidden;touch-action:none}#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
 #boot{position:absolute;inset:0;z-index:9;display:grid;place-content:center;text-align:center;padding:20px;background:#0c1413;transition:opacity .4s,visibility 0s .4s}#boot.ok{opacity:0;visibility:hidden;pointer-events:none}
 /* 头像只写按下去会做什么。旧版的左右箭头是土压表用的，这一章不要 */
-.hud[data-machine="tbm"] .h-pal b::before,.hud[data-machine="tbm"] .h-pal b::after{content:none!important}
+
 /* 左上两条道：上面白的是咱们，下面蓝的是水，都往右头的出口走 */
 .hud[data-machine="tbm"] .h-num.guided>i{display:none}
 .hud[data-machine="tbm"] .h-num.guided>em{color:#8fd0ff;font-size:13px;font-weight:800;opacity:1}

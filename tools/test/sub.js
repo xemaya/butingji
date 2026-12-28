@@ -12,7 +12,7 @@ export async function drive(p, { plan = 'mix', think = 0, real = null } = {}) {
   if (plan === 'idle') { p.story = async () => { if (hud.calling || hud.les) return story0(); return false; }; p.spot = () => undefined; p.fix = async () => { await p.sec(.2); return false; }; p.card = p.blank = async () => { await p.sec(.2); }; }
   if (plan === 'bare') { p.spot = () => { const L = (p.look.d.spots || []).filter(s => p.clear(s) && !(s.t.flow && s.t.k >= 0)); return L.find(s => s.top) || L[0]; }; p.card = async () => { await p.sec(.3); }; }
   // 第三场：灯照着的时候，手上那件会响就松手，等灯走了再接着；没声的活照干。画面上看得见：四边亮着、提示写着“先停手”
-  if (!['push', 'idle'].includes(plan)) { const loud = t => !!(t && !t.done && G.E?.mute?.(t) && G.E.id === 'e3'), work0 = p.work.bind(p), near0 = p.near.bind(p), spot1 = p.spot.bind(p); p.near = () => near0() || loud(p.look.t); p.work = async t => { if (loud(t)) { await p.sec(.2); return; } return work0(t); }; p.spot = () => { const s = spot1(); return s && loud(s.t) ? undefined : s; }; }
+  if (!['push', 'idle'].includes(plan)) { const loud = t => !!(t && !t.done && !t.aid && G.E?.mute?.(t) && G.E.id === 'e3'), work0 = p.work.bind(p), near0 = p.near.bind(p), spot1 = p.spot.bind(p); p.near = () => near0() || loud(p.look.t); p.work = async t => { if (loud(t)) { await p.sec(.2); return; } return work0(t); }; p.spot = () => { const s = spot1(); return s && loud(s.t) ? undefined : s; }; }
   // 推进着扣不上的（字条上写着“悬停，才扣得上”），先不去点
   { const s1 = p.spot.bind(p); p.spot = () => { const s = s1(); return s && s.t.constructor.name === 'Tap' && s.t.free === false ? undefined : s; }; }
   // 左手是另一根手指：右手在修，它照样点
@@ -30,10 +30,10 @@ export async function drive(p, { plan = 'mix', think = 0, real = null } = {}) {
     // 敲门声：绿线够得着下一块石头就走，石头要砸下来就在檐下等；接人时管子一紧就跟，松了就停
     e1(E, s, on, plan) {
       if (E.phase) { if (E.off || E.end_) return false; if (E.joined) return on ? E.tight > .28 : E.tight > .58; return on ? E.gap > 5.8 : E.gap > 8.4; }
-      const r = E.reach(), k = E.fk ?? -20, x = E.x, need = (86 - x) / V0 + .8, fall = k < 0 ? -k : k < 1.4 ? 0 : 8.5 - k, eave = x > 51 && x < 68, before = x <= 51, line = (n) => r > n;
-      if (before) { if (on) return r > 9; return plan === 'fix' ? !leaks().length && wet(s) < .10 : plan === 'rush' ? line(58 - x + 4) : line(60 - x + 6) || !leaks().length && wet(s) < .2; }
-      if (eave) { const go = (k > .8 || fall > need) && r > 86 - x + 5; if (on) return go && !(plan !== 'rush' && leaks().length) || x < 65 && r > 14 && !leaks().length; if (!go && !leaks().length && x < 60 && r > 20) return true; /* 等的时候往檐口再挪一点 */ return go && (!leaks().length || plan === 'rush') && (plan !== 'fix' || wet(s) < .12); }
-      if (on) return r > 7 || x < 86 && s.lv[4] < .3; return r > Math.min(40, E.gap - 4);
+      const r = E.reach(), k = E.fk ?? -20, x = E.x, need = (74 - x) / V0 + .8, fall = k < 0 ? -k : k < 1.4 ? 0 : 10 - k, eave = x > 31 && x < 56, before = x <= 31, line = (n) => r > n;
+      if (before) { if (on) return r > 9; return plan === 'fix' ? !leaks().length && wet(s) < .10 : plan === 'rush' ? line(36 - x + 1) : line(40 - x + 4) || !leaks().length && wet(s) < .2; }
+      if (eave) { const go = (k > .8 || fall > need) && r > 74 - x + 5; if (on) return go && !(plan !== 'rush' && leaks().length) || x < 46 && r > 10 && !leaks().length; if (!go && !leaks().length && x < 44 && r > 16) return true; /* 等的时候往檐口再挪一点 */ return go && (!leaks().length || plan === 'rush') && (plan !== 'fix' || wet(s) < .12); }
+      if (on) return r > 7 || x < 74 && s.lv[4] < .3; return r > Math.min(40, E.gap - 4);
     },
     // 那块漆：绿线和水头一起看。下一座管墩赶得到就走，赶不到就在背水处等；到了管口，水头来就顶住
     e2(E, s, on, plan) {

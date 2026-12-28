@@ -108,7 +108,7 @@ export class Cell extends Fault { // 电池起火：压住火，吸走黑烟
 // ================= 泵舱 =================
 export class Rope extends Fault { // 尼龙绳缠住曲轴：冻脆，敲碎，夹走
   constructor() { super({ k: PUMP, label: '主泵快停了', cause: '吸进一截拖网的尼龙绳', w: 1.8, pos: P(PUMP, ...L.crank), steps: [{ k: LN, m:'paint', v: .60, h: '涂满，冻脆' }, { k: IW, m: 'tap', n: 3, h: '敲碎' }, { k: GR, m: 'pull', d: 96, h: '夹走' }] }); }
-  fx(e) { e.pump *= .25; } born() { this.v = G.bits.rope = { frost: 0, hit: 0, at: null }; A.groan(); } gone() { G.bits.rope = null; } put(p) { this.v.at = p; } left(i) { if (!i) { this.v.frost = 1; A.ice(); } }
+  fx(e) { e.pump *= .42; } born() { this.v = G.bits.rope = { frost: 0, hit: 0, at: null }; A.groan(); } gone() { G.bits.rope = null; } put(p) { this.v.at = p; } left(i) { if (!i) { this.v.frost = 1; A.ice(); } }
   on(n) { if (!this.st) { this.v.frost = this.p; return; } if (this.st === 1) { this.v.hit = n; G.fx.shards(this.hole(), 12); G.fx.spark(this.hole(), 8, 2.4, [2.4, 3.4, 4.2]); G.jolt(4); A.hit(n); } }
 }
 export class Mud extends Fault { // 海泥糊住滤网：吸走

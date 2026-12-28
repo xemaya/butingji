@@ -13,8 +13,8 @@ import { Bed, stone, block } from './stone.js';
 import { Rover, Crate, hook, cable, anchor } from './sea.js';
 
 const OUT = 160, LEE = [[-20, 4], [31, 41], [76, 86], [116, 126]], AHEAD = 7, LAST = 132, ANCH = 138; // 沟口、几段石影、石头立在影子前头几米、灯停住不走的地方、旧锚
-const START = 75, STOP = -45, SPEED = [10, 11], HALF = 14, BACK = 1.2;   // 灯从船前头几米扫起、扫到船后几米、每秒扫几米、光有多宽（一半）、转回去要几秒
-const NARROW = [1, .70, .42, 0], NEARER = 25, TIRED = 4;                 // 在原地挨了几轮，影子还剩几成宽；往前走了几米算换了地方；挨到第几轮它就贴上来
+const START = 75, FIRST = 67, STOP = -45, SPEED = [10, 11], HALF = 14, BACK = 1.2;   // 灯从船前头几米扫起（头一轮近一点，少等一会儿）、扫到船后几米、每秒扫几米、光有多宽（一半）、转回去要几秒
+const NARROW = [1, .70, .42, 0], NEARER = 30, TIRED = 4;                 // 在原地挨了几轮，影子还剩几成宽；往前走了几米算换了地方；挨到第几轮它就贴上来
 const HEAR = [1.35, 1.1], CALM = 1.4, KNOCK = .40, STARE = 15, DRAG = [10, 8]; // 灯下响几秒就暴露；停手几秒退完；敲一下涨多少；最后那段干躲着几秒它贴上来；箱子被拖几秒就没了
 const BOX = V(4.55, -1.60, 1.05), EYE = V(7.10, -2.85, .75), FAR = [V(10.2, 2.1, -7), V(9.4, 1.95, -4.8), V(8.5, 1.65, -2.6), V(7.6, 1.25, -.6), V(6.9, .85, 1.1)]; // 黑艇一轮比一轮近
 const WHITE = [1, .97, .90], AMBER = [1.25, .74, .10], CRIM = [1.15, .13, .06], mix = (a, b, k) => a.map((v, i) => lerp(v, b[i], k)), css = c => c.map(v => Math.round(clamp(v) * 255)).join(',');
@@ -25,7 +25,7 @@ export class Hide extends Voyage {
     this.bed = new Bed(this.root, { tone: [.95, 1.0, 1.05] }); const m = stone({ tone: [1.05, 1.1, 1.12] }); this.rocks = LEE.map((_, i) => { const o = new THREE.Group(); this.root.add(o); for (const [p, q, k] of [[[.3, -1.2, -2.9], [1.9, 4.3, 1.5], 2 + i], [[1.9, -2.6, -2.6], [1.7, 2.4, 1.4], 4 + i], [[-.9, -3.4, -1.9], [1.3, 1.1, .9], 1 + i], [[2.6, -3.5, -1.2], [1.1, .8, .8], 6 + i]]) block(o, m, V(...p), q, k, 16); return o; });
     this.sill = block(this.root, m, V(8, -4.15, .1), [2.1, 1.05, 1.1], 3, 12); this.anchor = anchor(this.root, EYE); this.anchor.traverse(q => { if (q.isMesh) this.rust = q.material; });
     this.rover = new Rover(this.root); const o = this.rover.o; o.visible = true; o.scale.set(-.80, .80, .80); const lp = this.rover.lamp; lp.scale.set(1.7, 1.7, 1.7); lp.quaternion.setFromUnitVectors(V(0, 1, 0), V(.72, -.12, .68).normalize()); this.box = new Crate(this.root, BOX); this.hk = hook(this.root); this.wire = cable(this.root); this.spot = G.fx.v.searchlight();
-    this.lamp = { k: 0, r: 3, from: V(9, 3.2, 9.5), to: V(10, 0, .5), c: V(...WHITE) }; Object.assign(this, { T: 0, ct_: 0, rel: START, stay: 0, lvl: 0, x0: 0, heat: 0, loud: 0, kick: 0, p_: 0, b: 0, locks: 3, hooks: 0, peak: 0, stare: 0, wrong: 0, roverp: FAR[0].clone() }); this.place(0);
+    this.lamp = { k: 0, r: 3, from: V(9, 3.2, 9.5), to: V(10, 0, .5), c: V(...WHITE) }; Object.assign(this, { T: 0, ct_: 0, rel: START, stay: 0, lvl: 0, x0: 0, heat: 0, loud: 0, kick: 0, p_: 0, b: 0, locks: 3, hooks: 0, shone: 0, seen_n: 0, peak: 0, stare: 0, wrong: 0, roverp: FAR[0].clone() }); this.place(0);
   }
   drop() { this.spot.drop(); super.drop(); }
   get gap() { return Math.max(0, OUT - this.x); } get meter() { return { record: this.locks, recordMeter: '箱扣剩', recordUnit: '个' }; }
@@ -62,13 +62,13 @@ export class Hide extends Voyage {
   fire() { if (G.cur) G.go('all'); this.snag = { t: 0, st: 'fly' }; A.alarm(); A.whoosh(); this.hk.visible = true; }
   get lens() { return this.rover.o.position.clone().add(V(-.72, .24, .30)); } get belly() { return this.rover.o.position.clone().add(V(-.10, -.40, .20)); } along(k) { return this.hk.position.clone().add(V(0, .24, 0)).lerp(this.belly, k); }
   land() {
-    const g = this.snag; G.jolt(10); A.bang(2); A.clink(); G.fx.spark(this.box.top, 20, 3); g.st = 'drag'; g.t = 0; if (!this.lure) { this.hooks++; this.unlock(); if (G.over) return; this.shout('钩住箱子了，割断缆绳！', 'panic', () => this.snag && G.hud.grip.t !== this.cf); G.hud.flash(TO, 'ask'); }
+    const g = this.snag; if (G.cur) G.go('all'); G.jolt(10); A.bang(2); A.clink(); G.fx.spark(this.box.top, 20, 3); g.st = 'drag'; g.t = 0; if (!this.lure) { this.hooks++; this.unlock(); if (G.over) return; this.shout('钩住箱子了，割断缆绳！', 'panic', () => this.snag && G.hud.grip.t !== this.cf); G.hud.flash(TO, 'ask'); }
     else { g.hang = 1; const h = this.hf = G.add(new Hang(this)); h.label = '钩子咬住箱子'; h.t = 1; this.shout('别割，把钩子挪到旧锚上！', 'panic', () => this.snag && G.hud.grip.t !== h); G.hud.flash(GR, 'ask'); h.gone = () => { if (G.state !== 'play' || G.over) return; this.hf = null; if (this.cf) this.cf.done = this.cf.dead = true; this.cf = null; g.st = 'hung'; g.t = 0; this.hk.position.copy(this.anchor.eye()); A.seat(); }; }
     const c = this.cf = G.add(new Cut(this)); c.t = 1; if (g.hang) { c.pri = 10; c.keep = 1; } c.gone = () => { if (G.state !== 'play' || G.over) return; this.cf = null; g.st = 'cut'; g.t = 0; A.clink(); G.fx.spark(this.box.top, 24, 4); if (this.hf) this.hf.done = this.hf.dead = true; this.hf = null; if (!g.hang) { this.shout('割断了！灯照着，别弄响。', 'alert'); return; } this.wrong++; if (this.wrong > 1) this.unlock(); else { this.flare = 2.4; this.shout('它还会再抛。看见那只旧锚没有？', 'alert'); } };
   }
   unlock() { this.box.pop(3 - this.locks); this.locks--; this.box.sag = 3 - this.locks; G.note('崩掉一只锁扣', this.box.top, 0); if (this.locks <= 0) { this.lost = 1; this.lose('box', '锁扣全断，箱子被抢走了', '灯照着的时候别推进、别拧、别焊。冻、夹、吸不出声。'); } }
   tow(gd) {
-    const g = this.snag, H = +G.hard; if (!g || this.dead) return; g.t += gd; const T = this.box.top;
+    const g = this.snag, H = +G.hard; if (!g || this.dead) return; if (!(g.st === 'drag' && G.sim.still > 0)) g.t += gd; /* 打了应急针，它也拖不动 */ const T = this.box.top;
     if (g.st === 'fly') { const k = clamp(g.t / .55), a = this.belly; this.hk.position.lerpVectors(a, T, k * k); this.hk.rotation.z = (1 - k) * 5; if (k >= 1) this.land(); }
     else if (g.st === 'drag') { this.box.x = Math.min(1, g.t / DRAG[H]) * .8; this.box.pull = 1; if (g.hang) { this.x = damp(this.x, ANCH, 2.6, gd); } if (Math.random() < gd * 5) G.fx.spark(this.box.o.position.clone().add(V(rnd(-.3, .3), -.25, .2)), 3, 1.4, [5, 3, 1]); if (!g.hold) this.hk.position.copy(this.box.top); if (g.t > DRAG[H] - 2.6 && !g.cry) { g.cry = 1; this.shout(g.hang ? '快，挂到锚上！' : '箱子要没了，快割！', 'panic', () => this.snag === g && g.st === 'drag'); } if (g.t >= DRAG[H]) { this.lost = 1; this.lose('box', '箱子被抢走了', '钩子咬住以后还有几秒，马上拿焊割枪割断缆绳。'); } }
     else if (g.st === 'cut') { this.hk.position.y -= gd * (1 + g.t * 5); this.hk.rotation.z += gd * 4; if (g.t > .9) { this.hk.visible = false; this.snag = null; this.heat = 0; this.stay = this.lure ? 1 : 0; this.stare = 0; this.x0 = this.x; if (!this.lure) { this.turning = 1; this.turn_ = 0; this.rel = STOP; } } }
@@ -89,7 +89,7 @@ export class Hide extends Voyage {
     this.rover.step(dt); this.box.step(dt); if (this.hk.visible && !(this.snag && this.snag.st === 'cut')) this.wire.span(this.hk.position.clone().add(V(0, .24, 0)), this.belly); else this.wire.visible = false; G.sim.hush = !this.dead && this.going && !!this.under() && !G.sim.on && us;
   }
   step(gd, dt) {
-    const s = G.sim; if (this.going) this.T += gd; this.gear = this.snag ? .25 : 1; this.cap = this.dead ? 1e9 : ANCH; super.step(gd, dt); this.sweep(gd); this.noise(gd); this.tow(gd); if (G.over) return; this.peak = Math.max(this.peak, s.danger); this.place(dt); this.show(dt);
+    const s = G.sim; if (this.going) this.T += gd; this.gear = this.snag ? .25 : 1; this.cap = this.dead ? 1e9 : ANCH; super.step(gd, dt); this.sweep(gd); this.noise(gd); this.tow(gd); if (G.over) return; this.peak = Math.max(this.peak, s.danger); if (this.lit && !this.lure) { if ((this.shone += gd) > .4 && !this.shot_) { this.shot_ = 1; this.seen_n++; } } else this.shone = this.shot_ = 0; /* 被灯照着船几回，擦个边不算 */ this.place(dt); this.show(dt);
     this.goal = this.dead ? '冲出海沟' : this.snag ? this.snag.hang ? '把钩子挪到旧锚上' : '割断抢箱的缆绳' : '甩掉黑艇'; this.gauge = { v: Math.ceil(this.gap), name: '离沟口', unit: '米', bar: clamp(1 - this.heat), low: this.heat > .5 || !!this.snag }; this.progress = clamp(this.x / OUT); this.instruction = G.hard ? '' : this.dead && !this.cine && !G.sim.on ? '推进，出沟' : ''; this.words(gd); for (const k of [IW, TO]) if (this.on) G.hud.tools[k].classList.remove('ask');
   }
   words(gd) {
@@ -98,7 +98,7 @@ export class Hide extends Voyage {
   }
 
   *run() {
-    const s = G.sim, H = G.hard; s.lv[MOTOR] = .12; this.cine = true; const old = this.old; yield .35; A.clink(); this.glance = 1; this.rel = 34; G.tween(this, 'rel', -34, old ? .9 : 1.7); if (old) yield .9; else { yield .7; this.shout('来找箱子的。', 'alert'); yield 1.2; } this.glance = 0; this.seen(); this.going = 1; this.rel = START; s.flips = 0;
+    const s = G.sim, H = G.hard; s.lv[MOTOR] = .12; this.cine = true; const old = this.old; yield .35; A.clink(); this.glance = 1; this.rel = 34; G.tween(this, 'rel', -34, old ? .7 : 1.7); if (old) yield .9; else { yield .7; this.shout('来找箱子的。', 'alert'); yield 1.2; } this.glance = 0; this.seen(); this.going = 1; this.rel = FIRST; s.flips = 0;
     const a = G.add(new Flange(MOTOR, false, { q0: H ? .040 : .036, cause: '壳子上的旧伤', steps: [{ k: IW, m: 'turn', n: 2.6, h: '顺时针画圈' }] })); A.burst(); yield .5; if (!old) this.shout('灯一会儿扫回来。先冲到石头后面，还是先拧？', 'alert', () => !s.on && !a.done && G.hud.grip.t !== a);
     // 它贴得近，尾流把船推到岩壁上，气舱裂了：灯下能冻，灯走了再焊
     yield () => this.x > 48 || this.T > 34 && !this.snag; A.groan(1.2); yield .3; G.jolt(13); A.bang(2); A.buckle(); const c = G.add(new Crack(GAS, false)); c.q0 = H ? .080 : .066; yield () => c.done || this.lit; if (!c.done && !c.st) this.shout('冻住没声，焊就响了。', 'alert', () => this.lit && !c.done && !c.st);
@@ -122,7 +122,8 @@ export class Hide extends Voyage {
   }
   over_(dt) { if (this.lost) { const a = this.belly; this.box.p0.y = lerp(this.box.p0.y, a.y, Math.min(1, dt * 1.6)); this.box.p0.x = lerp(this.box.p0.x, a.x - 1, Math.min(1, dt * 1.6)); this.hk.visible = true; this.hk.position.copy(this.box.top); } this.place(dt); this.show(dt); }
   closing(dt, gd) { this.v = damp(this.v, 5, 1, gd); this.x += this.v * gd; G.fx.v.sx = this.x * M; this.place(dt); this.show(dt); return false; }
-  mark() { const n = this.locks, t = this.T; return { v: clamp([0, .35, .68, 1][n] - clamp((t - 44) / 45) * .6), note: n > 2 ? `箱扣一只没掉，${Math.round(t)} 秒出沟` : `箱扣还剩 ${n} 只`, miss: n > 2 ? '漏口修快些，一口气多过一块石头' : '灯照着时别推进、别拧、别焊' }; }
+  // 评分看被灯照到几回：照到一回还能拿 S；掉锁扣扣得更多，快慢不算
+  mark() { const n = this.locks, k = this.seen_n; return { v: clamp([0, .35, .68, 1][n] - .15 * k), note: `${k ? `被灯照到 ${k} 次` : '没被灯照到'}，${n > 2 ? '箱扣一只没掉' : `箱扣还剩 ${n} 只`}`, miss: n > 2 ? '灯来之前停进石影里' : '灯照着时别推进、别拧、别焊' }; }
   // 推近修东西时，船外那道真光柱在画面外头。这里补一道：灯在右边沿，光柱连着光斑从右往左扫过来，罩住手上这处，再从左边出去。
   // 主要靠把光外面压暗来显形，光里面只亮一点点，手上这处一直看得清
   // 先画在八分之一大小的小画布上再放大，边自然就虚了，像真的光，也省

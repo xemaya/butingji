@@ -16,12 +16,12 @@ export class Ep1 extends Ep {
   *flow() {
     const G = this.G, s = this.s, H = G.hud; this.goal = '保住医院'; yield .5;
     if (this.first('open')) { H.call([{ text: '渡鸦断了外线。手术还没做完，先保住医院！', mood:'alert' }], () => { }); yield .2; }
-    this.goal = '扶正右边'; const a = this.add(new Shoe(0, { cm: 13.6, g: .86, keep: 8.4 })); if (this.first('one')) this.yell('右边歪了，光贴过去了！', 'alert', () => s.tight || a.done); yield .7;
+    this.goal = '扶正右边磁靴'; const a = this.add(new Shoe(0, { cm: 13.6, g: .86, keep: 8.4 })); if (this.first('one')) this.yell('右边磁靴歪了，光贴过去了！', 'alert', () => s.tight || a.done); yield .7;
     yield* this.teach('tight', true, '点「稳环」，光会退开', () => !a.done && (G.cur === a && G.fl >= 1 && G.now - (a.bt || 0) > .5 || s.gap < 4.4));
     yield () => a.done; this.done = 1; this.goal = '把灯点亮'; yield .5;
     yield* this.teach('send', false, '点「送电」，灯才会亮');
     let t = 0; yield d => (t += d) > 1.5 && (!s.tight || t > 3.5);
-    this.goal = '扶正后面两只'; const b = this.add(new Shoe(3, { cm: 12.6, g: .55, keep: 10.2, push: 3.4 })); yield .3; const c = this.add(new Shoe(1, { cm: 7.4, g: 1.9, keep: 6, push: 2.6 })); if (this.first('two')) this.yell('左后、右后一起歪了！', 'alert', () => b.st || c.st || G.cur);
+    this.goal = '扶正后面磁靴'; const b = this.add(new Shoe(3, { cm: 12.6, g: .55, keep: 10.2, push: 3.4 })); yield .3; const c = this.add(new Shoe(1, { cm: 7.4, g: 1.9, keep: 6, push: 2.6 })); if (this.first('two')) this.yell('左后、右后磁靴一起歪了！', 'alert', () => b.st || c.st || G.cur);
     yield () => { this.done = 1 + b.done + c.done; return b.done && c.done; }; this.goal = '把灯点亮'; yield () => !s.left && !s.tight; yield .5; G.win();
   }
   after(t) { if (t > this.filmT - 1.6 && !this.lit_) { this.lit_ = 1; A.light(4); } }

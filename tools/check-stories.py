@@ -98,6 +98,10 @@ def board(p,home,id):
     ext=id
     for n in ([opt.episode] if opt.episode else range(1,total+1)):
         game.wait_for_function('args=>JH.G.hud.on && (args.v ? JH.G.raceId : JH.G.hud.currentScene?.id)===args.n',arg=dict(n=n,v=v))
+        # The driver freezes the previous game on its results screen. Show the new camera
+        # and gauges before taking the next picture, without spending the new player's time.
+        if opt.shots:
+            game.evaluate('()=>{if(window.JH_HOLD) JH.frame(1e-6,true)}')
         take(p,f'{id}-{n}-enter',270)
         if opt.turn:pause_rotate(p,game,id,n)
         result=game.evaluate("""async a=>{
@@ -230,8 +234,8 @@ def fail_routes(p,game,id,q,tab,total):
         game.wait_for_function(ready,arg=dict(n=n,v=v))
         assert game.evaluate('JH.G.hud.log.run.time<.1')
         # Test time is frozen after the result. Let the opening shot finish before checking the controls.
-        if id=="mech":
-            game.evaluate("()=>{for(let i=0;i<180&&JH.G.pre>0;i++)JH.frame(1/60,false);JH.frame(1/60,true)}")
+        if id in ("mech","fusion"):
+            game.evaluate("()=>{for(let i=0;i<180&&(JH.G.pre>0||JH.G.hud.root.classList.contains('grid-opening'));i++)JH.frame(1/60,false);JH.frame(1/60,true)}")
         # The simulation can restart underneath an invisible HUD after a loss.
         game.wait_for_timeout(650)
         ui=game.evaluate("""()=>{

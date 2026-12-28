@@ -12,7 +12,7 @@ export function eave(root, w = 4.6) {
 }
 // ---------- 滚石：一阵一阵从坡上砸下来 ----------
 export class Slide {
-  constructor(root) { this.o = new THREE.Group(); root.add(this.o); const m = stone({ tone: [1.7, 1.75, 1.65], sc: .3 }); this.r = Array.from({ length: 10 }, (_, i) => { const s = .42 + .62 * hash(i, 5), q = block(this.o, m, V(), [s, s * .85, s], 1 + i % 5, 8); q.userData = { x: (((i * 4) % 10) / 9 - .5) * 5.4 + rnd(-.4, .4), d: hash(i, 2) * .8, z: i % 3 === 0 ? rnd(.6, 1.2) : rnd(-2.4, -.9), w: rnd(-5, 5) }; q.visible = false; return q; }); }
+  constructor(root) { this.o = new THREE.Group(); root.add(this.o); const m = stone({ tone: [1.7, 1.75, 1.65], sc: .3 }); this.r = Array.from({ length: 10 }, (_, i) => { const s = .42 + .62 * hash(i, 5), q = block(this.o, m, V(), [s, s * .85, s], 1 + i % 5, 8); q.userData = { x: (((i * 4) % 10) / 9 - .5) * 3.4 + rnd(-.2, .2), d: hash(i, 2) * .8, z: i % 3 === 0 ? rnd(.6, 1.2) : rnd(-2.4, -.9), w: rnd(-5, 5) }; q.visible = false; return q; }); }
   // k 从砸下来那一刻起过了几秒，cx 落点正中在画面里的横坐标
   show(k, cx) { for (const q of this.r) { const u = q.userData, t = k - u.d + .45, on = t > 0 && t < 2.1; q.visible = on; if (!on) { u.hit = 0; continue; } const y = 7.5 - 4 * t - 7.5 * t * t, f = -3.3; q.position.set(cx + u.x, Math.max(f, y) + (y < f ? .5 * Math.sin(Math.min(Math.PI, (t - .75) * 4)) * u.d : 0), u.z); q.rotation.z = u.w * t; if (y < f && !u.hit) { u.hit = 1; G.fx.smoke(V(cx + u.x, f + .1, u.z), 4, .10, { s0: .3, s1: 1.5, a: .4, vy: .5 }); } } }
 }

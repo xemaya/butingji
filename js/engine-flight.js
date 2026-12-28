@@ -66,7 +66,10 @@ export class Flight {
 // ---- 右上角的侧面图 ----
 const J = i => Math.sin(i * 12.9898) * .6 + Math.sin(i * 4.137) * .4;
 export function sideView(g, s, W, H, o = {}) {
-  const U = s.U, t = o.now || 0, [lo, hi] = U.view, kx = W / (U.ahead + U.behind), ky = H / (hi - lo), X = x => (x - s.x + U.behind) * kx, Y = y => H - (y - lo) * ky, a = s.x - U.behind, b = s.x + U.ahead, R = s.route;
+  const U = s.U, t = o.now || 0, [lo, ceiling] = U.view;
+  // 爬得高时拉远，飞机上方留出机翼和桨叶的位置，地形与预测线仍用同一比例。
+  const hi = o.landing ? ceiling : Math.max(ceiling,lo+(s.alt-lo)*H/Math.max(1,H-10));
+  const kx = W / (U.ahead + U.behind), ky = H / (hi - lo), X = x => (x - s.x + U.behind) * kx, Y = y => H - (y - lo) * ky, a = s.x - U.behind, b = s.x + U.ahead, R = s.route;
   g.save(); g.beginPath(); g.roundRect(0, 0, W, H, 7); g.clip(); const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#16292c'); sky.addColorStop(1, '#2b4341'); g.fillStyle = sky; g.fillRect(0, 0, W, H); g.lineCap = g.lineJoin = 'round';
   // 还没飞进去的风，只画范围；飞进去了才画往哪边吹
   for (const q of R.winds) if (q.b > a && q.a < b) {

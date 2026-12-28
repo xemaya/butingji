@@ -92,7 +92,7 @@ export class Balance extends Fault {
 export class Relight extends Fault {
   constructor(){
     super({cameraKind:'Gate',view:'open',boss:1,w:2,label:'重新点火',beat:1,
-      steps:[{k:IW,m:'tap',n:6,h:'圈合到缸灯上，敲'}]});
+      steps:[{k:IW,m:'tap',n:6,h:'两圈合上，敲一下'}]});
     this.period=G.hard?.68:.80;this.span=G.hard?.139:.183;
     this.armed=false;this.elapsed=0;this.last=0;this.hit=0;this.missed=0;this.judged=-9;
     this.live=new Set();this.index=0;this.until=1.25;this.previous=-3;this.spot=this.lamp(0);
@@ -146,6 +146,7 @@ export class Relight extends Fault {
       g.lineWidth=2;g.strokeStyle=lit?'#fff6dc':'#8fa39b';g.stroke();
       if(lit){g.beginPath();g.moveTo(q.x-5,q.y);g.lineTo(q.x-1,q.y+4);g.lineTo(q.x+6,q.y-4);g.lineWidth=3;g.strokeStyle='#2b2010';g.stroke();}
     }
-    p.beat(s.x,s.y,R,this.phase,0,0,this.hot);o.mark(s,this);
+    if(this.armed) p.beat(s.x,s.y,R,this.phase,0,0,this.hot);
+    o.mark(s,this);
   }
 }

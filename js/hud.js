@@ -66,7 +66,7 @@ import { episode, finishEpisode } from './episode.js';
 import { sceneOf } from './stories.js';
 import { relic } from './shift.js';
 import { Debrief } from './debrief.js';
-import { GUIDE, objective, crewAdvice, doseHint, buttonOrder, keepFlash } from './guidance.js';
+import { GUIDE, objective, currentMode, crewAdvice, doseHint, buttonOrder, keepFlash } from './guidance.js';
 import { mountMate } from './mate.js';
 import { Delivery, bindDelivery } from './delivery.js';
 import { shell } from './shell.js';
@@ -244,7 +244,7 @@ export class Hud {
   start(hard) {
     this.currentScene=sceneOf(this.log.id,episode(this.log.id));
     if(this.currentScene&&picker&&!window.JH_BOT)store.set('story.lastScene.'+this.log.id+Number(!!hard),this.currentScene.id);
-    this.audioScene=''; this.buz=store.get('buzz',true); this.icons(); this.log.ready(); this.palBusy='';this.reading=null;this.probed=new WeakSet();this.asking=null;this.tools.forEach(b=>b.classList.remove('ask','bad')); this.shotTarget=null; this.arm=null; this.scanning=null; this.fogHint=false; this.shut(); this.once(); this.hold(false); this.les = null; this.endCall(); this.hard = !!hard; this.on = true; this.tool = -1; this.ord = []; this.pops = []; this.last = {}; this.knew = {}; this.wk = ''; this.wt = 0; this.sayT = 0; this.rest = this.idle = 0; this.key = null; this.pt = null; this.got = false; this.e.cards.replaceChildren(); this.root.classList.add('on'); this.mood('calm'); for (const k of ['mate', 'tip', 'gas', 'act', 'eye']) this.e[k].classList.add('off'); this.room(); }
+    this.audioScene=''; this.buz=store.get('buzz',true); this.icons(); this.log.ready(); this.palBusy='';this.palMode='';this.reading=null;this.probed=new WeakSet();this.asking=null;this.tools.forEach(b=>b.classList.remove('ask','bad')); this.shotTarget=null; this.arm=null; this.scanning=null; this.fogHint=false; this.shut(); this.once(); this.hold(false); this.les = null; this.endCall(); this.hard = !!hard; this.on = true; this.tool = -1; this.ord = []; this.pops = []; this.last = {}; this.knew = {}; this.wk = ''; this.wt = 0; this.sayT = 0; this.rest = this.idle = 0; this.key = null; this.pt = null; this.got = false; this.e.cards.replaceChildren(); this.root.classList.add('on'); this.mood('calm'); for (const k of ['mate', 'tip', 'gas', 'act', 'eye']) this.e[k].classList.add('off'); this.room(); }
   stop() { this.shut(); this.once(); this.hold(false); this.les = null; this.endCall(); this.on = false; this.cancel(); this.root.classList.remove('on', 'bite'); this.g.clearRect(0, 0, this.W, this.H); } // 收起全部界面，标题画面用
   shut() { this.paused = false; this.root.classList.remove('resting'); this.pz.classList.remove('on'); this.end.classList.remove('on'); }
   pause(on) { if (on === this.paused || on && !(this.on && this.host.live())) return; this.paused = on; this.score(on?'paused':'play'); if (on) { this.log.remind(); this.cancel(); if (!(this.P && this.P.flip)) this.hold(false); } this.pz.classList.toggle('on', on); this.root.classList.toggle('resting',on); this.host.hold && this.host.hold(on); }
@@ -281,7 +281,10 @@ export class Hud {
   say(s, m = 'calm', who) { const t = clamp(1.5 + s.length * .11, 2.2, 3.6); this.pals = who === 'partner' && !!this.P; if (this.pals) { this.e.say.textContent = s; this.e.say.classList.toggle('panic', m === 'panic'); this.face(m); this.sayT = t; this.host.voice && this.host.voice(t - .9, m, 'partner'); return; } this.e.line.textContent = s; this.sayT = t; this.mood(m); this.mate.talk(t - .7); this.host.voice && this.host.voice(t - .9, m); }
   // ================= 现场的人 =================
   setPal() {
-    const b = this.e.pal, P = this.P; this.face('calm'); this.palText();
+    const b = this.e.pal, P = this.P;
+    this.e.mode=make('small','h-state','',{'aria-hidden':'true'});
+    b.insertBefore(this.e.mode,b.lastChild);
+    this.face('calm');this.palText();
     b.addEventListener('pointerdown', e => {
       e.preventDefault();e.stopPropagation();
       if(!this.live()||this.pid!=null)return;
@@ -337,7 +340,15 @@ export class Hud {
     const label=this.e.pal.lastChild.textContent;
     if(buttonOrder(this.pals?this.e.say.textContent:this.e.line.textContent,label))this.sayT=0;
   }
-  palText() { const b = this.e.pal, P = this.P, t = this.one ? this.one.text : this.palBusy ? this.palBusy : P.flip ? P.flip[this.held ? 0 : 1] : P.text; b.lastChild.textContent = t; b.setAttribute('aria-label', P.name + (P.flip || this.one ? '：' : '：按住') + t); }
+  palText() {
+    const b=this.e.pal, P=this.P;
+    const t=this.one?.text || this.palBusy || (P.flip ? P.flip[this.held?0:1] : P.text);
+    const mode=this.one || this.palBusy ? '' : this.palMode || currentMode(P.flip,this.held);
+    if(this.e.mode) this.e.mode.textContent=mode;
+    b.classList.toggle('two-state',!!mode);
+    b.lastChild.textContent=t;
+    b.setAttribute('aria-label', P.name+'，'+(mode ? mode+'，点按切换到' : P.flip||this.one?'':'按住')+t);
+  }
   face(m) { const u = this.look(this.P.face, m); if (this.faced !== u) { this.faced = u; this.e.pal.querySelector('img').src = u; } }
   hold(on) { // 按住就做，松手就停。按不动的时候他会说为什么
     if (!this.P || on === !!this.held) return; if (on && (this.one || !this.live())) return; if (on && this.stuck) { const b = this.e.pal; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); this.buzz([14, 40, 14]); if (typeof this.stuck === 'string' && !(this.pals && this.sayT > 0)) this.say(this.stuck, 'panic', 'partner'); return; }
@@ -526,14 +537,16 @@ export class Hud {
     if(!this.grip.t&&!show&&!note&&!d.seeing&&!d.hunt&&!this.one&&!this.calling&&!this.les&&
       !this.paused&&!this.grip.touch&&!this.giving&&!this.palBusy && !d.tip && this.host.ready()){
       const s=d.shots;
-      if(s && this.tool===s.k && !s.v && !this.got){
+      if(s && this.tool===s.k && !s.v && !this.got && this.sayT<=0 &&
+         !d.spots?.some(q=>q.top && q.t && [].concat(this.host.need(q.t)).includes(s.k))){
         kind='aid';
         if(!s.n)caption='应急针用完了，气压枪还能用';
         else if(this.shotTarget)caption=this.log.id==='v8'
           ?d.race?.id===2?'点橙色加号补机油，车不会加速':'点橙色加号能防过热，不会加速'
           :'点橙色加号，用应急针争取 5 秒';
       }else if(this.root.classList.contains('h-window') && this.log.assist && !this.hard &&
-        this.log.run.links<2 && this.log.run.last>=0 && d.spots?.some(s=>s.top)){
+        this.log.run.links<2 && this.log.run.last>=0 && this.sayT<=0 &&
+        d.spots?.some(s=>s.top && s.t && ![].concat(this.host.need(s.t)).includes(this.tool))){
         kind='link';caption='趁青线还在，换工具接着修';
       }
       if(caption){
@@ -582,8 +595,9 @@ export class Hud {
   }
   pal(a, seeing) {
     const busy=a?.busy||'';
-    if(this.palBusy!==busy){
-      this.palBusy=busy;this.palText();this.e.pal.setAttribute('aria-busy',String(!!busy));
+    const mode=a?.modeText || '';
+    if(this.palBusy!==busy || this.palMode!==mode){
+      this.palMode=mode;this.palBusy=busy;this.palText();this.e.pal.setAttribute('aria-busy',String(!!busy));
     }
     const E = this.e, b = E.pal, L = this.les, c = (k, on) => this.set('pal' + k, !!on, v => b.classList.toggle(k, v)), v = a ? clamp(a.v || 0) : 0, hot = a && a.line != null && v >= a.line; this.stuck = a && a.stuck || !a; if (this.stuck && this.held) this.hold(false);
     this.set('palv', Math.round(v * 100), x => b.style.setProperty('--v', x / 100)); this.set('pall', a && a.line != null ? a.line : 1, x => b.style.setProperty('--l', x)); c('hot', hot && !this.held && !this.one); c('stuck', a && a.stuck && !this.one); c('idle', !a && !this.one); c('gone', seeing);

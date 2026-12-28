@@ -138,14 +138,14 @@ export function dashboard(g,G) {
     text('红  17 号',119,70,11,red,'right');
   } else if (s.stopped) {
     text('拖 '+Math.round(s.speed*3.6),5,70,12,amber);
-    text('17',47,69,10,red); text(Math.round(s.rivalSpeed*3.6),60,70,11,red);
+    text('他',45,69,10,red); text(Math.round(s.rivalSpeed*3.6),60,70,11,red);
     text(s.reserve>0?'拖力 '+Math.ceil(s.reserve):'没劲了',122,70,11,s.reserve>5?amber:red,'right');
   } else {
     // 与赛道上的白车、红车同色，减速时可以直接比较还快多少。
     text('我',4,70,10,white);
     text(Math.round(s.speed*3.6),39,71,13,white,'right');
     g.fillStyle='#9f372b';g.beginPath();g.roundRect(42,58,15,14,2);g.fill();
-    text('17',49.5,69,10,'#fff0cc','center');
+    text('他',49.5,69,10,'#fff0cc','center');
     text(Math.round(s.rivalSpeed*3.6),79,71,13,red,'right');
     if (worn) text(s.oil<.55?'油压低':'轴承 '+Math.max(0,3-Math.floor(s.wear)),121,70,11,s.oil<.55||s.wear>=2?red:mint,'right');
     else if (parts) text(s.chainHere?'链已到':'链 '+Math.floor(s.delivery*100)+'%',122,70,11,s.chainHere?mint:amber,'right');
