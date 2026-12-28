@@ -60,7 +60,8 @@ export class Grip {
   nozzle(p){
     if(this.mode!=='paint')return p;
     const {patch,radius}=this.spec,r=radius();
-    return {...p,x:p.x+patch.x*r,y:p.y+patch.y*r};
+    const o=patch.profile?.offset;
+    return {...p,x:p.x+(o?.x||0)+patch.x*r,y:p.y+(o?.y||0)+patch.y*r};
   }
   spot() { const p = this.h.at(this.t), m = this.spec.mode; if (m==='paint')return this.nozzle(p); if (m === 'turn') return { x: p.x + Math.cos(this.ang) * REACH, y: p.y + Math.sin(this.ang) * REACH }; if (m === 'drag') return { x: p.x + this.dx, y: p.y + this.dy }; if (m === 'trace' && this.v) { const b = this.base(); return { x: b.x + this.dx, y: b.y + this.dy }; } return { x: p.x, y: p.y }; }
   base() { return this.spec.base ? this.spec.base() : { x: 0, y: 0 }; }
@@ -82,7 +83,7 @@ export class Grip {
       const first=!this.v;
       if(first){
         if(hyp(x-this.x0,y-this.y0)<SLACK)return;
-        const p=this.h.at(this.t),u=(this.x0-p.x)/r,w=(this.y0-p.y)/r;
+        const p=this.h.at(this.t),o=patch.profile?.offset,u=(this.x0-p.x-(o?.x||0))/r,w=(this.y0-p.y-(o?.y||0))/r;
         // 落在工作区内可直接涂；在外面起手，保留上次位置并用相对位移。
         if(Math.abs(u)<1.18&&Math.abs(w)<.83)patch.position(u,w);
         this.start();

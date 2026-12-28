@@ -49,17 +49,12 @@ with sync_playwright() as pw:
         assert desk.locator('#desk').get_attribute('data-current')=='engine'
         assert desk.locator('.station-id,#casestrip,.desk-show').count()==0
         assert desk.evaluate('HOME.s.cur')==0
-        tap('.desk-grid')
-        assert desk.locator('.desk-card em').count()==0
+        assert desk.locator('.desk-stages button').count()==4
+        assert desk.locator('.desk-stages [data-won="1"]').count()==0
         actual=saved()
         for k,v in sample.items():
             assert json.loads(actual['butingji.'+k])==v
-        assert desk.evaluate("HOME.s.cur") == 0
-        assert desk.locator('.desk-card').count()==8
-        assert desk.locator('.desk-card').nth(3).locator('em').count()==0
-        assert desk.locator('.desk-card').nth(4).locator('em').count()==0
         snap('old-save')
-        tap('[data-action="close"]')
         mem=saved()
         tap('[data-action="practice"]')
         desk.wait_for_function('document.querySelectorAll(".bench nav img").length===6 && [...document.querySelectorAll(".bench nav img")].every(x=>x.naturalWidth)')
@@ -83,10 +78,11 @@ with sync_playwright() as pw:
             if delay:p.wait_for_timeout(delay)
             contact('End')
         completed=[]
-        for k,action,from_pt in ((0,'turn',(0,0)),(1,'drag',(-50,0)),(1,'fit',(50,0)),(2,'trace',(-66,8)),(2,'heat',(0,0)),(3,'paint',(0,0)),(4,'scan',None),(5,'pull',(0,0)),(5,'push',(0,0))):
+        for k,action,from_pt in ((0,'turn',(0,0)),(1,'drag',(-50,0)),(1,'fit',(50,0)),(2,'trace',(-66,8)),(2,'heat',(0,0)),(3,'paint',(0,0)),(4,'scan',None),(5,'pull',(0,0)),(5,'push',(60.6,35))):
             tap('[data-instrument="'+str(k)+'"]')
             tap('[data-motion="'+action+'"]')
             guard(desk)
+            if action in ['pull','push','trace','scan']:snap(action)
             if from_pt:
                 press(from_pt)
                 assert desk.locator('.bench').get_attribute('data-state')=='work',(size,action)
@@ -114,7 +110,7 @@ with sync_playwright() as pw:
             elif action=='scan':swipe((-63,0),(45,0),1050)
             else:
                 sign=1 if action=='pull' else -1
-                swipe((-50*sign,-28*sign),(50*sign,28*sign),390)
+                swipe(from_pt,(from_pt[0]+100*sign,from_pt[1]+56*sign),390)
             p.wait_for_timeout(75)
             if desk.locator('.bench').get_attribute('data-state')!='done':
                 snap('error-'+action)
@@ -123,23 +119,15 @@ with sync_playwright() as pw:
         snap('checked')
         tap('[data-leave]')
         assert mem==saved()
-        tap('.desk-grid')
-        tap('[data-action="pick-3"]')
+        for _ in range(3):tap('[data-action="next"]')
         desk.wait_for_function("HOME.s.live?.ready && HOME.s.cur===3")
-        tap('#go')
+        tap('.desk-play')
         p.wait_for_function('frames[0].HOME.s.state==="play"')
         stage=next(f for f in p.frames if '/tbm.html' in f.url)
-        stage.locator('.episodes[data-ready="1"] [data-act=go]').tap()
         stage.wait_for_function('JH.G.hud.on')
-        stage.locator('.h-call.on .h-skip').tap()
-        stage.wait_for_function('JH.G.hud.les')
-        stage.locator('.h-pal').tap()
-        stage.wait_for_function('JH.G.hud.les?.st===1')
-        stage.locator('.h-pal').tap()
-        # The first fault is hidden until the player halts the cutter and scans it.
-        stage.wait_for_function('JH.G.hud.on&&!JH.G.hud.les&&JH.G.hud.one&&JH.G.hud.now-JH.G.hud.oneT>.45')
-        stage.locator('.h-pal .ring').tap()
-        stage.wait_for_function('JH.G.hud.on&&!JH.G.hud.one&&JH.G.hud.reading?.cards?.length')
+        stage.wait_for_function('JH.G.hud.calling || JH.G.hud.reading?.act')
+        if stage.evaluate('!!JH.G.hud.calling'):stage.locator('.h-call.on .h-skip').tap()
+        stage.wait_for_function('JH.G.hud.host.live() && !JH.G.hud.calling')
         stage.locator('.h-pz').tap()
         stage.wait_for_function('JH.G.hud.paused')
         snap('pause')

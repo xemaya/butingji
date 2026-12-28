@@ -1,3 +1,4 @@
+import {scopeGlass,scopeRim} from './workpiece.js';
 // 检修探头。镜架真开孔，后方是各台机器自己的透视剖面。外缘与可见范围共用同一标定。
 import { THREE as T, at, cyl, mg, ext, grp } from './kit.js';
 
@@ -127,6 +128,7 @@ export function paintScope(g,q,scan,time,quiet,hard){
   const color=danger?'#ff7951':lock?'#ffcc67':'#91e8f0';
   g.save();
   g.translate(q.x,q.y);
+  scopeRim(g,w,h);
   g.beginPath();
   g.roundRect(-w,-h,w*2,h*2,ratio*.037);
   g.clip();
@@ -159,6 +161,7 @@ export function paintScope(g,q,scan,time,quiet,hard){
     }
   }
   g.stroke();
+  scopeGlass(g,w,h,time,lock?led:0,quiet);
   const a=w-4,b=h-4,r=Math.max(5,Math.min(10,w*.133));
   g.strokeStyle=color;g.lineWidth=1.55;g.beginPath();
   for(const sx of [-1,1])for(const sy of [-1,1]){

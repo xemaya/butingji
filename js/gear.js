@@ -1,3 +1,4 @@
+import {piston} from './workpiece.js';
 // 新六件工具（2026-12-26 定稿），和小机器人一套：米白外壳、墨绿、黑胶，一条青色灯。以后每台机器都用这一套
 //   0 冲击扳手 1 机械抓钳 2 焊割枪 3 液氮枪 4 X光探针 5 气压枪，顺序固定
 // 分工：太热的归液氮枪，挡视线的归气压枪，看不见的才用X光探针，拿出来装进去都归抓钳。一处最多三步
@@ -37,7 +38,18 @@ export function buildGear() {
     if (i === IW) mv.sock = put('s');
     if (i === TO) { const h = skin(D.a, 1); put('n', null, h); mv.hot = h.u.uGlow.value; mv.arc = 1; }
     if (i === LN) { mv.t = put('t', TRIG); mv.t.userData.push = 1; put('l'); const c = put('g', null, glass); c.renderOrder = 6; }
-    if (i === PU) { mv.pist = put('p'); mv.oil = put('l', [OIL, 0, 0]); mv.oil.material = skin(D.a); const c = put('g', null, glass); c.renderOrder = 6; }
+    if (i === PU) { mv.pist = put('p');
+      // 各章可以自己摆枪，瞄准的是渲染出的把手，不依赖某个固定镜头的像素长度。
+      const rod=mv.pist, tip=V();
+      if(!rod.geometry.boundingBox)rod.geometry.computeBoundingBox();
+      const x=rod.geometry.boundingBox.max.x-.052;
+      rod.onBeforeRender=(_r,_scene,cam)=>{
+        if(!cam.isPerspectiveCamera)return;
+        tip.set(x,0,0).applyMatrix4(rod.matrixWorld).project(cam);
+        piston.u=(tip.x+1)*.5;piston.v=(1-tip.y)*.5;
+        piston.visible=Math.abs(tip.x)<1.07&&Math.abs(tip.y)<1.07;
+      };
+      mv.oil = put('l', [OIL, 0, 0]); mv.oil.material = skin(D.a); const c = put('g', null, glass); c.renderOrder = 6; }
     const T = i === TO ? FIRE : i === LN ? NOZ : null; if (T) { const o = mv.tip = new THREE.Object3D(); o.position.set(...T[0]); o.quaternion.setFromUnitVectors(V(1, 0, 0), V(...T[1])); g.add(o); } mv.led.setRGB(.05, .52, .66); return g; }); return L;
 }
 // 工具栏图标。长的几件斜着放，缩到五十像素也看得清

@@ -55,7 +55,8 @@
 //   点哪处   far(f, x, y) 离它几个像素，有缝的沿着缝量
 import { THREE, V, TAU, clamp, lerp, rnd, grp } from './kit.js';
 import { GR, TO, LN, PU } from './gear.js';
-import { FrostPatch, frostRadius, paintFrost } from './frost.js';
+import {piston,drawHandle} from './workpiece.js';
+import { FrostPatch, frostRadius, paintFrost,thermalProfile } from './frost.js';
 
 export const host = {}; let G, A, grip, O; // host 给 xray.js、fog.js 用
 export function wire(g, a, o) {
@@ -226,11 +227,11 @@ export function spec(f) {
   const m = f.s.m;
   if(m==='paint'){
     if(!f.coat || f.coat.step!==f.st){
-      f.coat=new FrostPatch(f.s.v);
+      f.coat=new FrostPatch(f.s.v,thermalProfile(f,v=>G.scr(v),frostRadius(G.hud.H)));
       f.coat.step=f.st;
     }
     f.coat.sync(f.p);
-    return {mode:'paint',patch:f.coat,radius:()=>frostRadius(G.hud.H),boost:()=>(f.sprayBoost||1)*O.quick()};
+    return {mode:'paint',patch:f.coat,radius:()=>f.coat?.profile.scale||frostRadius(G.hud.H),boost:()=>(f.sprayBoost||1)*O.quick()};
   }
   if (m === 'hold' || m === 'light') return { mode: 'hold' }; if (m === 'turn' || m === 'tap') return { mode: m }; if (m === 'pump') return { mode: 'pump', dir: f.s.dir, axis, travel: Math.max(12,120*(1-(f.p0||0))) }; if (m === 'trace') return { mode: 'trace', gain: 1, base: () => G.scr(f.L[0]) };
   if (m === 'pull') return { mode: 'drag', gain: 1.25 };
@@ -271,9 +272,21 @@ export const marks = {
   at: f => G.scr(f.a()), R: (s, f) => Math.max(24, O.size(f) * s.k * 1.25 + 7), on: f => grip.t === f && (G.fl ?? 1) >= 1, was: f => G.now - (f.bt || 0), busy: f => marks.on(f) && grip.touch && G.hud.idle < 1.2, // bt：什么时候咬上的，刚咬上时圈往里一收
   mark(s, f) { const o = marks, r = o.R(s, f); o.p.mark(s.x, s.y, r, o.on(f), o.was(f)); return r; }, gauge(s, q, f) { const r = marks.mark(s, f); marks.p.gauge(s.x, s.y, r, q); }, ring(s, f) { marks.p.ring(s.x, s.y, marks.R(s, f), true); },
   turn(s, f, d) { const o = marks; if (f.p > 0) o.gauge(s, f.p, f); else o.mark(s, f); if (!o.busy(f)) o.p.turn(s.x, s.y, o.R(s, f), d); }, arrow(s, f) { if (!marks.busy(f)) marks.p.arrow(s.x, s.y, marks.R(s, f), way(f)); }, link: (a, b) => marks.p.link(a, b),
-  pump(f) { const o = marks, s = o.at(f), r = o.R(s, f); if (f.p > 0) o.gauge(s, f.p, f); else o.mark(s, f); if (!o.on(f) || o.busy(f)) return; const l = f.s.dir > 0 ? r + 96 : r + 176, a = O.pump; o.p.arrow(s.x + Math.cos(a) * l, s.y + Math.sin(a) * l, 0, way(f)); }, // 箭头画在把手那一头：往外是拉，往里是推
+  pump(f){
+    const s=marks.at(f);
+    if(!marks.on(f)){marks.mark(s,f);return;}
+    if(!piston.visible||G.hard&&!grip.touch)return;
+    drawHandle(marks.p.g,piston.u*G.hud.W,piston.v*G.hud.H,way(f),G.hud.log.reduced?0:G.now,grip.touch);
+  },
   tap(f) { const s = marks.at(f); if (f.p > 0) marks.gauge(s, f.p, f); else marks.mark(s, f); },
-  path(f) { const P = [marks.at(f)]; for (let j = Math.floor(f.i) + 3; j < f.L.length - 1; j += 3) P.push(G.scr(f.at(j))); P.push(G.scr(f.at(f.L.length - 1))); marks.p.path(P, marks.on(f), G.weld === f); },
+  path(f){
+    const index=Math.floor(f.i);
+    const points=f.L.map((_,i)=>G.scr(f.at(i)));
+    const left=points.slice(index);
+    left[0]=marks.at(f);
+    const cut=/割|切/.test(f.s.h||'');
+    marks.p.path(left,marks.on(f),G.weld===f,points.slice(0,index+1),cut);
+  },
   shut(s, f) { const p = marks.p, r = marks.R(s, f) + 11; p.arc(s.x, s.y, r); p.ink(5, '#ff5a3a', .9); }, // 这时候拔不动：外面套一圈红
 };
 export const draw = (p, f) => { marks.p = p; const a = f ? null : armed(); if (a && a.beat) f = a; /* 要踩点的，点之前就看得到节拍 */ if (f && !f.done) f.draw(marks); };
@@ -316,7 +329,7 @@ export function tip(bit) {
     f.force && bit ? (m==='tap'?'硬敲较慢':m==='turn'?'硬拧较慢':h[1]) : h[1];
   const direction=m==='turn'?spin(f):m==='drag'||m==='pump'?way(f):m==='trace'?along(f):0;
   // 剩余行程不是新的一步，不重启动作示范或把再次落指误判为换了操作。
-  const text=bit && m==='pump' && f.p>=.78 && !grip.touch ?
+  const text=bit && m==='pump' && !grip.touch && f.p<.08 ? (f.s.dir>0?'握住把手往外拉':'按住把手往里推') : bit && m==='pump' && f.p>=.78 && !grip.touch ?
     (f.s.dir>0?'再向右下拉一点':'再向左上推一点') : action;
   return {key:prefix+action,text,tool,target:f,waiting:false,arm:bit?null:{t:f,...G.scr(f.a())},way:direction};
 }

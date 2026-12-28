@@ -1,3 +1,4 @@
+import {drawSeam,drawHandle,scopeGlass,scopeRim} from './workpiece.js';
 // 练习台与关卡共用手势解析，完全不接触关卡里的零件、得分、计时和存档。
 import { Grip } from './grip.js';
 import { FrostPatch, paintFrost } from './frost.js';
@@ -8,9 +9,9 @@ const modes=[
   [['turn','拧紧','顺时针画一圈。手可以挪到旁边。'],['tap','敲击','亮圈合拢时点一下，连敲三次。']],
   [['drag','取出','向右拖出旧件。'],['fit','装回','向左拖，把新件推入空槽。']],
   [['trace','焊接','从左向右沿裂缝拖，斜着的地方跟着拐。'],['heat','加热','按住烧红螺母，趁热换扳手拧。']],
-  [['paint','涂抹','来回涂满虚线内的区域。没变蓝的地方可以补涂。']],
+  [['paint','涂抹','扫过发红的金属。哪里还烫，就往哪里喷。']],
   [['scan','探测','按住慢慢扫。黄框亮了就停住，等它走满。']],
-  [['pull','吸走','往右下方拉，吸走积油。清雾时直接拉。'],['push','打入','往左上推能加油。只有推入橙色加号才耗针。']]
+  [['pull','吸走','握住把手往右下拉，把油吸进筒里。'],['push','打入','按住把手往左上推。只有推入橙色加号才耗针。']]
 ];
 const labels=['冲击扳手','机械抓钳','焊割枪','液氮枪','X光探针','气压枪'];
 export function taskFor(tool,action) {
@@ -50,6 +51,10 @@ export class Rehearsal {
   center(){
     const m=this.mode;
     if(m==='trace')return point(this.progress);
+    if(m==='pull'||m==='push'){
+      const x=(this.progress-.5)*70*(m==='pull'?1:-1)+35;
+      return {x:x*Math.cos(Math.PI/6),y:x*.5};
+    }
     if(m==='drag'||m==='fit')return {x:m==='drag'?-50:50,y:0};
     return {x:0,y:0};
   }
@@ -106,7 +111,7 @@ export class Rehearsal {
     const m=this.mode;
     if(m==='paint'){
       this.advance(this.patch.progress);
-      this.message=this.progress>.45?'哪儿没变蓝，往哪儿涂':'来回扫，涂满虚线内';
+      this.message=this.progress>.45?'补喷还在发红的地方':'沿着热区来回扫';
     }else if(m==='turn'){
       const a=Math.atan2(y,x), d=a-this.angle;this.angle=a;
       const step=d-TAU*Math.round(d/TAU);
@@ -201,20 +206,12 @@ function paint(g,t) {
     if(!t.done)arrow(-48*d,-32,50*d,-32,gold);
   } else if(m==='trace'){
     rail(0);
-    for(let i=1;i<lines.length;i++){
-      const a=lines[i-1],b=lines[i];line(...a,...b,'#0c151b',6);
-      line(...a,...b,'#cf764e',2);
-    }
-    const tip=point(v);
-    if(v>0){
-      g.beginPath();g.moveTo(...lines[0]); for(let i=1;i<=5*v;i++)g.lineTo(...lines[i]);
-      g.lineTo(tip.x,tip.y);g.strokeStyle=ice;g.lineWidth=3;g.stroke();
-    }
-    disk(tip.x,tip.y,4,gold);
-    if(!t.done)arrow(-62,-29,62,-29,gold);
+    const pts=Array.from({length:41},(_,i)=>point(i/40));
+    const n=Math.ceil(v*40);
+    drawSeam(g,[point(v),...pts.slice(n)],pts.slice(0,n+1),t.armed,t.pressed,t.time);
   } else if(m==='paint'){
     rail(0);screw(0,0,23,.14);
-    disk(0,0,24,'rgba(255,75,20,'+(.58*(1-v))+')');
+
     paintFrost(g,t.patch,0,0,56,t.time,false,true);
   } else if(m==='heat') {
     const active=v;
@@ -235,23 +232,33 @@ function paint(g,t) {
         line(43+(i-2)*a*4,-5-20*a,43+(i-2)*a*4.4,-8-20*a,ice,1.3);
       }
     }else{arrow(-22,0,22,0,ice);}
-    g.restore(); if(v>0)line(x-37,29,x-37+74*v,29,gold,4);
+    g.restore();g.save();g.translate(x,0);scopeGlass(g,37,33,t.time,v);scopeRim(g,37,33);g.restore(); if(v>0)line(x-37,29,x-37+74*v,29,gold,4);
   } else {
     const d=m==='pull'?1:-1;
     g.save();g.rotate(Math.PI/6);
-    const x=(v-.5)*83*d;
-    line(-89,0,-50,0,grey,9);line(-51,0,48,0,'#142934',32);
-    line(-47,0,x,0,m==='pull'?gold:ice,23);
-    for(const y of [-16,16])line(-55,y,54,y,bolt,3);
-    for(let i=-42;i<=45;i+=10)line(i,-15,i,-10,'#b0ced3',1);
-    line(x,0,x+46,0,bolt,8);line(x,-13,x,13,grey,9);
-    line(x+46,-13,x+46,13,bolt,6);g.restore();
-    if(!t.done)arrow(-40*d,-27*d-23,40*d,19*d-23,gold);
+    const x=(v-.5)*70*d;
+    const shaft=g.createLinearGradient(0,-16,0,16);
+    for(const [k,c] of [[0,'#283b41'],[.2,'#92b2b7'],[.32,'#e8f3ec'],[.55,'#69888d'],[1,'#203138']])shaft.addColorStop(k,c);
+    line(-94,0,-69,0,shaft,10);
+    line(-93,-2,-72,-2,'#b8dce5',2);
+    g.beginPath();g.roundRect(-75,-17,103,34,6);
+    g.fillStyle=shaft;g.fill();
+    g.fillStyle='#112c35';g.fillRect(-68,-12,91,24);
+    g.fillStyle=m==='pull'?gold:ice;
+    g.fillRect(-68,-11,x+33,22);
+    g.fillStyle='#e4fcff59';g.fillRect(-68,-9,91,4);
+    for(let i=-63;i<=18;i+=6)line(i,-11,i,i%3?-7:-5,'#eefcff',1);
+    line(x-35,0,x+35,0,shaft,8);
+    g.fillStyle='#273333';g.fillRect(x-38,-11,7,22);
+    g.fillStyle=shaft;g.fillRect(x+31,-16,10,32);
+    for(let j=-2;j<=2;j++)line(x+32,j*4,x+39,j*4,'#536269',1);
+    g.restore();
+    if(!t.done){const a=t.center();drawHandle(g,a.x,a.y,Math.PI/6+(d===1?0:Math.PI),t.time,t.pressed);}
   }
   if(!t.armed){
     const at=t.center();
-    disk(at.x,at.y,24+Math.sin(t.time*4)*3,'#071b1dd4',false,6);
-    disk(at.x,at.y,24+Math.sin(t.time*4)*3,'#fffbed',false,3);
+    disk(at.x,at.y,19+Math.sin(t.time*4)*1.5,'#071b1dd4',false,6);
+    disk(at.x,at.y,19+Math.sin(t.time*4)*1.5,'#fffbed',false,3);
   }
 }
 
@@ -316,7 +323,7 @@ export function openPractice(parent,{tools,slot=0,action,feedback=()=>{},restore
   }
   function status(){
     const step=sim.done?'完成':sim.armed?'动手':'定位';
-    const text=sim.done?'做到了！可以换一件试试。':sim.message||(!sim.armed?'点白圈，选中要修的位置。':sim.text);
+    const text=sim.done?'做到了！可以换一件试试。':sim.message||(!sim.armed?(sim.mode==='pull'||sim.mode==='push'?'点一下白圈里的把手。':'点白圈，选中要修的位置。'):sim.text);
     if(read===step+text)return;
     read=step+text;
     $('.bench-feedback b').textContent=step;
