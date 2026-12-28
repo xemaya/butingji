@@ -1,6 +1,6 @@
 // 赛道与仪表共用真实距离。路线压成小图时只改变投影，两个车标分别取各自经过的米数。
 import L from './layout.js';
-import { LAP, CORNERS, PIT, SHORT, SHORT_CORNERS } from './sim.js';
+import { LAP, CORNERS, PIT, SHORT, SHORT_CORNERS , RESERVE } from './sim.js';
 import { GRAVEL } from './incidents.js';
 export const MW = 126, MH = 78;
 const pts = L.map.map(([x,y])=>[x * 95 + 8, 4 + y * 46]);
@@ -108,6 +108,10 @@ export function dashboard(g,G) {
       g.fillStyle=s.wear>=2?red:s.wear>=1?amber:mint;g.fillRect(109,y+12*(1-left),11,12*left);
       if(s.film>0&&i===2-Math.floor(s.wear)){g.strokeStyle='#ffe9b0';g.lineWidth=1.5;g.strokeRect(108.5,y-.5,12,13);}
     }
+  } else if (s.stopped) { // 拖车还剩多少劲
+    const q=s.reserve/RESERVE;
+    g.fillStyle='#283536';g.fillRect(110,7,9,39);g.fillStyle=s.reserve>5?amber:red;g.fillRect(110,46-39*q,9,39*q);
+    if(!q){g.strokeStyle=red;g.lineWidth=1.5;g.strokeRect(109.5,6.5,10,40);}
   } else if (parts) { // 链条送到哪儿了
     g.fillStyle='#283536';g.fillRect(110,7,9,39);g.fillStyle=s.chainHere?mint:amber;g.fillRect(110,46-39*s.delivery,9,39*s.delivery);
   } else if (ignition) {
@@ -128,8 +132,9 @@ export function dashboard(g,G) {
     text('白  我',40,70,11,white);
     text('红  17 号',119,70,11,red,'right');
   } else if (s.stopped) {
-    text(s.boostLeft>0?'助推 '+Math.ceil(s.boostLeft)+'秒':'拖车收油',6,69,11,s.boostLeft<4?red:amber);
-    text('渡鸦 '+Math.round(s.rivalSpeed*3.6),120,69,11,red,'right');
+    text('拖 '+Math.round(s.speed*3.6),5,70,12,amber);
+    text('17',47,69,10,red); text(Math.round(s.rivalSpeed*3.6),60,70,11,red);
+    text(s.reserve>0?'拖力 '+Math.ceil(s.reserve):'没劲了',122,70,11,s.reserve>5?amber:red,'right');
   } else {
     // 与赛道上的白车、红车同色，减速时可以直接比较还快多少。
     text('我',4,70,10,white);

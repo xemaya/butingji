@@ -10,6 +10,8 @@ export const CORNERS = [
 export const SHORT = 1500, SHORT_CORNERS = [{ a: 430, b: 640, speed: 41, left: true }, { a: 1060, b: 1290, speed: 38, left: false }];
 export const course = id => id === 4 ? { lap: SHORT, corners: SHORT_CORNERS } : { lap: LAP, corners: CORNERS };
 export const PIT = 2530, CHAIN = 92; // 送链条的车几秒赶到
+export const LANES = [4]; // 哪几场能换线、借风。两车一起开关，右下的键和提示也跟着走。要恢复前三场，把场次号加进来就行
+export const RESERVE = 18; // 拖车的储备动力能撑几秒。每次挂上重新算，用完 4 秒内从 52.5 掉到 43.5，tools/v8.test.mjs 核对
 export const CARLEN = 5, TOW = 3; // 车身长，借风能多跑多少（米每秒）
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const mix = (a, b, x) => a + (b - a) * x;
@@ -106,12 +108,6 @@ export class Sim {
   get remaining() { return Math.max(0, this.total - this.distance); }
   // ---- 移动维修站 ----
   // 送链条的车按自己的钟点来，跟谁领先没有关系。
-  // 接驳车的短时助推按挂钩时刻计时，随后回到巡航速度。只看本车，和领先量无关。
-  get boostLeft(){return this.stopped ? Math.max(0,18-(this.t-(this.towIn?.t??this.t))) : 0;}
-  get towLimit(){
-    const elapsed=this.t-(this.towIn?.t??this.t);
-    return 55-16*ease((elapsed-18)/4);
-  }
   get delivery() { return clamp(this.t/CHAIN); }
   get chainHere() { return this.t>=CHAIN; }
   // 前两圈的左弯前后能约拖车。只有约过、再减速，拖车才挂得上；光减速永远不会误进站。
@@ -119,6 +115,8 @@ export class Sim {
     return !!this.race.pit && !this.stopped && !this.finished && this.lap<2 && this.s>=1650 && this.s<2640 &&
       (!this.valve || !this.chain && this.chainHere);
   }
+  // 拖车还能使劲几秒
+  get reserve() { return this.stopped ? Math.max(0,RESERVE-(this.t-(this.towIn?.t??this.t))) : 0; }
   book() { if (!this.zone) return false; this.hook=!this.hook; this.hookT=0; return true; }
   restart() {
     if (!this.stopped) return;
@@ -145,14 +143,15 @@ export class Sim {
   // ---- 走线 ----
   // 两条线，两辆车同一套规则：同线跟在 4–32 米后面能借风，跑得快一点，也热一点；同线顶到车尾就过不去，得换到旁边那条。
   // 旁边并排有车时换不过去。十七号只看自己前面多远、自己有多热，不看比分。
-  get near() { return this.race.id===4 && !this.stopped && !this.finished && this.t>3 && Math.abs(this.d)<36; }
+  get near() { return this.wide && !this.stopped && !this.finished && this.t>3 && Math.abs(this.d)<36; }
+  get wide() { return LANES.includes(this.race.id); }
   get roomy() { return Math.abs(this.d)>CARLEN; }
   swap() {
     if (!this.near || !this.roomy || this.t-this.lineAt<.9) return false;
     this.line=1-this.line; this.lineAt=this.t; this.lines++; return true;
   }
   lanes(dt) {
-    if(this.race.id!==4)return;
+    if (!this.wide) return; // 两车各走各的线，不借风也不堵车
     const open=(1-ease(this.bend*2)), same=this.line===this.rline, d=this.d;
     const pull=g=>same && !this.stopped && g>CARLEN-.2 && g<32 ? open*Math.min(1,(32-g)/12) : 0;
     this.tow+=(pull(-d)-this.tow)*(1-Math.exp(-dt*3)); this.rtow+=(pull(d)-this.rtow)*(1-Math.exp(-dt*3));
@@ -280,7 +279,7 @@ export class Sim {
     const turn = (1 - .17 * (1 - p)) * (1 - .045 * lift);
     let target = roadSpeed(this.s, top, turn, this.road);
     if (this.cut > 0) target = 18;
-    // 维修站。渡鸦不停。维修车接驳时只有发动机熄火，车轮与道路仍在动。
+    // 03 渡鸦不停。维修车接驳时只有发动机熄火，车轮与道路仍在动。
     // 两车分别看自己面前的路，牵引车有独立限速和加速度，不读取领先距离。
     // 十七号只看自己的里程。末圈提速写在它自己的路书里，绝不根据玩家的领先米数追平。
     const pace = (this.hard ? this.race.hardPace : this.race.pace) + (this.sprint ? .03 : 0);
@@ -293,7 +292,7 @@ export class Sim {
     // 也不能为了贴到新的速度上限自己补油。牵引时动力来自前车。
     const coasting=this.slow || this.cut>0;
     const rolling=Math.max(0,this.speed-(.09+.61*(1-this.bend))*dt);
-    let v=this.stopped ? advance(this.speed,roadSpeed(this.s,this.towLimit,1,this.road),5,dt)
+    let v=this.stopped ? advance(this.speed,roadSpeed(this.s,52.5-9*ease((this.t-(this.towIn?.t??this.t)-RESERVE)/4),.975,this.road),4.8,dt)
       : coasting ? Math.min(rolling,advance(this.speed,target,0,dt))
       : advance(this.speed,target,accel,dt);
     // 同一条线上不能从前车身子里穿过去，两边都一样。
@@ -314,8 +313,8 @@ export class Sim {
     this.minimum = Math.min(this.minimum, this.d);
     if (this.hook && !this.stopped) {
       if (!this.zone) { this.hook=false; this.ev='unhook'; }
-      else if (this.s>2060) {
-        this.hookT=this.slow && this.speed<56 ? this.hookT+dt : Math.max(0,this.hookT-dt);
+      else if (this.s>1800) {
+        this.hookT=this.slow && this.speed<64 ? this.hookT+dt : Math.max(0,this.hookT-dt);
         if (this.hookT>=.7) {
           this.stopped=true; this.hook=false; this.visits++; this.rpm=this.thr=0;
           this.towIn={at:this.distance,d:this.d,t:this.t};

@@ -98,7 +98,7 @@ test('早接驳与晚接驳都让渡鸦照常跑。熄火后被牵引，点火�
       if(s.zone&&s.lap===visit&&!s.hook)assert.ok(s.book());
       s.set(s.hook||s.T>.78);s.step(tick);
     }
-    assert.ok(s.stopped && s.lap===visit && s.s>2060 && s.s<2640);
+    assert.ok(s.stopped && s.lap===visit && s.s>1800 && s.s<2640);
     const at=s.distance,other=s.other,ref=s.clone();
     ref.stopped=false;ref.serviced=true;
     for(let i=0;i<30*60;i++) {

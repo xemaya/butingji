@@ -230,7 +230,7 @@ export class Oil extends Fault {
 // ================= 正时：转凸轮轮把两个尖对上 → 圈合上时敲紧 =================
 // 站在车头看近的那只凸轮轮。角度从画面右边起，逆时针为正，一齿 22.5 度。轮子的位置跟着缸的倾角走，从 L 里算
 const AXLE = () => BK(0, -2.36, 2.18, 0), TOOTH = TAU / 16, POINT = 168 * Math.PI / 180, BITE = 1.05, STICK = 2.3, REST = .18; // 指针在左上；手指转一弧度走几齿；对上以后要多转几齿才脱得开；在对上的地方待多久算数
-const TAPS = 4, BEAT = .95;
+const TAPS = 3, BEAT = .95;
 const wrap8 = x => x - 16 * Math.round(x / 16), near = r => { const n = Math.floor(r); return n + .16 * (r - n) + .84 * sm(.32, .68, r - n); }; // 链条卡在齿里：先顶着不动，过半才跳过去
 export class Timing extends Fault {
   constructor(n = 3 + Math.floor(Math.random() * 2)) { // n 跳了几齿，正数要顺时针转回去

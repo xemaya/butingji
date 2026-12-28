@@ -20,6 +20,7 @@ const hyp = Math.hypot, FOV = 36, TN = Math.tan(FOV / 2 * Math.PI / 180), LOW = 
 export const D2 = (a, x, y) => hyp(x - a.x, y - a.y);
 export const quick = () => (1 + .3 * clamp((.80 - G.sim.rpm) / .25)); // 转速低的时候手上的活好干
 
+const REPAIRED = [1.028, 1.10]; // 第三场修好后比原来更有劲：只换气门、两样都换
 export const G = {
   state: 'menu', now: 0, tt: 0, faults: [], view: 'menu', ct: 1, az: 0, el: 0, sim: new Sim(false), e: blank(), hard: false,
   flash: 0, shake: 0, rv: null, calm: false, tweens: [], sayT: 9, slow: 1, spray: 0, got: null, tip: null, vp: { x: 0, y: 0 }, cur: null, held: null, weld: null, fl: 1, bk: null, w: 1, h: 1, mr: 1,
@@ -146,7 +147,7 @@ export const G = {
     }
     // 第三场的旧伤：弯气门少出力，敲得厉害时更少；气门换了、链条还是旧的，也差一点
     const s = this.sim;
-    if (s?.race.pit && !s.stopped) e.pow *= !s.valve ? s.quiet > 0 ? .915 : .83 : s.chain ? 1 : .981;
+    if (s?.race.pit && !s.stopped) e.pow *= !s.valve ? s.quiet > 0 ? .915 : .83 : REPAIRED[s.chain ? 1 : 0];
     return e; },
 
   step(dt) {

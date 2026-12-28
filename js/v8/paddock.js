@@ -84,7 +84,7 @@ export function chooseRace({ races = [], selected, hard = false, records, onRace
   const show = () => {
     rows.forEach((b, i) => b.setAttribute('aria-pressed', String(races[i] === now))); if (!now) { go.disabled = true; return; }
     map.replaceChildren(h('div','pk-threshold',{},h('strong','',{},(course(now.id).lap*now.laps/1000).toFixed(1)+' km'),
-      h('span','',{},'S ≥ +'+now.medals[2]+' m')),track(now.id)); brief.textContent = now.brief || '';
+      h('span','',{},'S 车距 +'+now.medals[2]+' m')),track(now.id)); brief.textContent = now.brief || '';
     goal.replaceChildren(...[now.laps ? h('b', '', {}, `${now.laps} 圈`) : null, now.goal || ''].filter(Boolean)); go.setAttribute('aria-label', `出发，第${now.id}场 ${now.title}`);
   };
   show();
@@ -113,7 +113,7 @@ export function finishRace({ race = {}, hard = false, won = false, delta = 0, ra
   const facts = h('dl', 'pk-facts', {}, num(time) ? cell('用时', clock(+time)) : null, num(maxSpeed) ? cell('最高时速', String(Math.round(maxSpeed)), '公里') : null, num(previous) ? cell(best ? '原纪录' : '最佳', sign(previous), '米') : null);
   const threshold=race.medals.find(v=>v>delta);
   const nextRank=threshold ? 'BAS'[race.medals.indexOf(threshold)] : '';
-  const caption=won ? threshold ? '再多 '+(threshold-delta).toFixed(1)+' 米升 '+nextRank : '最高评级' : !broken && best && previous!=null ? '追回 '+(delta-previous).toFixed(1)+' 米' : '本场差距';
+  const caption=won ? threshold ? '再多 '+Math.max(.1,threshold-delta).toFixed(1)+(nextRank==='S'?' 米到 S 线':' 米升 '+nextRank) : rank==='S' ? '最高评级' : '车距已达 S 线' : !broken && best && previous!=null ? '追回 '+(delta-previous).toFixed(1)+' 米' : '本场差距';
   const nextUp = won && onNext, main = nextUp ? act('pk-go', 'next', last ? '下一章' : '下一场', onNext) : won ? act('pk-go', 'races', '选场', onRaces) : act('pk-go', 'retry', '再来一次', onRetry);
   const rest = [won ? act('pk-alt', 'retry', '再跑一次', onRetry) : null, nextUp || !won ? act('pk-alt', 'races', '选场', onRaces) : null, !won && onNext ? act('pk-alt', 'next', last ? '下一章' : '下一场', onNext) : null];
   // 修车时手指还在连点，牌子刚出来的半秒不收，免得误点

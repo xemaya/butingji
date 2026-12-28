@@ -15,7 +15,7 @@ export async function drive(p, { kind='normal', pit='1', shot=null, every=0 }={}
     const look=oilTurn()&&!shift.q; const lock=G.open_().find(f=>f.constructor.name==='Governor');
     // 拆锁：进弯收着油拔销，出弯给油敲；直道上不为它减速
     if(lock && repair && q.T<.86){ if(lock.st===1)return !!q.slow!==false; if(!lock.st && (bend||q.phase==='approach'))return !q.slow; }
-    const want=q.hook ? q.s>1980 : look&&kind==='fast' ? q.T>.84 : stones ? true : c && kind==='straight' ? true : bend && (q.T>.48 || c) ? true : q.slow ? bend || q.T>.74 : q.T>.86;
+    const want=q.hook ? true : look&&kind==='fast' ? q.T>.84 : stones ? true : c && kind==='straight' ? true : bend && (q.T>.48 || c) ? true : q.slow ? bend || q.T>.74 : q.T>.86;
     return want!==q.slow;
   };
   // 找挡片：只在左弯里拿探针。熟手全油门看一眼，正常人先减速再看，慢手看得更久。

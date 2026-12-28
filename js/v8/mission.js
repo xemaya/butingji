@@ -87,7 +87,10 @@ export function dispatch(dt) {
   if (G.later>0 && (G.later-=dt)<=0) { G.found=null; G.go('all',.5); }
   if (s.stopped) {
     // 赛道碎屑撞不到检修舱内的发动机，越过的位置不能在出站后补发。
-    G.damage.due(s, G.e, dt); return;
+    G.damage.due(s, G.e, dt);
+    const tired=s.reserve<=0?2:s.reserve<=5?1:0;
+    if (tired>G.tired && !G.ignition) G.yell(tired===2?'拖车没劲了，越拖越慢！':G.lid?'拖车快没劲了，合盖就走！':'拖车快没劲了，修完快走！');
+    G.tired=tired; return;
   }
   for (const [type, reason, arg, how] of G.damage.due(s, G.e, dt)) {
     if (how?.spare && G.open_().length) continue;
@@ -95,7 +98,7 @@ export function dispatch(dt) {
       G.pending.push({type, reason, arg, how});
   }
   if (s.arc>.55 && !G.arcCue && G.sayT>1.8) {
-    G.arcCue=true;G.yell('火花在窜！快换线，减速也能压住。');
+    G.arcCue=true;G.yell('火花在窜！快拔断线，减速也能压住。');
   }
   if (s.strain>.68 && !G.tensionCue && G.sayT>1.8) {
     G.tensionCue=true;G.yell('皮带在抖，减速让它松下来！');
@@ -229,14 +232,14 @@ function* service(s) {
   G.hush = true; let quit = false;
   // 盖子没松之前随时能走
   const leave = () => G.hud.once('点火走', () => { quit = true; raceSfx(A, 'ignite'); });
-  G.service = '挂上了'; leave(); drop(named('Rap'));
+  G.tired = 0; G.service = '挂上了'; leave(); drop(named('Rap'));
   if (!s.valve) {
     const kn = named('Knock');
     if (kn) {
       G.service = '查缸'; G.yell('挂上了！先拿探针找那根歪气门。');
       if (!G.hard) G.hud.flash(XR, 'ask');
       yield () => kn.done || quit;
-      if (!quit) { yield .6; G.go('all', .5); G.found = null; }
+      if (!quit) { yield .3; G.go('all', .4); G.found = null; }
     } else G.yell('挂上了！弯气门找到了，直接拆盖。');
     for (const n of ['Lead', 'Grease']) while (!quit && named(n)) { G.say('盖子上的活先收拾完，再拆盖。'); yield () => !named(n) || quit; }
     if (!quit) {
@@ -246,14 +249,14 @@ function* service(s) {
       else {
         G.hud.once(); G.hud.oneT = -1; G.lid = true;
         yield () => nuts.every(f => f.done);
-        yield .2; G.tween(G.m, 'open', 1, .5); G.headOpen = true; A.creak();
-        yield .45; G.service = '取气门'; const v = G.add(new Valve()); G.go('head', .6);
-        yield .4; G.say('沿线切开，再夹出断杆。'); yield () => v.done && !G.rv;
+        yield .1; G.tween(G.m, 'open', 1, .35); G.headOpen = true; A.creak();
+        yield .3; G.service = '取气门'; const v = G.add(new Valve()); G.go('head', .45);
+        yield .3; G.say('沿线切开，再夹出断杆。'); yield () => v.done && !G.rv;
         G.calm = true;
         const p = G.body.p, seat = G.body.seat(), pin = BK(0, .1, 1.1, 1.3);
-        let w = 0; yield d => { w += d / .30; p.fresh = w >= 1 ? 'in' : seat.clone().addScaledVector(pin, 1 - sm(0, .9, w)); return w >= 1; };
+        let w = 0; yield d => { w += d / .22; p.fresh = w >= 1 ? 'in' : seat.clone().addScaledVector(pin, 1 - sm(0, .9, w)); return w >= 1; };
         A.seat(); yield .12;
-        G.headOpen = false; G.tween(G.m, 'open', 0, .26); G.go('all', .6); A.creak(); yield .28;
+        G.headOpen = false; G.tween(G.m, 'open', 0, .26); G.go('all', .6); A.creak(); yield .2;
         p.miss = false; p.fresh = null;
         for (const i of [0, 1]) { G.tween(G.m, 'nut' + i, 0, .16); G.spin -= 2; }
         A.clink(); yield .2; G.calm = false; G.tween(G.m, 'lever', 0, .2);
@@ -272,7 +275,7 @@ function* service(s) {
     G.hud.once('点火', () => { key = true; raceSfx(A, 'ignite'); });
     G.yell(s.chain ? '两样都换好了，点火！' : '气门换好了，点火脱钩！'); yield () => key;
   }
-  G.ignition = 1.4; G.service = '启动'; yield .7;
+  G.ignition = 1.4; G.service = '启动'; yield .5;
   G.service = ''; G.hush = false; s.restart(); G.shake = 14; G.flash = .28;
   G.yell(!s.valve ? '先走了！气门还弯着，悠着点。' : !s.chain ? '走！链条还是旧的，张紧臂一抖就减速。' : s.d < 0 ? '八缸齐了，追上十七号！' : '脱钩了，甩开他！', 'joy');
 }

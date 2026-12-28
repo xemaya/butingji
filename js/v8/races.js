@@ -3,7 +3,7 @@ import {capped} from './feats.js';
 export const RACES = [
   {id:1,title:'重返赛道',laps:2,brief:'八号车回来了。刚过车检，第三缸就不响了。',goal:'赶在十七号前冲线。收油止喷水，再焊水箱。',ending:'“爸，你看这口子。钳子剪的，还沾着紫漆。”',heat:1.07,pace:0.755,hardPace:.765,medals:[10, 75, 140],hardMedals:[8, 60, 120]},
   {id:2,title:'死亡左弯',laps:3,brief:'右弯好好的，一往左拐油压就往下掉。爸，你那年就是在这儿出去的？',goal:'用探针找出滑动的挡片，抢先越过终点。',ending:'螺丝孔被锉长了。小野抹开油，凹槽里还留着车检台的紫漆。',heat:1.04,pace:0.875,hardPace:0.89,medals:[10, 80, 150],hardMedals:[8, 60, 120]},
-  {id:3,title:'移动维修站',laps:3,brief:'渡鸦把维修区封了。别急，弯后有辆拖车，咱们边跑边修。',goal:'点拖钩约车，再减速挂上。点火脱钩，自己冲过终点。',ending:'旧封签底下刻着一个 K。“爸，你把那张单子翻过来。”',heat:1.08,pace:0.77,hardPace:0.778,medals:[10, 78, 130],hardMedals:[8, 60, 105],pit:true},
+  {id:3,title:'移动维修站',laps:3,brief:'渡鸦把维修区封了。别急，弯后有辆拖车，咱们边跑边修。',goal:'点拖钩约车，再减速挂上。点火脱钩，自己冲过终点。',ending:'旧封签底下刻着一个 K。“爸，你把那张单子翻过来。”',heat:1.08,pace:0.77,hardPace:0.775,medals:[10, 90, 170],hardMedals:[8, 60, 145],pit:true},
   {id:4,title:'最后五圈',laps:5,brief:'只有冠军能上直播。爸，把那张车检单攥紧了，等我回来。',goal:'解除限速锁，赢过十七号，替父亲翻案。',ending:'父亲的名字重新亮在大屏上。电台里传来他的声音。“下一场，让我开。”',heat:1.09,pace:0.79,hardPace:0.82,medals:[10, 80, 140],hardMedals:[8, 50, 110]},
 ];
 export function raceById(id, hard=false) {
@@ -50,7 +50,7 @@ export function registerFinish(store, hard, race, delta) {
     if(first&&delta>0&&!recordsFor(store,!hard)[race.id]?.rank)
       store.set('notes.new',{id:'v8',n:race.id,edition:3});
   }
-  return {records,best,previous,complete:RACES.every(r=>!!records[r.id]?.rank)};
+  return {records:capped(store,hard,records),best,previous,complete:RACES.every(r=>!!records[r.id]?.rank)};
 }
 export function chapterScore(store,hard,old){
   const records=recordsFor(store,hard);

@@ -121,3 +121,16 @@ test('新手记定位最近一次真正解锁，重玩或换难度不会重复�
   registerFinish(s,false,RACES[3],68);
   assert.equal(latestEntry(s.get),null);
 });
+
+test('V8 米数和技巧同时够才给 S，较短的合格一局可以把原来的 A 提到 S',async()=>{
+  const {keepFeat}=await import('../js/v8/feats.js');
+  const s=memory(),race=RACES[2],n=race.id,line=race.medals[2];
+  assert.equal(registerFinish(s,false,race,line+42).records[n].rank,'A');
+  assert.equal(recordsFor(s,false)[n].rank,'A');
+  keepFeat(s,false,n,true);
+  const replay=registerFinish(s,false,race,line);
+  assert.equal(replay.best,false);
+  assert.equal(replay.records[n].rank,'S');
+  assert.equal(recordsFor(s,false)[n].delta,line+42);
+  assert.equal(registerFinish(s,true,race,line+42).records[n].rank,'A');
+});

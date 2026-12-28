@@ -1,5 +1,5 @@
 // V8 这边的界面接线：把这一帧的状态整理成 ../hud.js 要的数据，右上角的赛道小图怎么画。坏处的圈和箭头在 ../chain.js
-import { keepFeat, capped } from './feats.js';
+import { keepFeat } from './feats.js';
 import { capture } from '../shift.js';
 import { TOOLS, GR, PU } from './tools.js'; import { shots, marks as O, draw, tip, spin, heat } from '../chain.js';
 import { Hud, store, link } from '../hud.js'; import { feel } from '../feel.js';
@@ -47,7 +47,7 @@ export const UI = {
     if (G.show?.active) G.show.stop();
     closeRace(); this.screen='select';
     G.menu(true); this.lost(false); this.st('menu'); this.hush(); this.hud.score('brief');
-    const records = capped(store, hard, recordsFor(store, hard));
+    const records = recordsFor(store, hard);
     chooseRace({races:RACES.map(q=>raceById(q.id,hard)), selected:selected ?? nextRace(records), hard, records,
       onRace:id=>this.go(hard,id), onExit:()=>this.quit()});
   },
@@ -64,9 +64,8 @@ export const UI = {
   record(r) {
     const already=Object.values(recordsFor(store,G.hard)).filter(r=>r.rank).length===RACES.length;
     this.flag(r);
+    keepFeat(store, G.hard, G.raceId, r.won && r.feat && r.delta >= G.sim.race.medals[2]);
     this.finish = registerFinish(store, G.hard, G.sim.race, G.burnt || G.sim.stopped ? null : r.delta);
-    keepFeat(store, G.hard, G.raceId, r.feat && r.delta >= G.sim.race.medals[2]);
-    this.finish.records = capped(store, G.hard, this.finish.records);
     this.chapterFinish = r.won && this.finish.complete && (!already || G.raceId===RACES.length);
     // 只有集齐本难度四场胜利才盖第三章的印章。按决赛成绩盖章。
     if (!this.chapterFinish) {
