@@ -6,35 +6,34 @@ import { IW, GR, TO, LN, XR, PU } from './gear.js';
 import { Fault, Weld, Hot, WELD, CHILL, qt } from './chain.js';
 import { Xray } from './xray.js';
 import { Ring } from './engine-probe.js';
-import { COST, side } from './engine-sim.js';
+import { COST } from './engine-sim.js';
 import { SX, CRACKS, DRAIN } from './engine-parts.js';
 import { A } from './engine-audio.js';
 import { G } from './game.js';
 
 const cyl = k => G.e.cyls[k], name = f => f.constructor.name, open = f => G.faults.some(x => !x.done && x !== f && x.k === f.k && x.constructor === f.constructor);
 const turn = (n, dir, t) => ({ k: IW, m: 'turn', n, dir, t, h: dir < 0 ? '逆时针画圈' : '顺时针画圈' });
-// 坏在哪个缸，就记在哪半边头上：掉多少、烫得快几倍
-const hurt = (f, e, heat = 1, c = COST[name(f)]) => { e.d += c; const s = f.k == null ? -1 : side(f.k); if (s >= 0) e.m[s] *= heat; };
-const HOT = 1.5, COLD = .6; // 漏油、喷火、着火的那半边烫得快一半；熄了火的缸反而凉
+// 多要紧，爬升时让整台机器烫得快几倍
+const hurt = (f, e, heat = 1, c = COST[name(f)]) => { e.d += c; e.hot *= heat; };
+const HOT = 1.3, COLD = 1; // 漏油、喷火、着火的，爬升时烫得快
 
 // ================= 一步 =================
 export class Union extends Fault { // 油管接头没拧紧
   constructor(k) { super({ k, label: `${k + 1} 号缸漏油`, pos: P(k, .72, 2.05, .62), steps: [turn(2, 1, [3, 5.5, 10])] }); } fx(e) { hurt(this, e, HOT); } part() { return cyl(this.k).nut; }
   upd(dt) { super.upd(dt); if (this.done) return; if (Math.random() < dt * 34 * (1 - this.p * .8)) G.fx.oil(this.hole(), 2, P(this.k, .9, .5, 0).sub(P(this.k, 0, 0, 0)).setZ(1.5), 2.2); if (this.t > 20 && !this.ran && !this.touched) { this.ran = 1; G.flow(); } } // 拖太久，油流到最底下的缸
 }
-export class Wet extends Fault { // 迎风那边进了水，火花塞打不着
+export class Wet extends Fault { // 进了水，火花塞打不着
   constructor(k) { super({ k, label: `${k + 1} 号缸进水`, pos: P(k, 0, 3.5, .72), steps: [{ k: PU, m: 'pump', dir: -1, oil: 'air', h: '往左上推，吹干' }] }); } fx(e) { hurt(this, e, COLD); }
   born() { cyl(this.k).wet = 1; cyl(this.k).out = 1; G.fx.steam(this.hole(), 5, { a: .3, s1: .8 }); } gone() { const c = cyl(this.k); c.wet = 0; c.fly = 0; c.out = 0; A.zap(); G.fx.spark(this.hole(), 12, 3, [2, 4, 7]); }
   on(dk) { const c = cyl(this.k); c.wet = 1 - this.p * .9; c.fly = this.p * .5; for (let i = 0; i < dk * 40; i++) G.fx.steam(this.hole(), 1, { a: .3, s0: .08, s1: .5, life: .4, vx: rnd(-2.4, 2.4), vy: rnd(-1.6, 2.4), vz: 2 }); }
   upd(dt) { super.upd(dt); if (!this.done && Math.random() < dt * 7) { G.fx.spark(this.hole().add(V(rnd(-.2, .2), rnd(-.2, .2), 0)), 4, 1.6, [1.4, 3, 7]); A.nz(.02, 5200, 3, .10); } }
 }
-export class Fire extends Fault { // 太烫，着了。液氮枪涂满；或者换边，让风吹三秒
-  constructor(k) { super({ k, label: `${k + 1} 号缸起火`, pos: P(k, 0, 3.05, .8), steps: [{ k: LN, m:'paint', v: .72, h: '涂满火区，灭火', hot: 1, t: [2, 3.6, 7] }], blow: 0 }); } fx(e) { hurt(this, e, HOT); const s = side(this.k); if (s >= 0) e.fire[s] += 1; }
+export class Fire extends Fault { // 太烫，着了。液氮枪涂满
+  constructor(k) { super({ k, label: `${k + 1} 号缸起火`, pos: P(k, 0, 3.05, .8), steps: [{ k: LN, m:'paint', v: .72, h: '涂满火区，灭火', hot: 1, t: [2, 3.6, 7] }] }); } fx(e) { hurt(this, e, HOT); }
   born() { cyl(this.k).burn = 1; A.whoosh(); G.fx.pop(this.hole(), 1.3, [4, 1.6, .3]); } gone() { const c = cyl(this.k); c.burn = 0; c.soot = 1; A.ice(); for (let i = 0; i < 6; i++) G.fx.smoke(this.hole().add(V(rnd(-.3, .3), rnd(-.4, .4), 0)), 1, .05, { s0: .15, s1: .9, life: 1.1, a: .5 }); }
   on() { cyl(this.k).frost = Math.min(1, this.p); if (Math.random() < .4) G.fx.steam(this.hole(), 1, { s1: 1, a: .4 }); }
   upd(dt) {
-    super.upd(dt); if (this.done) return; if (G.held !== this) this.p = Math.max(0, this.p - dt * .10); const q = 1 - Math.max(this.p, this.blow / 3); for (let i = 0; i < 2; i++) if (Math.random() < dt * 34 * (.35 + q)) G.fx.fire(P(this.k, rnd(-.4, .4), rnd(2.2, 3.7), rnd(.5, .8)), 1, .8 + q * .7); if (Math.random() < dt * 9) G.fx.smoke(P(this.k, rnd(-.3, .3), 3.7, .6), 1, .03);
-    if (G.sim.blows(this.k) && this.t > 1) { this.blow += dt; if (this.blow > 3 && G.held !== this) { this.next(this.t < 12 ? 4 : 3); return; } } else this.blow = 0;
+    super.upd(dt); if (this.done) return; if (G.held !== this) this.p = Math.max(0, this.p - dt * .10); const q = 1 - this.p; for (let i = 0; i < 2; i++) if (Math.random() < dt * 34 * (.35 + q)) G.fx.fire(P(this.k, rnd(-.4, .4), rnd(2.2, 3.7), rnd(.5, .8)), 1, .8 + q * .7); if (Math.random() < dt * 9) G.fx.smoke(P(this.k, rnd(-.3, .3), 3.7, .6), 1, .03);
     if (G.hard && this.t > 12 && !this.ran) { this.ran = 1; G.spread(this.k); } // 严苛里会窜到旁边的缸
   }
 }
@@ -49,11 +48,10 @@ export class Plug extends Fault { // 火花塞炸了：拧下来，装新的，�
   put(q) { const p = this.c.plug; if (this.st !== 1) return; p.visible = !!q; if (q) p.position.copy(this.c.g.worldToLocal(q.clone())); }
   puff() { if (this.st === 1) { G.fx.fire(this.hole(), 6, 1.1); A.nz(.12, 900, .7, .3, 300); } else if (this.st) G.fx.fire(this.hole(), 2, .5); else G.fx.smoke(this.hole(), 2, .05, { s0: .08, s1: .5, life: .7, a: .5, vz: 1.6, c: [.5, .52, .52] }); }
 }
-export class Seam extends Weld { // 观察窗的缝烧裂了，往外喷火。焊上，趁红吹凉；迎着风自己会凉
+export class Seam extends Weld { // 观察窗的缝烧裂了，往外喷火。焊上，趁红吹凉
   constructor(k) { super({ k, label: `${k + 1} 号缸喷火`, steps: [{ ...WELD, h: '沿着缝拖' }, { ...CHILL, t: [2, 4, 8] }] }, [[-.285, 1.95], [-.285, 3.2], [.285, 3.2], [.285, 2.35]].map(([x, y]) => P(k, x, y, .60)), 0, .035); this.secs = G.hard ? 5 : 8; } fx(e) { hurt(this, e, this.st ? 1 : HOT, this.st ? .8 : COST.Seam); }
   born() { this.split(); A.burst(); } gone() { super.gone(); cyl(this.k).glow = 0; }
   upd(dt) {
-    if (this.red && !this.done && G.held !== this && G.sim.blows(this.k)) { this.hot += dt; this.p += dt * .24; G.seams.glow(1 - this.p, this.id); if (Math.random() < dt * 9) G.fx.steam(this.mid(rnd()), 1, { a: .22, s1: .5, life: .5 }); if (this.p >= 1) { this.next(3); return; } }
     super.upd(dt); if (!this.done && !this.st && Math.random() < dt * 30 * (1.1 - this.p)) G.fx.fire(this.at(lerp(this.i, this.L.length - 1, Math.random())), 1, .7);
   }
 }
@@ -87,8 +85,7 @@ export class Core extends Fault { // 还在抖，外面看不出。前盖关着�
   fx(e) { e.d += COST.Core; e.shake += 1; } born() { G.parts.where = this.i; } upd(dt) { if (this.x.upd(dt)) this.next(qt(this.x.tw, [6, 10, 16])); super.upd(dt); }
 }
 export class Gears extends Fault { // 抽出整组齿轮：一抽，九个缸全停。哪一刻抽由玩家定
-  constructor() { super({ boss: 1, w: 1, view: 'open', label: '曲轴裂了', pos: V(0, 0, .78), steps: [{ k: GR, m: 'pull', d: 118, k2: .5, way: -.35, h: '往外拖' }] }); } fx(e) { e.d += COST.Core; e.shake += 1; e.wait = true; }
-  down(x, y) { if (G.sim.alt < 350 && !this.warn) { this.warn = 1; G.yell('太低了，先把高度拉起来！', 'panic'); return false; } return super.down(x, y); }
+  constructor() { super({ boss: 1, w: 1, view: 'open', label: '曲轴裂了', pos: V(0, 0, .78), steps: [{ k: GR, m: 'pull', d: 118, k2: .5, way: -.35, h: '往外拖' }] }); } fx(e) { e.d += COST.Core; e.shake += 1; }
   put(p) { G.e.gearOut = p ? .16 * Math.min(1, this.q || 0) : this.done ? G.e.gearOut : 0; } gone() { if (this.done) G.stall(); }
 }
 export class Hoop extends Fault { // 齿轮后面套着一只不该有的铜圈，正顶着裂纹

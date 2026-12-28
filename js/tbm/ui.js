@@ -12,8 +12,8 @@ export const home=link('tbm',{
   show:()=>G.show.start(),stop:()=>G.show.stop(),mute:v=>G.hud.setMute(v),
 });
 export const UI={
-  best:0,told:store.get('tbm.told',{}),
-  tell(k){this.told[k]=1;if(!window.JH_BOT)store.set('tbm.told',this.told);},
+  best:0,told:store.get('tbm.told.tornado',{}),
+  tell(k){this.told[k]=1;if(!window.JH_BOT)store.set('tbm.told.tornado',this.told);},
   init(icons){
     if(home.inside)G.host.next=()=>{const hard=G.hard;G.menu();home.send('next',{hard});};
     G.hud=new Hud({

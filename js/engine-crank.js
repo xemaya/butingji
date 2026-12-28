@@ -1,13 +1,14 @@
-// 第四场专用机械件。沿用现有抓取、转动和咬合，只给点火加上节拍窗口。
-import { THREE, V, clamp, box, cyl, at } from './kit.js';
+// 第四场专用的零件：机匣的检修把手、钢楔、平衡块、最后一次点火。抓、拧、敲的手势都是公用的，只有点火多一个节拍
+import { THREE, V, TAU, clamp, damp, box, cyl, at } from './kit.js';
 import { G } from './game.js';
 import { A } from './engine-audio.js';
 import { GR, IW } from './gear.js';
 import { Fault } from './chain.js';
-import { Gears } from './faults.js';
+import { th } from './engine.js';
 import {seal} from './engine-seal.js';
 
 export const ORDER=[0,2,4,6,8,1,3,5,7];
+const TURN=[0,2,6,8,1,3,7,5,4]; // 最后一次点火的次序：最底下两盏灯挨着工具栏，留给飞轮带起来
 function metal(color,p=.75){return new THREE.MeshStandardMaterial({color,metalness:p,roughness:.36});}
 function attach(group,geometry,material,x=0,y=0,z=0){
   const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);
@@ -39,20 +40,14 @@ export function disposePart(group) {
   group.traverse(o=>{o.geometry?.dispose();if(o.material)mats.add(o.material);});
   for(const m of mats){m.map?.dispose();m.dispose();}
 }
-export class OpenGear extends Gears {
-  constructor() {
-    super();this.cameraKind='Gears';
-    this.label='抽齿轮停机';this.steps[0].h='向外拖出齿轮';
+// 机匣盖上的检修把手。拉开就停机，什么时候拉由玩家定，所以不画坏处的圈，也不催
+export class Latch extends Fault {
+  constructor(){
+    super({view:'all',cameraKind:'Gears',quiet:true,label:'拉开机匣',boss:1,w:0,pos:V(.50,.02,1.02),
+      steps:[{k:GR,m:'pull',d:88,k2:.45,way:0,h:'往右拉开，停机'}]});
   }
-  fx(e){e.shake+=.5;}
-  down(x,y) {
-    if(G.alt<330 && !this.warn){
-      this.warn=true;
-      G.yell('太低了，先爬高再抽！','panic');
-      return false;
-    }
-    return super.down(x,y);
-  }
+  put(p){G.ep.ajar=p?.16*Math.min(1,this.q||0):0;}
+  gone(){if(this.done&&G.ep.stall)G.ep.stall();}
 }
 // 钢楔正压在曲轴轴头。夹起后复用前盖的物证镜头。
 export class Wedge extends Fault {
@@ -70,8 +65,7 @@ export class Wedge extends Fault {
   put(v){this.item.position.copy(v?G.e.crank.worldToLocal(v.clone()):this.hole());}
   gone(){
     if(!this.item)return;
-    if(this.done)G.reveal();
-    else this.owner.restoreSeal();
+    if(this.done)G.reveal();else this.owner.restoreSeal();
     this.item=null;
   }
 }
@@ -94,64 +88,64 @@ export class Balance extends Fault {
   on(){this.nut.position.z=.125-.043*this.p;}
   gone(){disposePart(this.hub);this.hub=null;}
 }
-// 一次脉冲只能敲一次。打准六个不同的缸，剩下三缸由飞轮带起来。
+// 最后一次点火：圈合到哪只缸灯上，就敲哪一下。敲中六只，剩下三只由飞轮带起来；亮了的不用重敲
 export class Relight extends Fault {
   constructor(){
-    super({cameraKind:'Gate',view:'open',boss:1,w:2,label:'敲中六次点火',beat:1,
-      steps:[{k:IW,m:'tap',n:6,h:'外圈缩到内圈，敲一下'}]});
-    this.period=G.hard?.68:.80;
-    this.span=G.hard?.139:.183;
+    super({cameraKind:'Gate',view:'open',boss:1,w:2,label:'重新点火',beat:1,
+      steps:[{k:IW,m:'tap',n:6,h:'圈合到缸灯上，敲'}]});
+    this.period=G.hard?.68:.80;this.span=G.hard?.139:.183;
     this.armed=false;this.elapsed=0;this.last=0;this.hit=0;this.missed=0;this.judged=-9;
-    this.live=new Set();this.index=0;this.until=1.25;this.previous=-3;
+    this.live=new Set();this.index=0;this.until=1.25;this.previous=-3;this.spot=this.lamp(0);
   }
-  hole(){return V(0,1.17,G.e.gears.position.z+.20);}
+  lamp(k){const a=th(k),r=1.42;return V(Math.cos(a)*r,Math.sin(a)*r,.98);}
+  hole(){return this.spot.clone();}
   get leftTime(){return this.until-this.elapsed;}
-  get key(){return ORDER[this.index%ORDER.length];}
+  get key(){return TURN[this.index%TURN.length];}
   get hot(){return Math.abs(this.leftTime)<=this.span;}
   get phase(){return clamp(this.leftTime/(this.index===0?1.25:this.period-this.span));}
   down(){
     if(this.done||!this.armed)return false;
     this.touched=1;this.idle=0;
-    const ready=this.elapsed-this.previous>this.period*.45;
-    this.previous=this.elapsed;
+    const ready=this.elapsed-this.previous>this.period*.45;this.previous=this.elapsed;
     if(this.judged===this.index)return false;
-    // 外圈刚出现时的早敲，算这一次抢拍。已亮的缸保持亮着。
     this.judged=this.index;
     if(!ready||!this.hot){
-      const late=this.leftTime>this.period*.5 && this.index>0;
-      G.note(!ready?'别连点，等下一拍':late?'晚了，早一点敲':'早了，等圈合拢',this.hole(),1);G.hud.buzz(8);A.slip();return false;
+      const late=this.leftTime>this.period*.5&&this.index>0;
+      G.note(!ready?'等下一圈':late?'晚了':'早了',this.hole(),1);G.hud.buzz(8);A.slip();return false;
     }
-    this.live.add(this.key);this.hit=this.live.size;this.p=this.hit/6;
-    G.knock();A.bang(this.key,.58+this.hit*.064);A.clang(.5);G.fx.spark(this.hole(),13,3,[4,3,1]);
-    G.hud.buzz(21);G.shake=6;
-    if(this.hit>=6){G.tween(G.e,'gearOut',0,.23);this.next(this.missed===0?4:this.missed<3?3:2);}
+    this.fire(this.key);
+    if(this.hit>=6)this.next(this.missed===0?4:this.missed<3?3:2);
     return false;
   }
+  fire(k){
+    this.live.add(k);this.hit=this.live.size;this.p=this.hit/6;
+    G.knock();A.bang(k,.58+this.hit*.064);A.clang(.5);G.fx.spark(this.lamp(k),13,3,[4,3,1]);G.hud.buzz(21);G.shake=6;
+  }
+  finish(){for(const k of TURN)if(this.hit<6&&!this.live.has(k))this.fire(k);if(!this.done)this.next(1);} // 蹭到树梢那一颠，全点着了
   upd(dt){
     super.upd(dt);if(this.done)return;
-    // 第一个收圈从扳手咬合后起算，选工具和推近时仍在掉高度，不会平白误判晚拍。
-    if (!this.armed) {
-      if (G.hud.grip.t!==this)return;
-      this.armed=true;
-    }
+    const to=this.lamp(this.key);for(const c of ['x','y'])this.spot[c]=damp(this.spot[c],to[c],16,dt);
+    // 扳手咬住以后才起第一圈，选工具、镜头推近的时候不算晚
+    if(!this.armed){if(G.hud.grip.t!==this)return;this.armed=true;}
     this.elapsed+=dt;
-    if(this.leftTime<=0 && this.last!==this.index+1){
-      this.last=this.index+1; A.tick(.52);G.hud.buzz(6);
-    }
+    if(this.leftTime<=0&&this.last!==this.index+1){this.last=this.index+1;A.tick(.52);G.hud.buzz(6);}
     if(this.leftTime < -this.span){
       if(!this.live.has(this.key)&&(this.hit>0||this.elapsed>4)){
-        if(this.judged!==this.index&&this.elapsed-(this.warnAt??-5)>2.4){
-          this.warnAt=this.elapsed; G.note('漏了一拍，跟下一圈',this.hole(),1);
-        }
-        G.sink(G.hard?12:9);this.missed++;G.shake=Math.max(3,G.shake);
+        if(this.judged!==this.index&&this.elapsed-(this.warnAt??-5)>2.4){this.warnAt=this.elapsed;G.note('漏了一圈',this.hole(),1);}
+        this.missed++;G.shake=Math.max(3,G.shake);
       }
-      do {this.index++;} while(this.live.has(this.key));
+      do{this.index++;}while(this.live.has(this.key));
       this.until+=this.period;
     }
   }
   draw(o){
-    const p=o.p,s=o.at(this),r=clamp(.14*s.k,17,30);
-    p.beat(s.x,s.y,r,this.phase,this.hit,6,this.hot);
-    o.mark(s,this);
+    const p=o.p,g=p.g,s=o.at(this),R=clamp(.13*s.k,14,26);
+    for(let k=0;k<9;k++){
+      const q=G.scr(this.lamp(k)),lit=this.live.has(k);
+      g.beginPath();g.arc(q.x,q.y,R*.62,0,TAU);g.fillStyle=lit?'#ffd98a':'rgba(10,20,22,.88)';g.fill();
+      g.lineWidth=2;g.strokeStyle=lit?'#fff6dc':'#8fa39b';g.stroke();
+      if(lit){g.beginPath();g.moveTo(q.x-5,q.y);g.lineTo(q.x-1,q.y+4);g.lineTo(q.x+6,q.y-4);g.lineWidth=3;g.strokeStyle='#2b2010';g.stroke();}
+    }
+    p.beat(s.x,s.y,R,this.phase,0,0,this.hot);o.mark(s,this);
   }
 }

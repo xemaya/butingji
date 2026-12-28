@@ -1,209 +1,122 @@
-// 最后一个停机动作落到跑道上。时间一律从游戏的 step 走，暂停、系统切走都冻结。
-// 跑道、交药和发动机共用一个 WebGL 上下文。每次重试都释放这个镜头的资源。
-import {clamp,lerp,sm} from './kit.js';
+// 第四场的收尾：渡鸦掐了跑道灯，坡上的灯笼亮成两排；玩家自己点最后一次「滑翔」；停稳，把药箱拖进竹篮；回执；钢楔和停航令
+// 落地还是那条规矩：此刻收油会滑到哪。道面上那圈光就是右上角虚线的头，压上白线再收油。接地前点「爬升」随时能拉起来重对
+// 时间一律从 step 走，暂停就停。画面在 engine-runway.js 和 engine-basket.js
+import {clamp,lerp,sm,damp} from './kit.js';
 import {G} from './game.js';
 import {A} from './engine-audio.js';
 import {GR} from './gear.js';
-import {makeRunway} from './engine-runway.js';
-import {makeParcel} from './engine-parcel.js';
+import {Flight} from './engine-flight.js';
+import {makeRunway,LAND} from './engine-runway.js';
+import {makeBasket} from './engine-basket.js';
+import {caption} from './engine-notice.js';
 
-const DUR={lights:4,approach:5,miss:2.2,taxi:3.2};
-const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-function words(g,text,x,y,sz=15,c='#fff1cb',plate=true){
-  g.save();g.textAlign='center';g.textBaseline='middle';
-  g.font='800 '+sz+'px "PingFang SC","Noto Sans SC",sans-serif';
-  const w=g.measureText(text).width+24;
-  if(plate){
-    g.fillStyle='#091719eb';g.beginPath();g.roundRect(x-w/2,y-sz*.9,w,sz*1.8,4);g.fill();
-    g.strokeStyle='#ffeeb62e';g.lineWidth=1;g.stroke();
-  }
-  g.fillStyle=c;g.fillText(text,x,y+.5);g.restore();
-}
+const DUR={lights:4,miss:2.2,taxi:3.2,receipt:3,proof:3.7},distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+// near 压着白线几米以内算贴线；zone 白线前后多少米能落；past 过了白线多远还拉着，就绕一圈；laps 最多绕几圈
+export const FIELD={near:9,zone:[55,60],past:34,laps:3};
+const strip=hard=>new Flight(hard,{start:LAND.alt,top:LAND.alt,speed:LAND.speed,sink:[2,0],climb:[3.2,3.2],lag:[.35,.5],heat:[0,0],hard:1.15,view:[-4,17],ahead:150,behind:22,fine:2,rough:.25,route:{name:'离白线',goal:'strip',len:LAND.start,pts:[[-400,0],[900,0]]}});
+
 export class Valley{
-  constructor(){
-    this.h=G.hud;this.phase='lights';this.t=0;this.age=0;this.laps=0;
-    this.wrong=0;this.given=0;this.mistakes=0;this.coil=0;
-    this.runway=makeRunway();this.handlers=[];this.last=-1;
-    this.h.root.classList.add('post-flight');
-    this.h.once();this.h.hold(false);
-    this.h.sayT=0;G.noCards=true;G.goal='找到跑道';G.progress=.84;
-    G.ep.instruction='';G.shy=true;G.fog.clear();
-    A.quiet();
-    this.attach();
+  // sag 机器没修完，每秒多掉几米
+  constructor(o={}){
+    this.h=G.hud;this.sag=o.sag||0;this.t=this.age=0;this.laps=0;this.off=0;this.bounced=0;this.wide=0;this.given=0;this.on=0;this.last=-9;this.dragged=0;
+    this.s=strip(G.hard);this.s.up=true;this.s.thrust=1;this.runway=makeRunway();this.handlers=[];this.phase='lights';this.coach=!G.hard&&!G.ui.told.touch; // 头一回落地才提一句什么时候点
+    this.h.root.classList.add('post-flight');this.h.sayT=0;G.noCards=true;G.goal='落到跑道上';G.progress=.9;G.shy=true;G.fog.clear();A.quiet();this.attach();
   }
   get u(){return clamp(this.age/(DUR[this.phase]||1));}
-  get landed(){return this.phase==='parcel'||this.phase==='proof';}
-  get green(){return this.phase==='approach' && this.u>=.68 && this.u<=.88;}
+  get landed(){return ['parcel','receipt','proof'].includes(this.phase);}
+  get spot(){const s=this.s;return s.x+s.alt/s.sinking*s.speed+(s.up?.35:s.vs>-s.sinking*.6?.2:0)*s.speed;} // 此刻收油，轮子会落在离起点几米
+  get err(){return this.spot-this.s.len;}
+  get live(){return this.phase==='final';}
+  get mini(){return this.s;} // 右上角照样画侧面图
   get marks(){
-    const w=G.w,h=G.h,rail=this.h.box.solid[3],inner=Math.max(112,rail.t);
-    const clinic={x:w*.752,y:Math.min(h*.58,inner-33)};
-    const customs={x:w*.248,y:clinic.y};
-    const centre={x:w*.5,y:Math.min(h*.45,clinic.y-25)};
-    const box=this.given>0?clinic:this.cursor||centre;
-    return {customs,clinic,box,centre};
+    const w=G.w,h=G.h,rail=this.h.box.solid[3],k=Math.min(h/270,w/726),y=Math.min(h*.60,rail.t-46*k),start={x:w*.5-176*k,y:y-14*k},bin={x:w*.5+112*k,y:y+4*k};
+    return {start,bin,box:this.cursor||start,k};
   }
+  // 左上角：对准白线，落地以后等停稳
   meter(){
-    return {v:G.alt,bar:1,low:false,drop:false,record:G.alt};
+    if(this.phase==='taxi'){const v=Math.max(0,24*(1-this.u)**2);return {v,name:v<.5?'停稳了':'离停稳',unit:'米',bar:this.u,low:false,drop:false,record:0};}
+    const s=this.s;return {v:Math.abs(s.len-s.x),name:s.x>s.len?'过了白线':'离白线',unit:'米',bar:clamp(s.x/s.len),low:this.press==='up',drop:false,record:s.alt};
   }
+  // 只有快冲过头、或者会落在跑道外头，才催一下
+  get press(){if(!this.live||this.s.up||this.s.since<.5)return null;return this.err>FIELD.zone[1]-6||this.err<-FIELD.zone[0]+4?'up':null;}
+  get dial(){return this.live?{v:G.sim.heat,line:null,want:!!this.press,even:false,advice:this.press?this.err>0?'过头了':'够不着':''}:null;}
+  act(on){if(!this.live)return;this.s.set(on);A.gust(on);if(!on)this.chose=1;}
   set(phase){
-    this.phase=phase;this.age=0;this.h.once();this.h.e.pal.classList.remove('post-ready');this.h.sayT=0;
-    const bar=this.h.root;
-    if(phase==='approach'){
-      G.shy=false;G.goal='等绿灯';
-      this.h.once('着陆',()=>this.land());
-    }else G.shy=true;
-    if(phase==='miss'){
-      this.laps++;G.hud.buzz([15,50,15]);A.slip();G.goal='复飞';
-    }
-    if(phase==='taxi'){
-      G.goal='滑行';G.progress=.92;A.dead();this.h.buzz([42,24,22]);A.clang(.75);
-    }
-    if(phase==='parcel'){
-      this.crate=makeParcel();this.runway.dispose();this.runway=null;
-      bar.classList.add('post-parcel');G.goal='送到诊所';G.progress=.96;
-      A.radio();this.h.flash(GR,'ask');
-    }
-    if(phase==='proof'){
-      bar.classList.remove('post-parcel');bar.classList.add('post-proof');
-      G.goal='核对印章';G.progress=1;A.stamp();
-    }
+    this.phase=phase;this.age=0;const bar=this.h.root;bar.classList.toggle('eng-final',phase==='final'||phase==='taxi');G.shy=phase!=='final';
+    if(phase==='final'){this.s=strip(G.hard);this.s.up=true;this.s.thrust=1;this.chose=0;this.fresh=1;}
+    if(phase==='miss'){this.laps++;A.gust(true);A.whoosh();this.h.buzz(18);}
+    if(phase==='taxi'){A.seat();A.clang(.7);A.slip();this.h.buzz([22,42,30]);G.progress=.94;}
+    if(phase==='parcel'){bar.classList.add('post-parcel');G.goal='把药交出去';G.progress=.96;this.h.flash(GR,'ask');}
+    if(phase==='receipt'){A.radio();this.skipper();}
+    if(phase==='proof'){bar.classList.remove('post-parcel');bar.classList.add('post-proof');G.progress=1;A.stamp();}
   }
-  land(){
-    if(this.phase!=='approach')return;
-    this.early=this.u<.68;
-    if(this.green){this.touchdown=this.u;this.set('taxi');}
-    else this.set('miss');
-  }
+  skipper(){if(this.skip)return;const b=this.skip=document.createElement('button');b.className='h-cut-skip';b.type='button';b.textContent='跳过';b.addEventListener('click',()=>{if(!G.paused&&this.age>.3)this.phase==='receipt'?this.set('proof'):this.complete=true;});document.getElementById('app').appendChild(b);}
   step(dt){
-    this.t+=dt;this.age+=dt;
-    const phase=this.phase;
-    if(phase==='lights'&&this.u>=1)this.set('approach');
-    else if(phase==='approach'){
-      if(this.green&&!this.windowSeen){this.windowSeen=true;A.tick(.88);G.hud.buzz(14);}
-      if(this.u>=1){this.early=false;this.set('miss');}
-    }else if(phase==='miss'&&this.u>=1){this.windowSeen=false;this.set('approach');}
-    else if(phase==='taxi'&&this.u>=1)this.set('parcel');
-    else if(phase==='parcel'){
-      if(this.h.tool!==GR&&this.pointer!=null)this.cancel();
-      this.wrong=Math.max(0,this.wrong-dt/.65);
-      if(this.rebound){
-        const q=this.marks.centre,w=sm(0,.52,this.age-this.rebound.at);
-        this.cursor={x:lerp(this.rebound.x,q.x,w),y:lerp(this.rebound.y,q.y,w)-Math.sin(w*Math.PI)*20};
-        if(w>=1){this.cursor=null;this.rebound=null;}
-      }
-      if(this.delivered!=null){
-        this.given=clamp(this.age-this.delivered);
-        if(this.age-this.delivered>2.0)this.set('proof');
-      } else if(this.age>1.25 && this.h.tool!==GR && !this.h.hard && this.h.tools[GR] && (this.signal=(this.signal||0)-dt)<=0) {
-        this.h.flash(GR,'ask');this.signal=2;
-      }
-    }else if(phase==='proof'&&this.age>3.85)this.complete=true;
+    this.t+=dt;this.age+=dt;const p=this.phase;
+    if(p==='lights'){if(!this.cut&&this.age>.92){this.cut=1;A.dead();A.clang(.5);}if(!this.lit&&this.age>2.05){this.lit=1;A.zap();}if(this.u>=1)this.set('final');}
+    else if(p==='final')this.fly(dt);
+    else if(p==='miss'){this.on=damp(this.on,0,9,dt);if(this.u>=1)this.set('final');}
+    else if(p==='taxi'){if(this.u>=1)this.set('parcel');}
+    else if(p==='parcel')this.carry(dt);
+    else if(p==='receipt'){if(this.u>=1)this.set('proof');}
+    else if(p==='proof'&&this.u>=1)this.complete=true;
   }
-  sound(paused){
-    const fly=!paused&&!this.landed && (this.phase!=='lights'||this.age>2.1);
-    A.loop('wind',fly?(this.phase==='taxi'?.26:.6):0,500);
-    A.loop('hum',fly&&this.phase!=='taxi'?.4:0,115);
+  fly(dt){
+    const s=this.s,F=FIELD;if(this.fresh){if(!this.h.stuck){this.fresh=0;this.h.hold(true);}else if(this.age>.4)this.fresh=0;}
+    s.step(dt,{power:1,sag:this.sag});const near=Math.abs(this.err)<F.near;if(near&&this.on<.1&&!this.rung){this.rung=1;A.tick(.9);G.hud.buzz(14);}if(!near)this.rung=0;this.on=damp(this.on,near?1:0,14,dt);
+    if(s.up&&s.x>s.len+F.past){if(this.laps>=F.laps-1)this.lose('没油再绕一圈了');else this.set('miss');return;}
+    if(!s.hit)return;const e=s.x-s.len;s.alt=0;
+    if(e>F.zone[1])this.lose('冲出跑道了');
+    else if(e<-F.zone[0]){if(this.bounced++)this.lose('没够着跑道');else{s.alt=.4;s.vs=6;this.h.hold(true);s.set(true);A.burst();A.clang(1);this.h.buzz([60,40,90]);this.hop=this.t;}}
+    else{this.off=Math.round(Math.abs(e));G.ep.tell('touch');this.set('taxi');}
   }
+  lose(text){G.failText=text;this.failed=1;G.lose();}
+  carry(dt){
+    if(this.h.tool!==GR&&this.pointer!=null)this.cancel();
+    if(this.rebound){const q=this.marks.start,w=sm(0,.42,this.age-this.rebound.at);this.cursor={x:lerp(this.rebound.x,q.x,w),y:lerp(this.rebound.y,q.y,w)-Math.sin(w*Math.PI)*16};if(w>=1)this.cursor=this.rebound=null;}
+    if(this.delivered!=null){const g=this.age-this.delivered;this.given=clamp(g/.85);if(!this.sat&&g>.5){this.sat=1;A.seat();A.clink();this.h.buzz([20,40,40]);}if(g>1.35)this.set('receipt');}
+    else if(this.age>.9&&this.h.tool!==GR&&!this.h.hard&&(this.signal=(this.signal||0)-dt)<=0){this.h.flash(GR,'ask');this.signal=2;}
+  }
+  sound(paused){const fly=!paused&&!this.landed;A.loop('wind',paused?0:this.landed?.12:this.phase==='taxi'?.26:.55,this.landed?300:500);A.loop('hum',fly&&this.phase!=='taxi'?this.phase==='final'&&!this.s.up?.16:.45:0,this.phase==='final'&&!this.s.up?82:115);}
   render(r){
-    if((this.width!==G.w||this.height!==G.h)&&this.pointer!=null)this.cancel();
-    this.width=G.w;this.height=G.h;
-    const common={w:G.w,h:G.h};
-    if(this.runway)this.runway.render(r,{...common,t:this.t,phase:this.phase,u:this.u});
-    else this.crate.render(r,{...common,...this.marks,t:this.t,age:this.age,phase:this.phase,
-      held:this.pointer!=null,wrong:this.wrong,given:this.given});
+    if((this.width!==G.w||this.height!==G.h)&&this.pointer!=null)this.cancel();this.width=G.w;this.height=G.h;const o={w:G.w,h:G.h,t:this.t,phase:this.phase},s=this.s;
+    if(this.landed&&this.runway){this.runway.render(r,{...o,phase:'still',u:0});this.crate=makeBasket(r.domElement);this.runway.dispose();this.runway=null;} // 跑道的最后一帧留下来当远景
+    if(this.runway)this.runway.render(r,{...o,u:this.u,pose:{left:s.len-s.x,alt:Math.max(0,s.alt),vs:s.vs,on:clamp(this.on),spot:this.phase==='final'?Math.max(.5,this.spot-s.x):null}});
+    else this.crate.render(r,{...o,...this.marks,age:this.age,held:this.pointer!=null,given:this.phase==='parcel'?this.given:1,note:this.phase==='receipt'?this.age:0});
   }
   draw(g){
-    const w=G.w,h=G.h,cx=w/2,y=Math.max(25,this.h.box.solid[0].t+18),big=h>=470?21:15;
-    const say=(t,c)=>words(g,t,cx,y,big,c);
-    if(this.phase==='proof'){
-      if(this.age>.76)words(g,'缺的是同一个角！停航令是渡鸦伪造的！',cx,h-Math.max(21,h*.079),big);
-      return;
-    }
-    if(this.phase==='lights')return say(this.age<1.92?'渡鸦把跑道灯掐了！':'村里把灯点起来了！');
-    if(this.phase==='miss')return say(this.early?'落早了，拉起复飞！':'错过白线，再来一次！');
-    if(this.phase==='approach') {
-      const text=this.green?'现在点着陆！':this.u>.88?'绿灯已过':'白线亮绿灯时，点着陆';
-      say(text,this.green?'#8affbc':'#ffe5b0');
-      this.h.e.pal.classList.toggle('post-ready',this.green);
-    }
-    if(this.phase==='taxi')say('落地了，送药去诊所！','#96ffce');
-    if(this.phase!=='parcel')return;
-    if(this.delivered!=null)return say('诊所收到了！药赶上了！','#a7ffdf');
-    const {box,clinic}=this.marks;
-    const iron=this.h.tool===GR,held=this.pointer!=null;
-    if(this.age<.58)say('渡鸦要扣下这箱药！','#ffb889');
-    else if(this.wrong>0)say('那是渡鸦的！认准诊所的十字灯','#ff9776');
-    else if(this.age-this.last<1)say('对准诊所的绿灯再松开');
-    else say(iron?'把药箱拖到诊所，松手':'选抓钳，夹住药箱');
-    if(this.age<.58)return;
-    // 让抓钳和十字标识露出来。四个角是对准标记，窗口里面没有额外的假按钮。
-    if(!iron||this.delivered!=null)return;
-    const p=held?clinic:box,scale=Math.min(h/270,w/726);
-    const margin=held?2:2+2*Math.sin(this.t*4);
-    g.save();g.translate(p.x,p.y);g.scale(scale,scale);
-    g.strokeStyle=held?'#b1ffe9':'#ffdfa1';g.shadowColor='#0a1018';g.shadowBlur=2;
-    g.lineWidth=1.65;g.beginPath();
-    for(const a of [-1,1])for(const b of [-1,1]){
-      const x=a*(margin+(held?60:53)),y0=b*(margin+(held?39:33));
-      g.moveTo(x-9*a,y0);g.lineTo(x,y0);g.lineTo(x,y0-b*9);
-    }
-    g.stroke();g.restore();
+    const w=G.w,h=G.h,low=h-Math.max(24,h*.085),say=(t,who='',y=low)=>caption(g,who,t,{y}),p=this.phase;
+    if(p==='lights'){if(this.cut)say(this.age<2.3?'渡鸦掐了跑道灯。':'村里把灯笼点起来了。',this.age<2.3?'':'阿岚');return;}
+    if(p==='miss')return say('拉起来，绕一圈。','阿岚');
+    if(p==='final'){if(this.hop&&this.t-this.hop<1.6)return say('落早了，弹起来了！','阿岚');if(this.coach&&!this.chose&&!this.press&&this.s.up)return say(Math.abs(this.err)<FIELD.near?'就是现在，点「滑翔」。':this.err>0?'过头了，再绕一圈。':'光圈压上白线，再点「滑翔」。','阿岚');return;}
+    if(p==='taxi'){if(this.u>.72)say(this.off<=FIELD.near?'贴着线停稳了。':'停稳了。','阿岚');return;}
+    if(p==='proof'){if(this.age>.7)say('钢楔和停航令，缺的是同一个角。');return;}
+    if(p!=='parcel'||this.delivered!=null||this.age<.5)return;
+    const {box,bin,k}=this.marks,iron=this.h.tool===GR,held=this.pointer!=null;if(!held)say(iron?'把药箱拖进竹篮。':'选抓钳。','阿岚',Math.max(22,h*.09));if(!iron)return;
+    const q=held?{x:bin.x,y:bin.y-40*k}:box,m=held?2:2+2*Math.sin(this.t*4);g.save();g.translate(q.x,q.y);g.scale(k,k);
+    for(const [z,c] of [[5,'rgba(8,14,20,.85)'],[2.2,held?'#a9ffe2':'#ffdfa1']]){g.lineWidth=z;g.strokeStyle=c;g.beginPath();for(const a of [-1,1])for(const b of [-1,1]){const x=a*(m+(held?68:56)),y=b*(m+(held?30:36));g.moveTo(x-11*a,y);g.lineTo(x,y);g.lineTo(x,y-b*11);}g.stroke();}g.restore();
   }
   cancel(){this.pointer=null;this.cursor=null;this.rebound=null;}
   attach(){
-    const node=this.h.cv;
-    // 竖屏时外壳把整个游戏旋转，内部逻辑宽高可以完全不变。
-    // 方向变化即撤回正在拖的箱子，绝不把旋转后的坐标计成递错。
-    let shell=window;
-    try { if(window.top?.innerWidth) shell=window.top; }catch{}
-    const bounds=()=>shell.innerWidth+'x'+shell.innerHeight;
-    const reset=()=>{if(this.pointer!=null&&bounds()!==this.grabSize)this.cancel();};
-    for(const type of ['resize','orientationchange']){
-      shell.addEventListener(type,reset,true);this.handlers.push([shell,type,reset]);
-    }
-    const on=(type,fn)=>{node.addEventListener(type,fn,true);this.handlers.push([node,type,fn]);};
-    const valid=()=>this.h.live()&&this.phase==='parcel'&&this.delivered==null;
-    const stop=e=>{e.stopImmediatePropagation();e.preventDefault();};
-    on('pointerdown',e=>{
-      if(!valid())return;
-      stop(e);if(this.pointer!=null||this.age<.58||this.rebound)return;
-      const {box}=this.marks;
-      const p={x:e.clientX,y:e.clientY};
-      if(this.h.tool!==GR){A.slip();this.h.flash(GR,'ask');return;}
-      if(distance(p,box)>clamp(G.h*.20,52,104)){this.last=this.age;return;}
-      this.pointer=e.pointerId;this.grabSize=bounds();
-      this.offset={x:box.x-p.x,y:box.y-p.y};
-      try{node.setPointerCapture(e.pointerId);}catch{}
-      this.cursor=box;A.clink();G.hud.buzz(12);
+    const node=this.h.cv;let shell=window;try{if(window.top?.innerWidth)shell=window.top;}catch{} // 竖屏时外壳把整个游戏转过来，内部宽高不变。一转屏就把正拖着的箱子放回去
+    const bounds=()=>shell.innerWidth+'x'+shell.innerHeight,reset=()=>{if(this.pointer!=null&&bounds()!==this.grabSize)this.cancel();},hook=(o,type,fn)=>{o.addEventListener(type,fn,true);this.handlers.push([o,type,fn]);};
+    for(const type of ['resize','orientationchange'])hook(shell,type,reset);
+    const valid=()=>this.h.live()&&this.phase==='parcel'&&this.delivered==null,stop=e=>{e.stopImmediatePropagation();e.preventDefault();};
+    hook(node,'pointerdown',e=>{
+      if(!valid())return;stop(e);if(this.pointer!=null||this.age<.5||this.rebound)return;const {box}=this.marks,p={x:e.clientX,y:e.clientY};
+      if(this.h.tool!==GR){A.slip();this.h.flash(GR,'ask');return;}if(distance(p,box)>clamp(G.h*.22,56,104))return;
+      this.pointer=e.pointerId;this.grabSize=bounds();this.offset={x:box.x-p.x,y:box.y-p.y};try{node.setPointerCapture(e.pointerId);}catch{}this.cursor=box;A.clink();G.hud.buzz(12);
     });
-    const move=e=>{
-      if(this.pointer!==e.pointerId)return;
-      stop(e);if(!valid()||bounds()!==this.grabSize){this.cancel();return;}
-      this.cursor={x:clamp(e.clientX+this.offset.x,25,G.w-25),y:clamp(e.clientY+this.offset.y,Math.min(G.h*.43,144),this.h.box.solid[3].t-32)};
-    };
-    on('pointermove',move);
-    on('pointercancel',e=>{if(this.pointer===e.pointerId)this.cancel();});
-    on('lostpointercapture',e=>{if(this.pointer===e.pointerId)this.cancel();});
-    on('pointerup',e=>{
-      if(this.pointer!==e.pointerId)return;
-      move(e);if(!this.cursor)return;
-      const {box,clinic,customs}=this.marks;this.pointer=null;
-      const reach=clamp(G.h*.18,44,88);
-      if(distance(box,clinic)<reach){
-        this.cursor=clinic;this.delivered=this.age;this.given=.001;
-        this.h.root.classList.add('post-signed');
-        A.seat();this.h.buzz([20,40,40]);return;
-      }
-      this.rebound={x:box.x,y:box.y,at:this.age};
-      if(distance(box,customs)<reach){
-        this.wrong=1;this.mistakes++;this.h.buzz([18,20,18]);A.slip();
-      } else this.last=this.age;
+    const move=e=>{if(this.pointer!==e.pointerId)return;stop(e);if(!valid()||bounds()!==this.grabSize){this.cancel();return;}this.cursor={x:clamp(e.clientX+this.offset.x,25,G.w-25),y:clamp(e.clientY+this.offset.y,Math.min(G.h*.30,120),this.h.box.solid[3].t-20)};};
+    hook(node,'pointermove',move);for(const type of ['pointercancel','lostpointercapture'])hook(node,type,e=>{if(this.pointer===e.pointerId)this.cancel();});
+    hook(node,'pointerup',e=>{
+      if(this.pointer!==e.pointerId)return;move(e);if(!this.cursor)return;const {box,bin,k}=this.marks;this.pointer=null;
+      if(distance(box,{x:bin.x,y:bin.y-30*k})<clamp(G.h*.24,58,110)){this.cursor=box;this.delivered=this.age;this.given=.001;this.h.root.classList.add('post-signed');A.slip();return;}
+      this.rebound={x:box.x,y:box.y,at:this.age};this.dragged++;A.slip();
     });
   }
   dispose(){
-    for(const [node,type,fn] of this.handlers)node.removeEventListener(type,fn,true);
-    this.handlers=[];this.h.root.classList.remove('post-flight','post-parcel','post-proof','post-signed');
-    this.h.e.pal.classList.remove('post-ready');this.h.once();
-    this.runway?.dispose();this.crate?.dispose();this.runway=this.crate=null;
+    for(const [node,type,fn] of this.handlers)node.removeEventListener(type,fn,true);this.handlers=[];this.skip?.remove();
+    this.h.root.classList.remove('post-flight','post-parcel','post-proof','post-signed','eng-final');this.runway?.dispose();this.crate?.dispose();this.runway=this.crate=null;
   }
 }

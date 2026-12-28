@@ -1,59 +1,70 @@
-// 星形发动机四场的新玩法，教给 play.js 的那只手。只在本地用，不发布
-//   import { drive } from './engine.js';   await drive(player); await player.game(540);
-// 按 js/episode.js 的场次自己分辨打法。只看画面上有的东西（哪个缸亮着、水漫到哪、烟往哪偏、键上写什么），动作全走 player 的点、拖、画圈，不碰游戏状态
-//   way   'rule' 照这一场的规则打（默认）    'blind' 不理新规则，只管修，头像红了才换边
-//         'order' 第一场：懂换边、懂护火种，就是不管先后    'rush' 第一场：先后都对，雨墙里照样换边
-//           'board' 第二场：信气象台的箭头    'dry' 第二场：无视风标，只看沙子
-//           第三场：'blind' 见坏就修，看见空缸就拆一个好的补上，不看气泡；'order' 知道要扶平，可是随手拆、随手装
-//         'idle' 两场都有：一下都不碰    'keys' 两场都有：台词点过去，键照规则按，坏处一处不修    'once' 两场都有：只修头一处，后面的不修，键照规则按
-//   每个动作还是乘 player.slow；think 每一步动手前多想几秒，手慢的人写 1
-const sd = k => k ? k < 5 ? 1 : 0 : -1;
-export async function drive(p, { way = 'rule', think = 0 } = {}) {
-  if(p.w.JH.G.ep?.id===4){
-    const {driveRescue}=await import('./delivery-flight.js');
-    return driveRescue(p,{way,think});
-  }
-  const G = () => p.w.JH.G, E = () => G().ep, id = () => E() ? E().id : 0, live = () => p.hud.on && p.hud.host.live() && !p.hud.calling, own = f => (...a) => f.apply(p, a);
-  const base = { story: own(p.story), spot: own(p.spot), near: own(p.near), fix: own(p.fix), work: own(p.work), flip: own(p.flip) }, seen = new Map(), still = {}; let leapt = 0, wantT = 0, was = null, lag = .5; p.drove = way;
-  const shy = () => p.hud.les || p.hud.stuck || p.hud.one; // 键收着、正在教，都不自己换
-  // 这一刻看得出该吹哪边：0 左 1 右 null 不用动
-  const want = () => {
-    const e = E(); if (!e || !live() || shy()) return null; const s = G().sim;
-    if (id() === 1) { // 雨墙里护着火种不换；火种迎着雨了，马上换回去。平时干的缸隔壁有火、就是有风，才换；没风这边还有挨着火的坏处，先修完
-      if (way === 'blind') return null; if (!(e.wall > 0)) leapt = 0; else if (way === 'rush') return leapt === e.seed + 1 ? null : s.side ^ 1; else return e.dying ? s.side ^ 1 : null; const near = k => [1, 8].some(d => e.lit[(k + d) % 9]), L = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter(k => e.waits(k) && k); if (!L.length || p.look.t && !p.look.t.done) return null;
-      return !(e.wall > 0) && [1, 2, 3, 4, 5, 6, 7, 8].some(k => sd(k) !== s.side && e.bad(k) && near(k)) ? null : s.side ^ 1; }
-    if (id() === 2) { if (way === 'blind') return null; let d = null; if (way === 'board') d = e.board; else if (way !== 'dry' && (e.leaks.length || e.fire) && Math.abs(e.w) > .35) d = e.w > 0 ? 1 : 0; else if (e.dust > .5) d = e.dusty > 0 ? 1 : 0; return d != null && d !== s.side ? d : null; } // 烟偏过去了；没有烟就看沙子
-    if (id() === 3) { const h = e.hot; return h && e.tilt && !p.look.t && h.t > 1 && way !== 'blind' && way !== 'order' && sd(h.k) !== (e.tilt > 0 ? 1 : 0) && leapt !== e.nb ? s.side ^ 1 : null; } // 歪着、又要炸另一边：换边，让气泡那边炸，炸完就平
-    return null;
+// 星形发动机四场，教给 play.js 的那只手。只在本地用，不发布
+//   import { drive } from './engine.js';   drive(player, { way, think }); await player.game(540);
+// 右手照旧由 play.js 修东西；左手是另一根手指，只管「爬升 / 滑翔」，右手正拖着也照按。两只手都发真的触摸事件，不改游戏状态
+//   way   'rule'  照定稿第一种打法        'alt'   照定稿第二种打法
+//         'push'  只顾推进：一直爬升      'safe'  只顾保守：一直滑翔      'flip' 乱切档：一秒四一换      三种都照样修东西
+//         'keys'  键照规则按，一处不修    'idle'  一下都不碰              'radio' 第二场：照渡鸦气象台的话按
+//   think 每一步动手前多想几秒，手慢的人写 1
+export function drive(p, { way = 'rule', think = 0 } = {}) {
+  const w = p.w, h = p.hud, G = () => w.JH.G, E = () => G().ep, own = f => f.bind(p), base = { story: own(p.story), spot: own(p.spot), fix: own(p.fix), work: own(p.work), step: own(p.step), tool: own(p.tool) };
+  p.drove = way; const DT = 1 / 60, seen = new Map(), L = { finger: null, wait: 0, n: 0, busy: 0, dropped: 0, log: [] }; p.left = L;
+  const id = () => E()?.id || 0, live = () => h.on && h.host.live() && !h.calling && !h.paused, idle = way === 'idle';
+
+  // ---- 左手想按哪一档：真是爬升，假是滑翔，null 不动。只看圈有多烫、虚线碰不碰山、图上画着的雨和岩石 ----
+  const aim = () => {
+    const e = E(), s = G().sim, x = s.x, up = s.up; if (way === 'push') return true; if (way === 'safe') return false; if (way === 'flip') return Math.floor(p.time / 1.4) % 2 === 0;
+    const own = PLAN[id()]?.(e, s, way); if (own !== undefined) return own; if (e.press === 'up') return true; if (e.press === 'down') return false;
+    if (up) return s.heat > .76 || s.since > 6 && s.glide(9999).hit == null ? false : null; return s.heat < .36 && s.spare() < 20 ? true : null;
   };
-  // 眼睛看见以后过一小会儿手才动
-  const step = p.step.bind(p); p.step = async (n = 1) => { for (let i = 0; i < n; i++) { await step(1); const d = want(); if (d == null || d !== was) { was = d; wantT = 0; lag = .35 + Math.random() * .4; } else wantT += 1 / 60; } };
-  const due = () => was != null && wantT > lag * p.slow;
-  p.near = () => due() || base.near(); // 手上的活先停，松开去换边
-  p.story = async () => { if (due()) { if (id() === 2 && p.look.t && p.thumb.on) p.thumb.up(); await base.flip(); if (id() === 1 && E().wall > 0) leapt = E().seed + 1; if (id() === 3) leapt = E().nb; was = null; wantT = 0; return true; } return base.story(); };
-  // 第三场：能动的缸不算坏处，画面上是绿方括号和蓝加号。照规则：气泡在哪边，没备件就拆哪边的，有备件就装另一边
-  const slot = () => {
-    const e = E(), F = G().faults.filter(f => f.slot && !f.done && !f.shut), one = L => L[Math.floor(Math.random() * L.length)], fit = F.filter(f => !e.on[f.k]), good = F.filter(f => e.on[f.k]), up = e.tilt > 0 ? 1 : 0; if (!F.length) return null; if (way === 'blind') { const h = fit.filter(f => f.k !== still.k); return e.spare ? one(h.length ? h : fit) : [0, 1, 2, 3, 4, 5, 6, 7, 8].some(k => !e.on[k]) ? one(good) : null; }
-    if (!e.tilt) return null; if (way === 'order') return e.spare && fit.length ? one(fit) : one(good); const low = fit.filter(f => sd(f.k) === (up ^ 1)); if (e.spare && low.length) return one(low); const L = good.filter(f => sd(f.k) === up), hot = L.find(f => e.real.some(b => b.k === f.k)), see = L.filter(f => e.pair.includes(f.k)); return hot || one(see.length ? see : L) || null;
+  const PLAN = {
+    1(e, s) { const n = e.lit.filter(Boolean).length + e.dry.filter(Boolean).length, R = s.route.rain; if (e.rain) return s.eta < 1.6 ? undefined : false; if (R && s.x < R[0] && s.x > R[0] - 60) return false; if (n < (way === 'alt' ? 4 : 2) && e.press !== 'up') return false; if (!s.up && e.ready && s.heat < .6 && n >= (way === 'alt' ? 4 : 2) && s.spare() < 24) return true; return undefined; },
+    // 按看得见的风往下一座桥推：滑到桥口会在多高，低了就爬，高了就收。留着烟看得远，封住了只看得见眼前。alt 从中间那座桥顶上翻过去
+    2(e, s) {
+      if (way === 'radio') return s.x > 2030; const see = e.leak ? 154 : 52, b = s.route.slabs.find(q => q.b > s.x), over = way === 'alt' && b && b.hi < 500 && !e.leak; if (!b) return s.glide(9999).hit === 'ground' && s.glide(9999).x < s.len;
+      let y = s.alt, low = 1e9, at = null; for (let x = s.x + 10; x <= b.b; x += 10) { const q = s.route.winds.find(q => x > q.a && x < q.b), w = q && s.x > q.a - see ? s.gust(x) : 0; y += (w - s.sinking) * 10 / s.speed; low = Math.min(low, y - s.ground(x)); if (at == null && x >= b.a) at = y; } at ??= y;
+      const want = over ? b.hi + 26 : way === 'alt' && s.x < 900 ? b.lo - 30 : (s.ground(b.a) + b.lo) / 2; if (s.up) return at > want + 8 || s.heat > .78 ? false : null; return (low < 20 || at < (over ? b.hi + 10 : way === 'alt' && s.x < 900 ? 170 : s.ground(b.a) + 26)) && (s.heat < .42 || low < 6 && s.heat < .7) ? true : e.press === 'up' && s.heat < .75 ? true : null;
+    },
   };
-  // 先修哪处
-  p.spot = () => {
-    // 坠机演出仍显示发动机，交互已经结束。不要把画面里的旧插槽当成下一步。
-    if (G().over || G().state !== 'play') return null;
-    if (id() === 3 && !p.look.t) { if (want() != null) return null; if (still.t && !still.t.done && !still.t.shut && E().on[still.t.k] === still.on && (way === 'blind' || E().tilt && E().tilt > 0 === still.up)) return still.t && { t: still.t }; const f = way === 'blind' && p.look.d.spots?.length && Math.random() < .5 ? null : slot(); if (f) { still.t = f; still.on = E().on[f.k]; still.up = E().tilt > 0; if (still.on) still.k = f.k; return { t: f }; } }
-    const S = (p.look.d.spots || []).filter(s => p.clear(s)); if (!S.length || id() !== 1) return base.spot();
-    if (way !== 'rule' && way !== 'rush') { const t = E().mine && S.find(s => s.t === E().mine); if (t) return t; const q = S[Math.floor(Math.random() * S.length)]; E().mine = q.t; return q; } // 乱序：随手挑一处，修到底
-    const e = E(), on = k => (k + 9) % 9, fire = k => [1, 8].some(d => e.lit[on(k + d)]), cost = f => (fire(f.k) ? 0 : [1, 8].some(d => !e.bad(on(f.k + d)) && fire(on(f.k + d))) ? 10 : 50) + (sd(f.k) === G().sim.side ? 3 : 0) + f.steps.length - f.st; const q = S.slice().sort((a, b) => cost(a.t) - cost(b.t))[0]; if (e.wall > 2 && cost(q.t) >= 10) return null; // 雨墙里别的修了也白修，等火种那圈快走完
-    if (cost(q.t) >= 10 && !(e.wall > 0) && e.t - (still.t || -9) > 4) still.t = e.t; if (cost(q.t) >= 10 && !(e.wall > 0) && e.t - still.t < 1.6) return null; return q; // 挨着响缸的先修；火正往那边传、键正要换，等一下看清楚
+  // 第三场：烧红了，rule 收油去拔，alt 头一只不救、趁它没炸多爬一截。歪着少爬，离雪坡还远就先收油
+  PLAN[3] = (e, s) => { const m = s.spare(), h = e.hot, skip = way === 'alt' && e.lost < 2; if (!e.live) return null; if (h) { if (m < 2.5) return s.heat < .75; return skip ? s.heat < .8 : false; } if (s.up && e.bal && e.skew > .5 && m > 3) return false; if (!s.up && e.bal && m > 4) return null; if (!s.up && s.heat < .38 && m < 22) return true; if (s.up && m >= 99) return false; return undefined; };
+  // 第四场：rule 爬高了再停，停到快贴山才走；alt 早停早走，修好一件就回去，多飞几轮。跑道上等光圈压住白线再收油
+  PLAN[4] = (e, s) => {
+    const f = e.end; if (f) { if (!f.live) return null; if (f.press === 'up') return true; if (f.s.up) return f.err > -6 - 14 * think && f.err < 40 ? false : null; return null; }
+    if (e.dead) { if (e.want || e.light) return null; return e.done > 3 || e.hang <= (way === 'alt' ? 6 : 3) || way === 'alt' && e.done > (e.was ??= e.done) ? true : null; } e.was = undefined;
+    if (e.done > 3) return undefined; if (s.up) return s.heat > .78 ? false : null; return s.heat < .45 && e.hang < 20 ? true : undefined;
   };
-  p.fix = async s => {
-    if (s.t.slot && !p.look.t) { const h = p.hud, f = s.t; if (await ponder(f)) return true; if (h.tool !== 1) { await p.sec(.5 * p.slow); await p.tool(1); } if (f.want && !h.got) { if (h.pt) await p.grab(); if (!h.got) return false; } await p.sec(.45 * p.slow); await p.until(() => h.host.ready(), 2); if (f.done || f.shut) return false; const q = G().scr(f.a()); await p.tap(q.x + (Math.random() - .5) * 18, q.y + (Math.random() - .5) * 18); await p.sec(.35); return !!p.look.t; }
-    if (await ponder(s.t)) return true; return base.fix(s); };
-  if (way === 'once') { const f0 = p.spot; let one = null; p.spot = () => { if (one && one.done) return null; const q = one ? { t: one } : f0(); if (q) one = q.t; return one && !p.look.t && !one.slot ? (p.look.d.spots || []).find(s => s.t === one) || null : q; }; }
-  // 不修东西的两种人：手指不碰坏处，也不点故障牌。一下都不碰的，连台词和教学也不点
-  if (way === 'idle' || way === 'keys') { const no = async () => false; p.spot = () => null; p.card = p.blank = p.tool = p.hunt = p.shoot = p.wipe = no; if (way === 'idle') p.story = no; }
-  // 每一步想一回：找坏处算头一步，咬住以后换步骤再想
-  const ponder = async t => { if (!think || !t || seen.get(t) === t.st) return false; seen.set(t, t.st); await p.until(due, think * (.7 + Math.random() * .6)); return due(); };
-  p.work = async t => { if (await ponder(t)) return; return base.work(t); };
+  p.plans = PLAN;
+  const press = () => {
+    const f = L.finger; if (f) { if ((f.left -= DT) > 0) return; f.to.dispatchEvent(new w.PointerEvent('pointerup', { ...f.e, buttons: 0 })); L.finger = null; return; }
+    if (idle || !live() || h.stuck || h.one || h.palBusy || h.pid != null) { L.wait = 0; return; } const les = h.les, want = les ? les.target : aim(); if (want == null || want === !!h.held) { L.wait = 0; return; }
+    if ((L.wait += DT) < (.42 + (les ? .4 : 0) + think * .6) * p.slow * (way === 'flip' ? .1 : 1)) return; L.wait = 0; const r = p.look.rect(h.e.pal.querySelector('.ring')), x = (r.l + r.r) / 2, y = (r.t + r.b) / 2, to = w.document.elementFromPoint(x, y); if (!h.e.pal.contains(to)) { p.look.worst('左下的键被遮住'); return; }
+    const dead = E().dead, e = { pointerId: 8, pointerType: 'touch', isPrimary: false, button: 0, buttons: 1, bubbles: true, cancelable: true, clientX: x, clientY: y }, was = h.held, bit = h.grip.t, st = bit?.st, q = bit?.p; to.dispatchEvent(new w.PointerEvent('pointerdown', e)); L.finger = { to, e, left: .07 }; L.n++;
+    L.log.push(`${G().time.toFixed(1)}s ${Math.round(G().sim.x)}米 离地${Math.round(G().sim.clear)} 点${want ? '爬升' : '滑翔'}${E().press ? '（催）' : ''}`);
+    if (p.thumb.on && bit && !dead) { L.busy++; if (h.grip.t !== bit || bit.st !== st || bit.p < q - .001) { L.dropped++; p.look.worst('换档时手上的活掉了'); } } if (h.held === was && !p.thumb.on && !bit) p.look.worst('点左下的键没反应');
+  };
+  p.dull = { now: 0, most: 0, at: 0 }; const bored = () => { const g = G(), q = p.dull, e = E(); if (!e || !live() || g.state !== 'play' || g.over || h.les || e.film || e.stop || g.cur || g.sim.haste > 1.5 || g.sim.still > 0 || g.open_().length || e.press || g.scan || e.asks || e.up) { q.now = 0; return; } if ((q.now += DT) > q.most) { q.most = q.now; q.at = Math.round(g.sim.x); } };
+  p.step = async (n = 1) => { for (let i = 0; i < n; i++) { await base.step(1); press(); bored(); const q = p.watcher?.(); if (q) await q; } };
+  p.near = () => false; p.rising = async () => false;
+
+  // ---- 右手 ----
+  const pause = async () => { await p.step(4); return true; };
+  p.story = async () => { if (idle) return pause(); if (h.les) return pause(); const e = E(); if (e?.film && !h.calling) return (await FILM[id()]?.(e.film)) ?? pause(); if (h.calling || h.one || p.look.d.hunt) return base.story(); return false; };
+  const FILM = {}; p.films = FILM;
+  const quiet = f => { const q = G().scr(f.a()); return { t: f, x: q.x, y: q.y, r: 20 }; }; // 不画圈、但点得中的那处
+  const PICK = { 2: S => { const e = E(); return way === 'alt' && e.leak && !e.leak.shut && !S.some(s => /Case|Flange/.test(s.t.constructor.name)) && G().sim.x > 300 ? quiet(e.leak) : undefined; } }; p.picks = PICK;
+  // 第三场的标记不是坏处的圈：红的先拔；歪了，有蓝加号就装，没有就拆绿框；平了、手里有两只，成对装回去。keep 修到一半不换主意
+  PICK[3] = () => { const e = E(); if (!e.live || e.up) return null; const F = k => { const f = G().faults.find(f => f.slot && !f.done && !f.shut && f.k === k); return f ? quiet(f) : null; }; if (e.hot) return way === 'alt' && e.lost < 2 ? null : F(e.hot.k); if (e.pair.length) return F(e.pair[Math.floor(p.time / 9) % e.pair.length]) || F(e.pair[0]); return undefined; }; // 哪一场要自己挑先修哪处，就写在这里
+  PICK[4] = () => { const e = E(), l = e.latch; if (!l || l.shut || l.done || e.end) return undefined; return e.hang >= (way === 'alt' ? 7 : 12) || e.wear > .45 || G().sim.x > 1400 && e.hang >= 5 || way === 'push' || way === 'safe' || way === 'flip' ? quiet(l) : null; };
+  // 夹住药箱，拖进竹篮
+  FILM[4] = async f => {
+    if (f.phase !== 'parcel' || f.age < .9 || f.delivered != null || f.rebound) return pause(); if (h.tool !== 1) await p.tool(1); if (think) await p.sec(think); const { box, bin, k } = f.marks, T = p.thumb, to = { x: bin.x + 6, y: bin.y - 24 * k }; T.down(box.x + 5, box.y + 4); await p.step(6);
+    for (let i = 1; i <= 34; i++) { const u = i / 34; T.move(box.x + 5 + (to.x - box.x) * u, box.y + 4 + (to.y - box.y) * u - Math.sin(Math.PI * u) * 22); await p.step(); } T.up(); await p.sec(.3); return true;
+  };
+  p.spot = () => { if (idle || way === 'keys' || G().over || G().state !== 'play') return null; const S = (p.look.d.spots || []).filter(s => p.clear(s)); return PICK[id()]?.(S) ?? S.find(s => s.top) ?? S[0] ?? null; };
+  const no = async () => false; if (idle || way === 'keys') p.card = p.blank = p.hunt = p.shoot = no;
+  // 不画圈的那处（留着的烟、旧零件），play.js 不认得，自己点
+  p.fix = async s => { const t = s.t, h = p.hud; if (!p.look.t && t.quiet) { const k = p.need(t); if (h.tool !== k) { await p.sec(.4 * p.slow); await p.tool(k); } if (t.want && !h.got) { if (h.pt) await p.grab(); if (!h.got) return false; } await p.until(() => h.host.ready(), 2); if (t.done || t.shut) return false; const q = G().scr(t.a()); await p.tap(q.x + 4, q.y - 4); await p.sec(.35); if (!p.look.t) return false; } return base.fix(s); };
+  p.work = async t => { if (think && seen.get(t) !== t.st) { seen.set(t, t.st); await p.sec(think * (.7 + Math.random() * .6)); if (p.look.t !== t || t.done) return; } return base.work(t); };
+  p.tool = async k => { if (think) await p.sec(think * .6); return base.tool(k); };
   return p;
 }

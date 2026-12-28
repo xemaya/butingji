@@ -374,7 +374,7 @@ function weather(scene,u){
 
 export function makeAirfield(scene,u){
  loadAirfield();
- u.px={value:1};
+ u.px??={value:1};
  const lit=lightGlows(scene,u);
  vista(scene,u);
  const homes=town(scene,u,lit.emit),stakes=lamps(scene,u,lit.emit);

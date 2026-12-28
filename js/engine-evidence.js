@@ -1,7 +1,8 @@
-// 阿岚在座舱里留下的两条线索。滤杯里分层的燃油，和气象台第一次报错风向的原始录音。
+// 阿岚在座舱里留下的两条线索。滤杯里分层的燃油，和气象台报反风况的原始录音。
 import {THREE as T, clamp, sm, cyl, mesh, grp, TAU} from './kit.js';
 import {Kit,block,disc,palette,paint,ink,decal,aureole,sides,IRON,NICKEL,INK} from './engine-panel.js';
 import {makeLens} from './engine-grade.js';
+import {seal} from './engine-seal.js';
 
 const brass=0xb68446, steel=0x6c807f, black=0x141d21;
 const rib=(r,w)=>new T.TorusGeometry(r,w,7,56);
@@ -78,7 +79,11 @@ function sample(m){
   a.put(black,block(131,94,10,4),87,-7,51);
   for(let j=0;j<7;j++)a.put(0x54605c,block(108,5,6,1.5),88,24-j*10,58,'metal');
   for(const d of sides)a.bolt(151,67*d+3,53,1.35);
+  // 油箱口的封条被割开了：一截还压在盖子上，另一截耷拉下来，切口是齐的
+  a.put(0xb23a22,block(19,25,2),-55,85,101,'paint',0,.12,.03);a.put(0xf0dcb4,block(19.4,2.2,2.4),-55,72.6,101,'paint',0,.12,.2);
+  a.put(0xb23a22,block(19,46,2),-49,41,113,'paint',.05,.12,-.16);a.put(0xf0dcb4,block(19.4,2.2,2.4),-45.4,63.6,112,'paint',.05,.12,-.34);
   const obj=a.done();
+  decal(obj,paint(200,200,g=>{g.fillStyle='#7d1f1a';g.beginPath();g.arc(100,100,97,0,TAU);g.fill();seal(g,100,100,80,'#ffd9ae');}),-49.5,38,115,25,25);
   decal(obj,plaque('燃油取样'),86,55,57,105,21);
   const label=decal(obj,plaque('检测到水','#68281b','#ffdab6'),87,-4,65,118,23);
   const warn=aureole(obj,84,-3,69,226,62,0xff622c);
@@ -176,24 +181,26 @@ function recorder(m,log){
   }
   a.put(0xfee4b2,block(125,4,5,1),99,62,54,'bulb');
   const obj=grp(a.done(),...reels);
-  decal(obj,plaque('塔台录音'),-113,-71,55,94,18.7);
-  decal(obj,plaque('横风记录'),99,58,60,110,21.5);
-  // 只回放真实走过的前两阵风。换帧时不生成新随机数。
+  decal(obj,plaque('气象台录音'),-113,-71,55,94,18.7);
+  decal(obj,plaque('风况记录'),99,58,60,110,21.5);
+  // 只回放这一场里真报过的两句，和当时真的风
   const frames=log.slice(0,2).map(({report,smoke},idx)=>{
     const words=[];
-    for(const [j,v] of [report,smoke].entries()){
+    for(const j of [0,1]){
       const col=j?'#afffe0':'#ffb58e';
       const map=paint(710,165,g=>{
         g.fillStyle='#081a1e';g.fillRect(0,0,710,165);
         g.lineWidth=3;g.strokeStyle='#325052';g.strokeRect(7,7,696,151);
-        ink(g,j?'黑烟':'塔台',122,88,73,col);
-        ink(g,v?'向右':'向左',357,88,79,col);
-        g.save();g.translate(563,82);g.scale(v?1:-1,1);g.strokeStyle=col;g.lineWidth=13;
-        g.beginPath();g.moveTo(-72,0);g.lineTo(72,0);g.moveTo(26,-44);g.lineTo(72,0);g.lineTo(26,44);g.stroke();g.restore();
+        ink(g,j?'实况':'播报',112,88,66,col);
+        ink(g,j?(smoke?'往上抬':'往下压'):report,j?380:432,88,76,col);
+        if(j){
+          g.save();g.translate(592,82);g.scale(1,smoke?-1:1);g.strokeStyle=col;g.lineWidth=13;
+          g.beginPath();g.moveTo(0,-52);g.lineTo(0,52);g.moveTo(-36,14);g.lineTo(0,52);g.lineTo(36,14);g.stroke();g.restore();
+        }
       });
       words.push(decal(obj,map,99,22-j*58,63,151,35));
     }
-    words.push(decal(obj,plaque(idx?'第二阵':'第一阵','#171714','#ffc173'),96,-76,55,84,16));
+    words.push(decal(obj,plaque(idx?'最后一座桥':'进谷','#171714','#ffc173'),96,-76,55,84,16));
     return words;
   });
   const flare=aureole(obj,99,58,63,204,41,0xffc467);

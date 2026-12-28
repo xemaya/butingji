@@ -13,8 +13,8 @@ const NAME = { tube: '冷却管', patch: '钢板' }, FACE = 'assets/crew/tang-',
 export const home = link('rocket', { start(hard, best) { const h = hard ? 'h' : 'n', o = UI.best[h]; if (best > (o ? o.score : 0)) UI.best[h] = { score: best }; UI.go(hard); }, show: () => G.show.start(), stop: () => G.show.stop(), mute: v => G.hud.setMute(v) }); // 主界面发来的消息
 
 export const UI = {
-  best: scores('rocket.best'), told: store.get('rocket.told', {}), pt: null, // told：来电 open、点火关火 key、递零件 part……教过的就不再教
-  tell(k) { this.told[k] = 1; if (!window.JH_BOT) store.set('rocket.told', this.told); },
+  best: scores('rocket.best'), told: store.get('rocket.told.tornado', {}), pt: null, // told：来电 open、点火关火 key、递零件 part……教过的就不再教
+  tell(k) { this.told[k] = 1; if (!window.JH_BOT) store.set('rocket.told.tornado', this.told); },
   init(ic, parts) {
     this.parts = parts; this.app = el('app'); if (home.inside) G.host.next = () => { G.menu(true); this.st('menu'); this.hush(); home.send('next', { hard: G.hard0 }); };
     const hud = this.hud = G.hud = new Hud({ app: this.app, cv: el('gl'), grip, tools: TOOLS.map((t, i) => ({ name: t.name, icon: ic[i] })), unit: '', mini: [MW, MH], host: G.host, parts: GR, partner: { name: '唐工', flip: ['关火', '点火'], face: { calm: FACE + 'calm.webp', alert: FACE + 'alert.webp', panic: FACE + 'panic.webp', joy: FACE + 'joy.webp' } } }); feel(G, A, { table: TOOLS, way: spin, hot: heat }); // 每件工具按下、干活、做完、失手的声音和震动，用公用的

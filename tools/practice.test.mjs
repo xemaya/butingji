@@ -39,8 +39,8 @@ test('新机独立记分，旧关不代替新关通关，八环故事不跳章',
   assert.equal(objective('rocket',{progress:.762}).at,76);
 });
 test('控制提示与高温、换边和放空互斥，暂停能指出下一件工具',()=>{
-  assert.equal(crewAdvice('engine',{line:.8,v:.85},true),'左侧过热');
-  assert.equal(crewAdvice('engine',{line:.8,v:.85},false),'右侧过热');
+  assert.equal(crewAdvice('engine',{line:.8,v:.85},true),'滑翔降温');
+  assert.equal(crewAdvice('engine',{line:.8,v:.85},false),'');
   assert.equal(crewAdvice('loco',{want:true,busy:'放空中'},true),'');
   assert.equal(crewAdvice('rocket',{stuck:true,v:.94},false),'');
   assert.equal(crewAdvice('v8',{v:.48},true),'已降温');

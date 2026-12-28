@@ -70,34 +70,13 @@
 .post-flight :is(.h-num,.h-mini,.h-gas,.h-cards,.h-tip,.h-say,.h-mate,.h-part),
 .post-flight:not(.post-parcel) .h-rail,
 .post-flight.post-parcel .h-pal,.post-flight.post-proof .h-pal{visibility:hidden!important;pointer-events:none!important}
-.post-flight .h-pal.post-ready b{color:#082e23;background:#9affe0;box-shadow:0 0 18px #64ffc3}
 
 .hud.post-flight::before{background:none}
 .post-flight .h-pal.idle:not(.once){visibility:hidden!important;pointer-events:none!important}
 
-/* 着陆只剩一条指令，给玩家看跑道灯和下滑线。保留原按钮的拇指热区。 */
-.hud.post-flight .h-pal.once .ring{
-  border:2px solid #a7afa9;box-shadow:0 2px 3px #03070be6,inset 0 0 0 3px #151e20,inset 0 0 0 4px #747b70;
-  background:radial-gradient(ellipse at center 78%,#344142 0 28%,#12232c 58%,#132324 70%);
-}
-.hud.post-flight .h-pal.once .ring img,.hud.post-flight .h-pal.once .ring i{display:none}
-.hud.post-flight .h-pal.once::before{display:none}
-.hud.post-flight .h-pal.once .ring::before{
-  content:"";position:absolute;inset:20% 18% 31%;background:#e7d4aa;
-  clip-path:polygon(0 54%,44% 45%,46% 7%,50% 0,54% 7%,56% 45%,100% 54%,100% 63%,56% 61%,55% 78%,64% 85%,64% 91%,51% 89%,50% 100%,49% 89%,36% 91%,36% 85%,45% 78%,44% 61%,0 63%);
-}
-.hud.post-flight .h-pal.once .ring::after{
-  content:"";position:absolute;inset:38% 20% 25%;background:#ffc771;
-  clip-path:polygon(29% 0,37% 0,14% 100%,0 100%,29% 0,71% 0,100% 100%,86% 100%,63% 0);
-}
-.hud.post-flight .h-pal.once.post-ready .ring{border-color:#96ffe4;box-shadow:0 0 14px #60ebc88f,inset 0 0 12px #5be6be}
-.hud.post-flight .h-pal.once.post-ready .ring::before,.hud.post-flight .h-pal.once.post-ready .ring::after{background:#99ffdf}
 /* 交接只用抓钳，不让无关工具挡住货口。 */
 .hud.post-parcel .h-rail .h-tool:not([data-k="1"]){display:none}
 .hud.post-parcel .h-rail{--w:88px}
 .hud.post-parcel.post-signed .h-rail{visibility:hidden;pointer-events:none}
 .hud.post-parcel .h-tool.want .bay,.hud.post-parcel .h-tool.ask .bay{background:#87512e;box-shadow:inset 0 0 0 2px #ffda89, 0 0 13px #ffa52d55}
 .hud.post-parcel .h-tool:is(.want,.ask) .tag{background:#ffda89}
-
-
-.hud.post-flight .h-pal.once:not(.post-ready) b{background:#243636;color:#f3d7a7;box-shadow:0 0 0 1px #cda96a,0 3px 7px #080c13}

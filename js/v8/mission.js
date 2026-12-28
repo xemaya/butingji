@@ -45,7 +45,7 @@ export function grid() {
     near.raceEntry={at:0,fault:'Lead',reason:'三缸的线让人剪了'};G.raceLog.push(near.raceEntry);
   }
   const key = 'race4Grid' + G.raceId;
-  if (!G.hard && !G.ui.told[key]) {
+  if (!G.ui.told[key]) {
     G.hud.call(OPEN[G.raceId-1].map(l=>typeof l.img==='function'?{...l,img:l.img()}:l).map((l,i)=>i===1&&near?{...l,on:()=>G.aim(near)}:l), () => {
       G.sim.tease=false;
       if (G.state !== 'play') return;

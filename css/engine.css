@@ -9,3 +9,5 @@ body{font:500 16px/1.5 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif
   .hud .h-tip{top:calc(52px + var(--st));height:30px}
   .hud .h-tip img{width:24px;height:24px}
 }
+/* 第四场进场：左上的离白线多远、右上的侧面图留着，和天上飞的时候一样看。 */
+.hud.post-flight.eng-final :is(.h-num,.h-mini){visibility:visible!important}

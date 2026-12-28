@@ -1,6 +1,6 @@
 // 目标取自机器实际阶段或航程。进度独立于主仪表，修得慢也不会提前填满。
 export const GUIDE = {
-  engine: { meter:'高度', goal:'修好发动机，别让飞机撞上山脊。', controls:'优先保护亮着的气缸。换边会损失高度。', steps:['恢复点火','灭火补窗','清掉积油','查找弯杆','穿过雷暴','修复曲轴','飞越山脊'] },
+  engine: { meter:'距离', goal:'把药送过山谷。', controls:'爬升会升温，滑翔会掉高度。右上虚线是现在收油能滑到的地方。', route:'飞向山谷' },
   sub: { meter:'距离', goal:'把两个人和证据带回水面。', controls:'推进能追上目标，悬停更稳。看绿线够不够到下一处。', route:'沿海沟前进' },
   v8: { meter:'领先', goal:'四场各自计时。就算被超，也能追回来。', controls:'过弯减速降温，出弯加速。白点是小野，红点是对手。', steps:['控制水温','拧紧卡箍','稳住引擎','清掉泥沙','恢复水泵','寻找暗漏','接回四缸','最后一圈'] },
   tbm: {meter:'还差',goal:'赶在积水前面，把救援线打通。',controls:'推进能甩开积水，停推时方便动手修。水还在涨。',route:'打通隧道'},
@@ -35,7 +35,7 @@ export function crewAdvice(id, act, held) {
   if (!act || act.stuck || act.busy || act.steer) return '';
   if (act.advice != null) return act.advice;
   const high=act.line!=null && act.v>=act.line;
-  if (id==='engine') return high ? held?'左侧过热':'右侧过热' : '';
+  if (id==='engine') return high && held ? '滑翔降温' : '';
   if (id==='sub') return '';
   if (id==='v8' && act.exit && act.v<=.66) return held?'出弯加速':'';
   if (id==='v8' && act.oilTurn) return held?'':'左弯减速';

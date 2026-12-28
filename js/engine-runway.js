@@ -60,7 +60,7 @@ ${noise}
 float period(float v,float d){return abs(fract(v/d+.5)-.5)*d;}
 float block(vec2 p,vec2 r,float aa){return 1.-smoothstep(.0,aa,max(abs(p.x)-r.x,abs(p.y)-r.y));}
 void main(){
-  vec2 p=here+vec2(0.,along);float dx=abs(p.x),dist=length(here),z=here.y+mark;
+  vec2 p=here+vec2(0.,along);float dx=abs(p.x),dist=length(here-cameraPosition.xz),z=here.y+mark;
   float aa=.008+min(.231,max(fwidth(p.x),fwidth(p.y)));
   float grain=n(p*.49),wet=n(p*vec2(3.8,.16)),ice=oct(p*.19+1.23);
   vec2 dUV=gl_FragCoord.xy/dim;
@@ -115,7 +115,7 @@ void main(){
   c*=1.-.859*wheel*fade;
   vec2 spot=vec2(r.x*.164,(r.y+7.91+alt*1.7)*.109);
   c+=vec3(.216,.151,.074)*exp(-dot(spot,spot)*1.82)*fade*(.887+wet*.24);
-  c=mix(c,vec3(.225,.305,.404)*(1.-.28*night),smoothstep(19.,138.,dist));gl_FragColor=vec4(c,1.);
+  c=mix(c,vec3(.225,.305,.404)*(1.-.28*night),smoothstep(30.,152.,dist));gl_FragColor=vec4(c,1.);
 }`;
 function ground(scene,u){
   const floor=part(scene,new T.PlaneGeometry(680,680).rotateX(-Q),new T.ShaderMaterial({
@@ -137,8 +137,15 @@ function ground(scene,u){
     for(let j=0;j<3;j++)g.add(amber,B(d*(3.62+j*.734),.018,.0,.447,.024,.198));
   }
   p.done();g.done();
+  // 跑道灯自己的光晕，掐了就一起没
+  const at0=[];for(const d of mirror)for(let i=-14;i<=12;i++)at0.push(d*6.67,.2,i*8-4);const gg=new T.BufferGeometry();gg.setAttribute('position',new T.Float32BufferAttribute(at0,3));
+  const halo=new T.Points(gg,new T.ShaderMaterial({uniforms:{power:u.power,height:u.px??={value:1}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:'uniform float height;varying float a;void main(){vec4 v=modelViewMatrix*vec4(position,1.);a=1.-smoothstep(80.,190.,-v.z);gl_Position=projectionMatrix*v;gl_PointSize=clamp(2.6*height*projectionMatrix[1][1]/max(-v.z,2.),7.,150.);}',
+    fragmentShader:'uniform float power;varying float a;void main(){float l=length(gl_PointCoord-.5);gl_FragColor=vec4(vec3(.62,.88,1.)*(exp(-l*9.)*.9*(1.-smoothstep(.34,.5,l))+exp(-l*l*420.)*1.4),a*power);}'}));
+  halo.frustumCulled=false;halo.renderOrder=6;poles.add(halo);
   return {floor,step(pose){
-    poles.position.z=-pose.abs+Math.round(pose.abs/8)*8;
+    halo.visible=u.power.value>.01;
+    poles.position.z=-pose.abs+(pose.visible||pose.phase!=='lights'?Math.round(pose.abs/8)*8:-16); // 开头的远景离飞机很远，灯架跟着镜头走
     gate.position.z=-pose.z;gate.visible=pose.z>=-18&&pose.cover>.02;
     const k=u.power.value;
     cold.color.setRGB(.011+.53*k,.019+.82*k,.028+.97*k);
@@ -406,28 +413,37 @@ function flight(u,t){
   };
 }
 const initial=flight(0,0);
+// 最后一次进场由玩家飞：还没到白线几米、轮子离地几米都从那一场的数里来，这里只管姿势和镜头。白线在 0，START 是每次对准以后离白线多远
+export const LAND={start:130,alt:9,speed:SPEED};
+const far=LAND.start-(initial.z+AXLE);
+function pose(q,t){
+  const p=flight(clamp(.78-q.left/(5*SPEED)),t),air=clamp(q.alt/4);
+  p.z=q.left-AXLE;p.alt=Math.max(.05,q.alt);p.pitch=clamp(-.02+q.vs*.035,-.13,.16)+.075*(1-air)+.009*air*Math.sin(t*3.4);
+  p.roll*=air;p.yaw*=air;p.x*=air;p.glow=q.on;p.raise=q.on;p.flash=0;p.distance=16.4;p.cameraHeight=3.38+.10*q.alt;return p;
+}
+const ready=t=>pose({left:LAND.start,alt:LAND.alt,vs:0,on:0},t);
 function route(){
   let last=null,from=null,origin=0,next=0;
-  return (phase,u,t)=>{
+  return (phase,u,t,q)=>{
     if(!last||phase!==last.phase||u<last.u-.01||t<last.t){
       const prev=last?.p;
       if(phase==='lights'||t<(last?.t??0)){origin=next=0;from=null;}
-      if(phase==='approach'){origin=last?.phase==='miss'?next:0;from=null;}
+      if(phase==='final'){origin=last?.phase==='miss'?next:0;from=null;}
       else if(phase==='miss'||phase==='taxi'){
-        from=last?.phase==='approach'?prev:flight(phase==='miss'?1:.78,t);
-        if(phase==='miss')next=origin-8*Math.round((initial.z-from.z+SPEED*2.2)/8);
+        from=last?.phase==='final'?prev:flight(phase==='miss'?1:.78,t);
+        if(phase==='miss')next=origin-8*Math.round((initial.z+far-from.z+SPEED*2.2)/8);
       }
     }
     let p;
     if(phase==='lights'){
-      p=flight(0,t);p.z+=(1-u)*4*SPEED;p.alt+=(1-u)*4.87;
+      p=ready(t);p.z+=(1-u)*4*SPEED;p.alt+=(1-u)*4.87;
     }else if(phase==='miss'){
       // 复飞时抬头越过旧灯列，下一次对正前方的另一组灯。
-      const k=sm(0,1,u),a=flight(0,t),arc=Math.sin(u*Math.PI);
+      const k=sm(0,1,u),a=ready(t),arc=Math.sin(u*Math.PI);
       p={...from};
       for(const key of ['x','alt','roll','pitch','yaw','distance','azimuth','cameraHeight','focus','lead'])
         p[key]=lerp(from[key],a[key],k);
-      p.z=lerp(from.z,initial.z+next-origin,u);
+      p.z=lerp(from.z,initial.z+far+next-origin,u);
       p.pitch+=.276*arc;p.roll+=.213*arc;p.x+=1.077*arc;
       p.alt=Math.max(.072,p.alt-.113*Math.sin(TAU*u)+.744*arc*k);
       p.raise=from.raise*(1-sm(0,.21,u));p.glow=from.glow*(1-sm(0,.16,u));p.flash=0;p.prop=t*SPIN;
@@ -449,7 +465,8 @@ function route(){
       p.cameraHeight=lerp(from.cameraHeight,2.42,curve);
       p.lead=lerp(from.lead,-1.01,curve);p.focus=lerp(from.focus,1.584,curve);
       p.raise=from.raise*(1-sm(.17,.92,sec));p.glow=from.glow*(1-sm(.13,.75,sec));p.flash=from.flash*(1-sm(0,.167,sec))+sm(0,.18,sec)*Math.exp(-Math.pow(a/.099,2));
-    }else p=flight(u,t);
+    }else if(phase==='still')p={...ready(t),z:-8,alt:0,roll:0,pitch:0,yaw:0,x:0,visible:false};
+    else p=pose(q,t);
     p.cover=phase==='miss'?1.-sm(.39,.53,u)+sm(.55,.816,u):1;
     p.origin=origin;p.abs=p.z+origin;
     if(phase==='miss'&&u>.54){p.origin=next;p.z=p.abs-next;}
@@ -463,6 +480,7 @@ function cameraShot(cam,p,w,h){
   const pos=V(p.x+radius*Math.sin(az),p.alt+p.cameraHeight-1.12,radius*Math.cos(az));
   const target=V(p.x,p.alt+p.focus+.14,p.lead);
   let fov=37;
+  if(p.phase==='still'){pos.set(-3.1,2.3,9);target.set(1.2,2.5,-22);fov=33;} // 停稳以后，站在道边往村里看，给交药那一幕当远景
   if(p.phase==='lights'){
     const a=p.u;
     if(a<.55){
@@ -482,6 +500,20 @@ function cameraShot(cam,p,w,h){
   cam.aspect=w/h;cam.fov=fov;cam.updateProjectionMatrix();cam.updateMatrixWorld();
 }
 
+// 道面上的一圈光：此刻收油，轮子会落在这里。压上白线就变成四个角都亮的方框，不只靠颜色认
+function touchSpot(scene){
+  const glow=c=>new T.MeshBasicMaterial({color:c,transparent:true,depthWrite:false,fog:false,side:T.DoubleSide}),root=grp(),ringM=glow(0xffb45a),boxM=glow(0x7dffc4);
+  const ring=part(root,new T.RingGeometry(1.9,2.5,40).rotateX(-Q),ringM),box=grp();root.add(box);
+  for(const a of mirror)for(const b of mirror){part(box,new T.PlaneGeometry(1.7,.6).rotateX(-Q),boxM).position.set(a*2.6,0,b*3.1);part(box,new T.PlaneGeometry(.6,2).rotateX(-Q),boxM).position.set(a*3.15,0,b*2.4);}
+  part(box,new T.CircleGeometry(.8,24).rotateX(-Q),boxM);root.renderOrder=9;scene.add(root);
+  return (p,q,t)=>{
+    root.visible=!!q&&q.spot!=null&&p.cover>.5;if(!root.visible)return;
+    // 越远越扁，拉长一点才看得清
+    const d=q.spot,k=1+.012*Math.max(0,d);root.position.set(0,.06,AXLE-d);root.scale.set(k,1,k*1.9);
+    ring.visible=q.on<.5;box.visible=!ring.visible;ringM.opacity=.85;boxM.opacity=.82+.16*Math.sin(t*7);
+  };
+}
+
 export function makeRunway(){
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(37,2,.126,1100);
   const u={
@@ -490,7 +522,7 @@ export function makeRunway(){
   };
   scene.fog=new T.Fog(0x546b81,34,190);
   const road=ground(scene,u),airfield=makeAirfield(scene,u);
-  const aero=airframe(scene),dust=spray(scene);
+  const aero=airframe(scene),dust=spray(scene),spot=touchSpot(scene);
   const motion=route(),fill=new T.HemisphereLight(0x9ebeff,0x946968,1.55);
   const key=new T.DirectionalLight(0xffd1a0,2.74),edge=new T.DirectionalLight(0x85c5ff,1.41);
   key.position.set(-6.2,5.6,-4.7);edge.position.set(4.296,4.669,3.325);scene.add(fill,key,edge);
@@ -499,11 +531,12 @@ export function makeRunway(){
   function render(r,state){
     if(disposed||!state||!state.w||!state.h)return;
     const {phase,t,w,h}=state,delta=clamp(state.u);
-    const p=motion(phase,delta,t);
+    const p=motion(phase,delta,t,state.pose);
+    spot(p,phase==='final'?state.pose:null,t);
     cameraShot(cam,p,w,h);
     const litTime=phase==='lights'?4*delta:4;
-    const power=phase==='lights'?1.-sm(.348,.42,litTime)+.416*sm(.434,.472,litTime)*(1-sm(.48,.553,litTime)):0;
-    const night=(1.-power)*(1.-.725*sm(.93,3.8,litTime));
+    const power=phase==='lights'?1.-sm(.90,.97,litTime)+.416*sm(1.0,1.04,litTime)*(1-sm(1.06,1.13,litTime)):0;
+    const night=(1.-power)*(1.-.725*sm(1.4,3.8,litTime));
     u.time.value=t;u.night.value=night;u.power.value=power;
     u.along.value=p.abs;u.mark.value=p.z;u.lights.value=(phase==='lights'?litTime:Math.max(4,t))-1.901;
     u.cover.value=p.cover;u.signal.value=p.glow;u.flash.value=p.flash;u.x.value=p.x;u.alt.value=p.alt;

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {plugRings, Sim, side, blank} from '../js/engine-sim.js';
+import { Flight, RED } from '../js/engine-flight.js';
+import {plugRings, side, blank} from '../js/engine-sim.js';
 
 test('山谷邮路 · 雪岭九缸的所有组合都有可见标记，圈不相邻且不会被旧教学隐藏',()=>{
   assert.deepEqual(plugRings(0), []);
@@ -20,24 +21,44 @@ test('山谷邮路 · 雪岭九缸的所有组合都有可见标记，圈不相�
   assert.deepEqual(plugRings(0b000011110).map(side),[1,1]);
 });
 
-test('星形发动机 · 吹风代价只在真正换边时扣一次，两侧方向固定',()=>{
-  for(const h of [false,true]){
-    const s = new Sim(h,{start:515,flip:[15,17]});
-    assert.equal(side(0),-1);
-    s.set(false);assert.equal(s.alt,515);
+test('爬升要等推力接上，连点不会积攒推力，滑翔会降温',()=>{
+  for(const hard of [false,true]){
+    const s=new Flight(hard);
     s.set(true);s.set(true);
-    assert.equal(s.alt,515-(h?17:15));assert.equal(s.flips,1);
-    assert.equal(s.lee,0);assert.equal(s.side,1);
+    assert.equal(s.flips,1);
+    for(let j=0;j<60;j++)s.step(1/60);
+    assert.equal(s.thrust,0);
+    for(let j=0;j<150;j++)s.step(1/60);
+    assert.ok(s.thrust>.99 && s.vs>0);
+    const heat=s.heat;
+    s.set(false);
+    for(let j=0;j<120;j++)s.step(1/60);
+    assert.ok(s.heat<heat && s.vs<0);
+    for(let i=0;i<10;i++){s.set(true);s.step(.1);s.set(false);s.step(.1);}
+    assert.equal(s.thrust,0);
+    s.heat=RED;
+    const nominal=s.climbing;
+    s.heat=RED+.12;
+    assert.ok(s.climbing<nominal);
   }
 });
 
-test('停机抽齿轮每秒按实算高度，处于低空也不会变成安全区',()=>{
+test('停机时应急针不能停住下坠，两个难度都会触地',()=>{
   for(const hard of [false,true]){
-    const s=new Sim(hard,{start:120,top:560,brink:0,dead:[26,29]});
-    const e={...blank(),dead:true};
-    for(let i=0;i<180;i++)s.step(1/60,e);
-    assert.ok(Math.abs(s.alt-(hard?33:42))<.001);
-    for(let i=0;i<180;i++)s.step(1/60,e);
-    assert.equal(s.alt,0);
+    const s=new Flight(hard,{start:120,top:560,route:{pts:[[0,113],[500,113]]}});
+    const e={...blank(),power:0,dead:true,sag:1.6};
+    s.still=5;
+    for(let i=0;i<240 && !s.hit;i++)s.step(1/60,e);
+    assert.ok(s.clear<=0 && s.still>0);
+    assert.equal(s.hit.kind,'ground');
   }
+});
+
+test('滑翔虚线只画可见机况，预警会另算山谷里的风，真碰桥才算撞',()=>{
+  const s=new Flight(false,{start:140,route:{pts:[[0,10],[800,10]],winds:[{a:0,b:220,w:18}],slabs:[{a:100,b:220,lo:154,hi:340}]}});
+  assert.equal(s.glide().hit,null);
+  assert.equal(s.fall().hit,'rock');
+  assert.equal(s.hit,null);
+  for(let i=0;i<470&&!s.hit;i++)s.step(1/60);
+  assert.ok(s.hit && s.x>=100 && s.x<=220);
 });
