@@ -6,18 +6,10 @@
 // 只用手指点和划，不改游戏里的数。要不要切档是读游戏里的空隙和线圈来定的，所以只能证明打得通，不能证明看得懂
 // realTouch(p, send)：手指换成浏览器收到的真触摸。send(类型, [[x, y]]) 返回一个等它送到的 Promise，由 cdp 那边接
 // 每一步都先等上一下送到再走，不然手会以为没按上、再按一次，把档又切回去
-export function realTouch(p, send) {
-  const T = p.thumb, h = p.hud, step = p.step.bind(p); let q = Promise.resolve(); const go = (type, pts) => { q = q.then(() => send(type, pts)); };
-  T.down = (x, y) => { Object.assign(T, { x, y, on: true, since: 0 }); go('touchStart', [[x, y]]); };
-  T.move = (x, y) => { T.x = x; T.y = y; go('touchMove', [[x, y]]); };
-  T.up = () => { if (!T.on) return; T.on = false; go('touchEnd', []); };
-  p.step = async (n = 1) => { for (let i = 0; i < n; i++) { await q; await step(1); } };
-  p.tap = async (x, y) => { p.taps++; const was = h.held; T.down(x, y); await p.step(4); const mid = h.held; T.up(); await p.step(2); return mid !== was || h.held !== mid; };
-  return p;
-}
+export { realTouch } from './thumb.js';
 export function drive(p, { way = 'rule', lag = 0, route = 'a' } = {}) {
   const h = p.hud, L = p.look, G = p.w.JH.G, S = t => p.sec(t * p.slow), M = { t: 0, next: 1 }; p.way = way; p.route = route;
-  const free = () => h.on && !h.calling && !h.les && !h.one && !h.stuck && !h.paused && h.host.live(), base = { story: p.story.bind(p), fix: p.fix.bind(p), near: p.near.bind(p), spot: p.spot.bind(p) };
+  const free = () => h.on && !h.root.classList.contains('grid-opening') && !h.calling && !h.les && !h.one && !h.stuck && !h.paused && h.host.live(), base = { story: p.story.bind(p), fix: p.fix.bind(p), near: p.near.bind(p), spot: p.spot.bind(p) };
   const s = () => G.sim, E = () => G.E, bad = () => G.open_().filter(f => f.bump), cut = p.cut = [];
   // 现在该在哪一档：真是稳环，假是送电，null 是维持
   const ring = () => {
