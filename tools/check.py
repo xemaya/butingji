@@ -4,7 +4,7 @@
 ✗ 是必须改的，! 是提醒。有 ✗ 时退出码为 1。这里只查命令能查的，画面、手指、难度见 .claude/skills/add-machine/references/accept.md"""
 import json, pathlib, re, struct, subprocess, sys
 R = pathlib.Path(__file__).resolve().parent.parent; bad = 0; DRAFT = '--draft' in sys.argv
-BUTTON = set('开始游戏 练手 练习工具 重练 主界面 成就 档案 选关 观摩 进入严苛 个人成就 设置 返回 工具提示 开始 严苛 继续 重来 再来 退出 下一台 看穿 跳过 扳手 钳子 焊枪 冷却 油壶 铁锤 重新载入'.split())  # 重新载入只在显卡断线、载入失败时出现
+BUTTON = set('继续观看 返回主界面 重新播放 开始游戏 练手 练习工具 重练 主界面 成就 档案 选关 观摩 进入严苛 个人成就 设置 返回 工具提示 开始 严苛 继续 重来 再来 退出 下一台 看穿 跳过 扳手 钳子 焊枪 冷却 油壶 铁锤 重新载入'.split())  # 重新载入只在显卡断线、载入失败时出现
 BAN = '毛糙 绝了 利落 抢修 下潜 接诊 出院 登机 工况 下一位 机长 飞机师'.split()
 HOSTS = r'https://(cdn\.jsdelivr\.net/npm/|cdnjs\.cloudflare\.com/|fonts\.googleapis\.com|fonts\.gstatic\.com)'
 rel = lambda p: str(p.relative_to(R))

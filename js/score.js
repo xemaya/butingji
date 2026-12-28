@@ -5,8 +5,8 @@ const themes={
   depth:   {duration:45, title:'暗流'},
   redline: {duration:40, title:'冲线'},
 };
-const sets={engine:'torque',sub:'depth',v8:'redline',tbm:'torque',fan:'redline',loco:'torque',clock:'depth',rocket:'redline'};
-const levels={menu:.46,preview:.40,play:.33,alarm:.41,brief:.18,instruction:.16,listen:.093,work:.26,result:.112,paused:0};
+const sets={engine:'torque',sub:'depth',v8:'redline',tbm:'torque',fan:'redline',loco:'torque',clock:'depth',mech:'torque',fusion:'depth',rocket:'redline'};
+const levels={menu:.63,preview:.60,play:.58,alarm:.52,brief:.50,instruction:.54,listen:.39,work:.56,result:.52,paused:0};
 export class Score {
   constructor(context,settings){
     this.context=context;
@@ -54,9 +54,13 @@ export class Score {
     src.stop(this.ctx.currentTime+fade+.01);
     this.track=null;
   }
+  gain(){
+    const setting=this.settings('musicLevel',90);
+    return levels[this.scene]*(Number.isFinite(setting)?Math.min(100,Math.max(0,setting)):90)/90;
+  }
   update(){
     const live=this.enabled && !this.hidden && this.scene!=='paused';
-    const goal=live ? levels[this.scene] : 0;
+    const goal=live ? this.gain() : 0;
     if(!live){
       if(this.pending){this.pending.cancel.abort();this.pending=null;this.epoch++;}
       this.retire(.035);
@@ -99,7 +103,7 @@ export class Score {
       const offset=(this.saved.get(key)||0)%src.loopEnd;
       src.start(0,offset);
       this.track={key,src,gain,offset,started:x.currentTime};
-      this.level=levels[this.scene];
+      this.level=this.gain();
       this.ramp(gain.gain,this.level,.25);
       this.lastError=null;this.ready=true;
     }catch(e){

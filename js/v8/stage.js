@@ -6,7 +6,6 @@ import L from './layout.js';
 import { GY, mob } from './body.js';
 import { Rival } from './rival.js';
 import { garage } from './garage.js';
-import { LAP } from './sim.js';
 const NOISE = 'float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}';
 // 反射环境：几块看不见的大灯箱，夜空和路面是暗的
 function env(r) {
@@ -53,12 +52,12 @@ c=mix(c,vec3(.008,.012,.018),smoothstep(26.,60.,abs(w.x)));gl_FragColor=vec4(c*e
     aim(K, p, o.R || (f ? 2.2 : 6)); K.key.intensity = (o.key ?? (head ? 1.7 : 2.5)) * dim + G.flash * 5; const kk = clamp(U.k.value); K.rim.color.lerpColors(this.c0, this.c1, kk); K.rim.position.set(lerp(6, 8, kk), lerp(3.5, 1.4, kk), lerp(-6, 3.2, clamp(kk * 3))); K.rim.intensity = ((o.rim ?? .85) + 3.8 * kk) * dim; this.pit.intensity = (o.pit ?? (f ? 40 : 96)) * dim;
     this.cam.color.setHex(0xfff4e4); this.cam.position.copy(cam.position).lerp(p, .30).add(V(-1.1, .9, 0)); this.cam.intensity = (f ? (head ? 1.6 : 3.4) * dim : 0); sc.environmentIntensity = damp(sc.environmentIntensity, (o.env ?? 1.3) * dim, 8, dt);
     // ---- 渡鸦的车 ----
-    const stripe=s.distance-Math.round(s.distance/LAP)*LAP;
+    const stripe=s.distance-Math.round(s.distance/s.road.lap)*s.road.lap;
     U.finish.value=play && !show ? -6+stripe*.30 : 99;
     this.bay(s,!!o.inBay);
     // 发车灯、夏夜热浪、左弯冷光和维修区顶灯分别影响实物照明。
     const tone = play ? s.race.id : 0;
-    if (tone===2) {
+    if (tone===1) {
       this.street.color.setHex(0xff994d);
       this.street.intensity *= 1.55;
       K.key.color.setRGB(1,.92,.83);
@@ -66,7 +65,7 @@ c=mix(c,vec3(.008,.012,.018),smoothstep(26.,60.,abs(w.x)));gl_FragColor=vec4(c*e
       this.street.color.setHex(0xffc48a);
       K.key.color.setRGB(.88,.95,1);
     }
-    if (tone===3 && s.left>0) {
+    if (tone===2 && s.left>0) {
       this.street.color.setHex(0x62c7ff);
       this.street.intensity *= 1.6;
     }
@@ -75,7 +74,7 @@ c=mix(c,vec3(.008,.012,.018),smoothstep(26.,60.,abs(w.x)));gl_FragColor=vec4(c*e
       this.street.color.setHex(0xc2ecff);
       this.street.intensity = 1.55;
     }
-    if (tone===5 && s.remaining<600) {
+    if (tone===4 && s.remaining<600) {
       this.street.intensity += .72 * (1+Math.sin(G.now*15));
     }
     // 同一地面上的远车道。只压缩纵向车距，渡鸦超车时从车头前方掠过，不挡手。
@@ -88,7 +87,7 @@ c=mix(c,vec3(.008,.012,.018),smoothstep(26.,60.,abs(w.x)));gl_FragColor=vec4(c*e
     R.position.set(x,GY+.012*Math.sin(G.now*31),lane);
     R.rotation.y=show?0:.013*m.lean;
     R.scale.setScalar(scale);
-    R.visible=(play||show) && !o.inBay && !xr && (show||!s.stopped||Math.abs(s.distance-s.pitAt)>130) && x<24 && x>-48;
+    R.visible=(play||show) && !s.tease && !o.inBay && !xr && (show||!s.stopped||Math.abs(s.distance-s.pitAt)>130) && x<24 && x>-48;
     if(R.visible){
       C.rotate(show?m.road:s.other);C.light(lit*(o.lamp??1));
       this.lamp.forEach(q=>{q.scale.setScalar(.76);q.material.color.setScalar(.62*lit*(o.lamp??1));});

@@ -9,7 +9,7 @@
     // 返回键。用掉了就回 true；主界面上什么都没开着时回 false，由安卓那边“再按一次退出”
     back() {
       const H = window.HOME, G = window.JH && window.JH.G, h = G && G.hud;
-      if (H) { const s = H.s; if(H.desk?.overlay)return H.desk.back(); if (!document.getElementById('all').hidden) return esc(); if (s.state === 'show') { H.stop(); return true; } if (s.want) { H.cancel(); return true; } if (s.state === 'title') return H.desk?.back() || false; }
+      if (H) { const s = H.s; if(H.desk?.overlay)return H.desk.back(); if (H.skipIntro?.()) return true; if (s.state === 'show') { H.stop(); return true; } if (s.want) { H.cancel(); return true; } if (s.state === 'title') return H.desk?.back() || false; }
       if (h) { if (h.end.classList.contains('on')) { h.end.querySelector('button:last-of-type').click(); return true; } return esc(); } // 结算时是退出，修的时候是暂停和继续
       const k = kid(); return k ? k.back() : false;
     },

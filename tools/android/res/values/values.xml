@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="app">机械急诊室</string>
+  <string name="app">飓风急修</string>
   <color name="deep">#0c1413</color>
   <style name="Game" parent="@android:style/Theme.Material.NoActionBar">
     <item name="android:windowBackground">@color/deep</item>

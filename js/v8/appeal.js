@@ -14,14 +14,19 @@ export function appealCard(){
   return panel;
 }
 
+import { nameCard, paperCard } from './evidence.js';
 export function onAir(h,done){
   const view=appealCard();
+  // 整幅换上另一张图；不给图就收回去
+  const put=(src,alt)=>{view.querySelector('.appeal-over')?.remove();if(!src)return;const m=document.createElement('img');m.className='appeal-over';m.alt=alt;m.src=src;
+    m.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#070b12;border:0;border-radius:0;transform:none;max-width:none;z-index:9';view.querySelector('.appeal-camera').append(m);};
   const take=n=>()=>{view.dataset.take=String(n);};
   h.call([
     {who:'partner',text:'爸，镜头转过来了。把你那张车检单摊开。',mood:'alert',on:take(1)},
-    {who:'partner',text:'这是从气缸里夹出来的。看，跟单子上是同一个 K。',mood:'calm',on:take(2)},
-    {name:'赛会裁判',face:'assets/crew/radio.svg',text:'八号车的处罚撤销。三年前那一场，成绩照算！',on:take(3)},
-    {name:'父亲',face:'assets/crew/radio.svg',text:'小野，钥匙还在你那儿吧？下一场让我开。',on:take(4)},
+    {who:'partner',text:'缸里的封签、今天的锁盒、单子背面，全是同一个 K。',mood:'calm',on:()=>{view.dataset.take='2';put(paperCard(true),'封签、锁盒和车检单背面都有 K');}},
+    {name:'赛会裁判',face:'assets/crew/radio.svg',text:'八号车的处罚撤销。三年前那一场，成绩照算！',on:()=>{put();view.dataset.take='3';}},
+    {who:'mate',text:'小野，看大屏！你爸的名字亮了！',mood:'joy',on:()=>{view.dataset.take='4';put(nameCard(true),'大屏上父亲的名字重新亮起');}},
+    {name:'父亲',face:'assets/crew/radio.svg',text:'下一场，让我开。',on:take(4)},
   ],done);
   h.insert=view;
   h.box2.append(view);

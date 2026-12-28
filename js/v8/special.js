@@ -105,17 +105,52 @@ void main(){
 }`;
 
 class Sump extends Xray { // 找到以后切开的那一块是横着的一长条，吸油口和原位都看得见
+  // 只有左弯里挡片才滑，才认得出来。快进滑得远，看一眼就够；慢进只挪一点，得多看几秒。出弯没看完，看到的留着。
+  // 停稳多久都不算找到，只认左弯里看清了几成
+  hit() { if ((this.clue||0) < 1) { this.still = 0; return false; } return super.hit(); }
+  upd(dt) {
+    const hit=super.upd(dt); if(hit||this.found)return hit;
+    const s=G.sim, L=this.f.lean, left=s.corner.left && s.phase!=='straight' && s.phase!=='exit';
+    // 出了左弯挡片就不滑了：镜头自己退回全景，去忙别的；探针还在手里，下个左弯前自己推近
+    if(!left){ if(!this.held && G.view===this.view && (this.out=(this.out||0)+dt)>.5){this.out=0;G.go('all',.5);} }
+    else { this.out=0; if(G.hud.tool===XR && G.view==='all' && !G.cur && !this.back){this.back=1;G.go(this.view);} }
+    if(!left)this.back=0;
+    this.clue??=0;
+    if(this.on && this.held && this.aligned && L>.3){
+      const was=Math.floor(this.clue*4); this.clue=Math.min(1,this.clue+dt*(s.thr>.5?.6:.11));
+      this.trail=[...(this.trail||[]).slice(-5),this.f.u];
+      if(Math.floor(this.clue*4)>was){A.click(.7);G.hud.buzz(14);}
+      if(this.clue>=1)return this.hit();
+    }
+    return false;
+  }
+  draw(p){
+    super.draw(p);
+    const q=this.q||this.rest(), g=p.g, y=q.y+this.h+9, w=this.w;
+    // 看清了几成；出弯断了也留着
+    if(this.f.lean<=.3 && !G.hard){
+      const t=this.clue>0?'看到一截了，下个左弯接着看':'进左弯它才滑';
+      g.font='900 13px "PingFang SC",sans-serif';g.textAlign='center';const tw=g.measureText(t).width+14;
+      g.fillStyle='rgba(6,14,16,.92)';g.fillRect(q.x-tw/2,y+8,tw,20);g.fillStyle='#ffe3a0';g.fillText(t,q.x,y+23);
+    }
+    g.fillStyle='rgba(6,14,16,.9)';g.fillRect(q.x-w,y-4,w*2,9);
+    g.fillStyle=this.f.lean>.3?'#77e3cf':'#ffcc74';g.fillRect(q.x-w+2,y-2,(w*2-4)*(this.clue||0),5);
+    if(this.clue>0 && this.f.g){ // 上一回看到它滑过的那一小段
+      const a=G.scr(this.f.blade(.3)),b=G.scr(this.f.blade(.35+.6*this.clue));
+      if(this.held&&Math.abs(b.x-q.x)<w*1.4){g.setLineDash([5,4]);g.strokeStyle='#ffcc74';g.lineWidth=2;g.beginPath();g.moveTo(a.x,q.y+this.h*.62);g.lineTo(b.x,q.y+this.h*.62);g.stroke();g.setLineDash([]);}
+    }
+  }
   frame(p){if(this.found)rimFrame(p.g,this.win);}
   get win() { if (!this.found) return super.win; if (this.o < .02) return null; const s = G.scr(this.f.at3(0, 0, 0)); return { x: s.x, y: s.y, w: Math.max(WIDE[0] * this.f.sc * s.k, 26) * this.o, h: Math.max(WIDE[1] * this.f.sc * s.k, 12) * this.o }; }
 }
 export class Oil extends Fault {
   constructor() {
-    super({ blind: 1, label: '油压往下掉', cause: '油底壳里的挡片松了', view: 'duct', pos: PAN.clone(), look: PAN.clone().add(V(.13, 0, 0)).addScaledVector(SIDE, AHEAD), u: .5, uv: 0, tilt: 0, sc: 1, turn: 0, spill: 0, steps: [{ k: XR, m: 'scan', h: '' }, { k: GR, m: 'fit', h: '拖回虚线框', t: [3, 6, 11] }, { k: IW, m: 'turn', n: 2, h: '顺时针画圈拧紧' }] });
-    this.x = new Sump(this, { view: 'duct', kind: 'pan', a: V(), b: V(), pos: V(), keep: 1, hint: '外面看不出，拿X光探针照油底壳。', hint2: '找那块乱滑的橙色铁片。', beat: v => { A.nz(.04, 900 + 1300 * v, 2.2, .05 + .45 * v, 500); } });
+    super({ blind: 1, label: '油压往下掉', cause: '油底壳里的挡片松了', view: 'duct', pos: PAN.clone(), look: PAN.clone().add(V(.13, 0, 0)).addScaledVector(SIDE, AHEAD), u: .5, uv: 0, tilt: 0, sc: 1, turn: 0, spill: 0, steps: [{ k: XR, m: 'scan', h: '' }, { k: GR, m: 'fit', h: '拖回虚线框，右弯最省力', t: [3, 6, 11] }, { k: IW, m: 'turn', n: 3, h: '左弯前拧紧，转圈' }] });
+    this.x = new Sump(this, { view: 'duct', kind: 'pan', a: V(), b: V(), pos: V(), keep: 1, hint: '外面看不出，拿X光探针照油底壳。', hint2: '进左弯它才滑。盯住那块橙色铁片。', beat: v => { A.nz(.04, 900 + 1300 * v, 2.2, .05 + .45 * v, 500); } });
   }
   // ---- 外面用的数 ----
   get lean() { const s = G.sim; return clamp(s.left ?? s.bend ?? 0); } // 别叫 left：chain.js 里 left(i) 是“第几步做完”
-  get clog() { return this.done ? 0 : sm(.55, 1, this.u); } // 吸口盖住几成
+  get clog() { return this.done ? 0 : this.st === 2 ? .30 * (1 - this.p) * this.lean : sm(.55, 1, this.u); } // 吸口盖住几成
   get press() { return clamp(G.sim.oil ?? 1 - .85 * this.clog); }
   fx(e) { e.hot *= 1 + .25 * this.clog; } // 油上不来，机器更烫
   // ---- 位置 ----
@@ -164,7 +199,7 @@ export class Oil extends Fault {
     S.duct = { by: this, look: PAN.clone().add(V((ROW[0] + ROW[1]) / 2, 0, 0)), d: G.h / 2 / TN / k, ox: (b.open.l + b.open.r) / 2 - 12, oy: top + h - 5, n: SIDE };
   }
   unshot() { const S = G.shots; if (S && S.duct && S.duct.by === this) delete S.duct; }
-  find() { this.blind = 0; this.view = 'all'; this.t = 1; this.next(qt(this.x.tw, [5, 9, 15])); this.unshot(); G.mark(); G.view = 'all'; G.aim(this); }
+  find() { G.foundAt = G.sim.distance; this.blind = 0; this.view = 'all'; this.t = 1; this.next(qt(this.x.tw, [5, 9, 15])); this.unshot(); G.mark(); G.view = 'all'; G.aim(this); }
   // ---- 抓钳：挡片挂在杆上，只能左右滑。松手它会自己溜走 ----
   down(x, y) { if (this.st !== 1) return super.down(x, y); this.touched = 1; const h = G.scr(this.hole()), s = G.scr(this.a()), l = Math.hypot(x - h.x, y - h.y) || 1; this.from = { x, y, u: this.u, dx: h.x - x, dy: h.y - y, l }; this.s.k2 = Math.max(.01, Math.hypot(s.x - h.x, s.y - h.y) / l); this.hd = true; A.grab(); }
   move(x, y) {
@@ -178,9 +213,13 @@ export class Oil extends Fault {
     if (this.hd && !host.grip.touch) this.up(); // 抬手只是停下，手势那边不会叫 up，这里自己看
     // 挡片松着：左弯时一下滑到吸口上，直道上在中间来回晃；放回原位没拧紧时只会轻轻抖
     if (this.st < 2 && !this.hd) {
-      const hard = L > .30, to = hard ? 1 : .46 + .09 * Math.sin(t * 2.3), v0 = this.uv; this.uv += ((to - this.u) * (hard ? 26 : 7) - this.uv * (hard ? 7 : 3.6)) * dt; this.u += this.uv * dt; if (this.u < .16) { this.u = .16; this.uv = Math.abs(this.uv) * .3; }
+      const R = clamp(G.sim.bend - G.sim.left), hard = L > .30, to = hard ? (G.sim.thr > .5 ? 1 : .74) : R > .3 ? .2 : .32 + .02 * Math.sin(t * 2.3), v0 = this.uv; this.uv += ((to - this.u) * (hard ? 26 : 7) - this.uv * (hard ? 7 : 3.6)) * dt; this.u += this.uv * dt; if (this.u < .16) { this.u = .16; this.uv = Math.abs(this.uv) * .3; }
       if (this.u > 1) { this.u = 1; this.uv *= -.25; if (v0 > .5) { A.nz(.05, 700, 2, .4, 300); if (G.view === this.view || G.cur === this) G.shake = Math.max(G.shake, 3); } }
     }
+    // 手里拖着时，左弯把它往吸口拽，右弯帮着往回送
+    if (this.st === 1 && this.hd) { const pull = (L * .55 - clamp(G.sim.bend - G.sim.left) * .30) * dt; this.u = clamp(this.u + pull, .02, 1.02); if (this.from) this.from.u = clamp(this.from.u + pull * 1.4, .05, 1.1); }
+    // 拧到一半进了左弯：已经吃住的那几扣留着，只退没拧实的
+    if (this.st === 2 && L > .3 && !this.done) { const keep = Math.floor(this.p * 4 + .001) / 4; this.p = Math.max(keep, this.p - dt * .22); this.turn = this.p; }
     if (this.st === 1 && host.grip.t === this && !this.hd) { const g = host.grip, h = G.scr(this.hole()), s = G.scr(this.a()), m = Math.min(1, 128 / (Math.hypot(s.x - h.x, s.y - h.y) || 1)); g.dx = (s.x - h.x) * m; g.dy = (s.y - h.y) * m; this.s.k2 = 1 / m; } // 松手以后挡片溜走了，再按下去从它现在的地方接着拖
     if (!this.g) return; const rat = this.st === 2 && !this.done ? (1 - this.turn) * (.3 + L) : 0, P = this.plate, N = this.nut, W = this.wet.uniforms;
     P.position.x = HOME - RUN * this.u + rat * Math.sin(t * 47) * .006; P.rotation.z = this.st < 2 ? this.uv * .035 + (this.hd ? 0 : Math.sin(t * 9) * .012 * (1 + L)) : rat * Math.sin(t * 39) * .02; N.position.set(HOME, 0, .128 + .075 * (1 - this.turn)); N.rotation.set(0, .18 * (1 - this.turn) * (this.st < 2 ? 1 : .3), -this.turn * TAU * 2 + (this.st < 2 ? Math.sin(t * 11) * .10 : 0));

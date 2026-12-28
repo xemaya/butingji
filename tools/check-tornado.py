@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""在独立 Chrome 存档里通过真实页面和模拟手势逐场验证。允许用隔离交付目录覆盖源码。"""
+import argparse,json,mimetypes,sys,zipfile
+from pathlib import Path
+from urllib.parse import unquote,urlsplit
+from playwright.sync_api import sync_playwright
+
+root=Path(__file__).resolve().parents[1]
+a=argparse.ArgumentParser()
+a.add_argument('--out',type=Path,required=True)
+a.add_argument('--overlay',type=Path,nargs='*',default=[])
+a.add_argument('--apk',type=Path)
+a.add_argument('--ids',nargs='+',default='engine sub v8 tbm fan mech fusion rocket'.split())
+a.add_argument('--episodes',type=int,nargs='+',default=[1,2,3,4])
+a.add_argument('--size',default='750x270')
+a.add_argument('--hard',action='store_true')
+a.add_argument('--left',action='store_true')
+a.add_argument('--home',action='store_true')
+a.add_argument('--slow',type=float,default=1)
+a.add_argument('--seed',type=int,default=1227)
+a.add_argument('--moves',action='store_true')
+a.add_argument('--strategy',default='normal')
+a.add_argument('--pit',default='1')
+a.add_argument('--idle',action='store_true')
+opt=a.parse_args()
+w,h=map(int,opt.size.split('x'))
+directory=opt.out
+directory.mkdir(parents=True,exist_ok=True)
+source=zipfile.ZipFile(opt.apk) if opt.apk else None
+layers=[d.resolve() for d in reversed(opt.overlay)]+[root]
+runs=[]
+issues=[]
+def serve(route):
+    u=urlsplit(route.request.url)
+    path=unquote(u.path).lstrip('/')
+    if u.hostname!='localhost' or any(s.startswith('.') for s in path.split('/')):
+        issues.append('拒绝 '+u.path)
+        return route.abort()
+    if path=='favicon.ico':return route.fulfill(status=204)
+    try:
+        if source and not path.startswith('tools/test/'):data=source.read('assets/www/'+path)
+        else:
+            for layer in layers:
+                f=(layer/path).resolve()
+                if f.is_relative_to(layer) and f.is_file():
+                    data=f.read_bytes()
+                    break
+            else:raise FileNotFoundError(path)
+        route.fulfill(body=data,content_type=mimetypes.guess_type(path)[0] or 'application/octet-stream')
+    except (FileNotFoundError,KeyError):
+        issues.append('缺文件 '+path)
+        route.fulfill(status=404,body=b'')
+RUN="""async a=>{
+  const {Player}=await import('/tools/test/play.js');
+  const {G,UI}=JH,h=G.hud;
+  const p=new Player(window,{side:a.side,slow:a.slow});
+  if(a.moves){
+    const seen=new Set(),step=p.step.bind(p);
+    p.step=async (...args)=>{
+      const ret=await step(...args);
+      const m=h.grip.mode,t=h.grip.t;
+      let label;
+      if(h.calling)label='call';
+      else if(h.reading?.hunt && h.grip.touch)label='probe';
+      else if(t&&['pump','paint','trace','drag'].includes(m) && !t.done && t===h.grip.t){
+        const n=t.p??0;
+        if(m==='pump'&&(G.fl??1)>=1&&!h.grip.touch)label=t.s?.dir<0?'push':'pull';
+        if(m==='paint'&&n<.03)label='heat';
+        if(m==='paint'&&n>.26&&n<.8)label='freeze';
+        if(m==='trace'&&n>.32&&n<.74)label='seam';
+        if(m==='drag'&&h.grip.touch)label='clamp';
+      }else if(!h.calling&&p.time>7&&h.host.live()&&!t)label='wide';
+      if(label&&!seen.has(label)){
+        seen.add(label);
+        const off=JH.r.render;
+        JH.r.render=p.render;
+        JH.frame(1e-6,true);JH.r.render=off;
+        await window.takeMove(label);
+        if(label==='push'||label==='pull'){
+          const {piston}=await import('/js/workpiece.js');
+          console.debug('handle',JSON.stringify(piston));
+        }
+      }
+      return ret;
+    };
+  }
+  const mod=await import('/tools/test/'+a.id+'.js');
+  const player=mod.drive;
+  const start=performance.now();
+  const opts=a.id==='v8'?{kind:a.strategy,pit:a.pit}:a.id==='mech'?{style:'rule'}:{};
+  let result,scene;
+  try{
+    if(a.idle){
+      for(let i=0;i<60*350 && h.on;i++){
+        if(h.calling)await p.story();
+        else await p.step();
+      }
+      for(let i=0;i<900&&!h.end.classList.contains('on')&&UI.screen!=='result';i++)await p.step();
+      result={win:!!(G.res?.won||h.end.classList.contains('win')),time:+p.time.toFixed(1),end:h.end.classList.contains('on')||UI.screen==='result'};
+    }else{
+      const hand=await player(p,opts);
+      if(hand?.race)result={...hand.race,end:hand.race.result,win:hand.race.won,time:hand.race.t};
+      else if(hand?.end!==undefined&&hand!==p)result=hand;
+      else result=await p.game(420);
+    }
+    scene=G.raceId||h.currentScene?.id||null;
+    return {win:result.win,end:result.end,time:result.time,rank:result.rank||'',delta:result.delta,
+      screen:scene,stops:G.raceId?G.sim.visits:undefined,tow:G.sim.release&&G.sim.towIn?G.sim.release.d-G.sim.towIn.d:undefined,clock:+p.time.toFixed(1),note:result.note||G.why||'',taps:p.taps,elapsed:Math.round(performance.now()-start),
+      active:G.faults?.filter(f=>!f.done).map(f=>f.label),objective:h.reading?.objective,
+      overlaps:Object.keys(p.look.bad||{}),log:(Array.isArray(p.log)?p.log:p.log?.events)?.slice(-5)};
+  }finally{
+    p.free(true);
+    JH.frame(1/60,true);
+  }
+}"""
+def run(b,m,n):
+    label=f'{m}-{n}'
+    c=b.new_context(viewport={'width':w,'height':h},has_touch=True,is_mobile=True,device_scale_factor=1)
+    c.route('**/*',serve)
+    c.add_init_script('{let n='+str(opt.seed)+';Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);}')
+    p=c.new_page()
+    p.set_default_timeout(30000)
+    p.on('pageerror',lambda e:issues.append((label,(e.stack or str(e))[:490])))
+    p.on('console',lambda e:issues.append((label,e.text[:220])) if e.type=='error' else None)
+    t=len(issues)
+    try:
+        if opt.home:
+            p.goto('http://localhost/index.html?phone',wait_until='domcontentloaded')
+            p.wait_for_function('window.frames[0]?.HOME')
+            home=p.frames[1]
+            home.evaluate('HOME.skipIntro()')
+            home.wait_for_function('!document.querySelector("#boot-desk")')
+            home.evaluate("""async m=>{const {MACHINES}=await import('/js/machines.js');const i=MACHINES.findIndex(x=>x.id===m);if(i<0)throw Error(m);HOME.to(i)}""",m)
+            home.wait_for_function('HOME.s.live?.ready')
+            if opt.hard:
+                home.locator('[data-action=level]').tap()
+                home.locator('[data-action=confirmHard]').tap()
+            home.locator(f'[data-action=stage-{n}]').tap()
+            home.locator('.desk-play').tap()
+            stage=next(f for f in p.frames if f'/{m}.html' in f.url)
+        else:
+            key='race' if m=='v8' else 'episode'
+            p.goto(f'http://localhost/{m}.html?phone&{key}={n}#full-{int(opt.hard)}',wait_until='domcontentloaded')
+            stage=p.main_frame
+        stage.wait_for_function('!!window.JH?.G?.hud?.on')
+        payload=dict(id=m,side=-1 if opt.left else 1,slow=opt.slow,idle=opt.idle,moves=opt.moves,strategy=opt.strategy,pit=opt.pit)
+        stage.evaluate('''params=>{
+          window.takeMove=key=>new Promise(resolve=>{window.moveShot=key;window.resumeMotion=resolve;});
+          ('''+RUN+''')(params).then(info=>window.finishCheck=info,err=>window.failedCheck=String(err.stack||err));
+        }''',payload)
+        while True:
+            stage.wait_for_function("window.moveShot || window.finishCheck || window.failedCheck",timeout=42000)
+            key=stage.evaluate('window.moveShot')
+            if not key:break
+            p.screenshot(path=directory/(label+'-'+key+'.png'),timeout=5000)
+            stage.evaluate('()=>{window.moveShot=null;window.resumeMotion()}')
+        error=stage.evaluate('window.failedCheck')
+        if error:raise RuntimeError(error)
+        result=stage.evaluate('window.finishCheck')
+        p.wait_for_timeout(545 if m=='v8' else 180)
+        p.screenshot(path=directory/(label+'.png'))
+        savekey=('v8.races.3.' if m=='v8' else 'stories.1.'+m+'.')+('h' if opt.hard else 'n')
+        saved=p.evaluate("([k,n])=>JSON.parse(localStorage.getItem('butingji.'+k))?.[n]?.rank||''",[savekey,n])
+        result['saved']=saved
+        if opt.idle:
+            assert result['end'] and not saved and not result['win'],result
+            ctl=stage.locator('[data-act=retry]' if m=='v8' else '.h-page.on .h-re')
+            ctl.tap()
+            stage.wait_for_function('''()=>{
+              const h=JH.G.hud;if(!h.on||document.querySelector("#app.lost"))return false;
+              const el=h.e.rail,cs=getComputedStyle(el);
+              return h.calling || (el.getBoundingClientRect().width>0 && cs.visibility!=='hidden' && Number(cs.opacity)>.95);
+            }''')
+            result['retry']=True
+        elif opt.home:
+            assert result['screen']==n and saved and saved==result['rank'],result
+            stage.locator('[data-pk=finish] [data-act=exit]' if m=='v8' else '.h-page.on .h-row button:last-child').tap()
+            home.wait_for_function('HOME.s.state==="title"')
+            assert home.locator('[data-action=stage-'+str(n)+']').get_attribute('data-won')=='1'
+        if not result['end'] or bool(result['win'])==opt.idle:issues.append((label,'unexpected outcome'))
+        runs.append(dict(id=m,n=n,**result))
+        print(label,result['win'],result['rank'],result['time'],result.get('delta'),str(result['overlaps'])[:124],str(issues[t:])[:150],flush=True)
+    except Exception as exc:
+        print('FAIL',label,str(exc)[:380],str(issues[t:])[:320],flush=True)
+        issues.append((label,str(exc)[:680]))
+        try:p.screenshot(path=directory/(label+'-error.png'),timeout=2400)
+        except Exception:pass
+    finally:
+        (directory/'report.json').write_text(json.dumps(dict(runs=runs,issues=issues),ensure_ascii=False,indent=2))
+        c.close()
+with sync_playwright() as pw:
+    b=pw.chromium.launch(channel='chrome',headless=True,args=['--mute-audio','--enable-unsafe-swiftshader','--disable-background-timer-throttling'])
+    for m in opt.ids:
+        for n in opt.episodes:run(b,m,n)
+    b.close()
+sys.exit(int(bool(issues)))

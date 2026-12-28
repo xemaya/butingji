@@ -1,73 +1,59 @@
 // 距离点只触发路面事件、旧车先天缺陷及剧情。连带损伤必须满足真实的状态条件。
 // 同场相同路线，没有定时补怪。下次重试可以预防本次发生的次生故障。
+const LAP=2700, SHORT=1500; // 和 sim.js 一致，tools/test/v8-road.mjs 会核对
 export const ROAD = {
+  // 三缸那根线在发车格上就断了，见 mission.js 的 grid。
+  // 最后一格写 omen 的先以隐患出现：from 起看得见，还不影响车况，可以先动手；跑到第一格的里程才真坏。
   1: [
-    [104, 'Lead', '听，三号缸哑了！点火线断了！', 1],
-    [980, 'Clamp', '水喷出来了！把管口拧紧。'],
-    [1800, 'Header', '排气漏火！先加热，再拧紧。'],
-    [2710, 'Mud', '泥糊住水箱了！把泥吸掉。'],
-    [3530, 'Spring', '油门弹不回来了！弹簧呢？'],
-    [4240, 'Lead', '又少了一缸，换根线！', 6],
-    [4990, 'Fan', '轮胎碎片卷进了风扇！'],
-    [5860, 'Belt', '碎片割开了皮带，泵停了！'],
-    [6850, 'Core', '碎石击穿了水箱接缝！'],
+    [LAP+1250, 'Lead', '七缸也断了！就是刀口那根线。', 3, {omen:{from:330,label:'7缸线有刀口',say:'七缸的线也有刀口！还没断，要不要先换？'}}],
+    [1640, 'Guard', '', 0, {omen:{from:1000,label:'水箱护网松了',say:'前面弯后有碎石，水箱护网还松着！'}}],
+    [1650, 'Core', '碎石把水箱崩裂了！'],
+    [3560, 'Mud', '草皮整个糊住水箱了，帮我吸掉！', 0, {omen:{from:2860,label:'水箱挂了草皮',say:'水箱上挂了草皮！趁还薄，先吸掉？'}}],
+    [4780, 'Clamp', '水管崩开了！是拧紧，还是撑到终点？', 0, {omen:{from:3620,label:'水管在渗水',say:'水管接头在渗水，趁还没崩开先拧紧？'}}],
+    [4990, 'Spring', '油门弹簧掉了，收不了油！', 0, {omen:{from:4170,label:'油门弹簧快脱了',say:'油门弹簧快脱了！最后一弯前换上新的。'}}],
+    [5060, 'Header', '排气管漏火了！先烤热再拧。', 1, {omen:{from:4460,label:'排气螺栓松了',say:'碎石把排气螺栓震松了，拧一把，还是冲到终点？'}, spare:true}], // spare：手上还有别的坏处就不来
   ],
+  // 挡片从发车就松着，只在左弯里滑。别的活都排在两个左弯之间。
   2: [
-    [120, 'Clamp', '水管在漏，快拧紧那只卡箍！'],
-    [725, 'Fan', '碎胎卡住风扇了！先冻硬，再敲碎。'],
-    [940, 'Lead', '碎片扯掉了五缸的线！', 2],
-    [1670, 'Mud', '进风口全是泥，帮我吸干净！'],
-    [2230, 'Core', '水箱裂了！我一减速，水就不喷了。'],
-    [2890, 'Duct', '外面不漏了，怎么还在冒汽？', 2],
-    [3770, 'Spring', '油门卡在半道了！把弹簧挂回去！'],
-    [4520, 'Belt', '老皮带断了，水泵不转了！'],
-    [5280, 'Grease', '油洒出来了，先把油吸干净！'],
-    [5450, 'Header', '油没吸干净，千万别点火！'],
-    [7120, 'Core', '刚补的缝又开了！减速，我来帮你稳住。'],
+    [30, 'Oil', '一进左弯油压就掉。拿X光探针，在左弯里照油底壳！'],
+    [540, 'Lube', '', 0, {omen:{from:110,label:'轴承缺油膜',say:'第一个左弯前，先给轴承打点油，能多扛一会儿。'}}],
+    [1290, 'Header', '排气管漏火了！先烤热再拧。', 1, {omen:{from:900,label:'排气螺栓松了',say:'排气管螺栓在抖，趁没漏火先拧上。'}}],
+    [2130, 'Mud', '草皮整个糊住水箱了！', 0, {omen:{from:1690,label:'水箱挂了草皮',say:'水箱挂了草皮，左弯前吸掉它！'}}],
+    [LAP+480, 'Lead', '六缸断火了！', 6, {omen:{from:2640,label:'6缸线有刀口',say:'六缸这根线也让人划过。直道上换掉？'}}],
+    [LAP+900, 'Grease', '罩子漏油了，先吸干净再焊。', 0],
+    [LAP+2130, 'Clamp', '水管崩开了！', 1, {omen:{from:LAP+1690,label:'水管在渗水',say:'下面那根水管在渗水！'}}],
+    [2*LAP+470, 'Belt', '皮带断了，水泵停了！', 0, {omen:{from:LAP+2640,label:'皮带磨毛了',say:'皮带磨毛了，换不换？断了水泵就停。'}}],
+    [2*LAP+1290, 'Mud', '泥把水箱糊死了！', 0, {omen:{from:2*LAP+880,label:'水箱溅了泥',say:'泥点溅上来了，别让它糊住水箱！'}}],
+    [2*LAP+2130, 'Lube', '', 0, {omen:{from:2*LAP+1690,label:'轴承缺油膜',say:'最后一个左弯。打点油，再全油门过去？'}}],
   ],
+  // 弯气门从发车就在敲，见 mission.js。这里只排路上的事，两次接驳的那几百米空着。
   3: [
-    [145, 'Header', '压过路肩，排气管松了！', 1],
-    [590, 'Oil', '左弯又掉油压了！拿探针照底下。'],
-    [1690, 'Lead', '飞石打断了七缸的点火线！', 3],
-    [2600, 'Mud', '水箱糊住了，先把泥吸走。'],
-    [3650, 'Grease', '罩子破了！漏的机油越多，左弯越难过。'],
-    [4260, 'Belt', '碎石打断了水泵皮带！'],
-    [5320, 'Core', '碎石把水箱也崩开了！'],
-    [6460, 'Spring', '油门回不来了！'],
-    [7160, 'Clamp', '管接头松了，水在往外喷！', 1],
-    [8430, 'Fan', '轮胎碎片卷进风扇了！'],
-    [9470, 'Lead', '点火线又断了！别带着断线进左弯！', 4],
+    [150, 'Knock', '拿探针，边跑边找弯气门？进站能省一截。'],
+    [1290, 'Clamp', '水管崩开了，先堵住！', 0, {omen:{from:760,label:'水管在渗水',say:'水管让他敲松了，在渗水！'}}],
+    [LAP+1010, 'Mud', '草皮整个糊住水箱了！', 0, {omen:{from:LAP+380,label:'水箱挂了草皮',say:'水箱挂了草皮，趁直道吸掉。'}}],
+    [LAP+2120, 'Header', '排气管漏火了！先烤热再拧。', 1, {omen:{from:LAP+1600,label:'排气螺栓松了',say:'排气螺栓也敲松了，还没漏火。'}}],
+    [2*LAP+760, 'Lead', '五缸断火了！', 5, {omen:{from:2*LAP+40,label:'5缸线有刀口',say:'五缸的线也让人划过，还没断。'}}],
+    [2*LAP+860, 'Fan', '碎胎卷进风扇了！先冻硬，再敲碎。'],
+    [2*LAP+1660, 'Mud', '十七号甩来的泥把水箱糊死了！', 0, {omen:{from:2*LAP+1330,label:'水箱溅了泥',say:'十七号甩来一片泥，最后一弯前吸掉！'}}],
+    [2*LAP+2140, 'Clamp', '水管崩开了！', 1, {omen:{from:2*LAP+1840,label:'水管在渗水',say:'下面那根水管渗水了，撑得到终点吗？'}}],
   ],
+  // 短道，一圈 1500 米：左弯 430–640，右弯 1060–1290。第四圈的锁是正戏，前后留空。
   4: [
-    [120, 'Lead', '一缸断火，先把点火线换了！', 0],
-    [970, 'Clamp', '还没到维修车那儿，先把水堵住！'],
-    [3210, 'Mud', '渡鸦把土带上赛道，清掉进风口！'],
-    [4810, 'Bearing', '听见没？曲轴那头在干磨。'],
-    [6180, 'Header', '有人动过排气管，这螺栓压根没拧紧！',1],
-    [7500, 'Fan', '碎胎咬住风扇，先冻硬再敲！'],
-    [8470, 'Lead', '二缸断火了，先隔断火花！',4],
-    [9650, 'Core', '最后一段路肩撞裂了水箱！'],
-  ],
-  5: [
-    [126, 'Lead', '六缸断火！把第一条直道抢回来！', 6],
-    [740, 'Fan', '碎胎卷进风扇，能冻住它吗？'],
-    [1530, 'Header', '排气管震开了！', 1],
-    [2490, 'Grease', '罩子渗油，先吸干净！'],
-    [3290, 'Oil', '油压在左弯掉了，还记得怎么查吗？'],
-    [4410, 'Clamp', '接头被路肩颠松了！', 1],
-    [5040, 'Mud', '冲过泥坑，进风口被堵住了！'],
-    [5800, 'Belt', '泵不转了，拿新皮带来！'],
-    [6880, 'Lead', '点火线又烧了，出弯靠你了！', 3],
-    [7760, 'Spring', '弹簧掉了，没法减速了！'],
-    [8470, 'Core', '路肩把水箱震开了！'],
-    [9340, 'Duct', '里面还在漏！减速，用探针查水管。', 4],
-    [10150, 'Governor', '渡鸦锁了我的油门！先减速拔销！'],
-    [11210, 'Fan', '碎胎又卷进来了！'],
-    [11660, 'Lead', '七号缸哑了。少一缸，直道可跑不快！', 3],
-    [12640, 'Belt', '水泵停了！水温撑得住就冲！'],
+    [430, 'Lead', '六缸断火了！', 6, {omen:{from:60,label:'6缸线有刀口',say:'六缸的线又让人划了！还没断，先换？'}}],
+    [1080, 'Header', '排气管漏火了！先烤热再拧。', 1, {omen:{from:660,label:'排气螺栓松了',say:'排气螺栓松了，下个弯前拧上。'}}],
+    [SHORT+420, 'Belt', '皮带断了，水泵停了！', 0, {omen:{from:SHORT+20,label:'皮带磨毛了',say:'皮带磨毛了，换不换？断了水泵就停。'}}],
+    [SHORT+700, 'Fan', '碎胎卷进风扇了！先冻硬，再敲碎。'],
+    [2*SHORT+420, 'Clamp', '水管崩开了！', 1, {omen:{from:2*SHORT,label:'水管在渗水',say:'下面那根水管在渗水！'}}],
+    [2*SHORT+660, 'Grease', '罩子漏油了，先吸干净再焊。', 0],
+    [3*SHORT+40, 'Governor', '渡鸦锁了我的油门！进弯减速，先拔横销。'],
+    [4*SHORT-40, 'Mud', '碎胶把水箱糊死了！', 0, {omen:{from:3*SHORT+740,label:'水箱挂了碎胶',say:'锁盒刮下一片碎胶，挂在水箱上了。'}}],
+    [4*SHORT+420, 'Lead', '四缸断火了！', 3, {omen:{from:4*SHORT+20,label:'4缸线有刀口',say:'还有一根线划过！趁直道换掉。'}}],
+    [4*SHORT+1040, 'Spring', '油门弹簧掉了，收不了油！', 0, {omen:{from:4*SHORT+660,label:'油门弹簧快脱了',say:'油门弹簧快脱了，最后一弯前换上！'}}],
+    [4*SHORT+1310, 'Loose', '点火线震松了！压住它，还是七缸冲？'],
   ],
 };
 
+export const GRAVEL={a:2700+1480,b:2700+1615};
 // 一次事故有一次后果。维修及时，就不会发生后果，事件不会改派到别的部件。
 export class Consequences {
   constructor(id) {
@@ -79,9 +65,14 @@ export class Consequences {
   }
   due(s, e, dt) {
     const out = [], road = ROAD[this.id];
-    while (this.i < road.length && road[this.i][0] <= s.distance) {
-      const [, fault, reason, arg] = road[this.i++];
-      out.push([fault, reason, arg]);
+    while (this.i < road.length && (road[this.i][4]?.omen?.from ?? road[this.i][0]) <= s.distance) {
+      const [at, fault, reason, arg, o] = road[this.i++];
+      out.push([fault, reason, arg, o?.omen ? {...o, at} : o]);
+    }
+    // 第二圈又过那段碎石。收着油过去就没事，给着油会把碎片卷进风扇。
+    if (this.id===1 && !this.once.has('gravel') && s.distance>=GRAVEL.b) {
+      this.once.add('gravel');
+      if(s.thr>.5)out.push(['Fan','碎片卷进风扇了！先冻硬，再敲碎。']);
     }
     if (s.stopped || s.finished) return [];
     if (s.still>0) return out;
@@ -89,26 +80,25 @@ export class Consequences {
       if (condition && !this.once.has(key)) { this.once.add(key); out.push(entry); }
     };
     // 牵引途中不积攒赛道事故，重新点火后才对新的负载作出反应。
-    if(s.release && this.id===4) {
+    if(s.release && this.id===3) {
       const meters=s.distance-s.release.at;
-      chain('release',meters>135,'Lead','点火线接触不良！减速隔开电弧。',2);
-      chain('shake',meters>725,'Clamp','震动把接头抖松了，压力在掉！',1);
+      chain('shake',s.visits===1&&s.lap<2&&meters>300,'Clamp','震动把接头抖松了，压力在掉！',1);
     }
+    // 头一圈开过接驳区还没约拖车，就是打定主意不进站了，路上另有一件小活。
+    chain('skip',this.id===3&&s.lap<1&&s.distance>1900&&!s.hook&&!s.visits,'Spring','油门弹簧掉了，收不了油！',0,{at:2640,omen:{from:1900,label:'油门弹簧快脱了',say:'油门弹簧也快脱了，趁直道换上？'}});
     chain('arc',s.arc>=1,'Arc','火花串到另一排了！先拔掉断线。');
     if (s.loaded) {
       chain('strain',s.strain>=1,'Belt','皮带绷断了！水泵也停了！','overload');
     }
-    if (this.id === 2 || this.id === 5) {
-      this.seal = e.leak > 0 && s.T > .78 ? this.seal + dt : Math.max(0, this.seal - 2 * dt);
-      chain('burst', this.seal > 4.2, 'Core', '漏水又过热，水箱接缝也裂了！');
-      chain('pump', s.beltStress >= 7, 'Duct', '泵停太久，里面的管子漏了！', 1);
+    chain('heat', this.id===3 && s.hotSeconds > 8, 'Lead', '红区跑太久，点火线烧坏了！', 7);
+    chain('oil', this.id>2 && s.oilStress >= 3, 'Bearing', '油压太低，轴承已经干磨了！');
+    // 每磨掉一格，就给一次抢回来的机会。放着不修也能跑，只是再磨就没了。
+    if (this.id===2 && s.wear>=1 && !this.once.has('wear'+Math.floor(s.wear))) {
+      this.once.add('wear'+Math.floor(s.wear));
+      out.push(['Bearing','轴承磨掉一格了！降温换油，能抢回来。']);
     }
-    if(this.id===1 || this.id===4 || this.id===5)
-      chain('exhaust',s.missed>=8,'Header','缺火太久，排气管开始漏火！',1);
-    chain('heat', s.hotSeconds > 5, 'Lead', '红区跑太久，点火线烧坏了！', 7);
-    chain('oil', s.oilStress >= 3, 'Bearing', '油压太低，轴承已经干磨了！');
     if (s.coolant > .95) this.lowTank = false;
-    if (!this.lowTank && s.coolant < .72 && !e.leak) {
+    if (!this.lowTank && s.coolant < (this.id===1?.94:.72) && !e.leak) {
       this.lowTank = true;
       out.push(['Refill', '水不漏了！再给水箱添点儿水。']);
     }

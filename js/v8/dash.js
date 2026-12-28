@@ -1,9 +1,8 @@
 // 赛道与仪表共用真实距离。路线压成小图时只改变投影，两个车标分别取各自经过的米数。
 import L from './layout.js';
-import { LAP, CORNERS, PIT } from './sim.js';
+import { LAP, CORNERS, PIT, SHORT, SHORT_CORNERS } from './sim.js';
+import { GRAVEL } from './incidents.js';
 export const MW = 126, MH = 78;
-const a = [0, ...CORNERS.flatMap(c => [c.a, c.b]), LAP];
-const b = [0, ...L.corners.flat(), 1];
 const pts = L.map.map(([x,y])=>[x * 95 + 8, 4 + y * 46]);
 const curve = [];
 for (let i=0; i<pts.length; i++) {
@@ -17,17 +16,23 @@ for (let i=0; i<pts.length; i++) {
   }
 }
 const n = curve.length;
-export function trackPosition(distance) {
-  const x = distance % LAP;
+// 短道是一个横着的 8 字：一头左弯，一头右弯
+const eight=Array.from({length:n},(_,i)=>{const t=(i/n-.06)*Math.PI*2;return [52+43*Math.sin(t),25-19*Math.sin(2*t)];});
+const chart=(lap,corners,marks,line)=>({lap,corners,marks,line,a:[0,...corners.flatMap(c=>[c.a,c.b]),lap],b:[0,...marks.flat(),1]});
+const LONG=chart(LAP,CORNERS,L.corners,curve), SMALL=chart(SHORT,SHORT_CORNERS,[[.19,.43],[.69,.93]],eight);
+const chartOf=s=>s?.race.id===4?SMALL:LONG;
+export function trackPosition(distance, m=LONG) {
+  if(typeof m==="number")m=m===4?SMALL:LONG;
+  const x = distance % m.lap, {a,b,line}=m;
   let i=1;
   while(i<a.length-1 && x>a[i]) i++;
   const u=(b[i-1]+(b[i]-b[i-1])*(x-a[i-1])/(a[i]-a[i-1]))*n;
-  const v=Math.floor(u), p=curve[v%n], q=curve[(v+1)%n];
+  const v=Math.floor(u), p=line[v%n], q=line[(v+1)%n];
   return [p[0]+(q[0]-p[0])*(u-v), p[1]+(q[1]-p[1])*(u-v)];
 }
 const white='#fff7df', red='#ff6746', mint='#77e3cf', amber='#ffcc74';
 export function dashboard(g,G) {
-  const s=G.sim;
+  const s=G.sim, m=chartOf(s);
   const text=(t,x,y,size,color=white,align='left')=>{
     g.font='bold '+size+'px "B612","PingFang SC",sans-serif';
     g.fillStyle=color; g.textAlign=align; g.fillText(t,x,y);
@@ -38,61 +43,74 @@ export function dashboard(g,G) {
   g.lineJoin='round'; g.lineCap='round';
   function line(from, to, width, color) {
     g.beginPath();
-    for (let i=Math.floor(from*n);i<=to*n;i++) g.lineTo(...curve[i%n]);
+    for (let i=Math.floor(from*n);i<=to*n;i++) g.lineTo(...m.line[i%n]);
     g.strokeStyle=color; g.lineWidth=width; g.stroke();
   }
-  const oil = G.scan?.constructor.name==='Oil' || s.race.id===3 || s.oil < .7 && s.race.id!==2;
-  const water = s.race.id===2 || s.coolant < .93;
+  const oil = G.scan?.constructor.name==='Oil' || s.race.id===2 || s.oil < .7;
+  const water = s.coolant < .93;
   line(0,1,3,'#778989');
-  L.corners.forEach(([lo,hi],i)=>{
-    const c=CORNERS[i];
-    const now=s.s>=c.a-115 && s.s<c.b;
+  m.marks.forEach(([lo,hi],i)=>{
+    const c=m.corners[i];
+    const phase=s.phase, now=c===s.corner && phase==='corner', soon=c===s.corner && phase==='approach';
     const alert=oil && c.left && s.oil<.54;
-    line(lo,hi,now?6:4,alert?red:now?amber:c===s.wetAt?'#65d2ef':oil&&c.left?'#b8884b':'#bdb89f');
+    line(lo,hi,now||soon?6:4,alert?red:now?amber:soon?white:oil&&c.left?'#b8884b':'#bdb89f');
   });
-  const [x,y]=trackPosition(0);
+  const [x,y]=trackPosition(0,m);
   for (let i=0;i<4;i++) for(let j=0;j<2;j++) {
     g.fillStyle=(i+j)%2?'#090d0c':'#fff';
     g.fillRect(x+2*j-2,y-5+i*2,2,2);
   }
-  if (s.race.pit && !s.serviced) {
-    const [x,y]=trackPosition(PIT); text('P',x+6,y,11,amber);
+  // 接驳区画在小图上，送链条的车沿着路边赶过来
+  if (s.race.pit && !(s.valve&&s.chain) && s.lap<2) {
+    const on=s.zone || s.hook;
+    for(let d=1700;d<=2600;d+=60){const [x,y]=trackPosition(d,m);g.fillStyle=on?(Math.floor(s.t*4)%2?'#fff0b8':amber):'#a87a35';g.fillRect(x-1.5,y-1.5,3,3);}
+    const [x,y]=trackPosition(PIT,m); text('修',x-13,y+4,11,amber);
+    if(!s.chain){const k=s.delivery,[cx,cy]=trackPosition(PIT-1500*(1-k),m);g.fillStyle='#111';g.fillRect(cx-5,cy+4,10,7);g.fillStyle=amber;g.fillRect(cx-4,cy+5,8,5);}
   }
   function dot(pos,color,offset) {
-    const [x,y]=trackPosition(pos);
+    const [x,y]=trackPosition(pos,m);
     g.beginPath(); g.arc(x,y+offset,4.2,0,Math.PI*2);
     g.fillStyle=color; g.fill(); g.lineWidth=1.5; g.strokeStyle='#041013'; g.stroke();
   }
   // 同一位置的两点分道排列，不能为了看得见后车故意把它挪后。
-  const close=Math.abs(s.d - Math.round(s.d/LAP)*LAP)<220;
+  const close=Math.abs(s.d - Math.round(s.d/m.lap)*m.lap)<220;
   if (s.sprint) {
-    const [x,y]=trackPosition(s.other);g.strokeStyle='#ff673c';g.lineWidth=1.2;
+    const [x,y]=trackPosition(s.other,m);g.strokeStyle='#ff673c';g.lineWidth=1.2;
     g.beginPath();g.arc(x,y-(close?3.5:0),6.5+1.5*Math.cos(s.t*7),0,Math.PI*2);g.stroke();
   }
   dot(s.other,red,close?-3.5:0);
   dot(s.distance,white,close?3.5:0);
   const arc = s.arc>.16;
   const tight = s.loaded && s.strain>.48 && !G.damage?.once.has('strain');
-  const pressure=G.cur?.constructor.name==='Core' && !G.cur.st && [2,5].includes(s.race.id);
+  const pressure=G.cur?.constructor.name==='Core' && !G.cur.st && [1,4].includes(s.race.id);
   const seal=G.damage?.seal>0 && !G.damage.once.has('burst');
   const hot = s.coolingLoad > .60 && !s.stopped;
   const danger=!!G.cur && !s.stopped && (s.T>.79||s.cut>0);
-  const purge=s.venting&&!s.cut, wet=s.wetTurn || s.slip>.2;
-  const unusual=arc||tight||pressure||seal||hot||danger||purge||wet;
+  const unusual=arc||tight||pressure||seal||hot||danger;
   if (s.t-G.cleanExit<1.05 && !s.stopped) {
-    const [cx,cy]=trackPosition(s.distance);
+    const [cx,cy]=trackPosition(s.distance,m);
     g.strokeStyle=mint;g.lineWidth=1.8;g.beginPath();g.arc(cx,cy,7+(s.t-G.cleanExit)*3,0,Math.PI*2);g.stroke();
   }
-  const ignition=s.race.id===1 && !water && !unusual;
+  const parts=s.race.pit && !s.stopped && !s.chain && s.lap<2 && !unusual, worn=s.race.id===2 && !s.stopped, ignition=s.race.id===1 && !water && !unusual;
   // 只显示当前最有用的一种状态。警戒线有含义，水压不再伪装成测量出来的百分比。
-  const pct=danger?Math.min(1,s.T):hot?Math.min(1,s.coolingLoad):pressure?(s.waterJet?1:.24):
-    purge?s.trappedAir:wet?s.slip:seal?Math.min(1,G.damage.seal/4.2):arc?s.arc:tight?s.strain:oil?s.oil:water?s.coolant:s.T;
+  const dirty=s.race.id===4 && s.grit>.12 && !unusual;
+  const pct=dirty?s.grit:danger?Math.min(1,s.T):hot?Math.min(1,s.coolingLoad):pressure?(s.waterJet?1:.24):
+    seal?Math.min(1,G.damage.seal/4.2):arc?s.arc:tight?s.strain:oil?s.oil:water?s.coolant:s.T;
   const meter=danger?'水温高':hot?'过热':pressure?(s.waterJet?'正在喷':'可以焊'):
-    purge?(s.slow?'排气中':'泵进气'):wet?(s.slip>.15?'打滑了':'路面湿'):seal?'要爆管':
-    arc?'烧邻缸':tight?'带绷紧':oil?(pct<.55?'油压低':'油压稳'):water?(pct<.72?'水不足':'水量足'):'水温';
-  const risk=unusual?pct>.63:oil?pct<.45:water?pct<.72:pct>.8;
+    seal?'要爆管':
+    arc?'烧邻缸':dirty?(s.grit>.6?'快塞住':'吸碎胶'):s.tow>.4?'借风变热':tight?'带绷紧':oil?(pct<.55?'油压低':'油压稳'):water?(pct<.72?'水不足':'水量足'):'水温';
+  const risk=unusual||dirty?pct>.6:oil?pct<.45:water?pct<.72:pct>.8;
   const col=risk?red:oil?amber:mint;
-  if (ignition) {
+  if (worn) { // 轴承还剩几格。磨掉一格暗一格，三格全暗就停转
+    for(let i=0;i<3;i++){
+      const y=34-i*13.5, left=Math.max(0,Math.min(1,3-s.wear-i));
+      g.fillStyle='#2a3233';g.fillRect(109,y,11,12);
+      g.fillStyle=s.wear>=2?red:s.wear>=1?amber:mint;g.fillRect(109,y+12*(1-left),11,12*left);
+      if(s.film>0&&i===2-Math.floor(s.wear)){g.strokeStyle='#ffe9b0';g.lineWidth=1.5;g.strokeRect(108.5,y-.5,12,13);}
+    }
+  } else if (parts) { // 链条送到哪儿了
+    g.fillStyle='#283536';g.fillRect(110,7,9,39);g.fillStyle=s.chainHere?mint:amber;g.fillRect(110,46-39*s.delivery,9,39*s.delivery);
+  } else if (ignition) {
     const firing=L.order[Math.floor(G.m.cyc*8)%8];
     for(let i=0;i<8;i++){
       const x=106+(i>>2)*9, y=6+(i%4)*10;
@@ -110,7 +128,7 @@ export function dashboard(g,G) {
     text('白  我',40,70,11,white);
     text('红  17 号',119,70,11,red,'right');
   } else if (s.stopped) {
-    text('牵引 '+Math.round(s.speed*3.6),6,69,12,amber);
+    text(s.boostLeft>0?'助推 '+Math.ceil(s.boostLeft)+'秒':'拖车收油',6,69,11,s.boostLeft<4?red:amber);
     text('渡鸦 '+Math.round(s.rivalSpeed*3.6),120,69,11,red,'right');
   } else {
     // 与赛道上的白车、红车同色，减速时可以直接比较还快多少。
@@ -119,7 +137,9 @@ export function dashboard(g,G) {
     g.fillStyle='#9f372b';g.beginPath();g.roundRect(42,58,15,14,2);g.fill();
     text('17',49.5,69,10,'#fff0cc','center');
     text(Math.round(s.rivalSpeed*3.6),79,71,13,red,'right');
-    if (ignition) text((8-(G.deadset?.size||0))+'/8 缸',122,70,11,G.deadset?.size?red:mint,'right');
+    if (worn) text(s.oil<.55?'油压低':'轴承 '+Math.max(0,3-Math.floor(s.wear)),121,70,11,s.oil<.55||s.wear>=2?red:mint,'right');
+    else if (parts) text(s.chainHere?'链已到':'链 '+Math.floor(s.delivery*100)+'%',122,70,11,s.chainHere?mint:amber,'right');
+    else if (ignition) text((8-(G.deadset?.size||0))+'/8 缸',122,70,11,G.deadset?.size?red:mint,'right');
     else if(danger){
       g.fillStyle='#9c2719';g.fillRect(81,54,43,21);
       text(s.cut>0?'断油':s.slow?'降温中':'水温高',121,70,12,white,'right');
@@ -130,50 +150,104 @@ export function dashboard(g,G) {
 
 export function objectiveFor(G) {
   const s=G.sim;
-  const label=s.stopped ? G.service : G.pitChoice ? '可进站' :
-    s.race.pit&&!s.serviced ? (s.callPit?'靠近维修车':s.lap===0?'首圈可进站':'本圈进站') :
-    s.starved ? '缺水限速' : s.venting ? (s.slow?'水泵排气中':'水泵进气') : s.wetTurn ? '弯道积水' :
+  const label=s.stopped ? G.service : s.hook ? '等拖车靠近' : s.zone ? '可以约拖车' :
     s.remaining<600 ? '终点 '+Math.ceil(s.remaining)+'m' : '第 '+G.mile+' / '+s.race.laps+' 圈';
   const rateLabel=Math.round(s.speed*3.6)===Math.round(s.rivalSpeed*3.6)?'同速':s.vs>0?(s.d<-.5?'追近':'拉开'):(s.d>.5?'被追近':'被甩开');
   return {objective:label, progress:s.progress, measure:s.d < -.5?'落后':s.d>.5?'领先':'并排',rateLabel};
+}
+// 该不该收油，全章只在这里判断一次。按钮、旁边的短字和中间那行字都读它，不会各说各话。
+// want 真是减速，假是加速，空着是不催。cue 是按钮旁的短字，text 是手上没活时的一整句。
+export function plan(G) {
+  const s=G.sim, no={want:null,cue:'',text:''};
+  if(G.grid>0 || s.stopped || s.finished)return no;
+  const P=(want,cue,text)=>({want,cue,text});
+  if(G.e.stuck)return P(null,'','油门卡住了，先把弹簧装回去');
+  if(s.cut>0)return P(null,'','水温太高，发动机断油了');
+  const core=G.open_().find(f=>f.pressureWeld), phase=s.phase, bend=phase==='corner';
+  let q=no;
+  const gravel=s.race.id===1 && s.distance>GRAVEL.a && s.distance<GRAVEL.b;
+  if(s.hook)return s.slow?no:P(true,'减速挂钩','减速，让拖车挂上');
+  if(!s.slow){
+    if(gravel && s.distance>GRAVEL.b-130)q=P(true,'前面碎石','前面是碎石，减速过去');
+    else if(G.cur && G.cur===core)q=P(true,'减速止水','减速，水停了再焊');
+    else if(s.arc>.5)q=P(true,'压住火花','火花快窜过去了，减速压住');
+    else if(s.T>.86)q=P(true,'快开锅了','水快烧开了，减速降温');
+    else if(s.loaded && s.strain>.7 && !G.damage.once.has('strain'))q=P(true,'皮带在抖','皮带在抖，减速让它松下来');
+    else if(s.race.id===2 && s.wear>2 && s.left>.2 && G.e.blockage>.3)q=P(true,'轴承快磨穿','轴承只剩一格，减速少磨');
+    else if(s.oilTurn)q=P(true,'左弯缺油','左弯缺油，减速护住轴承');
+    else if(bend && core)q=P(true,'弯里能焊','进弯了，减速焊水箱');
+    else if(bend && s.T>(s.race.id===2 && s.corner.left && !G.scan?.x?.on ? .78 : G.scan?.x?.on ? .84 : .6))q=P(true,'弯里降温','进弯了，减速降温');
+  }else if(!gravel && !(core && G.cur===core) && !G.scan && !bend && phase!=='approach' && !s.oilTurn && s.arc<.05){
+    if(s.remaining<200)q=P(false,'最后一段','最后一段，加速冲线！');
+    else if(s.T<.64)q=P(false,'出弯了','出弯了，加速追');
+  }
+  // 刚按完不马上催反向。快开锅、最后一段除外。
+  if(q.want!==null && s.t-s.flippedAt<(s.T>.92 && q.want || s.remaining<200 && !q.want ? .8 : 6))return no;
+  return q;
 }
 export function instruction(G) {
   const s=G.sim;
   if (G.grid>0) return '';
   if (s.stopped) return G.service==='点火'?'点左下「点火」脱钩':G.service==='启动'?'启动中':'';
-  if(G.cur?.aid)return s.race.id===3?'推针补油，车速不变':'应急针能防过热，不会加速';
-  if(G.e.stuck)return '油门卡住了，先把弹簧装回去';
-  if(s.cut>0)return '水温太高，发动机断油了';
-  if(s.starved)return '水太少，车跑不快！拿气压枪补水';
-  if(s.venting)return s.slow?'水泵在排气，等气排完再提速':'点减速，把水泵里的气排掉';
-  if(s.wetTurn)return s.slow?'等轮胎抓稳，出弯再加速':s.slip>.2?'轮胎打滑！快点减速':'前面有积水，点减速';
-  if(G.cur?.pressureWeld)return G.cur.surge?'减速让水停喷，再沿缝焊':'水停了，先焊完再加速';
-  if(s.t-s.bledAt<1.45)return s.bled===2?'气排光了，能挂六挡了！':'气排完了，水又流起来了！';
-  if(G.scan)return '';
-  if (G.pitChoice) return '现在修会丢距离，晚一圈要带伤跑';
-  if (s.race.pit && !s.serviced && !s.callPit && s.lap===1) return '下一弯后自动进站';
-  if(s.T>.835 && !s.slow && !G.e.stuck)return '水温过高！减速防断油';
+  if(G.scan && !s.hook)return '';
+  const q=plan(G); if(q.text)return q.text;
   if (s.coolingLoad > .74) {
     const act = s.hotPart === '排气管' ? '拧紧排气管' : s.hotPart === '皮带' ? '换皮带' : '清理风扇';
     return (s.coolingLoad >= 1 ? '动力受限，' : '积热过高，') + act;
   }
-  if(s.arc>.5 && !s.slow)return '电弧快串过去了，先减速';
-  if(s.loaded && s.strain>.76 && !G.damage.once.has('strain'))return '皮带在抖，点减速卸力';
-  if (s.oilTurn) return s.slow ? '稳住油压，出弯再加速' : '左弯将至，减速护住油压';
-  if (s.remaining<180 && s.T<.76) return s.slow?'最后的直道，点加速！':s.d<0?'前面就是终点，追上他！':'冲线！';
-  if(s.still>0)return '';
-  if(s.t-G.cleanExit<.95)return '出弯正好！';
-  if(s.slow && s.bendVisible)return s.exitSoon?'快到弯尾了':'守住弯道，出弯再加速';
-  if(!s.bendVisible && s.t-G.outOfBend<2.5 && s.slow && s.T<.66)return '直道到了，点加速';
-  if(!s.exitSoon && s.next<.8 && s.T>.56 && !s.slow)return '弯道亮黄，点减速';
-  if (s.T>.8 && !s.slow) return '水温高，点减速';
-  if (s.slow && !s.bendVisible && s.next>1.2 && s.T<.66) return '直道到了，点加速';
-  if (s.oilRisk && G.doses && !s.still) return '油不够了。用气压枪点橙色加号';
   return '';
 }
+// 换线的键：画在右下角空着的路面上，字写按下去会怎样。只在看全景、两车够近时出来。
+export function lineKey(G) {
+  const s=G.sim;
+  if(G.state!=='play' || G.over || G.grid>0 || G.view!=='all' || G.cur || G.dark || G.scan&&G.close || G.hud.calling || !s.near)return null;
+  const same=s.line===s.rline, r=G.h<330?27:32;
+  const text=s.d<0 ? same ? '换线超他' : '贴尾借风' : same ? '换线甩开' : '挡住他';
+  return {x:G.w-r-26,y:G.h-r-(G.h<330?34:44),r,text,ready:s.roomy&&s.t-s.lineAt>=.9,same};
+}
+// 拖钩：接驳区里才出现。点一下约，再点一下取消。小图也能点。
+export function hookKey(G) {
+  const s=G.sim;
+  if(G.state!=='play' || G.over || G.view!=='all' || G.cur || G.hud.calling || !s.zone)return null;
+  const low=G.h<330, r=low?24:29;
+  return {x:G.w-r-29,y:G.h-(low?141:190),r,text:s.hook?'取消拖车':'约拖车',on:s.hook};
+}
+function drawHook(g,G) {
+  const k=hookKey(G); if(!k)return;
+  const {x,y,r}=k, beat=.5+.5*Math.sin(G.now*8);
+  g.save();g.fillStyle=k.on?'#e79a2c':'rgba(8,16,18,.9)';g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();
+  g.lineWidth=2.5+(k.on?0:beat*2);g.strokeStyle=amber;g.stroke();
+  const u=r/24;g.translate(x,y-1);g.scale(u,u);g.strokeStyle=k.on?'#14201f':'#ffe3a0';g.lineWidth=4.2;g.lineCap='round';
+  g.beginPath();g.moveTo(0,-15);g.lineTo(0,-3);g.arc(0,4,7,-Math.PI/2,Math.PI*.95);g.stroke();
+  g.beginPath();g.arc(0,-15,2.6,0,7);g.stroke();
+  g.restore();g.save();
+  g.font='900 13px "PingFang SC",sans-serif';g.textAlign='center';const w=g.measureText(k.text).width+14;
+  g.fillStyle=k.on?'#ffd694':'#ece7d4';g.beginPath();g.roundRect(x-w/2,y+r-5,w,19,4);g.fill();
+  g.fillStyle='#1b2524';g.fillText(k.text,x,y+r+9.5);g.restore();
+}
+function drawLine(g,G) {
+  const k=lineKey(G); if(!k)return;
+  const s=G.sim,{x,y,r}=k, hot=s.tow>.4&&s.T>.72 || s.blocked;
+  g.save();g.globalAlpha=k.ready?1:.45;
+  g.fillStyle='rgba(8,16,18,.88)';g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();
+  g.lineWidth=2.5;g.strokeStyle=hot?red:s.rtow>.3?amber:mint;g.stroke();
+  // 两条线和两辆车，上面是前进方向
+  g.strokeStyle='#5c6b6b';g.lineWidth=1.5;g.setLineDash([4,4]);g.beginPath();g.moveTo(x,y-r+7);g.lineTo(x,y+r-7);g.stroke();g.setLineDash([]);
+  const car=(line,dy,c)=>{g.fillStyle=c;g.beginPath();g.roundRect(x+(line?1:-1)*r*.38-4.5,y+dy-7,9,14,3);g.fill();};
+  const gap=Math.max(-1,Math.min(1,s.d/30)), sep=Math.abs(s.d)<5?s.d*1.2:Math.sign(gap)*(8+7*Math.abs(gap));
+  if((s.line?1:0)===(s.rline?1:0) && s.tow+s.rtow>.2){const top=Math.min(sep,-sep)/1;g.strokeStyle=mint;g.lineWidth=1.5;for(const o of [-6.5,6.5]){g.beginPath();g.moveTo(x+(s.line?1:-1)*r*.38+o,y+top);g.lineTo(x+(s.line?1:-1)*r*.38+o,y-top+6);g.stroke();}}
+  car(s.rline,sep,red);car(s.line,-sep,white);
+  g.font='900 13px "PingFang SC",sans-serif';g.textAlign='center';
+  const w=g.measureText(k.text).width+14;g.fillStyle='#ece7d4';g.beginPath();g.roundRect(x-w/2,y+r-4,w,20,4);g.fill();
+  g.fillStyle='#1b2524';g.fillText(k.text,x,y+r+11);
+  g.restore();
+}
+const s_t=G=>G.sim.t;
 export function lights(g,G) {
   const s=G.sim;
-  if (G.hud.calling || G.hud.les || G.paused || G.over) return;
+  if (G.hud.calling || G.hud.les || G.paused || G.over || G.duel.active) return;
+  if(lineKey(G) && !G.ui.told.line && !G.hard && s_t(G)>9 && G.sayT>2.6 && !G.open_().length){G.ui.tell('line');G.yell('右下角能换线。贴着他借风跑得快，也更热。');}
+  drawHook(g,G);drawLine(g,G);
   if(G.view==='all' && !G.cur && s.arc>.12){
     const live=G.open_().find(f=>f.cyl && !f.st);
     if (live) {
@@ -184,37 +258,6 @@ export function lights(g,G) {
     }
   }
   const grid=G.grid>0 || s.t<.63;
-  if(!grid && !s.stopped && !G.cur && !G.scan && !G.dark && !G.open_().length) {
-    // 赛道旁的水幕随轮速掠过，留下整个缸体可操作。泵进气时，气泡和水流显示真实剩余量。
-    if(s.wetTurn && !G.hud.log.reduced){
-      g.save();
-      g.strokeStyle='rgba(176,225,253,.45)';g.lineWidth=1.6;
-      const edge=G.w*.26, y=G.h*.68;
-      g.beginPath();
-      for(let i=0;i<22;i++){
-        const t=(s.t*(1.7+i%3*.24)+i*.2983)%1;
-        const x=edge*(.4+1.34*t),h=G.h*(.04+.15*Math.sin(t*3+i*.034)+.11*s.slip);
-        const sign=i%2?1:-1;
-        const X=G.w/2+sign*x,Y=y-h+Math.cos(i*13)*G.h*.066;
-        g.moveTo(X,Y);g.lineTo(X+sign*(9+14*t),Y+3);
-      }
-      g.stroke();g.restore();
-    }
-    if(s.venting && !G.cur && !G.hud.pops.length){
-      const y=Math.max(G.h*.26,G.hud.box.solid[1].b+24);
-      g.save();g.translate(G.w*.5,y);
-      g.fillStyle='#071619e8';g.beginPath();g.roundRect(-77,-15,154,30,6);g.fill();
-      g.fillStyle='#42736c';g.fillRect(-68,-6,136,12);
-      g.fillStyle=mint;g.fillRect(-68,-6,136*(1-s.trappedAir),12);
-      g.beginPath();g.rect(68-136*s.trappedAir,-6,136*s.trappedAir,12);g.clip();
-      g.fillStyle='rgba(255,241,195,.88)';
-      for(let j=0;j<16;j++){
-        const x=1-((G.hud.log.reduced?0:s.t*.38)+.117*j)%1;
-        g.beginPath();g.arc(136*x-68,Math.sin(x*22+j)*3,1.7+j%3*.49,0,2*Math.PI);g.fill();
-      }
-      g.restore();
-    }
-  }
   g.save();
   if (grid) {
     g.translate(G.w*.5,G.h*.29);
@@ -226,7 +269,7 @@ export function lights(g,G) {
       g.beginPath();g.arc(x,0,11,0,Math.PI*2);g.fill();
       if(on){g.shadowBlur=0;g.fillStyle='rgba(255,255,240,.65)';g.beginPath();g.arc(x-3,-4,3,0,Math.PI*2);g.fill();}
     }
-  } else if (!s.venting && G.cue && s.t < G.cueUntil && !G.cur && !G.scan && !G.dark && !G.hud.pops.length) {
+  } else if (G.cue && s.t < G.cueUntil && !G.cur && !G.scan && !G.dark && !G.hud.pops.length) {
     g.translate(G.w*.5,Math.max(G.h*.23,G.hud.box.solid[1].b+22));
     g.globalAlpha=Math.min(1,(G.cueUntil-s.t)*3);
     const major=G.cue==='反超'||G.cue==='限速解除';

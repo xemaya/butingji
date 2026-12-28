@@ -1,9 +1,10 @@
+import {outputGain} from './mix.js';
 // 全部声音实时合成。发动机的每一响由曲轴转角触发，少一个缸就真的少一拍；配乐也跟着曲轴走
 import { rnd } from './kit.js';
 export const A = {
   on: false, mute: false, loops: {}, slow: 1,
   start() {
-    if (this.on) { if (this.x.state === 'suspended') this.x.resume(); return; } const X = window.AudioContext || window.webkitAudioContext; if (!X) return; const x = this.x = new X(); this.on = true; this.out = x.createGain(); this.out.gain.value = this.mute ? 0 : .8; const c = x.createDynamicsCompressor(); c.threshold.value = -15; c.ratio.value = 5; c.release.value = .16; this.out.connect(c); c.connect(x.destination);
+    if (this.on) { if (this.x.state === 'suspended') this.x.resume(); return; } const X = window.AudioContext || window.webkitAudioContext; if (!X) return; const x = this.x = new X(); this.on = true; this.out = x.createGain(); this.out.gain.value = this.mute ? 0 : .8; const c = x.createDynamicsCompressor(); c.threshold.value = -15; c.ratio.value = 5; c.release.value = .16; this.out.connect(c); c.connect(outputGain(x));
     this.sfx = x.createGain(); this.sfx.connect(this.out); this.eng = x.createGain(); this.eng.gain.value = .85; this.eng.connect(this.out); this.mus = x.createGain(); this.mus.gain.value = .5; this.mus.connect(this.out);
     // 助手的小喇叭：两个窄带通叠出“嘴”的感觉
     const vo = this.vo = x.createGain(); vo.gain.value = .9; for (const [f, q, v] of [[720, 3, 1], [1750, 5, .6]]) { const b = x.createBiquadFilter(), g = x.createGain(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; g.gain.value = v; vo.connect(b); b.connect(g); g.connect(this.out); }

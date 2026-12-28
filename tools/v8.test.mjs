@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Sim, LAP, PIT, ahead, blank } from '../js/v8/sim.js';
+import { Sim, LAP, PIT, course, ahead, blank } from '../js/v8/sim.js';
 import { RACES, chapterScore, raceById, podium, registerFinish, recordsFor, nextRace } from '../js/v8/races.js';
 import { nextAction } from '../js/guidance.js';
 import L from '../js/v8/layout.js';
@@ -11,19 +11,23 @@ function drive(s,seconds,e=blank(),hz=60){
   for(let i=0;i<Math.round(seconds*hz);i++)s.step(1/hz,e);
 }
 test('每场路面事件按赛程排列，所有事故可在终点前发生',()=>{
-  assert.deepEqual(RACES.map(q=>q.id),[1,2,3,4,5]);
+  assert.deepEqual(RACES.map(q=>q.id),[1,2,3,4]);
   for(const {id,laps} of RACES){
-    const list=ROAD[id].map(([m])=>m);
+    const list=ROAD[id].map(([m,type,say,arg,opts])=>opts?.omen?.from??m);
+    for(const [m,,,arg,opts] of ROAD[id]){
+      assert.ok(m>=0&&m<course(id).lap*laps);
+      if(opts?.omen)assert.ok(opts.omen.from<m);
+    }
     assert.ok(list[0]>0 && list.at(-1)<LAP*laps);
     assert.deepEqual(list,list.slice().sort((a,b)=>a-b));
     const c=new Consequences(id),s=new Sim(false,id);
-    s.distance=s.total-1;
+    s.thr=0;s.distance=s.total-1;s.lap=laps-1;
     assert.equal(c.due(s,blank(),tick).length,list.length);
     assert.deepEqual(c.due(s,blank(),tick),[]);
   }
 });
 test('丢失气缸让过弯、过线时间改变，不牵动对手，也不会追平即输',()=>{
-  const fresh=new Sim(false,2), broken=new Sim(false,2);
+  const fresh=new Sim(false,1), broken=new Sim(false,1);
   drive(fresh,10);drive(broken,10,{...blank(),dead:3});
   assert.ok(broken.distance<fresh.distance);
   assert.ok(broken.d<0 && !broken.finished);
@@ -36,7 +40,7 @@ test('丢失气缸让过弯、过线时间改变，不牵动对手，也不会�
 });
 test('相同输入在 24/30/60/90/120 Hz 下保持相同赛程',()=>{
   const series=[24,30,60,90,120].map(hz=>{
-    const s=new Sim(false,2);
+    const s=new Sim(false,1);
     for (const [t,lift] of [[15,0],[3,1],[12,0],[3,1],[15,0],[4,1],[9,0]]) {
       s.set(lift);drive(s,t,blank(),hz);
     }
@@ -48,7 +52,7 @@ test('同帧冲线按越线时刻裁定，结算后速度、位置和距离不�
   for(const first of [1,-1]){
     const s=new Sim(false,1);
     s.speed=s.rivalSpeed=60;
-    s.distance=s.total-(first===1?.2:.9);s.other=s.total-(first===1?.9:.2);s.s=s.distance%LAP;
+    s.distance=s.total-(first===1?.2:.9);s.other=s.total-(first===1?.9:.2);s.s=s.distance%s.road.lap;
     s.step(tick);
     assert.ok(s.finished&&Math.sign(s.d)===first);
     assert.equal(Math.max(s.distance,s.other),s.total);
@@ -58,44 +62,43 @@ test('同帧冲线按越线时刻裁定，结算后速度、位置和距离不�
 });
 test('固定直道减速与弯道减速有不同代价，减速能降温',()=>{
   function cost(pos,v) {
-    const s=new Sim(false,2);
+    const s=new Sim(false,1);
     s.speed=s.rivalSpeed=v;s.s=s.distance=s.other=pos;s.T=.7;
     const q=s.clone(); q.set(true);drive(q,2);drive(s,2);
     assert.ok(q.T<s.T);return s.distance-q.distance;
   }
   assert.ok(cost(60,72)>cost(590,39)+4);
 });
-test('水管堵漏只能止损，持续高温漏水才会引发第二道裂口',()=>{
-  const s=new Sim(false,2),leak={...blank(),leak:.035,cool:.6};
+test('堵漏只止损，补水只给一次提示。重新给油时关闭焊接窗口',()=>{
+  const s=new Sim(false,1),leak={...blank(),leak:.035,cool:.6};
   drive(s,5,leak);const amount=s.coolant;
   drive(s,1);assert.equal(s.coolant,amount);assert.ok(amount<1);
-  for (const late of [true,false]){
-    const c=new Consequences(2);s.T=.86;s.distance=0;
-    const events=[];
-    for(let i=0;i<8;i++)events.push(...c.due(s,i<2||late?leak:blank(),1));
-    assert.equal(events.filter(([f])=>f==='Core').length,+late);
-  }
+  const c=new Consequences(1);
+  assert.ok(c.due(s,blank(),tick).some(([type])=>type==='Refill'));
+  assert.ok(!c.due(s,blank(),tick).some(([type])=>type==='Refill'));
+  s.set(true);drive(s,1);assert.equal(s.waterJet,false);
+  s.set(false);drive(s,1);assert.ok(s.waterJet);
 });
 test('同一处油路问题只在左弯丢压，抬油保护轴承，修好后压力恢复',()=>{
-  const e={...blank(),blockage:1},s=new Sim(false,3);
+  const e={...blank(),blockage:1},s=new Sim(false,2);
   s.distance=s.s=590;s.speed=38;
   const q=s.clone();q.set(true);
   drive(s,4,e);drive(q,4,e);
   assert.ok(s.oil<.15&&q.oil>.5);
-  const c=new Consequences(3);assert.ok(c.due(s,e,tick).some(([t])=>t==='Bearing'));
+  const c=new Consequences(2);assert.ok(c.due(s,e,tick).some(([t])=>t==='Bearing'));
   assert.ok(!c.due(s,e,tick).some(([t])=>t==='Bearing'));
   drive(s,2);assert.ok(s.oil>.98);
   s.distance=s.s=1350;drive(s,4);assert.ok(s.oil>.96&&s.left===0);
 });
 test('早接驳与晚接驳都让渡鸦照常跑。熄火后被牵引，点火时绝不赠送距离',()=>{
   for(const early of [true,false]){
-    const s=new Sim(false,4);
+    const s=new Sim(false,3);
+    const visit=early?0:1;
     for(let i=0;i<9000&&!s.stopped;i++){
-      if(s.canCall&&early)s.enter();
-      s.set(s.slow?s.T>.48:s.T>.78);s.step(tick);
+      if(s.zone&&s.lap===visit&&!s.hook)assert.ok(s.book());
+      s.set(s.hook||s.T>.78);s.step(tick);
     }
-    const expected=PIT+(early?0:LAP);
-    assert.ok(s.stopped && s.distance>=expected && s.distance<expected+2);
+    assert.ok(s.stopped && s.lap===visit && s.s>2060 && s.s<2640);
     const at=s.distance,other=s.other,ref=s.clone();
     ref.stopped=false;ref.serviced=true;
     for(let i=0;i<30*60;i++) {
@@ -106,7 +109,7 @@ test('早接驳与晚接驳都让渡鸦照常跑。熄火后被牵引，点火�
     }
     assert.ok(s.speed>0 && s.distance>at && s.other>other);
     assert.ok(s.d<s.towIn.d);
-    const d=s.d;s.restart();assert.equal(s.d,d);
+    s.valve=true;s.chain=true;const d=s.d;s.restart();assert.equal(s.d,d);
     drive(s,2);assert.ok(s.serviced&&!s.stopped&&s.speed>0);
   }
 });
@@ -117,7 +120,7 @@ test('模拟提示和应急缓冲都不能替玩家改距离',()=>{
   assert.equal(s.d,s.distance-s.other);assert.ok(s.still>0);
 });
 test('漏水或空转不会自动获胜，持续过热会发生三次保护并退赛',()=>{
-  const s=new Sim(false,2);drive(s,200,{...blank(),cool:.25,leak:.03});
+  const s=new Sim(false,1);drive(s,200,{...blank(),cool:.25,leak:.03});
   assert.ok(s.finished&&s.broken);assert.equal(s.boils,3);
   assert.ok(s.distance<s.total);
 });
@@ -131,7 +134,7 @@ test('分场成绩、难度、通关与旧版相互独立。退出、落后、�
   const map=new Map([['best.v8',{n:{score:43150,rank:'B'}}],['v8.races.1.n',{1:{delta:-1},2:{delta:'NaN'}}]]);
   const store={get:k=>map.get(k),set:(k,v)=>map.set(k,v)};
   assert.deepEqual(recordsFor(store,false),{});
-  for(const id of [5,3,4,2,1]) {
+  for(const id of [3,4,2,1]) {
     const race=raceById(id);
     const r=registerFinish(store,false,race,10);
     assert.equal(r.complete,id===1);
@@ -158,7 +161,7 @@ test('惜败也存个人记录，退赛不覆盖，未夺冠不能跳章',()=>{
 });
 test('沸点：点火、风扇同时出故障，水温与收油时机可以翻转最优顺序',()=>{
   function stint(T, fanFirst, lift=0) {
-    const s=new Sim(false,2);
+    const s=new Sim(false,1);
     s.s=s.distance=s.other=1300; s.speed=s.rivalSpeed=41; s.T=T;
     for (let i=0;i<900;i++) {
       const e=blank();
@@ -175,18 +178,18 @@ test('沸点：点火、风扇同时出故障，水温与收油时机可以翻�
   assert.equal(stint(.70,false,3).boils,0);
 });
 
-test('旧积分原样保留。五场全胜才换用决赛米数，严苛和标准分开',()=>{
+test('旧积分原样保留。四场全胜才换用决赛米数，严苛和标准分开',()=>{
   const map=new Map(),store={get:k=>map.get(k),set:(k,v)=>map.set(k,v)};
   const old={rank:'S',score:89167};
-  for(const n of [5,4,3,2])registerFinish(store,false,raceById(n),.4);
+  for(const n of [4,3,2])registerFinish(store,false,raceById(n),.4);
   assert.deepEqual(chapterScore(store,false,old),old);
   registerFinish(store,false,raceById(1),14);
   assert.deepEqual(chapterScore(store,false,old),{rank:'C',score:4});
   assert.deepEqual(chapterScore(store,true,old),old);
   assert.equal(old.score,89167);
 });
-test('第三场漏油留下真实存量差；左弯减速或消耗一针都可保住油压',()=>{
-  const s=new Sim(false,3);
+test('第二场漏油留下真实存量差；左弯减速或消耗一针都可保住油压',()=>{
+  const s=new Sim(false,2);
   drive(s,9,{...blank(),oilLeak:true});
   assert.ok(s.oilRisk);
   const left=s.clone();
@@ -232,15 +235,16 @@ test('手机和桌面网格都含八只完整的进气门、八片蝶阀和八�
 test('减速、断油都没有正扭矩，直道并排减速会被拉开，出弯必须再加速',()=>{
   for(const r of RACES)for(const [position,start] of [[60,60],[821,38],[1591,34],[2511,44],[2,0]]){
     const s=new Sim(false,r.id);
-    Object.assign(s,{speed:start,rivalSpeed:start,s:position,distance:position,other:position,T:.84});
+    Object.assign(s,{speed:start,rivalSpeed:start,s:position%s.road.lap,distance:position,other:position,T:.84});
     s.set(true);
     for(let i=0;i<240;i++){
       const was=s.speed;
       s.step(tick);
       assert.ok(s.speed<=was && s.speed>=0);
     }
-    assert.ok(s.d<0);
-    if(position===60)assert.ok(s.d < -12);
+    if(position<s.road.lap)assert.ok(s.d<0);
+    else assert.ok(s.speed<=start,'前车在短道重刹，车距和自己的车速分开判断');
+    if(position===60)assert.ok(s.d < -5 && s.speed<s.rivalSpeed);
     const old=s.speed;
     s.set(false);drive(s,1);
     assert.ok(s.speed>old);
@@ -279,12 +283,12 @@ test('限速锁与正时只认每次合圈的第一下，连续乱点不能拆�
   assert.equal(strike(part,1,.12),'ready');
 });
 test('十七号按自己的里程开增压，玩家拉开或落后不改变其速度',()=>{
-  const s=new Sim(false,5);
-  s.other=s.total-LAP-10;
+  const s=new Sim(false,4);
+  s.other=s.total-s.road.lap-10;
   const a=s.clone(),b=s.clone();
   a.distance=a.other+90;b.distance=b.other-90;
   for(const k of [a,b]){
-    k.speed=k.rivalSpeed=59;k.s=k.distance%LAP;
+    k.speed=k.rivalSpeed=59;k.s=k.distance%k.road.lap;
     assert.equal(k.sprint,false);drive(k,3);assert.equal(k.sprint,true);
   }
   assert.equal(a.rivalSpeed,b.rivalSpeed);
@@ -301,10 +305,10 @@ test('迟敲容错时外圈仍停在命中点，过窗才展开下一圈',()=>{
 });
 
 test('首次高负载可以用收油化解。一直高转时张紧轮只扯断一次皮带',()=>{
-  const s=new Sim(false,5), e=blank();
+  const s=new Sim(false,4), e=blank();
   while(s.strain<.7 && s.t<30)s.step(tick,e);
   assert.ok(s.t<30 && !s.rollerSet);
-  const good=s.clone(), stuck=s.clone(), d=new Consequences(5);
+  const good=s.clone(), stuck=s.clone(), d=new Consequences(4);
   good.set(true);drive(good,1.1);
   assert.ok(good.rollerSet && good.strain===0);
   good.set(false);drive(good,12);
@@ -315,14 +319,14 @@ test('首次高负载可以用收油化解。一直高转时张紧轮只扯断�
   assert.deepEqual(d.due(stuck,e,tick),[]);
 });
 test('每条左弯的收油和出弯提示互斥，修好漏口不自动补满机油',()=>{
-  const s=new Sim(false,3);
+  const s=new Sim(false,2);
   s.sump=.51; s.speed=40;
   s.s=548;
-  assert.ok(s.oilTurn&&!s.exitSoon);
+  assert.ok(s.oilTurn&&s.phase!=='exit');
   s.s=817;
-  assert.ok(!s.oilTurn&&s.exitSoon);
+  assert.ok(!s.oilTurn&&s.phase==='exit');
   s.s=912;
-  assert.ok(!s.oilTurn&&!s.exitSoon);
+  assert.ok(!s.oilTurn&&s.phase!=='exit');
   s.distance=912;
   drive(s,1);assert.equal(s.sump,.51);
   s.buffer(5);assert.equal(s.sump,1);
@@ -330,7 +334,7 @@ test('每条左弯的收油和出弯提示互斥，修好漏口不自动补满�
 
 test('局部积热只跟着未修的部件和负荷走，处理及时不会限制动力',()=>{
   for(const [key,label] of [['belt','皮带'],['jammedFan','风扇'],['exhaust','排气管']]){
-    const failed={...blank(),[key]:true},s=new Sim(false,2);
+    const failed={...blank(),[key]:true},s=new Sim(false,1);
     drive(s,5,failed);
     assert.equal(s.hotPart,label);
     assert.equal(s.restriction,0);
@@ -367,7 +371,7 @@ test('两处同时积热，不能靠修其中一处清掉另一处的热量',()=
 
 test('同一未修故障在不同帧率下的限功率时刻和车距不变',()=>{
   const run=hz=>{
-    const s=new Sim(true,2);
+    const s=new Sim(true,1);
     drive(s,22,{...blank(),exhaust:true},hz);
     return [s.d,s.speed,s.limitedFor,s.coolingLoad];
   };
@@ -376,9 +380,9 @@ test('同一未修故障在不同帧率下的限功率时刻和车距不变',()=
   for(const r of RACES)assert.ok(r.hardPace>r.pace);
 });
 
-test('沸点的增压跟渡鸦自己的最后一圈走，领先多少米都不改对手速度',()=>{
+test('决赛的增压跟渡鸦自己的最后一圈走，领先多少米都不改对手速度',()=>{
   for (const hard of [false,true]){
-    const sample=new Sim(hard,2), start=sample.total-LAP;
+    const sample=new Sim(hard,4), start=sample.total-sample.road.lap;
     sample.other=start-1;
     sample.distance=start+60;
     assert.equal(sample.sprint,false);
@@ -389,7 +393,7 @@ test('沸点的增压跟渡鸦自己的最后一圈走，领先多少米都不�
     for(const s of [near,behind]){
       s.speed=s.rivalSpeed=54;
       s.d=s.distance-s.other;
-      s.s=s.distance%LAP;
+      s.s=s.distance%s.road.lap;
     }
     behind.set(true);
     drive(near,5,blank(),120);
@@ -400,18 +404,36 @@ test('沸点的增压跟渡鸦自己的最后一圈走，领先多少米都不�
   }
 });
 
-test('沸点从水箱破损追到罩内漏点，冲线前补缝只裂一次',()=>{
-  const stage=ROAD[2], rows=stage.filter(a=>a[1]==='Core');
-  assert.equal(rows.length,2);
-  const laps=raceById(2).laps;
-  assert.equal(laps,3);
-  assert.ok(rows[1][0]>(laps-1)*LAP && rows[1][0]<laps*LAP);
-  const covered=stage.find(a=>a[1]==='Duct')[0];
-  assert.ok(covered>rows[0][0] && covered-rows[0][0]<1000);
-  const s=new Sim(false,2), events=new Consequences(2);
-  s.distance=rows[1][0]-1;
-  events.due(s,blank(),tick);
-  s.distance+=2;
-  assert.equal(events.due(s,blank(),tick)[0][0],'Core');
-  assert.equal(events.due(s,blank(),tick).length,0);
+test('拖车不等于免费冲刺。标准、严苛两次预约，熄火越久净损失越多',()=>{
+  for(const hard of [false,true])for(const visit of [0,1]){
+    const s=new Sim(hard,3);
+    for(let i=0;i<11000&&!s.stopped;i++){
+      if(s.zone&&s.lap===visit&&!s.hook)s.book();
+      s.set(s.hook||s.T>.78);s.step(tick);
+    }
+    assert.ok(s.stopped);
+    let last=s.d;
+    for(let n=0;n<4;n++){
+      const was=s.other;
+      s.step(10);
+      assert.ok(s.other>was+300);
+      assert.ok(s.d<last,JSON.stringify({hard,visit,n,last,now:s.d}));
+      last=s.d;
+    }
+  }
+});
+test('未预约拖车的减速不挂钩，下一圈仍可预约',()=>{
+  const s=new Sim(false,3);
+  for(let i=0;i<6000&&s.lap===0;i++){s.set(s.zone||s.T>.75);s.step(tick);}
+  assert.ok(s.lap>=1&&!s.stopped&&!s.visits);
+});
+test('决赛短道两侧的加速、跟车积热条件一致，超越要让出一条行车线',()=>{
+  const a=new Sim(false,4),b=new Sim(false,4);
+  assert.equal(a.total,7500);
+  for(const [s,d]of [[a,-14],[b,14]]){
+    Object.assign(s,{s:84,distance:84,other:84-d,d,line:0,rline:0,t:5,speed:53,rivalSpeed:53});
+    s.lanes(.3);
+  }
+  assert.ok(a.tow>0&&b.rtow>0&&a.tow===b.rtow);
+  assert.ok(a.swap());assert.notEqual(a.line,a.rline);
 });

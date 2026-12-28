@@ -1,8 +1,7 @@
 // 空档切到跟车镜头。两车、弯心和终点线取自同一局比赛。镜头不控制物理，也不触发任务。
 import { THREE, V, TAU, clamp, lerp, sm } from '../kit.js';
 import { Rival } from './rival.js';
-import { ROAD } from './incidents.js';
-import { CORNERS, LAP } from './sim.js';
+
 
 const horizon=176;
 const bendAt=(x,curve)=>curve*(Math.sqrt(1+x*x/10000)-1)*10000;
@@ -18,7 +17,7 @@ void main(){
 }`;
 const surface=`
 varying vec3 track;
-uniform float meters,curve,finish,dampness;
+uniform float rival,meters,curve,finish,dampness;
 uniform vec2 cars;
 float random2(vec2 p){
   vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -66,7 +65,7 @@ void main(){
     float shine=exp(-abs(w-4.36)*1.35)*(.3+.7*pool)*(.14+.36*dampness);
     c*=.63+.35*pool;
     c+=(mix(cold,warm,step(0.,z))*(.06+.13*pool)+white*shine)*(.73+.27*ripple);
-    result=c+(beam(x,z,vec2(0.,cars.x))+beam(x,z,vec2(cars.y,-1.78)))*(.21+.18*ripple+.31*dampness);
+    result=c+(beam(x,z,vec2(0.,cars.x))+beam(x,z,vec2(cars.y,rival)))*(.21+.18*ripple+.31*dampness);
   }else if(w<7.){
     // 挡墙上三根钢缆的高光会随路灯掠过。
     vec3 c=mix(vec3(.04,.049,.07),vec3(.24,.29,.32),.45+.3*y);
@@ -122,7 +121,7 @@ function roadway(){
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
   geo.setIndex(idx);
-  const uniforms={meters:{value:0},curve:{value:0},finish:{value:0},dampness:{value:0},cars:{value:new THREE.Vector2()}};
+  const uniforms={rival:{value:-1.78},meters:{value:0},curve:{value:0},finish:{value:0},dampness:{value:0},cars:{value:new THREE.Vector2()}};
   return new THREE.Mesh(geo,new THREE.ShaderMaterial({uniforms,side:THREE.DoubleSide,vertexShader:vertex,fragmentShader:surface}));
 }
 
@@ -177,24 +176,26 @@ class Outside {
     this.target=V();
   }
 
-  position(G,angle,elapsed){
+  // roll：冲线后两车按过线那一刻的车速继续往前滑，间距不变
+  position(G,angle,elapsed,roll=0){
     const {sim:s,w,h}=G, cam=this.camera;
-    const c=CORNERS.find(k=>s.s>k.a-140&&s.s<k.b+150);
+    const c=s.road.corners.find(k=>s.s>k.a-140&&s.s<k.b+150);
     const curve=c?(c.left?1:-1)*.0068*sm(c.a-140,c.a+24,s.s)*(1-sm(c.b-25,c.b+150,s.s)):0;
-    const lane=1.78+Math.sin(s.distance*.035)*.064+.34*s.slip;
+    const side=(l,at)=>1.78*(l?1:-1)*(1-2*(1-sm(0,.8,s.t-at)));
+    const lane=side(s.line,s.lineAt)+Math.sin(s.distance*.035)*.064, lane2=side(s.rline,s.rlineAt);
     this.u.curve.value=curve;
-    this.u.meters.value=s.distance;
-    this.u.finish.value=s.remaining;
-    this.u.dampness.value=s.wetTurn?.88:.14;
-    this.u.cars.value.set(lane,s.d);
+    this.u.meters.value=s.distance+roll;
+    this.u.finish.value=s.remaining-roll;
+    this.u.dampness.value=.14;
+    this.u.cars.value.set(lane,s.d);this.u.rival.value=lane2;
     this.key.intensity=2.24+.96*Math.sin(s.distance*TAU/20);
     for(const car of [this.home,this.other]){
       const me=car===this.home, x=me?0:s.d;
       const a=x+2.15;
       car.root.visible=Math.abs(x)<160;
-      car.root.position.set(x,.003*Math.sin(s.t*44+(me?0:2)),bendAt(x,curve)+(me?lane:-1.78));
-      car.root.rotation.set(.023*s.bend*(c?.left?1:-1),yawAt(a,curve)+(me?s.slip*.14:0),me&&s.slow?.006:0);
-      car.rotate(me?s.distance:s.other);
+      car.root.position.set(x,.003*Math.sin(s.t*44+(me?0:2)),bendAt(x,curve)+(me?lane:lane2));
+      car.root.rotation.set(.023*s.bend*(c?.left?1:-1),yawAt(a,curve),me&&s.slow?.006:0);
+      car.rotate((me?s.distance:s.other)+roll);
       car.emit.opacity=me&&s.slow?.98:.5;
     }
     // 8 号车的保险杠是零点，17 号的坐标就是有符号的实际车距（米）。
@@ -226,29 +227,33 @@ export class Duel {
   }
   eligible(G){
     const s=G.sim,h=G.hud;
-    if(!this.view || G.state!=='play'|| !s || s.t<6 || s.stopped || s.cut>0 || s.finished || G.over ||
-       G.cur || G.view!=='all' || G.ct<.98 || G.dark || G.scan || G.air || G.airy ||
-       G.pending?.length || G.pitChoice || G.got || G.grid>0 || G.faults.some(q=>!q.done&&!q.dead) ||
-       h.calling || h.les || h.one || h.grip.touch || h.log.reduced || h.giving ||
-       G.az || G.el || s.canCall || h.freePump)return false;
-    return true;
+    return !(!this.view || G.state!=='play' || !s || s.t<4 || s.stopped || s.cut>0 || s.finished || G.over ||
+       G.cur || G.open_().some(f=>f.constructor.name==='Loose') || G.view!=='all' || G.dark || G.scan || G.air || G.got || G.grid>0 ||
+       h.calling || h.les || h.one || h.grip.touch || h.log.reduced || h.giving);
   }
+  // 只在超车、出弯给油、冲线三个时刻切出去，两三秒就回。手一碰屏幕马上回到发动机。
   step(G) {
     const s=G.sim;
-    if(s!==this.sim){
-      this.sim=s;this.active=false;this.freeSince=null;this.last=-30;
+    if(s!==this.sim){this.sim=s;this.active=false;this.until=0;this.last=-30;this.block=0;this.kind='';this.seen=0;}
+    if(G.state==='win' || G.over){
+      const e=G.state==='win'?G.wt:G.ot;
+      this.active=this.kind==='sprint' && !s.broken && e<1.6 && s.finished;
+      if(this.active)this.view.position(G,this.angle,s.t-this.since+e,s.speed*e);
+      return this.active;
     }
-    if(!this.eligible(G) || this.active && (G.tool!==this.tool || s.t-this.since>10 || this.angle*s.d<0 && Math.abs(s.d)>2.4)){
-      if(this.active)this.last=s?.t||0;
-      this.active=false;this.freeSince=null;
-    }else if(!this.active){
-      this.freeSince??=s.t;
-      const road=ROAD[s.race.id][G.damage.i]?.[0]??s.total;
-      // 下一件事马上到，就不插一个一闪而过的机位。两次镜头之间保留发动机全景。
-      if(s.t-this.freeSince>1.45 && s.t-this.last>12 && road-s.distance>224 && Math.abs(s.d)<(s.race.id===2?158:115)){
-        this.active=true;this.tool=G.tool;this.since=s.t;this.angle=s.d || 1;
-      }
+    if(!this.eligible(G)){
+      if(this.active){this.active=false;this.last=s.t;}
+      if(G.hud.grip.touch || G.cur){this.until=0;this.block=s.t+.9;}
+      return false;
     }
+    if(s.t<this.block)return false;
+    const begin=(kind,sec)=>{this.active=true;this.kind=kind;this.since=s.t;this.until=s.t+sec;this.angle=s.d||1;};
+    if(s.remaining<172 && !s.slow){ if(!this.active||this.kind!=='sprint')begin('sprint',60); }
+    else if(!this.active && !G.open_().some(f=>!f.sound) && !G.pending?.length && s.t-this.last>6 && Math.abs(s.d)<158){
+      if(s.lastPass && s.t-s.lastPass<1 && this.seen!==s.lastPass){this.seen=s.lastPass;begin('pass',2.6);}
+      else if(G.cleanExit>0 && s.t-G.cleanExit<1 && s.t-this.last>12)begin('exit',2.3);
+    }
+    if(this.active && s.t>=this.until){this.active=false;this.last=s.t;}
     if(this.active)this.view.position(G,this.angle,s.t-this.since);
     return this.active;
   }

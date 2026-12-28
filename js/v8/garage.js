@@ -72,10 +72,14 @@ export function garage(scene, floor) {
   group.visible=truck.visible=false;scene.add(group,truck);
   return (s,preview)=>{
     const show=s.stopped||s.release && s.t-s.release.t<1.15;
-    truck.visible=!preview && !!s.race.pit && !!show;
+    // 开场和接驳区里，拖车亮着黄灯在远侧的便道上跟着跑
+    const side=!!s.race.pit && !show && !preview && (s.zone || s.t<4 || s.tease);
+    truck.visible=!preview && !!s.race.pit && (!!show || side);
     if (truck.visible) {
       const exit=s.release ? (s.t-s.release.t)/1.15 : 0;
       truck.position.set(-exit*exit*36,floor-.04,0);
+      if(side){const k=s.tease?1:s.t<4?Math.max(0,s.t-1.6)*9:Math.max(0,1-(s.s-1650)/70)*26+Math.max(0,(s.s-2560)/80)*30;truck.position.set(7-k,floor-.04,s.tease?-9:s.hook?-9.9:-12.8);}
+      else if(s.stopped && s.t-s.towIn.t<.55){const q=1-(s.t-s.towIn.t)/.55;truck.position.set(-q*q*22,floor-.04,0);}
       amber.color.setRGB(1+1.3*(.5+.5*Math.sin(s.t*12)),.47,.04);
     }
     const point=s.pitAt;

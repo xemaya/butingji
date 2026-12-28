@@ -11,7 +11,7 @@ function memory(){
   const data=new Map();
   return {get:(k,d)=>data.get(k)??d,set:(k,v)=>data.set(k,structuredClone(v))};
 }
-test('八章八个人物，33 个场次都有可操作目标、结局和相应图像',()=>{
+test('八章八个人物，32 个场次都有可操作目标、结局和相应图像',()=>{
   assert.deepEqual(Object.keys(CHAPTERS),MACHINES.map(x=>x.id));
   const list=Object.values(CHAPTERS);
   for(const prop of ['name','face','role','code','title'])assert.equal(new Set(list.map(c=>c[prop])).size,8);
@@ -30,7 +30,7 @@ test('八章八个人物，33 个场次都有可操作目标、结局和相应�
     assert.equal(sceneOf(id,0),null);
     assert.equal(sceneOf(id,5),null);
   }
-  assert.equal(scenes.length,33);
+  assert.equal(scenes.length,32);
   for(const {title,brief,goal,ending} of scenes){
     assert.ok(title&&brief&&goal&&ending);
     assert.doesNotMatch(brief+goal+ending,/还没做好|待定|占位|下一章再/);
@@ -78,19 +78,19 @@ test('损坏场次不阻塞续玩，非法成绩不覆盖存档',()=>{
 test('1713 站外白得的米数不进新赛制榜。旧胜场仍可续玩',()=>{
   const s=memory();
   s.set('v8.races.1.n',{4:{rank:'S',delta:330.4}});
-  assert.deepEqual(recordsFor(s,false)[4],{rank:'S',legacy:true});
+  assert.deepEqual(recordsFor(s,false)[3],{rank:'S',legacy:true});
   assert.equal(chapterScore(s,false,null),null);
-  assert.equal(registerFinish(s,false,RACES[3],-70).best,false);
-  assert.equal(registerFinish(s,false,RACES[3],21).best,true);
-  assert.equal(recordsFor(s,false)[4].delta,21);
+  assert.equal(registerFinish(s,false,RACES[2],-70).best,false);
+  assert.equal(registerFinish(s,false,RACES[2],21).best,true);
+  assert.equal(recordsFor(s,false)[3].delta,21);
   assert.equal(s.get('v8.races.1.n')[4].delta,330.4);
-  assert.equal(recordsFor(s,true)[4],undefined);
+  assert.equal(recordsFor(s,true)[3],undefined);
 });
 
 test('手记按两种难度的胜场解锁，既不剧透，也不从一场捏造全章进度',()=>{
   const s=memory(),get=s.get;
   for(const {id} of MACHINES){
-    const list=entries(get,id), count=id==='v8'?5:4;
+    const list=entries(get,id), count=4;
     assert.equal(list.length,count);
     assert.ok(existsSync('assets/crew/plate-'+id+'.svg'));
     for(let n=0;n<count;n++){

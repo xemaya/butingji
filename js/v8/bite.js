@@ -13,6 +13,10 @@ const FRONT = V(-.86, .20, .48), COVER = V(-.12, .62, .78), T = {
   Refill: { r:.73, p:.19, s:.36, d: V(-.55,.62,.4) },
   Oil: { r: .25, p: .058, s: .18, d: V(-.25, .20, .95) },
   Timing: { r: .35, p: .11, s: .19, d: V(-.85, .20, .49) },
+  Rap: { r: .60, p: .13, s: .30, d: V(-.18, .68, .71) },
+  Loose: { r: .62, p: .13, s: .32, d: V(-.18, .68, .71) },
+  Lube: { r: .60, p: .19, s: .32, d: V(-.40, .30, .87) },
+  Guard: { r: .62, p: .13, s: .30, d: FRONT },
   Clamp: { r: .60, p: .13, s: .30, d: V(-.30, .28, .91) }, Mud: { r: 1.0, p: .40, s: .46, d: FRONT }, Core: { p: .05, s: .40, d: FRONT }, Fan: { r: .66, p: .17, s: .34, d: V(.10, .26, .96) }, Belt: { r: .84, p: .15, s: .38, d: V(-.62, .20, .75) }, Bearing: { r: .60, p: .19, s: .32, d: V(-.40, .30, .87) },
   Lead: { r: .82, p: .10, s: .38, d: V(-.32, .46, .83) }, Spring: { r: .74, p: .13, s: .38, d: V(-.40, .50, .77) }, Header: { r: .60, p: .13, s: .34, d: V(-.30, .12, .95) },
   Grease: { r: .78, p: .20, s: .40, d: COVER }, Duct: { r: .72, p: .08, s: .36, d: COVER }, Shot: { r: .70, p: .12, s: .34, d: V(-.10, .52, .85) },
@@ -24,7 +28,7 @@ export const size = f => (T[kind(f)] || T.Lead).p;
 // 推近以后看哪里、从哪边看：零件放进界面让出来的空处，工具栏沉下去以后的上面。一处修到底都是同一个机位，换一步不挪镜头
 export function close(f) { // 描线的最长占画面宽两成七，拇指在旁边走得开
   const B = G.hud.box.bite, t = T[kind(f)], n = t.d, R = V(0, 1, 0).cross(n).normalize(), U = n.clone().cross(R), wide = f.L && !t.r; if (!f.look) { if (wide) { const b = new THREE.Box3().setFromPoints(f.L); f.look = b.getCenter(V()); f.span = f.L.reduce((a, p) => { const o = p.clone().sub(f.look); return Math.max(a, Math.abs(o.dot(R)), Math.abs(o.dot(U))); }, 0); } else { f.look = (f.pos || f.hole()).clone(); if (f.off && f.off.isVector3) f.look.addScaledVector(f.off, .5); } }
-  const r = t.r || f.span, H = B.b - B.t, W = B.r - B.l, k = wide ? Math.min(G.w * .135 / r, H * .5 / .34) : Math.min(W * .5 / r, H * .5 / (r * .82)), d = G.h / 2 / TN / k, pos = f.look.clone().addScaledVector(n, d); return { pos, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, f.look, V(0, 1, 0))), d, x: B.x, y: B.y + Math.min(16, H * .08) };
+  const r = t.r || f.span, H = B.b - B.t, W = B.r - B.l, k = wide ? Math.min(G.w * .135 / r, H * .5 / .34) : Math.min(W * .5 / r, H * .5 / (r * .82)), d = G.h / 2 / TN / k, pos = f.look.clone().addScaledVector(n, d); return { pos, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, f.look, V(0, 1, 0))), d, x: B.x, y: B.y + (f.steps?.some(s=>s.m==='pump') ? -Math.min(20,H*.13) : Math.min(16,H*.08)) };
 }
 // 一个方向在推近以后的画面里是多少像素（往下为正）。镜头还在路上时也按到位以后算
 export const flat = (f, o) => { const n = T[kind(f)].d, R = V(0, 1, 0).cross(n).normalize(), q = G.h / 2 / TN / close(f).d; return { x: o.dot(R) * q, y: -o.dot(n.clone().cross(R)) * q }; };

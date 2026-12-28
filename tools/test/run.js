@@ -68,7 +68,7 @@ async function flow(id, size, o) { // 从外壳页一路点进去
       await till(() => false, 500); el('#go').click();
       if (id==='v8'){
         const board=await till(c=>H.s.state==='play' && c?.document?.querySelector('.pk-choose[data-ready="1"]'),18000);
-        say('看得见五场比赛',board?.querySelectorAll('[data-race]').length===5);
+        say('看得见四场比赛',board?.querySelectorAll('[data-race]').length===4);
         board?.querySelector('[data-act=go]').click();
       }
       const m = await till(c => H.s.state === 'play' && c && c.JH && c.JH.G.hud.on && c); say(again ? '退出以后再进来' : '点开始进得去', !!m); if (!m) return; const p = new Player(m, o);

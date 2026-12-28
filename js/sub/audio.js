@@ -1,3 +1,4 @@
+import {outputGain} from '../mix.js';
 // 深潜器的声音，全部实时合成。主泵是心跳：柱塞到顶响一下，泵停了这个声音就真的没了，配乐也跟着柱塞走
 import { A as Base } from '../audio.js';
 import { rnd, clamp } from '../kit.js';
@@ -5,7 +6,7 @@ export const S = Object.assign(Object.create(Base), {
   on: false, mute: false, loops: {}, slow: 1,
   start() {
     if (this.on) { if (this.x.state === 'suspended') this.x.resume(); return; } const X = window.AudioContext || window.webkitAudioContext; if (!X) return; const x = this.x = new X(); this.on = true; this.loops = {};
-    this.out = x.createGain(); this.out.gain.value = this.mute ? 0 : .85; const lp = this.lp = x.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 18000; const c = x.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; c.release.value = .18; this.out.connect(lp); lp.connect(c); const m = x.createGain(); m.gain.value = .82; c.connect(m); m.connect(x.destination);
+    this.out = x.createGain(); this.out.gain.value = this.mute ? 0 : .85; const lp = this.lp = x.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 18000; const c = x.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; c.release.value = .18; this.out.connect(lp); lp.connect(c); const m = x.createGain(); m.gain.value = .82; c.connect(m); m.connect(outputGain(x));
     this.sfx = x.createGain(); this.sfx.connect(this.out); this.eng = x.createGain(); this.eng.gain.value = .9; this.eng.connect(this.out); this.mus = x.createGain(); this.mus.gain.value = .5; this.mus.connect(this.out);
     const n = x.sampleRate * 2, b = this.nb = x.createBuffer(1, n, x.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     // 混响：钢球里又短又硬，外面的深海又长又闷，两段叠在一起

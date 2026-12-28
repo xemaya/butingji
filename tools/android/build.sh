@@ -30,7 +30,7 @@ javac --release 11 -Xlint:-options -cp $JAR -d $D/cls src/**/*.java $D/gen/**/*.
 $BT/d8 --release --min-api 26 --lib $JAR --output $D $D/cls/**/*.class
 (cd "$D" && zip -qj base.apk classes.dex)
 $BT/zipalign -f 4 $D/base.apk $D/aligned.apk
-APK=out/机械急诊室-$NAME.apk
+APK=out/飓风急修-$NAME.apk
 $BT/apksigner sign --ks "$KEY" --ks-pass pass:android --key-pass pass:android --ks-key-alias test --out "$APK" $D/aligned.apk
 rm -f "$APK.idsig" $D/base.apk $D/aligned.apk; $BT/apksigner verify --print-certs "$APK" | head -1
 echo "内容：$(git -C $ROOT log -1 --format='%h %s')$([ -z "$(git -C $ROOT status --porcelain)" ] || echo '，外加没提交的改动')"; ls -la "$APK"

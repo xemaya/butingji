@@ -28,7 +28,7 @@ async function boot() {
   let pc = -1; const on = n => { got += n; const p = Math.min(99, got / all * 100 | 0); if (p > pc) { pc = p; bar(p + '%'); home.send('load', { p: p / 100 }); } }; for (let i = 0; ; i++) try { await Promise.all([Body.load(on), loadGear(on)]); break; } catch (e) { if (i > 1) { bar('零件没下全，刷新再试。'); throw e; } got = 0; await new Promise(k => setTimeout(k, 800)); }
   const env = scene.environment = Night.env(r); materials(); G.body = new Body(env); scene.add(G.body.root); G.fx = G.body.fx = new Fx(scene); G.ui = UI; G.fog = new Fog(scene, { face: FACE }); night = new Night(scene); G.duel = new Duel(env); post = new Post(r, scene, cam); if (mob) post.lite = true; tune();
   tools = buildGear(); parts = new Hand({ tools, table: TOOLS, cam }); probe = new Probe(r, tools, parts, { show: (kind, on) => G.body.window(on ? kind : null) }); const ic = gearIcons(r, tools, env), N = G.body.icons(), pi = icons(r, Object.values(N), env); tools.forEach(t => { t.visible = false; scene.add(t); }); UI.init(ic, Object.fromEntries(Object.keys(N).map((k, i) => [k, pi[i]]))); fit(); G.show = new Show({ ui: UI, spray, post, night, tools }); G.menu(); UI.st('menu'); window.JH = { G, UI, A, r, D2, frame, V, tools, scene, night, post, grip, Body }; warm();
-  await Promise.race([Promise.all([document.fonts.load('900 60px "Noto Sans SC"', '机械急诊室发动机水温加速减速小野'), document.fonts.load('700 40px B612', '0123')]), new Promise(k => setTimeout(k, 2500))]).catch(() => { }); requestAnimationFrame(tick); G.show.onend = () => { UI.hush(); home.send('showend'); };
+  await Promise.race([Promise.all([document.fonts.load('900 60px "Noto Sans SC"', '飓风急修发动机水温加速减速小野'), document.fonts.load('700 40px B612', '0123')]), new Promise(k => setTimeout(k, 2500))]).catch(() => { }); requestAnimationFrame(tick); G.show.onend = () => { UI.hush(); home.send('showend'); };
   setTimeout(() => { const b = el('boot'); if (home.full != null) UI.go(!!home.full); if (b) b.classList.add('ok'); G.tt = 0; requestAnimationFrame(() => home.send('ready')); setTimeout(() => Body.sharpen().then(() => loadGear.sharpen()), 900); }, 160);
 }
 // 着色器第一次用到才编译，手机上会卡一下：趁还盖着载入画面，把藏着的也都画一遍
@@ -52,7 +52,7 @@ function spray(j, dt) {
   if (!j.steam && !j.fire) for (let k = Math.random() < dt * 70 * q % 1 ? 2 : 1; k--;) F.add({ ty: 2, x: p.x, y: p.y, z: p.z + rnd(-W, W), vx: n.x * 4 + rnd(-.6, .6), vy: n.y * 4 + rnd(-.4, .9), vz: n.z * 4 + rnd(-.6, .6), g: j.hot ? 1 : 9, s0: .018, s1: .008, el: 6, life: rnd(.18, .42), c: j.hot ? [3, 1.4, .5] : [1.0, 1.25, 1.35], a: .85 * q });
 }
 function flows(gd) {
-  if (G.state !== 'play' || G.dark) return; for (const f of G.faults) if (!f.done && f.jet) { const j = f.jet(); if (j) spray(j, gd); }
+  if (G.state !== 'play' || G.dark) return; for (const f of G.faults) if (!f.done && f.jet) { const j = f.jet(); if (j) spray(f.sound ? { ...j, q: .10, wide: 0 } : j, gd); }
   if (!grip.t || G.fl < 1) return; const f = grip.t, p = f.a(), F = G.fx; // 火和冷气是公用的 Hand 画的，这里只加打到零件上的那一下
   if (G.spray === LN) { if (Math.random() < .4) F.steam(p, 1, { a: .16, s1: .34, life: .35 }); } else if (G.spray === TO) { if (Math.random() < .25) F.spark(p, 1, 2); }
   else if (G.weld && G.held === f) { F.pop(p, .16, [2.6, 3.4, 4.6]); if (Math.random() < gd * 40) F.spark(p, 2, 2.6); }

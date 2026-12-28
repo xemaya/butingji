@@ -1,3 +1,4 @@
+import {outputGain} from '../mix.js';
 // 火箭发动机的声音，全部实时合成。低沉的轰鸣是心跳：推力掉了它就弱下去，燃烧抖起来它就一顿一顿；关机那一下全没了
 //   火：胸口那层低音 + 中间的风 + 高处的噼啪，三层一起过一个“闷”滤波器。阀上的冰越厚，听着越像隔了一堵墙
 //   泵：两台各一根啸声，跟着自己的转速走，差一点点音高；哪台慢了、停了，听得出来，也听得出在左在右
@@ -8,7 +9,7 @@ export const S = Object.assign(Object.create(Base), {
   start() {
     if (this.on) { if (this.x.state === 'suspended') this.x.resume(); return; } const X = window.AudioContext || window.webkitAudioContext; if (!X) return; const x = this.x = new X(); this.on = true; this.loops = {}; this.tl = null;
     const ga = v => { const n = x.createGain(); n.gain.value = v; return n; }, fl = (ty, f, q = .7) => { const n = x.createBiquadFilter(); n.type = ty; n.frequency.value = f; n.Q.value = q; return n; }, osc = (ty, f) => { const o = x.createOscillator(); o.type = ty; o.frequency.value = f; o.start(); return o; }, chain = (...n) => { for (let i = 1; i < n.length; i++) n[i - 1].connect(n[i]); return n[n.length - 1]; };
-    this.out = ga(this.mute ? 0 : .85); const c = x.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; c.release.value = .18; const l = this.end = x.createDynamicsCompressor(); l.threshold.value = -5; l.knee.value = 2; l.ratio.value = 20; l.attack.value = .001; l.release.value = .08; chain(this.out, c, ga(.72), l, x.destination); // 后一级只管压尖峰，不让它削顶
+    this.out = ga(this.mute ? 0 : .85); const c = x.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; c.release.value = .18; const l = this.end = x.createDynamicsCompressor(); l.threshold.value = -5; l.knee.value = 2; l.ratio.value = 20; l.attack.value = .001; l.release.value = .08; chain(this.out, c, ga(.72), l, outputGain(x)); // 后一级只管压尖峰，不让它削顶
     this.sfx = ga(1); this.eng = ga(.9); this.mus = ga(.5); for (const g of [this.sfx, this.eng, this.mus]) g.connect(this.out);
     const sr = x.sampleRate, n = sr * 2, b = this.nb = x.createBuffer(1, n, sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     // 噼啪：稀疏的尖脉冲各带一小段尾巴，火箭喷流特有的那种撕布声

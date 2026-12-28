@@ -2,11 +2,10 @@
 import { TITLE } from './words.js';
 // 每个字在 100×100 的格子里，用等宽的笔画写：h 横画，v 竖画和撇捺。端头平切，转角硬折
 const G = {
-  机: { v: 'M21 1V99M19 33L4 68M26 43L40 65M57 8V55C57 76 52 86 42 95', h: 'M0 26.5H42M50.5 13.5H83V88.5H94.5V68' },
-  械: { w: 11.4, v: 'M18 1V99M16 35L3 66M22 42L34 61M46 35V61C46 78 43 87 35 95M61.5 35V95M72 1C73 40 79 71 91 90L98 76M94 41C88 63 76 82 63 96M83 1L95 13', h: 'M0 26.5H35M37 21.5H100M36 51H71' },
+  飓:{w:8.8,hw:8,v:'M12 5V52Q12 82 3 95 M40 7V70Q40 92 49 92L52 80 M19 26L32 68M31 25L18 71 M57 5V74 M89 5V74 M69 80L51 96M80 80L97 95',h:'M8 9H44 M54 9H92 M57 25H89M57 41H89M57 57H89M48 73H99'},
+  风:{w:13,v:'M17 4V48Q17 78 5 95 M78 4V56Q78 86 89 91L95 68 M62 24Q51 63 26 83M29 25L67 82',h:'M12 10H84'},
+  修:{w:10,hw:9,v:'M26 2Q21 24 3 43M16 26V99 M33 23V83 M61 2Q53 19 42 28 M88 14Q79 40 40 49 M53 19Q68 40 99 42 M75 44Q66 55 46 62 M86 54Q72 70 45 77 M96 66Q75 90 36 96',h:'M54 14H98'},
   急: { v: 'M38 0C32 13 22 23 7 32M14 73L6 95M33 73V94M71 96V79M47 69L57 83M82 71L94 92', h: 'M29 11.5H66L52 30M18 30H81.5V69M22 47H81M14 63.5H88M27.5 91H76.5' },
-  诊: { v: 'M8 1L22 16M67 0C61 20 49 32 34 43M64 5C72 21 84 33 99 42M70 30C64 40 56 45 45 50M80 44C71 58 59 67 43 73M91 60C80 80 63 91 41 98', h: 'M1 36.5H19V86L35 73', hw: 12 },
-  室: { v: 'M50 0V17M46 38L31 57M61 45L79 64M50 57V94', h: 'M8.5 37V20.5H91.5V37M19 38.5H81M25 56H71M18 74.5H82M2 93.5H98' },
 };
 export const lines = s => s.length > 3 ? [s.slice(0, Math.floor(s.length / 2)), s.slice(Math.floor(s.length / 2))] : [s];
 const word = (s, x0, y0, z, gap) => [...s].map((c, i) => { const g = G[c], t = `transform="translate(${x0 + i * (z + gap)} ${y0}) scale(${z / 100})"`; return g ? `<g class="ch" ${t}><path d="${g.v}" stroke-width="${g.w || 13.4}"/><path d="${g.h}" stroke-width="${g.hw || (g.w ? 9.8 : 11.4)}"/></g>` : `<text class="ch" ${t} x="50" y="88" text-anchor="middle" font-size="104" font-weight="900" stroke="none" fill="currentColor">${c}</text>`; }).join('');
@@ -19,7 +18,7 @@ document.title = TITLE; const e = document.getElementById('logo'); if (e) e.inne
 
 // 一行的金属字标。笔画来自原来的灯箱，底色和弧面反光独立。
 export function mark() {
-  return `<svg viewBox="0 0 568 122" role="img" aria-label="${TITLE}">
+  return `<svg viewBox="0 0 458 122" role="img" aria-label="${TITLE}">
     <defs>
       <linearGradient id="ivory" x2="0" y2="1"><stop stop-color="#fffdf1"/><stop offset=".46" stop-color="#f9f2dd"/><stop offset="1" stop-color="#e5dab7"/></linearGradient>
       <linearGradient id="hot" x2="0" y2="1"><stop stop-color="#ff946b"/><stop offset=".48" stop-color="#ff6941"/><stop offset="1" stop-color="#ec4a28"/></linearGradient>

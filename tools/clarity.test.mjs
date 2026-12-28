@@ -7,11 +7,11 @@ import { keepFlash, buttonOrder, doseHint, nextAction } from '../js/guidance.js'
 import { raceById, registerFinish, recordsFor } from '../js/v8/races.js';
 import { Sim, LAP, blank } from '../js/v8/sim.js';
 
-test('33 场都有自己的仪表说明，没针不妨碍使用气压枪',()=>{
+test('32 场都有自己的仪表说明，没针不妨碍使用气压枪',()=>{
   let count=0;
   for (const id of Object.keys(CHAPTERS)){
     const seen=new Set();
-    for (let n=1;n<=(id==='v8'?5:4);n++){
+    for (let n=1;n<=4;n++){
       const a=fieldGuide(id,n,2), b=fieldGuide(id,n,0);
       assert.equal(a.length,3);
       assert.notEqual(a[0][0],'故障牌');
@@ -22,9 +22,9 @@ test('33 场都有自己的仪表说明，没针不妨碍使用气压枪',()=>{
       count++;
     }
   }
-  assert.equal(count,33);
-  assert.match(doseHint('v8',2),/防过热/);
-  assert.match(doseHint('v8',3),/机油/);
+  assert.equal(count,32);
+  assert.match(doseHint('v8',1),/防过热/);
+  assert.match(doseHint('v8',2),/机油/);
 });
 
 test('手里有活时不把旧的工具又点亮，明确指令在按键后能撤掉',()=>{
@@ -82,91 +82,29 @@ test('从托盘拖入只走原来安装动作，不能跳过选工具和对孔',
   assert.deepEqual(events,['grab',[87,60]]);
 });
 
-test('三圈沸点保留旧四圈通关，跑别场不改旧数字，首次新胜独立算',()=>{
+test('五场的沸点与初赛合并后只继承胜场，旧制比赛的档案不被覆盖',()=>{
   const old={rank:'S',delta:199,finished:true};
-  const data={'v8.races.2.n':{2:old}}, store={get:k=>data[k],set:(k,v)=>data[k]=v};
-  assert.deepEqual(recordsFor(store,false)[2],{rank:'S',legacy:true});
-  registerFinish(store,false,raceById(1),14);
-  assert.deepEqual(data['v8.races.2.n'][2],old);
-  const loss=registerFinish(store,false,raceById(2),-7);
-  assert.ok(!loss.best&&loss.records[2].legacy);
-  const first=registerFinish(store,false,raceById(2),18);
+  const data={'v8.races.2.n':{2:old,3:{rank:'B',delta:56},5:{rank:'A',delta:63}}};
+  const store={get:k=>data[k],set:(k,v)=>data[k]=v};
+  assert.deepEqual(recordsFor(store,false),{1:{rank:'S',legacy:true},2:{rank:'B',legacy:true},4:{rank:'A',legacy:true}});
+  const loss=registerFinish(store,false,raceById(1),-7);
+  assert.ok(!loss.best&&loss.records[1].legacy);
+  const first=registerFinish(store,false,raceById(1),18);
   assert.ok(first.best && first.previous===null);
-  assert.equal(recordsFor(store,false)[2].delta,18);
-  assert.ok(!registerFinish(store,false,raceById(2),17).best);
-  assert.equal(recordsFor(store,true)[2],undefined);
+  assert.equal(recordsFor(store,false)[1].delta,18);
+  assert.ok(!registerFinish(store,false,raceById(1),17).best);
+  assert.deepEqual(data['v8.races.2.n'][2],old);
+  assert.deepEqual(recordsFor(store,true),{});
 });
 
-test('湿弯减速能恢复抓地，干地无暗罚，对手行程独立',()=>{
-  const wet=new Sim(false,1);
-  Object.assign(wet,{lap:1,s:1360,distance:LAP+1360,other:LAP+1360,speed:34,rivalSpeed:34});
-  const coast=wet.clone(),dry=wet.clone();
-  dry.lap=0;dry.distance=1360;
-  coast.set(true);
-  for(const s of [wet,coast,dry])s.step(1.6);
-  assert.ok(wet.slip>.65&&coast.slip===0&&dry.slip===0);
-  assert.ok(wet.speed<coast.speed);
-  assert.equal(wet.other,coast.other);
-  wet.set(true);wet.step(1.2);assert.equal(wet.slip,0);
-});
-
-test('修水泵才积气，低转排出。开着裂口或没装好皮带时不能偷排',()=>{
-  const pump=new Sim(false,2);
-  Object.assign(pump,{lap:1,s:682,distance:LAP+682,other:LAP+682,speed:39,rivalSpeed:39});
-  const pristine=pump.clone();
-  pump.primePump();
-  const air=pump.trappedAir;
-  pump.step(1);pristine.step(1);
-  assert.ok(pump.venting && pump.T>pristine.T);
-  assert.ok(!pristine.venting);
-  pump.set(true);
-  pump.step(1,{...blank(),belt:true});pump.step(1,{...blank(),leak:.2});
-  assert.equal(pump.trappedAir,air);
-  pump.step(4);
-  assert.equal(pump.bled,1);
-  assert.equal(pump.trappedAir,0);
-  assert.ok(!pump.venting);
-  pump.primePump();pump.step(.1);
-  assert.equal(pump.venting,false);
-  pump.distance=2*LAP+660;
-  pump.step(4);
-  assert.equal(pump.bled,2);
-});
-
-test('沸点的六挡跟着两次排气解锁。缺水限速，补水能追回，17 号不受影响',()=>{
-  const cold=new Sim(false,2);
-  assert.ok(cold.gearCeiling<62);
-  cold.bled=1;
-  assert.ok(cold.gearCeiling<62);
-  cold.bled=2;
-  assert.ok(cold.gearCeiling>62);
-  Object.assign(cold,{s:14,distance:2*LAP+14,other:2*LAP+14,speed:60,rivalSpeed:60,T:.32});
-  const low=cold.clone();
-  low.coolant=.65;
-  for(let i=0;i<240;i++) {
-    for(const car of [low,cold])car.step(1/60);
-    assert.equal(low.other,cold.other);
-  }
-  assert.ok(low.starved && low.speed<=36 && cold.gear===6);
-  assert.ok(low.d<cold.d);
-  low.coolant=1;
-  low.step(1);
-  assert.ok(!low.starved && low.speed>36);
-});
-
-test('地图标黄的入弯段、查水管和焊接时都不催提速',async()=>{
+test('预告弯道时不催加速，收油后不会自行恢复动力',async()=>{
   const {instruction}=await import('../js/v8/dash.js');
-  const s=new Sim(false,2);
+  const s=new Sim(false,1);
   Object.assign(s,{s:451,distance:451,t:20,speed:54,slow:true,T:.43});
-  const G={sim:s,e:blank(),outOfBend:-9,cleanExit:-9,scan:null};
-  assert.ok(s.bendVisible && s.next>1.2);
-  assert.ok(!instruction(G).includes('点加速'));
-  s.s=944;s.distance=944;
-  assert.ok(!s.bendVisible);
-  assert.match(instruction(G),/点加速/);
-  G.scan={};
-  assert.ok(!instruction(G).includes('点加速'));
-  G.scan=null;
-  G.cur={pressureWeld:true};
-  assert.match(instruction(G),/先焊/);
+  const G={sim:s,e:blank(),outOfBend:-9,cleanExit:-9,scan:null,open_(){return this.cur?[this.cur]:[];}};
+  assert.ok(s.phase==='approach' && s.next>1.2);
+  assert.doesNotMatch(instruction(G)||'',/点加速/);
+  s.s=944;s.distance=944;G.cur={pressureWeld:true};
+  assert.doesNotMatch(instruction(G)||'',/点加速/);
+  const v=s.speed;s.step(.2);assert.ok(s.speed<=v);
 });

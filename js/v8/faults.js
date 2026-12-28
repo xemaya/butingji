@@ -1,14 +1,15 @@
 // 故障。每种写清：看见的（label）、病根（cause）、对整台车的影响（fx）、一步一步怎么修（steps）
 // 手势怎么算、一步接一步怎么走、焊完吹凉、烧红趁热拧，都是公用的 ../chain.js；这里只管零件长什么样、影响什么
-import { V, TAU, clamp, lerp, rnd } from '../kit.js';
+import { THREE, V, TAU, clamp, lerp, rnd } from '../kit.js';
 import { IW, GR, TO, LN, XR, PU, DO } from './tools.js';
-import { Fault, Weld, Hot, WELD, CHILL, qt, stepped } from '../chain.js';
+import { Fault, Weld, Hot, WELD, CHILL, qt, stepped, host } from '../chain.js';
 import { Xray } from '../xray.js';
 import { S as A } from './audio.js';
 import L from './layout.js';
 import { G } from './game.js';
 import { BK } from './space.js';
 import { WRAP, BEAR } from './parts.js';
+import { cutEnd } from './evidence.js';
 
 export const no = (b, i) => b ? i * 2 + 2 : i * 2 + 1; // 第几排第几个 → 几缸
 const xy = p => V(...p);
@@ -18,13 +19,34 @@ const OLD = 'old', NEW = 'new', MUD = 'mud'; // 气压枪管子里是什么：�
 export class Clamp extends Fault { // 水管卡箍松了
   constructor(i = 0) { super({ i, label: '水管喷水', cause: '卡箍松了', pos: xy(L.clamp[i]), steps: [{ k: IW, m: 'turn', n: 2, h: '顺时针画圈' }] }); } fx(e) { e.leak += .029 * (1 - .8 * this.p); e.cool *= .78; e.drag += .25; } part() { return G.body.n['clamp' + this.i]; } jet() { return { p: this.hole(), n: V(-.3, .5, .8).normalize(), q: 1 - this.p * .8 }; }
 }
+// 水箱护网。碎石来之前扣好，石子砸出来的裂缝就短。过了碎石路没扣，网自己掉了。
+export class Guard extends Fault {
+  constructor() { super({ label: '水箱护网松了', cause: '护网的卡扣松了', pos: V(-4.03, .98, .62), steps: [{ k: IW, m: 'turn', n: 1.6, h: '顺时针画圈，扣紧护网' }] }); }
+  fx() { }
+  born() {
+    const g = this.net = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: .75, roughness: .35 });
+    const bar = (w, h, d, x, y, z) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); q.position.set(x, y, z); g.add(q); };
+    for (let i = 0; i < 9; i++) bar(.018, 1.05, .018, 0, 0, -.96 + i * .24); for (let i = 0; i < 5; i++) bar(.018, .018, 1.95, 0, -.5 + i * .25, 0);
+    this.nut = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, .06, 6).rotateZ(Math.PI / 2), m); this.nut.position.set(-.03, -.02, .62); g.add(this.nut);
+    g.position.set(-4.10, 1.0, 0); G.body.root.add(g); this.on();
+  }
+  on() { this.net.rotation.z = .16 * (1 - this.p); this.nut.rotation.x = this.p * TAU * 1.6; }
+  gone() { G.guarded = this.done; if (this.done && G.state === 'play') return; this.clear(); }
+  clear() { this.net?.removeFromParent(); this.net?.traverse(o => o.geometry?.dispose()); this.net = null; }
+  upd(dt) { super.upd(dt); if (this.net && !this.done) this.net.rotation.z = (.16 + .03 * Math.sin(G.now * 31)) * (1 - this.p); if (this.done) this.dead = G.sim.distance > this.at0 ? (this.clear(), true) : false; }
+}
+// 左弯前给曲轴头打一层新油。左弯断油时先磨这层油，过了弯没打就算了。
+export class Lube extends Fault {
+  constructor() { super({ label: '轴承缺油膜', cause: '左弯断油时，轴承先磨这层油', pos: BEAR.clone(), steps: [{ k: PU, m: 'pump', dir: -1, oil: NEW, h: '往前推，打一层新油' }] }); }
+  fx() { } clear() { } gone() { if (this.done) G.sim.film = .4; }
+}
 export class Core extends Weld { // 水箱裂了
-  constructor() { super({ label: '水箱漏水', cause: '接缝裂了', steps: [WELD, CHILL] }, L.core.map(xy)); } fx(e) { e.cool *= this.st ? .90 : .70; if (!this.st) { e.drag += .3; e.leak += .036 * (1 - .8 * this.p); } } born() { this.split(); }
-  get pressureWeld() { return !this.st && !this.done && (G.raceId===2 || G.raceId===5); }
+  constructor() { super({ label: '水箱漏水', cause: '接缝裂了', steps: [WELD, CHILL] }, (G.guarded ? L.core.slice(0, 4) : L.core).map(xy)); } fx(e) { e.cool *= this.st ? .90 : .70; if (!this.st) { e.drag += .3; e.leak += .036 * (1 - .8 * this.p); } } born() { this.split(); }
+  get pressureWeld() { return !this.st && !this.done && (G.raceId===1 || G.raceId===4); }
   get surge() { return this.pressureWeld && G.sim.waterJet; }
   hint() {
-    if(this.surge)return [TO,'点减速，水停了再焊'];
-    if(this.pressureWeld && G.sim.slow)return [TO,'别加速，顺着裂缝焊'];
+    if(this.surge)return [TO,'先减速，水停了再焊'];
+    if(this.pressureWeld && G.sim.slow)return [TO,'水停了，顺着裂缝焊'];
     return super.hint();
   }
   hold(gd,x,y,rd) {
@@ -37,7 +59,7 @@ export class Core extends Weld { // 水箱裂了
     if(!this.st) G.weld=this;
     super.hold(gd,x,y,rd);
   }
-  jet() { return this.st || ([2,5].includes(G.raceId)&&!this.surge) ? null : { p: this.at(lerp(this.i, this.L.length - 1, .4)), n: V(-.75, .15, .55).normalize(), q: this.surge?1.35:.42 * (1-this.p*.8), wide: 1.6 * (1 - this.p) }; }
+  jet() { return this.st || ([1,4].includes(G.raceId)&&!this.surge) ? null : { p: this.at(lerp(this.i, this.L.length - 1, .4)), n: V(-.75, .15, .55).normalize(), q: this.surge?1.35:.42 * (1-this.p*.8), wide: 1.6 * (1 - this.p) }; }
 }
 export class Mud extends Fault { // 泥沙糊住水箱：吸走
   constructor() { super({ label: '水箱糊住', cause: '泥沙糊住进风口', pos: xy(L.mud), steps: [{ k: DO.clear, m: 'pump', dir: 1, oil: MUD, h: '往回拉，吸掉' }] }); } fx(e) { e.cool *= lerp(.62, 1, this.p); } born() { G.body.mud(1); } gone() { G.body.mud(0); }
@@ -54,9 +76,12 @@ export class Belt extends Fault { // 皮带断了：扯掉旧的，接过新的�
 }
 // ================= 点火、排气、油门 =================
 export class Lead extends Fault { // 点火线烧断：拔掉旧的，接过新的插上
-  constructor(b, i) { super({ b, i, label: `${no(b, i)}缸断火`, cause: '点火线烧断了', pos: b ? BK(1, L.far[i], ...L.lead) : BK(0, L.near[i], ...L.coil), off: V(...L.loose), steps: [{ k: GR, m: 'pull', d: 84, h: '拔掉旧的' }, { k: GR, m: 'fit', want: 'lead', h: '拖回去插上' }] }); } fx(e) { if (!(e.cut && !this.b)) { e.dead += 1; e.shorted = true; if(!this.st)e.liveWire=true; } } cyl() { return this.b * 4 + this.i; } get key() { return 'lead' + this.cyl(); }
-  born() { G.body.n[this.key].userData.burn = .5; } gone() { const n = G.body.n[this.key]; n.position.copy(n.userData.p0); n.userData.burn = 0; } put(p) { const n = G.body.n[this.key]; if (this.st) n.userData.burn = p ? 0 : 1; n.position.copy(p || n.userData.p0); } // burn：0 好的，.5 烧黑了，1 拔掉了
-  upd(dt) { super.upd(dt); if (!this.done && Math.random() < dt * 5) { G.fx.spark(this.hole().add(V(0, .06, .06)), 5, 2, [2, 4, 7]); A.nz(.02, 5200, 3, .12); } if (!this.st && Math.random() < dt * 5) G.fx.smoke(this.hole().add(V(0, .12, .05)), 1, .04, { s0: .04, s1: .22, life: .7, a: .35, vx: .8, vz: .1, w: 0 }); }
+  constructor(b, i, how) { super({ b, i, how, label: `${no(b, i)}缸断火`, cause: how ? '点火线让人剪过' : '点火线烧断了', pos: b ? BK(1, L.far[i], ...L.lead) : BK(0, L.near[i], ...L.coil), off: V(...L.loose), steps: [{ k: GR, m: 'pull', d: 84, h: '拔掉旧的' }, { k: GR, m: 'fit', want: 'lead', h: '拖回去插上' }] }); } fx(e) { if (!(e.cut && !this.b)) { e.dead += 1; e.shorted = true; if(!this.st)e.liveWire=true; } } cyl() { return this.b * 4 + this.i; } get key() { return 'lead' + this.cyl(); }
+  born() { const n = G.body.n[this.key]; n.userData.burn = this.sound ? 0 : .5; if (this.how) { this.paint = cutEnd(3.4); this.paint.position.set(0, .05, 0); n.add(this.paint); } } gone() { const n = G.body.n[this.key]; this.unpaint(); n.position.copy(n.userData.p0); n.userData.burn = 0; } put(p) { const n = G.body.n[this.key]; if (this.st) n.userData.burn = p ? 0 : 1; n.position.copy(p || n.userData.p0); } // burn：0 好的，.5 烧黑了，1 拔掉了
+  unpaint() { this.paint?.removeFromParent(); this.paint = null; } left(i) { if (!i) this.unpaint(); }
+  upd(dt) { super.upd(dt); if (this.done) return;
+    if (this.sound) return;
+    if (Math.random() < dt * 5) { G.fx.spark(this.hole().add(V(0, .06, .06)), 5, 2, [2, 4, 7]); A.nz(.02, 5200, 3, .12); } if (!this.st && Math.random() < dt * 5) G.fx.smoke(this.hole().add(V(0, .12, .05)), 1, .04, { s0: .04, s1: .22, life: .7, a: .35, vx: .8, vz: .1, w: 0 }); }
 }
 export class Spring extends Fault { // 油门弹簧掉了：接过新的挂上。没挂上之前加速减速键按不动
   constructor() { super({ label: '油门卡死', cause: '油门弹簧掉了', pos: xy(L.spring), off: V(-.339, .327, -.259), steps: [{ k: GR, m: 'fit', want: 'spring', h: '拖回去挂上' }] }); } fx(e) { e.stuck = true; } born() { this.put(null); } gone() { const n = G.body.n.spring; n.visible = true; n.position.copy(n.userData.p0); } put(p) { const n = G.body.n.spring; n.visible = !!p; if (p) n.position.copy(p); }
@@ -68,7 +93,7 @@ export class Header extends Hot { // 排气管松了，螺栓锈死。烧红了�
   strain() { G.shake = Math.max(G.shake, 3); } cooled() { A.nz(.18, 2600, 1.2, .3, 900); }
 }
 export class Bearing extends Fault { // 轴承干磨：先降温，吸出烧黑的脏油，打进新油
-  constructor() { super({ label: '轴承干磨', cause: '曲轴头上没油了', pos: BEAR.clone(), steps: [{ k: LN, m:'paint', v: .72, h: '来回涂，降温', hot: 1 }, { k: PU, m: 'pump', dir: 1, oil: OLD, h: '往回拉，吸油' }, { k: PU, m: 'pump', dir: -1, oil: NEW, h: '往前推，打油' }] }); } fx(e) { e.pow *= this.st ? .95 : .89; e.hot *= this.st ? 1.03 : 1.12; } born() { this.v = G.body.p.bear; this.v.hot = this.v.dry = this.v.dirt = 1; } gone() { this.v.hot = this.v.dry = this.v.dirt = 0; } on() { if (!this.st) this.v.hot = 1 - this.p; else if (this.st === 1) this.v.dirt = 1 - this.p; else this.v.dry = 1 - this.p; }
+  constructor() { super({ label: '轴承干磨', cause: '曲轴头上没油了', pos: BEAR.clone(), steps: [{ k: LN, m:'paint', v: .72, h: '来回涂，降温', hot: 1 }, { k: PU, m: 'pump', dir: 1, oil: OLD, h: '往回拉，吸油' }, { k: PU, m: 'pump', dir: -1, oil: NEW, h: '往前推，打油' }] }); } fx(e) { if (G.raceId === 2) { e.pow *= .98; e.hot *= 1.04; return; } e.pow *= this.st ? .95 : .89; e.hot *= this.st ? 1.03 : 1.12; } born() { this.v = G.body.p.bear; this.v.hot = this.v.dry = this.v.dirt = 1; } gone() { this.v.hot = this.v.dry = this.v.dirt = 0; if (this.done && G.raceId === 2) { G.sim.wear = Math.max(0, G.sim.wear - 1); G.damage?.once.delete('wear' + Math.floor(G.sim.wear + 1)); } } on() { if (!this.st) this.v.hot = 1 - this.p; else if (this.st === 1) this.v.dirt = 1 - this.p; else this.v.dry = 1 - this.p; }
   upd(dt) { super.upd(dt); if (this.done) return; if (!this.st && Math.random() < dt * 14) G.fx.spark(this.hole().add(V(-.04, rnd(-.1, .1), .12)), 3, 2.4); if (Math.random() < dt * (this.st ? 2 : 9) * (1 - this.p * .6)) G.fx.smoke(this.hole(), 1, .06, { s0: .07, s1: .5, life: .9, a: .35, vx: .6, vy: .7, vz: .3, w: 0 }); }
 }
 // ================= 缸盖罩上的两处 =================
@@ -105,7 +130,21 @@ export class Duct extends Weld { // 罩子里面的水管漏了：外面什么�
 export const valveAt = (i, o = .17) => BK(0, L.near[i] + o, L.deck + .16, .19); // 第 i 缸右边那根排气门；o 是 0 就是两根的正中
 export class Knock extends Fault { // 缸里咚咚响，不知道是哪一缸。看哪根气门歪着不动
   constructor() { const k = G.body.p.jk; super({ k, blind: 1, boss: 1, w: 2, view: 'bank', label: '查弯气门', cause: '气门断了', pos: valveAt(k), steps: [{ k: XR, m: 'scan', h: '' }] }); this.x = new Xray(this, { view: 'bank', kind: 'valve', a: valveAt(0, 0), b: valveAt(L.near.length - 1, 0), pos: valveAt(k), hint: '拿探针，找歪掉的黄铜气门。', hint2: '对准弯掉的那根，停住。', beat: v => A.nz(.035, 1030 + v * 1600, 2, .06 + v * .24, 750) }); }
-  fx(e) { e.pow *= .88; } upd(dt) { this.t += dt; const hit = this.x.upd(dt); if (this.done) { if (G.view !== 'bank' || !G.found) this.dead = true; return; } if (hit) { G.found = this.pos; this.next(qt(this.x.tw, [6, 10, 16])); } }
+  fx() { } upd(dt) { this.t += dt; const hit = this.x.upd(dt); if (this.done) { if (G.view !== 'bank' || !G.found) this.dead = true; return; } if (hit) { G.found = this.pos; this.next(qt(this.x.tw, [6, 10, 16])); if (!G.sim.stopped) { G.earlyKnock = true; G.yell('找到了，就是这缸！进站直接拆盖。', 'joy'); G.later = .8; } } }
+}
+// 敲缸：弯气门每转一圈撞一下。液氮冻住那一片，能消停二十来秒；气门不换，过后还会敲。
+export class Rap extends Fault {
+  constructor() { super({ label: '缸里在敲', cause: '弯气门一下下撞活塞', pos: BK(0, valveAt(G.body.p.jk).x, L.cover + .04, .02), steps: [{ k: LN, m: 'paint', v: .75, h: '冻住，敲得就轻了' }] }); }
+  fx() { } gone() { if (this.done && !this.off2) G.sim.quiet = 24; }
+  upd(dt) { super.upd(dt); if (!this.done && !G.cur && (this.tk = (this.tk || 0) - dt) < 0) { this.tk = .62; G.shake = Math.max(G.shake, 2.2); G.fx.spark(this.hole(), 3, .9, [3, 2, 1]); } }
+}
+// 冲刺时点火线被锁盒震松。压着它，八缸都响，机器更热；撒手就少一缸。压多久由玩家定，过线为止。
+export class Loose extends Fault {
+  constructor() { super({ label: '7缸线震松了', cause: '锁盒把线震松了', pos: BK(0, L.near[3], ...L.coil), steps: [{ k: GR, m: 'hold', v: .02, h: '压住不放，保住八缸' }] }); }
+  get pressed() { return host.grip.t === this && !!host.grip.touch; }
+  fx(e) { if (this.pressed) e.hot *= 1.22; else { e.dead += 1; e.shorted = true; } } cyl() { return 3; } get key() { return 'lead3'; }
+  born() { G.body.n[this.key].userData.burn = .5; } gone() { const n = G.body.n[this.key]; n.userData.burn = 0; n.position.copy(n.userData.p0); }
+  upd(dt) { super.upd(dt); const n = G.body.n[this.key], k = this.pressed ? 0 : 1; n.userData.burn = .5 * k; n.position.copy(n.userData.p0); n.position.y += k * (.05 + .02 * Math.sin(G.now * 40)); this.p = Math.min(this.p, .9); }
 }
 export class Nut extends Fault { // 缸盖两头的快拆。拧开第一颗，近的一排就停：哪一刻停，玩家定
   constructor(i) { super({ i, row: 1, boss: 1, w: 1.4, label: i ? '后端螺母' : '前端螺母', cause: '气门断在缸里', pos: BK(0, L.nut[i], L.cover + .10, 0), steps: [{ k: IW, m: 'turn', n: 1.2, dir: -1, t: [3, 5, 9], h: '逆时针画圈' }] }); } fx(e) { e.pow *= .94; } part() { return G.body.n['nut' + this.i]; } on() { G.m['nut' + this.i] = this.p; if (G.m.lever < .5 && !this.cutoff) G.stopRow(); } left() { A.clink(); }

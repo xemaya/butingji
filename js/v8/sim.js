@@ -6,7 +6,11 @@ export const CORNERS = [
   { a: 1320, b: 1590, speed: 34, left: false },
   { a: 2160, b: 2510, speed: 44, left: true },
 ];
-export const PIT = 2530;
+// 决赛跑场内短道：一圈 1500 米，一个左弯一个右弯。前三场是同一条长道。
+export const SHORT = 1500, SHORT_CORNERS = [{ a: 430, b: 640, speed: 41, left: true }, { a: 1060, b: 1290, speed: 38, left: false }];
+export const course = id => id === 4 ? { lap: SHORT, corners: SHORT_CORNERS } : { lap: LAP, corners: CORNERS };
+export const PIT = 2530, CHAIN = 92; // 送链条的车几秒赶到
+export const CARLEN = 5, TOW = 3; // 车身长，借风能多跑多少（米每秒）
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const mix = (a, b, x) => a + (b - a) * x;
 const ease = x => (x = clamp(x), x * x * (3 - 2 * x));
@@ -14,9 +18,9 @@ export const blank = () => ({
   dead: 0, cut: false, cool: 1, hot: 1, pow: 1, drag: 0, stuck: false,
   leak: 0, blockage: 0, oilLeak: false, belt: false, jammedFan: false, exhaust: false, shorted: false, liveWire:false,
 });
-function roadSpeed(m, straight, turn) {
+function roadSpeed(m, straight, turn, road) {
   // 入弯前按刹车距离收速。出弯的恢复取决于能送到车轮的动力。
-  for (const c of CORNERS) {
+  for (const c of road.corners) {
     const x = c.a - m;
     if (m >= c.b || x > 320) continue;
     const limit = c.speed * turn;
@@ -35,61 +39,49 @@ export class Sim {
     this.race = raceById(id,hard);
     this.accumulator = 0;
     Object.assign(this, {
-      hard: !!hard, total: LAP * this.race.laps,
+      hard: !!hard, road: course(id), total: course(id).lap * this.race.laps,
       distance: 0, other: 0, speed: 0, rivalSpeed: 0, maxSpeed: 0, gear: 1,
-      worstFrom:0, worstAt:0, retreat:0, peak:0, lossLabel:'',
       d: 0, s: 0, lap: 0, t: 0, vs: 0, bend: 0, left: 0, slow: false,
       cut: 0, thr: 1, rpm: .16, T: .44, oil: 1, sump: 1, coolant: 1,
       pow: 1, boils: 0, ev: null, slows: 0, coastTime:0, eased: 0, red: 0, still: 0,
       finished: false, broken: false, stopped: false, serviced: false, pitTime: 0,
-      callPit: false, pitArrival: 0, towIn: null, release: null,
+      valve: false, chain: false, hook: false, hookT: 0, visits: 0, quiet: 0, towIn: null, release: null,
       minimum: 0, leadSide: 0, passes: 0, lastPass: 0, lastLapTime: 0, fastest: 0,
       hotSeconds: 0, oilStress: 0, leakLoss: 0, beltStress: 0, fanStress: 0, exhaustStress: 0, limitedFor: 0, missed: 0, arc: 0, strain: 0, rollerSet:false, slackTime:0, pulse: 0,
-      trappedAir:0, starved:false, venting:false, bled:0, bledAt:-10, slip:0, slideTime:0,
+      wear:0, film:0, grit:0, rgrit:0, rclean:0, line:1, rline:0, lineAt:-9, rlineAt:-9, tow:0, rtow:0, rheat:0, blocked:false, lines:0, flips:0, flippedAt:-20, losses:{}, spell:null,
     });
   }
   clone() { return Object.assign(Object.create(Sim.prototype), this); }
+  // 离下一个弯几秒；已经在弯里是负的
   get next() {
-    for (const c of CORNERS) {
+    for (const c of this.road.corners) {
       if (this.s < c.a) return (c.a - this.s) / Math.max(10, this.speed);
       if (this.s < c.b) return -(c.b - this.s) / Math.max(10, this.speed);
     }
-    return (LAP - this.s + CORNERS[0].a) / Math.max(10, this.speed);
+    return (this.road.lap - this.s + this.road.corners[0].a) / Math.max(10, this.speed);
   }
-  // 人看到提示、松开维修手再按到踏板要半秒。提示随本车到弯口的时间出现。
-  get exitSoon() { const t=this.next; return t<0 && t>=-.56 && !this.oilTurn; }
-  // 第三场的缸盖漏油有长尾：修好裂缝，油底壳里的存量仍会变少。
-  get oilRisk() { return this.race.id===3 && this.sump<.78; }
-  // 第一场泥坑后、第三场末圈各有一个湿弯。松开油门时轮胎才会重新咬地。
-  // 只读自己的路程和油门，跑在前面不会让同一片积水变得更滑。
-  get wetAt(){
-    if(this.race.id===1 && this.lap===1)return CORNERS[1];
-    if((this.race.id===1 && this.lap===2) || (this.race.id===3 && this.lap===3))return CORNERS[2];
-    return null;
+  // 弯前、弯中、出弯只在这里判断一次。地图、按钮和台词都读同一个答案，不会各说各话。
+  get phase() {
+    const s=this.s;
+    for (const c of this.road.corners) {
+      if (s>=c.a && s<c.b-60) return 'corner';
+      if (s>=c.b-60 && s<c.b+55) return 'exit';
+      if (s<c.a && c.a-s < Math.max(70,this.speed*2.6)) return 'approach';
+    }
+    return 'straight';
   }
-  get wetTurn(){
-    const c=this.wetAt;
-    return !!c && this.s>=c.a-62 && this.s<c.b-28;
+  get corner() { return this.road.corners.find(c=>this.s<c.b) || this.road.corners[0]; }
+  // 按现在的水路和水量，一直踩着油门还能撑几秒才开锅。按钮外圈画的就是它。
+  hold(e) {
+    if (this.stopped || this.cut>0) return 0;
+    const g=.053*this.race.heat*(this.hard?1.04:1)*e.hot*(e.cut?.6:1);
+    const r=(.034+.018*.9)*e.cool*(.32+.68*this.coolant), top=g/r;
+    return top<=1.002 ? 60 : Math.min(60,Math.log(Math.max(1,(top-this.T)/(top-1)))/r);
   }
-  // 换好内管和水泵皮带后，高转下的气泡会挡住循环。低转排空气再给油。
-  // 延迟到水泵开始受力的路段，控温做得好就能很快排完。
-  primePump(){
-    if(this.race.id===2)this.trappedAir=Math.max(this.trappedAir,.60+.40*this.T);
-  }
-  gripAndFlow(dt,e){
-    const onWater=this.wetTurn && this.bend>.45;
-    this.slip=clamp(this.slip+dt*(onWater && this.thr > .72 ? .65 : -1.4));
-    if(this.slip>.2)this.slideTime+=dt;
-    if(!this.trappedAir||e.belt||e.leak>0||this.stopped)return;
-    // 第二次在末圈第一个弯里积气，两次都能借弯道减速。
-    const releaseAt=this.bled===0 ? LAP+670 : 2*LAP+650;
-    if(!this.venting && this.distance >= releaseAt)this.venting=true;
-    if(!this.venting)return;
-    if(this.thr<.32)this.trappedAir=Math.max(0,this.trappedAir-dt*(this.hard?.26:.32));
-    if(!this.trappedAir){this.venting=false;this.bled++;this.bledAt=this.t;}
-  }
+  // 第二场的缸盖漏油有长尾：修好裂缝，油底壳里的存量仍会变少。
+  get oilRisk() { return this.race.id===2 && this.sump<.78; }
   get oilTurn() {
-    return this.oilRisk && CORNERS.some(c=>c.left && this.s >= c.a-85 && this.s<c.b-18);
+    return this.oilRisk && this.road.corners.some(c=>c.left && this.s >= c.a-85 && this.s<c.b-18);
   }
   // 断带停泵、风扇卡住和排气管漏火都会造成局部积热。每项按持续负荷计量。
   // 三处的余量独立，修好哪一件就解除那一路。不同赛段没有额外罚时。
@@ -102,32 +94,94 @@ export class Sim {
   }
   buffer(seconds) {
     this.still=seconds;
-    if (this.race.id===3) { this.sump=1; this.oil=1; }
+    if (this.race.id===2) { this.sump=1; this.oil=1; }
   }
   // 十七号的冲刺从它自己的末圈开始，无论它当时领先还是落后。
-  get sprint() { return (this.race.id===5||this.race.id===2) && this.other>=this.total-LAP; }
-  get loaded() { return this.race.id===5 || this.race.pit && this.serviced; }
-  get gearCeiling(){return this.race.id===2 ? this.bled<2 ? 60 : 65 : 73;}
-  get bendVisible(){return CORNERS.some(c=>this.s>=c.a-115 && this.s<c.b);}
-  get waterJet() { return !this.stopped && (this.race.id===2 || this.race.id===5) && this.thr>.72 && this.still<=0 && this.pulse<1.05; }
+  get sprint() { return this.race.id===4 && this.other>=this.total-this.road.lap; }
+  get loaded() { return this.race.id===4 || this.race.pit && this.valve && !this.chain; }
+  // 水箱裂口只在给油时往外喷。收油或断油，水压落下去，才焊得上。
+  get waterJet() { return !this.stopped && !this.finished && this.thr>.30 && this.still<=0; }
   get progress() { return this.distance / this.total; }
-  get pitAt() { return PIT + (this.callPit ? 0 : LAP); }
+  get pitAt() { return this.towIn && (this.stopped || this.t-this.release?.t<3) ? this.towIn.at+300 : Math.min(1,this.lap)*this.road.lap+PIT; }
   get remaining() { return Math.max(0, this.total - this.distance); }
-  get canCall() { return this.race.pit && !this.callPit && this.distance >= 1730 && this.distance < PIT - 375; }
-  enter() { if (this.canCall) this.callPit = true; }
+  // ---- 移动维修站 ----
+  // 送链条的车按自己的钟点来，跟谁领先没有关系。
+  // 接驳车的短时助推按挂钩时刻计时，随后回到巡航速度。只看本车，和领先量无关。
+  get boostLeft(){return this.stopped ? Math.max(0,18-(this.t-(this.towIn?.t??this.t))) : 0;}
+  get towLimit(){
+    const elapsed=this.t-(this.towIn?.t??this.t);
+    return 55-16*ease((elapsed-18)/4);
+  }
+  get delivery() { return clamp(this.t/CHAIN); }
+  get chainHere() { return this.t>=CHAIN; }
+  // 前两圈的左弯前后能约拖车。只有约过、再减速，拖车才挂得上；光减速永远不会误进站。
+  get zone() {
+    return !!this.race.pit && !this.stopped && !this.finished && this.lap<2 && this.s>=1650 && this.s<2640 &&
+      (!this.valve || !this.chain && this.chainHere);
+  }
+  book() { if (!this.zone) return false; this.hook=!this.hook; this.hookT=0; return true; }
   restart() {
     if (!this.stopped) return;
-    this.serviced = true; this.stopped = false;
+    this.serviced = this.valve && this.chain; this.stopped = false; this.hook = false;
     this.release = { at:this.distance, d:this.d, t:this.t };
     this.slow = false; this.thr = 1; this.gear = gearFor(this.speed); this.rpm = .18;
   }
   ease(e) { return !(this.stopped || e.stuck || this.cut > 0 || this.finished); }
-  set(slow) { if (slow && !this.slow) this.slows++; this.slow = !!slow; }
+  set(slow) {
+    if (!!slow===this.slow) return;
+    if (slow) this.slows++;
+    this.slow = !!slow; this.flippedAt=this.t; this.flips++;
+  }
+  // 赛后只说一件最亏的事。同一个原因连着算，中间好了就另起一段。
+  blame(e,p) {
+    const why=this.cut>0?'过热断油':this.stopped?'挂着拖车检修':this.oil<.43?'油压过低':this.blocked?'堵在十七号车尾':e.dead?'少一缸跑':
+      this.slow&&this.bend<.25?'直道上减速':e.jammedFan?'风扇卡住':this.restriction>.2?'散热受限':'';
+    let q=this.spell;
+    if (!q || q.why!==why) q=this.spell=why?{why,from:this.d,at:this.t,lost:0}:null;
+    if (!q) return;
+    q.lost=Math.max(q.lost,q.from-this.d);
+    if (q.lost>(this.losses.lost||0)) this.losses=q;
+  }
+  // ---- 走线 ----
+  // 两条线，两辆车同一套规则：同线跟在 4–32 米后面能借风，跑得快一点，也热一点；同线顶到车尾就过不去，得换到旁边那条。
+  // 旁边并排有车时换不过去。十七号只看自己前面多远、自己有多热，不看比分。
+  get near() { return this.race.id===4 && !this.stopped && !this.finished && this.t>3 && Math.abs(this.d)<36; }
+  get roomy() { return Math.abs(this.d)>CARLEN; }
+  swap() {
+    if (!this.near || !this.roomy || this.t-this.lineAt<.9) return false;
+    this.line=1-this.line; this.lineAt=this.t; this.lines++; return true;
+  }
+  lanes(dt) {
+    if(this.race.id!==4)return;
+    const open=(1-ease(this.bend*2)), same=this.line===this.rline, d=this.d;
+    const pull=g=>same && !this.stopped && g>CARLEN-.2 && g<32 ? open*Math.min(1,(32-g)/12) : 0;
+    this.tow+=(pull(-d)-this.tow)*(1-Math.exp(-dt*3)); this.rtow+=(pull(d)-this.rtow)*(1-Math.exp(-dt*3));
+    this.rheat=clamp(this.rheat+dt*(this.rtow>.3?this.rtow/7:-1/6),0,1);
+    if (this.t<3 || this.t-this.rlineAt<2 || !this.roomy || this.stopped) return;
+    const to=l=>{this.rline=l;this.rlineAt=this.t;};
+    if (d>0 && same && (d<9 || this.rheat>=1)) to(1-this.line);
+    else if (d>10 && d<30 && this.t-this.rlineAt>5 && !same && this.rheat<.15 && open>.8) to(this.line);
+  }
+  // 十七号第二、五圈进右弯前刹得特别狠，胎先冒烟。写在它自己的路书里，跟谁领先无关。
+  get smoking() {
+    if (this.race.id!==4) return false;
+    const lap=Math.floor(this.other/this.road.lap), s=this.other%this.road.lap, c=this.road.corners[1];
+    return (lap===1 || lap===4) && s>c.a-190 && s<c.b;
+  }
+  // 贴着前车跑，热气和碎胶会往水箱里钻。两辆车一样，塞满了就得清。
+  rubber(dt) {
+    if (this.race.id!==4) return;
+    this.grit=clamp(this.grit+dt*(this.tow>.35?this.tow/7.5:-.05));
+    if (this.grit>=1) { this.grit=0; this.ev='grit'; }
+    if (this.rgrit>=1) { if ((this.rclean+=dt)>6) this.rgrit=this.rclean=0; }
+    else this.rgrit=clamp(this.rgrit+dt*(this.rtow>.35?this.rtow/7.5:-.05));
+  }
   engine(dt, e) {
     if (this.stopped) {
       this.thr = this.rpm = 0; this.T = Math.max(.25, this.T - dt * .016);
       this.pitTime += dt; return;
     }
+    this.quiet = Math.max(0, this.quiet - dt);
     if (e.stuck) this.slow = false;
     if (this.slow) {
       this.eased += dt;
@@ -135,10 +189,8 @@ export class Sim {
     }
     if (this.T > WARN) this.red += dt;
     this.cut = Math.max(0, this.cut - dt);
-    // 第二场弹簧脱落，踏板卡在中段。既不能松油降温，也不能在直道全力冲。
-    const pedal = this.cut > 0 || this.slow ? 0 : e.stuck && this.race.id===2 ? .65 : 1;
+    const pedal = this.cut > 0 || this.slow ? 0 : 1;
     this.thr += (pedal - this.thr) * (1 - Math.exp(-dt * 7));
-    this.gripAndFlow(dt,e);
     const frozen = this.still > 0;
     this.still = Math.max(0, this.still - dt);
     const flow = clamp(this.speed / 65);
@@ -161,15 +213,22 @@ export class Sim {
     this.leakLoss += lost;
     this.coolant = clamp(this.coolant - lost, .15, 1);
     const generated = .053 * this.race.heat * (this.hard ? 1.04 : 1) * load * e.hot * (e.cut ? .6 : 1);
-    const flowRate = this.venting ? 1-.87*this.trappedAir : 1;
-    const radiator = (.034 + .018 * flow) * e.cool * (.32 + .68 * this.coolant) * flowRate;
+    const radiator = (.034 + .018 * flow) * e.cool * (1 - .36 * this.tow) * (.32 + .68 * this.coolant);
     const lift = (this.race.id===1 ? .105 : .085) * (1 - this.thr) * (.38 + .62 * e.cool) * clamp((this.T - .25) * 3);
     this.T = Math.max(.25, this.T + dt * (generated - this.T * radiator - lift));
-    if (e.oilLeak && this.race.id===3)
+    if (e.oilLeak && this.race.id===2)
       this.sump=Math.max(.22, this.sump-dt*(.024+.05*this.thr));
     const slosh = this.left * ease((.93-this.sump)/.33) * (.22+.63*this.thr);
     const pressure = 1 - Math.max(e.blockage * (.47 + .49 * this.thr), slosh);
     this.oil += (pressure * (e.oilLeak ? .61 : 1) - this.oil) * (1 - Math.exp(-dt * 2.8));
+    // 左弯断油，轴承就磨。给着油磨得快，收着油磨得慢。先上过一层油的，先磨掉那层油。
+    if (this.race.id===2) {
+      let k=dt*this.left*e.blockage*(.05+.24*this.thr);
+      const save=Math.min(this.film,k); this.film-=save; k-=save;
+      const n=Math.floor(this.wear); this.wear=Math.min(3,this.wear+k);
+      if (Math.floor(this.wear)>n) { this.ev='wear'; this.worn=true; }
+      if (this.wear>=3) this.finished=this.broken=this.seized=true;
+    }
     this.oilStress = Math.max(0, this.oilStress + dt * (this.oil < .43 ? .35 + .65 * this.thr : -.018));
     this.hotSeconds += this.T > .86 ? dt * this.thr : 0;
     this.missed = e.shorted ? this.missed + dt * load : 0;
@@ -186,13 +245,13 @@ export class Sim {
       } else {
         if(this.strain>=.50 || this.slackTime>0)this.slackTime+=dt;
         this.strain=clamp(this.strain-dt*.32);
-        if(this.slackTime>=.72) {this.rollerSet=true;this.strain=0;}
+        if(this.slackTime>=.72) {this.rollerSet=this.race.id!==3;this.strain=this.slackTime=0;} // 链条没换，松开的张紧臂还会再抖
       }
     } else {
       if(this.loaded && e.belt)this.rollerSet=true;
       this.strain=this.slackTime=0;
     }
-    if (this.T >= 1) {
+    if (this.T >= 1 && !this.finished) {
       this.T = .82; this.cut = this.hard ? 3.6 : 2.45; this.ev = 'boil';
       if (++this.boils >= 3) this.finished = this.broken = true;
     }
@@ -209,64 +268,65 @@ export class Sim {
     }
   }
   integrate(dt, e) {
-    const c = CORNERS.find(k => this.s >= k.a - 25 && this.s <= k.b + 25);
+    const c = this.road.corners.find(k => this.s >= k.a - 25 && this.s <= k.b + 25);
     this.bend = c ? ease((this.s - c.a + 25) / 50) * ease((c.b + 25 - this.s) / 50) : 0;
     this.left = c?.left ? this.bend : 0;
-    this.engine(dt, e);
+    this.engine(dt, e); this.lanes(dt); this.rubber(dt);
     if (this.finished) return;
     const p = this.pow, lift = 1 - this.thr;
     // 减速可以在弯里整备。直道上一直收油，车速必定低于渡鸦的巡航速度。
-    // 水位过低时泵开始吸空。减速泄压不会补回已经漏掉的水，补液才会恢复动力。
-    this.starved=this.race.id===2 && this.bled>0 && this.coolant<.72 && e.leak===0;
-    const rawTop = 73 * (.42 + .58 * p) - lift * 19 - e.drag;
-    // 水箱漏过，车队先锁住六挡。两次排气都做完，车手才能在末圈挂上六挡。
-    const top = Math.min(rawTop, this.starved ? 36 : this.race.id===2 && e.stuck ? 46 : this.gearCeiling);
-    const turn = 1 - .17 * (1 - p) - .17*this.slip;
-    let target = roadSpeed(this.s, top, turn);
+    const top = 73 * (.42 + .58 * p) - lift * 19 - e.drag + TOW * this.tow * (1 - lift);
+    // 弯里收油也慢，只是比直道上慢得少。
+    const turn = (1 - .17 * (1 - p)) * (1 - .045 * lift);
+    let target = roadSpeed(this.s, top, turn, this.road);
     if (this.cut > 0) target = 18;
-    // 04 渡鸦不停。维修车接驳时只有发动机熄火，车轮与道路仍在动。
+    // 维修站。渡鸦不停。维修车接驳时只有发动机熄火，车轮与道路仍在动。
     // 两车分别看自己面前的路，牵引车有独立限速和加速度，不读取领先距离。
-    const pit=this.race.pit&&!this.serviced&&!this.stopped;
-    // 第二场对手把增压留给自己的最后一圈。只读对手的里程，绝不根据玩家的领先米数追平。
-    const surge=this.race.id===2?.071:.03;
-    const pace = (this.hard ? this.race.hardPace : this.race.pace) + (this.sprint ? surge : 0);
-    // 十七号在沸点先保轮胎，直道依旧能超过一路减速的车。
-    const cornerPace=this.race.id===2 ? (this.hard?.985:.971) : this.race.id===5?1.029:1.011;
-    const rv=roadSpeed(this.other%LAP,73*pace,cornerPace);
-    const u=advance(this.rivalSpeed,rv,(7.6-.041*this.rivalSpeed)*(this.other<260?1.075:pace),dt);
+    // 十七号只看自己的里程。末圈提速写在它自己的路书里，绝不根据玩家的领先米数追平。
+    const pace = (this.hard ? this.race.hardPace : this.race.pace) + (this.sprint ? .03 : 0);
+    // 十七号过左弯固定早收油，右弯照常。
+    const cornerPace=this.race.id===4?1.029:this.race.id===1?.99:this.race.id===2?(this.road.corners.find(c=>this.other%this.road.lap<c.b)?.left?.94:1):1.011;
+    const rv=roadSpeed(this.other%this.road.lap,73*pace+TOW*this.rtow-(this.rgrit>=1?3:0),this.smoking?cornerPace*.80:cornerPace,this.road);
+    let u=advance(this.rivalSpeed,rv,(7.6-.041*this.rivalSpeed)*(this.other<260?1.075:pace),dt);
     const accel=(7.6-.041*this.speed)*p*(1-.45*lift);
     // 收油与断油时车轮得不到正扭矩。即使出弯、温度回落或装回零件，
     // 也不能为了贴到新的速度上限自己补油。牵引时动力来自前车。
     const coasting=this.slow || this.cut>0;
     const rolling=Math.max(0,this.speed-(.09+.61*(1-this.bend))*dt);
-    const v=this.stopped ? advance(this.speed,roadSpeed(this.s,57,.975),5,dt)
+    let v=this.stopped ? advance(this.speed,roadSpeed(this.s,this.towLimit,1,this.road),5,dt)
       : coasting ? Math.min(rolling,advance(this.speed,target,0,dt))
       : advance(this.speed,target,accel,dt);
+    // 同一条线上不能从前车身子里穿过去，两边都一样。
+    this.blocked=false;
+    if (this.line===this.rline && !this.stopped && this.t>3) {
+      if (this.d<0 && -this.d<CARLEN+.4 && v>u) { v=Math.max(u-.1,this.speed-12*dt); this.blocked=true; }
+      if (this.d>0 && this.d<CARLEN+.4 && u>v) u=Math.max(v-.1,this.rivalSpeed-12*dt);
+    }
     const dx=(v+this.speed)*.5*dt, dy=(u+this.rivalSpeed)*.5*dt;
     // 同一帧内先过线的一辆裁定比赛；另一辆也只走到那个时刻。
     const fraction = Math.min(1, dx > 0 ? this.remaining / dx : 1, dy > 0 ? (this.total - this.other) / dy : 1);
     this.t += dt * fraction;
     this.distance += dx * fraction; this.other += dy * fraction;
     this.d = this.distance - this.other;
-    // 记下同一趟最大的失距和发生时刻。计分、动力和对手逻辑都不读取这份记录。
-    if(this.d>this.peak)this.peak=this.d;
-    if(this.peak-this.d>this.retreat){
-      this.retreat=this.peak-this.d;this.worstFrom=this.peak;this.worstAt=this.t;
-      const problem=this.cut>0?'过热断油':this.slip>.25?'弯里打滑':this.starved?'冷却液不足':this.venting?'水泵进气':e.belt?'水泵皮带断裂':this.oil<.43?'油压过低':e.jammedFan?'风扇卡住':e.exhaust?'排气管漏火':e.dead?'气缸缺火':this.slow&&this.bend<.25?'直道减速':'';
-      if(problem || this.retreat<1)this.lossLabel=problem;
-    }
+    this.blame(e,p);
     this.speed = mix(this.speed, v, fraction); this.rivalSpeed = mix(this.rivalSpeed, u, fraction);
     this.maxSpeed = Math.max(this.maxSpeed, this.speed);
     this.minimum = Math.min(this.minimum, this.d);
-    if (pit && this.distance>=this.pitAt) {
-      this.stopped=true; this.rpm=this.thr=0;
-      this.pitArrival=this.t; this.towIn={at:this.distance,d:this.d,t:this.t};
+    if (this.hook && !this.stopped) {
+      if (!this.zone) { this.hook=false; this.ev='unhook'; }
+      else if (this.s>2060) {
+        this.hookT=this.slow && this.speed<56 ? this.hookT+dt : Math.max(0,this.hookT-dt);
+        if (this.hookT>=.7) {
+          this.stopped=true; this.hook=false; this.visits++; this.rpm=this.thr=0;
+          this.towIn={at:this.distance,d:this.d,t:this.t};
+        }
+      }
     }
     if (this.stopped && this.distance>=this.total) this.missedStart=true;
     this.vs = this.speed - this.rivalSpeed; this.gear = gearFor(this.speed);
     if (!this.stopped) this.rpm = mix(this.rpm, clamp(.15 + .83 * this.speed / revLimit[this.gear] - lift * .19, .15, 1), 1 - Math.exp(-dt * 8));
-    this.s = this.distance % LAP;
-    const lap = Math.floor(this.distance / LAP);
+    this.s = this.distance % this.road.lap;
+    const lap = Math.floor(this.distance / this.road.lap);
     if (this.lap !== lap) {
       const time = this.t - this.lastLapTime;
       this.fastest = this.fastest ? Math.min(this.fastest, time) : time;
@@ -286,7 +346,7 @@ export class Sim {
 // 给故障优先级预测用。每次从真实状态复制，禁止把推演写回比赛。
 export function ahead(sim, e, H = 16, dt = .25) {
   const s = sim.clone(), d = s.d, boils = s.boils;
-  s.still = 0; s.slow = false;
+  s.still = 0; s.slow = false; s.losses = {}; s.spell = null;
   let boil = null;
   for (let t = 0; t < H && !s.finished; t += dt) {
     s.step(dt, e);

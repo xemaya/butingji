@@ -21,7 +21,8 @@ export function chapterPicker(id, store, start, post) {
     removeEventListener('keydown',key,true);
   }
   function exit(){remove();post('exit');}
-  function run(n) {
+  function run(n, mode=hard) {
+    hard=!!mode;
     remove();
     setEpisode(id,n);
     const old=readEpisodes(store,id,hard)[n];

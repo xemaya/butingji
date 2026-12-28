@@ -18,8 +18,7 @@ export const NOTES={
     ['发布会','水刚漫过舷窗，我就听见他们在念悼词。我把机械臂举得高高的。那排镜头齐刷刷转过来了。'],
   ],
   v8:[
-    ['剪口','有人问我，赢第一场是什么感觉。我一直在想那截点火线。橡胶发黑，里面的铜却切得齐齐整整。'],
-    ['紫漆样片','碎片刮破了水箱。那点紫漆和断线上的一模一样。出发前，只有渡鸦的车检台碰过这两个地方。'],
+    ['剪口和紫漆','断线的铜芯齐得像拿剪子剪过。焊水箱又刮下一点紫漆。爸，你还记得车检台那把钳子吗？'],
     ['父亲的左弯','三年前他们说父亲在左弯犯了错。今天我在同一个弯听见了干磨声。那两个固定孔，有人用锉刀动过。'],
     ['缸里的封签','我的发动机熄了，耳机里还响着十七号的计时。拆盖时我把封签号念给父亲听。他那边传来翻纸的声音。'],
     ['八号车的原件','镜头移开以后，爸才肯松开手。那张车检单让他攥皱了，偏偏留着一个平整的角。上面是个 K。'],
@@ -67,9 +66,10 @@ export function entries(get,id) {
   });
 }
 export function latestEntry(get) {
-  const item=get('notes.new',null);
+  let item=get('notes.new',null);
+  if(item?.id==='v8'&&item.edition!==3&&Number.isInteger(item.n)&&item.n>1)item={...item,n:item.n-1};
   if(!item || !Object.hasOwn(NOTES,item.id) || !Number.isInteger(item.n))return null;
-  return entries(get,item.id)[item.n-1]?.open?item:null;
+  return entries(get,item.id)[item.n-1]?.open?{id:item.id,n:item.n}:null;
 }
 export function notebook(get,id,selected) {
   const rows=entries(get,id), c=CHAPTERS[id];

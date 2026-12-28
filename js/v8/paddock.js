@@ -1,6 +1,6 @@
-// V8 五场赛事：选场和赛后。两张界面都是一块车队计时牌，挂在 document.body 上，后面的 3D 照常画
+// V8 四场赛事：选场和赛后。两张界面都是一块车队计时牌，挂在 document.body 上，后面的 3D 照常画
 // 只管画和收手指，不读写存档、不碰游戏。样式在 css/paddock.css，类名都以 pk- 开头
-import { LAP, PIT, CORNERS } from './sim.js';
+import { SHORT, PIT, CORNERS, course } from './sim.js';
 import { trackPosition } from './dash.js';
 const NS = 'http://www.w3.org/2000/svg';
 const h = (tag, cls, attrs = {}, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; if (tag === 'button') e.type = 'button'; for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]); e.append(...kids.filter(k => k != null && k !== false)); return e; };
@@ -22,21 +22,21 @@ const button = (cls, act, label, f, ...kids) => press(h('button', cls, { 'data-a
 
 // 赛道图：和局内右上角的小图同一条线。每场点亮自己那一段
 const ZONE = {
-  1: [[0,560]], 2: [[1050,1590]], 3: CORNERS.filter(c=>c.left).map(c=>[c.a,c.b]),
-  4: [[PIT-160,PIT+80]], 5: [[0,LAP]],
+  1: [[0,560],[1050,1590]], 2: CORNERS.filter(c=>c.left).map(c=>[c.a,c.b]),
+  3: [[PIT-160,PIT+80]], 4: [[0,SHORT]],
 };
-const point = m=>trackPosition(m).map(v=>v.toFixed(1)).join(' ');
-function path(start,end) {
+const point = (m,id)=>trackPosition(m,id).map(v=>v.toFixed(1)).join(' ');
+function path(start,end,id) {
   const p=[];
-  for(let d=start;d<end;d+=15) p.push(point(d));
-  p.push(point(end));
+  for(let d=start;d<end;d+=15) p.push(point(d,id));
+  p.push(point(end,id));
   return 'M'+p.join('L');
 }
 function track(id){
-  const [x,y]=trackPosition(0);
+  const [x,y]=trackPosition(0,id);
   return s('svg',{viewBox:'0 0 112 54',class:'pk-track','aria-hidden':'true'},
-    s('path',{d:path(0,LAP),class:'road'}),
-    ...(ZONE[id]||[]).map(q=>s('path',{d:path(...q),class:'zone'})),
+    s('path',{d:path(0,course(id).lap,id),class:'road'}),
+    ...(ZONE[id]||[]).map(q=>s('path',{d:path(...q,id),class:'zone'})),
     s('path',{d:'M'+(x-1)+' '+(y-5)+'l2 10',class:'flag'}));
 }
 function graph(series) {
@@ -83,13 +83,13 @@ export function chooseRace({ races = [], selected, hard = false, records, onRace
   const map = h('div', 'pk-map'), brief = h('p', 'pk-brief'), goal = h('p', 'pk-goal'), go = button('pk-go', 'go', '出发', () => now && leave(el, onRace, now.id));
   const show = () => {
     rows.forEach((b, i) => b.setAttribute('aria-pressed', String(races[i] === now))); if (!now) { go.disabled = true; return; }
-    map.replaceChildren(h('div','pk-threshold',{},h('strong','',{},(LAP*now.laps/1000).toFixed(1)+' km'),
+    map.replaceChildren(h('div','pk-threshold',{},h('strong','',{},(course(now.id).lap*now.laps/1000).toFixed(1)+' km'),
       h('span','',{},'S ≥ +'+now.medals[2]+' m')),track(now.id)); brief.textContent = now.brief || '';
     goal.replaceChildren(...[now.laps ? h('b', '', {}, `${now.laps} 圈`) : null, now.goal || ''].filter(Boolean)); go.setAttribute('aria-label', `出发，第${now.id}场 ${now.title}`);
   };
   show();
   el = open('choose', '选择场次', 120,
-    h('div', 'pk-board', {}, h('header', '', {}, h('strong', '', {}, '小野 · 八号车'), hardTag(hard), h('span', '', {}, `赢下 ${races.filter(r => won(r.id)).length}/${races.length}`)), h('div', 'pk-rows', { role: 'group', 'aria-label': '五场赛事' }, ...rows)),
+    h('div', 'pk-board', {}, h('header', '', {}, h('strong', '', {}, '小野 · 八号车'), hardTag(hard), h('span', '', {}, `赢下 ${races.filter(r => won(r.id)).length}/${races.length}`)), h('div', 'pk-rows', { role: 'group', 'aria-label': '四场赛事' }, ...rows)),
     h('div', 'pk-top', {}, map, button('pk-x', 'exit', '返回选关', () => leave(el, onExit), ICON())),
     h('div', 'pk-foot', {}, h('div', 'pk-text', { 'aria-live': 'polite' }, brief, goal), go));
   el.addEventListener('keydown',e=>{

@@ -42,12 +42,6 @@ with sync_playwright() as pw:
              const r=e.getBoundingClientRect();return e.offsetHeight && getComputedStyle(e).visibility==='visible' && (r.left<-.1||r.right>innerWidth+.1||r.top<-.1||r.bottom>innerHeight+.1)
             }).map(x=>x.textContent)""")
             if out: errors.append((key,dim,out))
-            if key.startswith('desktop-stage-') or key=='select':
-                margin = home.evaluate('''()=>{
-                  const r=document.querySelector('.po.on h1').getBoundingClientRect();
-                  return innerWidth*.518-r.bottom*.1361-r.right;
-                }''')
-                if margin<4: errors.append((key,dim,'title outside panel',margin))
         try:
             snap('title')
             tap('[data-action="practice"]')
@@ -57,30 +51,48 @@ with sync_playwright() as pw:
             snap('practice-scan')
             p.keyboard.press('Escape')
             home.locator('.bench').wait_for(state='detached')
-            for what in ['options','badges','case','grid']:
+            for what in ['options','badges','case']:
                 tap('[data-action="'+what+'"]')
                 snap(what)
                 if what=='options':
-                    for k in ['assist','buzz','sound','music','motion']:
+                    for k in ['assist','buzz','sound','motion']:
                         loc=home.locator('[data-action="toggle-'+k+'"]')
                         v=loc.get_attribute('aria-checked');click(loc)
                         assert v!=loc.get_attribute('aria-checked'), k
                         click(loc)
-                if what!='grid': tap('[data-action="close"]')
+                    for mix in ['sfx','music']:
+                        slider=home.locator(f'input[data-mix="{mix}"]')
+                        slider.fill('70')
+                        assert int(home.evaluate("m=>JSON.parse(localStorage.getItem('butingji.'+m+'Level'))",mix))==70
+                tap('[data-action="close"]')
             if args.desktop:
-                for i in [1,7,0,3,4,5,6]:
-                    tap('[data-action="pick-'+str(i)+'"]')
+                for i in range(1,8):
+                    tap('[data-action="next"]')
                     home.wait_for_function('(i)=>HOME.s.live?.i===i && HOME.s.live?.ready',arg=i,timeout=45000)
-                    p.wait_for_timeout(1200)
+                    p.wait_for_timeout(900)
                     snap('desktop-stage-'+str(i+1))
-                    tap('#dots .n')
-            tap('[data-action="pick-2"]')
+                tap('[data-action="next"]')
+            tap('[data-action="prev"]')
+            assert home.evaluate("HOME.s.cur===7")
+            for _ in range(3):tap('[data-action="next"]')
             home.wait_for_function('HOME.s.cur===2 && HOME.s.live?.ready')
-            p.wait_for_timeout(500);snap('select')
-            tap('[data-action="home"]')
+            tap('[data-action="stage-3"]')
+            p.wait_for_timeout(400)
+            snap('select')
+            assert home.locator('.desk-stages [aria-pressed=true]').get_attribute('data-action')=='stage-3'
+            tap('[data-action="film"]')
+            home.wait_for_function("HOME.s.state==='show'")
+            p.wait_for_timeout(400)
+            if args.desktop: p.mouse.click(int(w*.7),int(h*.45))
+            else: p.touchscreen.tap(int(w*.7),int(h*.45))
+            home.locator('#reel-menu').wait_for(state='visible')
+            snap('reel')
+            tap('[data-reel="exit"]')
+            assert home.evaluate("HOME.s.state==='title'&&HOME.s.cur===2&&HOME.s.frames===1")
             if args.full:
                 tap('.desk-play');home.wait_for_function('HOME.s.state==="play"')
-                p.wait_for_timeout(500);snap('start')
+                home.wait_for_function('frames[0].JH.G.raceId===3 && frames[0].JH.G.state==="play"')
+                snap('start')
             print(dim,'OK',errors,flush=True)
         except Exception as e:
             print('FAIL',dim,str(e),errors,flush=True)

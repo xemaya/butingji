@@ -50,7 +50,6 @@ export class Governor extends Fault {
       steps:[
         {k:GR,m:'pull',d:79,h:'夹出横销'},
         {k:IW,m:'tap',n:3,h:'两圈重合就敲一下'},
-        {k:GR,m:'pull',d:94,h:'拖走紫色锁盒'},
       ]});
     this.phase=1;this.beats=0;this.hits=0;this.errors=0;
   }
@@ -62,7 +61,7 @@ export class Governor extends Fault {
   get onTime(){return (this.beats?Math.min(this.phase,1-this.phase):this.phase)<this.window;}
   get prompt(){return this.pedal?'先减速':'先加速';}
   hint(){return [this.s.k,(this.needsPedal?this.prompt+'，':'')+this.s.h];}
-  fx(e){e.pow *= [.68,.74,.86][this.st];}
+  fx(e){e.pow *= [.72,.82][this.st]??1;}
   born(){
     const v=this.v=lockBox();
     v.group.position.copy(this.pos);
@@ -78,8 +77,11 @@ export class Governor extends Fault {
   gone(){dispose(this.v?.group);this.v=null;}
   left(i){
     if(i===0){this.v.key.visible=false; this.label='加速解锁';this.phase=1;}
-    if(i===1)this.label='减速取下锁盒';
-    if(i===2){G.cue='限速解除';G.cueUntil=G.sim.t+2.1;}
+    if(i===1){
+      // 敲满三下，锁盒自己崩开，顺着风飞走
+      const box=this.v.group;this.v=null;const from=box.position.clone();let t=0;G.lockOff=G.sim.distance;
+      G.fly={step:dt=>{t+=dt;box.position.set(from.x+t*5.5,from.y+2.6*t-5*t*t,from.z+t*1.6);box.rotation.x+=dt*7;box.rotation.z+=dt*5;if(t>.9){dispose(box);G.fly=null;}},end:()=>{dispose(box);G.fly=null;}};
+      A.burst();G.cue='限速解除';G.cueUntil=G.sim.t+2.1;}
     A.clink();
   }
   down(x,y){
