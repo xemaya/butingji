@@ -1,158 +1,476 @@
-// 第三场　黑启动
-// 环灭了，只剩中间那只大飞轮还在转，剩下的转数就是全部的电
-// 右手点窗外选一处。左手还是那一个键：送电，电去选中的那处；稳环，电沿着环上的线走，蓝光走到哪断了，哪就是断处
-// 泵站亮了，稳环不容易烫。车站亮了，列车滑进站，还一股电给飞轮。医院靠备用灯撑着，得赶在灭掉以前
-// 三处都亮、线都接上，稳环按住不放：全城一暗，蓝光把环合上
-import { THREE, V, TAU, clamp, lerp, damp, at, cyl, mg } from '../kit.js';
-import { Fault, Weld, WELD, qt } from '../chain.js';
-import { Xray, shell, inner, plate } from '../xray.js';
-import { GR, IW, XR } from '../gear.js';
-import { chip } from './body.js';
-import { LOT, axes, deg, polar } from './layout.js';
-import { HOSPITAL } from './city.js';
-import { Rail } from './rail.js';
-import { BlackCable, raven, CUTA } from './raven.js';
-import { Ep, track, A } from './ep.js';
+// 07-3 最后一度电。光环熄灭后，仅剩飞轮和医院的应急电。
+// 左手把同一股电送往窗外或送进线圈。蓝光在断处停下，接好了才会继续。
+// 三条首供路线 × 两种接线。合环前一定要由玩家自己把电切回来，焊通末端。
+import { V, TAU, clamp } from '../kit.js';
+import { Weld, WELD } from '../chain.js';
+import { GR, IW, XR, TO, PU } from '../gear.js';
+import { HOSPITAL, TOWER } from './city.js';
+import { LOT, polar, deg } from './layout.js';
+import { track, A } from './ep.js';
+import { CUTA } from './raven.js';
 import { U } from './glsl.js';
-import { G } from './game.js';
-const LR = 4.42, LY = .68, HALF = .062;                                  // 环上那圈接线：半径、高度；断口留多宽（弧度）
-const K = { rev: 38, base: .27, out: .80, in: .50, flip: 1.1, mash: 2.2, back: 14, low: 6, bat: 38, run: 1.15, shut: 2.3 };
-const A0 = deg(157.5), B0 = deg(-22.5), C0 = deg(67.5), TRAY = deg(19); // 左后、右前两处看得见的断口；正后偏右一段在盖子里
-const glowM = c => new THREE.MeshBasicMaterial({ color: new THREE.Color(...c) });
-const near = (a, w, h, y) => ({ at: polar(a, 4.18, y), w, h, n: V(-Math.cos(a) * .72, .72, Math.sin(a) * .72) });
+import { repair } from './service.js';
+import { A0, B0, Inside, WinterDeck, Cut } from './e3-deck.js';
+import { view, paint, meter } from './e3-signals.js';
+import { dress, dressTrain, install, forget } from './e3-fittings.js';
 
-// ---- 看得见的断头：夹回来，焊牢 ----
-class Cut extends Weld {
-  constructor(E, side, a, label) {
-    const x = axes(a), m = side > 0 ? 1 : -1; super({ E, side, label, x3: x, size: .16, w: 1.4, fix: 7, steps: [{ k: GR, m: 'fit', h: '把断头拖回接口', t: [3, 6, 11] }, { ...WELD, v: 26, h: '顺着接口焊，别快' }] }, [-.21, -.13, -.04, .05, .13, .21].map((k, i) => x.at(LR - .115, LY + (i % 2 ? .035 : -.02), k)), 1, .016);
-    this.pos = x.at(LR, LY); this.off = x.t.clone().multiplyScalar(-.46 * m).add(V(0, .20, 0)).addScaledVector(x.n, .26); this.end = E.ends[side > 0 ? 0 : 1]; this.put(null);
+const PUMP=0,HOSP=1,RAIL=2, INITIAL=119, BACKUP=96;
+const REVIVE=15, RESCUE=3, ANCHOR=V(0,.48,.74);
+const site=(deg_,y=1.08,r=4.32)=>polar(deg(deg_),r,y);
+const fresh=(f)=>f?.done||f?.st>0;
+const atRest=G=>!G.cur&&!G.leave&&!G.hud.grip.touch;
+const wireOpts={art:'coupler'}, steamOpts={art:'hose'};
+
+// 接线两端都已经找到了。稳环时铜线只有检查电流，最后一道缝不会自己焊上。
+class Bridge extends Weld{
+  constructor(E){
+    const P=[[-.41,-.006],[-.25,.066],[-.105,-.052],[.03,.03],[.16,-.09],[.36,.045]];
+    super({E,label:'最后一道缝',w:2.1,size:.2,
+      steps:[{...WELD,v:36,h:'送电时，沿着亮线焊'}]},
+      P.map(([x,y])=>V(x,1.07+y,-3.862)),0,.013);
+    this.pos=this.mid();
   }
-  hole() { return this.st ? super.hole() : this.pos.clone(); } a() { return this.st ? super.a() : this.jaw ? this.jaw.clone() : this.pos.clone().add(this.off); }
-  put(p) { if (this.st) return; const q = p || this.pos.clone().add(this.off); this.end.position.copy(q); this.end.rotation.z = p ? 0 : .34; } up() { super.up(); if (!this.st) { this.jaw = null; this.put(null); } }
-  look() { return near(this.x3.a, 1.05, .70, .66); }
-  left(i) { super.left(i); if (i === 0) { this.end.position.copy(this.pos); this.end.rotation.z = 0; this.split(); A.clang(.9); G.fx.spark(this.pos, 20, 3, [2, 4, 7]); } } gone() { super.gone(); A.seat(); }
-}
-// ---- 盖子里的：外面看不出来，探针找到，拧紧 ----
-class Inside extends Fault {
-  constructor(E, k) {
-    const x = axes(C0 + k * TRAY * .8); super({ E, blind: 1, label: '右后不通', x3: x, pos: x.at(LR, LY), size: .15, w: 1.8, fix: 8, steps: [{ k: XR, m: 'scan', h: '' }, { k: IW, m: 'turn', n: 2.4, h: '顺时针画圈，拧紧' }] });
-    this.x = new Xray(this, { kind: 'joint', pos: this.pos, half: .30, keep: .30, near: .5, pts: Array.from({ length: 9 }, (_, i) => polar(C0 + TRAY * (1 - i / 4), LR, LY)), hint: '蓝光进了盖子没出来，用探针找。', hint2: '找歪着冒火花的那一颗。', beat: v => { A.tn(90 + 60 * v, .10, .08 + .5 * v, 'sawtooth', 50, 0, 0, 1); A.nz(.04, 1200, 2, .1 + .3 * v); } });
+  born(){this.split();}
+  look(){return {at:this.mid(),w:1.08,h:.591,n:V(0,.22,1)};}
+  hint(){return [TO,this.E.s.tight?'先点送电，再焊住':'顺着亮线焊到底'];}
+  hold(...args){
+    if(!this.E.s.tight)return super.hold(...args);
+    if(this.t>(this.warnAt||0)){
+      this.warnAt=this.t+1.85; A.arc(.4);
+      this.E.yell('没电，焊不住！点送电！','alert',()=>!this.E.s.tight);
+    }
   }
-  part() { return this.E.loose; } look() { return near(this.x3.a, .95, .62, .66); } hint() { return this.blind ? [XR, '沿着盖子滑，亮了停住'] : super.hint(); }
-  gone() { this.x.shut = 1; A.clang(.9); }
-  upd(dt) { if (this.x.upd(dt)) { this.blind = 0; this.next(qt(this.x.tw, [6, 11, 18])); G.aim(this); } if (this.done) { if (this.x.o <= 0) this.dead = true; return; } super.upd(dt); }
 }
 
-export class Ep3 extends Ep {
-  constructor(G) {
-    super(G, 3); const s = this.s; this.all = 3; s.plan([{ id: LOT.WEST2, name: '泵站', tip: '稳环不烫' }, { id: LOT.SOUTH2, name: '医院' }, { id: LOT.EAST2, name: '车站', tip: '还你电' }]); this.at3 = [V(-15.4, -1.4, -38), V(HOSPITAL.x + .6, -3.2, HOSPITAL.z + 1.4), V(17.6, -1.0, -35.4)];
-    s.now = -1; s.pick = () => -1; s.feed = .52; s.amb = .30; s.warmK = 1.25; this.rev = K.rev; this.bat = K.bat; this.reach = [0, 0]; this.dark = 0; this.ring = 0; this.fit = [0, 0, 0]; this.seen = [0, 0]; s.lotK = i => this.hosp(); this.build(); this.reading_ = '先点窗外选一处，再送电。';
-    this.film = track([[0, V(0, 6.2, 12.6), V(0, .1, -.2)], [1.5, V(.2, 4.0, 7.6), V(.6, .2, -3)], [3.2, V(.1, 2.5, 1.0), polar(CUTA, 4.7, .8)], [4.8, V(.5, 2.7, -4.4), V(4.6, -4.4, -22)], [6.6, V(2.0, 1.3, -10.5), V(9.0, -4.5, -70)]]); this.filmT = 6.6;
-    this.end = [{ text: '这根黑缆不是我们的。它通到那栋楼！', mood: 'alert' }];
-  }
-  *flow() {
-    const G = this.G, s = this.s, H = G.hud; this.goal = '';
-    if (this.first('open')) { yield .9; H.call([raven('签了合同，今晚就给你们送电。')], () => { }); yield .5; this.out(); yield 1.7; H.call([{ text: '听，还有东西在转。', mood: 'alert' }], () => { }); yield .2; } else { yield .8; this.out(); yield .9; }
-    this.go = 1; this.goal = '选一处送电'; if (this.first('one')) this.yell('只剩飞轮这点电，先给谁？', 'alert', () => s.now >= 0);
-    yield () => s.order.length || s.tight; yield .4; if (!s.tight && this.first('two')) this.yell('线断了，稳环看看断在哪。', 'alert', () => s.tight);
-    yield () => { this.goal = this.wired ? '三处都要亮' : s.left ? '送电，接好断线' : '接好断线'; this.done = this.fit[0] + this.fit[1] + this.fit[2]; return this.wired && !s.left; };
-    this.ready = 1; this.kept = this.rev; this.goal = '稳环，合上光环'; if (this.first('three')) this.yell('都通了。稳环，电全压上去！', 'alert', () => s.tight);
-    yield () => this.ring >= 1; yield .9; G.win();
-  }
-  get wired() { return this.fit[0] && this.fit[1] && this.fit[2]; }
-  hosp() { const o = this.s.lots[1]; if (this.s.dead) return 0; return o.on ? 1 : Math.max(o.v, .10 + .74 * clamp(this.bat / K.bat)); }
-  // 环灭的那一下
-  out() { const s = this.s; if (this.dark) return; this.dark = 1; s.live = 0; s.amb = .10; s.wheel = 1; for (let i = 0; i < 5; i++) A.dark(i); A.burst(); G.kickCam = 2.4; G.hud.buzz([80, 40, 120]); G.fx.spark(polar(A0, LR, LY), 40, 4); G.fx.spark(polar(B0, LR, LY), 40, 4); this.cuts = [this.make(1, A0, '左后线断了'), this.make(-1, B0, '右前线断了')]; this.hid = new Inside(this, (Math.random() < .5 ? -1 : 1) * (.35 + .5 * Math.random())); this.placeLoose(); }
-  make(side, a, l) { return new Cut(this, side, a, l); }
-  // 走到头的蓝光照出一处断口，才算找着
-  show(i) { if (this.seen[i]) return; this.seen[i] = 1; const f = this.add(this.cuts[i]); A.arc(1); G.fx.spark(f.pos, 26, 3, [2.4, 4.4, 8]); } hide() { if (this.hidOn) return; this.hidOn = 1; this.add(this.hid); if (this.first('four')) this.yell('蓝光进了盖子，没出来。', 'alert', () => !this.hid.blind); }
-  shown() { return true; }
-  pickLine(i) { const s = this.s, o = s.lots[i]; if (!this.go || !o) return; if (o.on) { G.note(o.name + '亮着', this.at3[i], 2); return; } if (s.now === i) return; s.now = i; A.sel(); A.tn(220, .12, .2, 'triangle', 330); G.hud.buzz(14); U.uKick.value = .8; G.log.push([+G.time.toFixed(1), 'line', o.name]); if (s.tight && !this.toldSend) { this.toldSend = 1; if (!G.hard) this.say('线接好了，点「送电」。', () => !s.tight); } }
-  at(x, y) {
-    for (const [i, q] of (this.tags || []).entries()) if (q && Math.abs(x - q.x) < q.w / 2 + 6 && Math.abs(y - q.y) < 26) { this.pickLine(i); return true; }
-    if (this.dark) for (const i of [0, 1]) if (!this.seen[i]) { const c = G.scr(this.cuts[i].a()); if (Math.hypot(c.x - x, c.y - y) < 34) { this.show(i); return true; } } return false;
-  }
-  flip() { if (!this.dark || this.ring >= 1) return; const n = this.G.now - (this.fl_ ?? -9); this.fl_ = this.G.now; this.rev = Math.max(.4, this.rev - (n < 1.6 ? K.mash : K.flip)); this.dip = 1; this.kick = 1; }
-  onLit(o) {
-    if (o.name === '泵站') { this.s.warmK = .42; this.say('有凉水了，稳环不容易烫。', null, 'joy'); A.nz(1.1, 500, .8, .3, 900); }
-    if (o.name === '车站') { this.come = 1; this.say('列车进站了，电还回来了！', null, 'joy'); } if (o.name === '医院') this.say('医院接上了。', null, 'joy');
-  }
-  step(dt) {
-    const s = this.s; if (!this.dark) { s.spin = 3.3; return; } const h = this.hard ? 1.15 : 1, o = s.cur, use = s.tight ? K.in : o && !o.on ? K.out : 0; let d = (K.base + Math.max(0, this.t - 75) * .02 + use) * h; if (this.go !== 1) d = .2;
-    if (this.back > 0) { const k = Math.min(this.back, dt * 5.4); this.back -= k; this.rev += k; } if (this.rev < K.low && !this.lowT) { this.lowT = 1; A.alarm(); if (!s.lots[2].on && !this.hard) this.yell('转不动了，快给车站！', 'panic', () => s.lots[2].on); else this.yell('飞轮快停了！', 'panic', () => this.rev > K.low + 3); } if (this.rev > K.low + 4) this.lowT = 0;
-    if (this.rev < K.low && !s.lots[2].on) d *= .5; if (!(this.ring > 0)) this.rev -= d * dt; s.spin = .22 + this.rev * .105; if (this.rev <= 0) { this.rev = 0; G.lose('wheel'); return; }
-    if (this.go && !s.lots[1].on && !(s.now === 1 && !s.tight)) { const b = this.bat; this.bat -= dt * h; if (b >= 10 && this.bat < 10) { A.alarm(); this.yell('医院快黑了！', 'panic', () => s.lots[1].on || s.now === 1 && !s.tight); } if (this.bat <= 0) { this.bat = 0; G.lose('hospital'); return; } }
-    if (this.come) { this.tt = (this.tt || 0) + dt; if (this.tt > .5 && !this.paid) { this.paid = 1; this.back = K.back; A.nz(2.2, 900, .8, .4, 300); } }
-    // 蓝光沿着线走。左边：左后。右边：先过盖子，再到右前
-    this.fit = [this.cuts[0].done ? 1 : 0, this.hid.done ? 1 : 0, this.cuts[1].done ? 1 : 0]; const U_ = a => Math.abs(a - Math.PI / 2) / Math.PI, stop = [this.fit[0] ? 1 : U_(A0) - .012, !this.fit[1] ? U_(this.hid.x3.a) : !this.fit[2] ? U_(B0) - .012 : 1];
-    for (const i of [0, 1]) { const w = this.reach[i]; this.reach[i] = s.tight ? Math.min(stop[i], w + dt * K.run) : Math.max(0, w - dt * 3.2); if (s.tight && this.reach[i] >= stop[i] - 1e-4 && stop[i] < 1) { this.stuck = i; const p = i ? this.fit[1] ? polar(B0, LR, LY) : polar(C0 + TRAY * 1.05, LR, LY + .1) : polar(A0, LR, LY); if (Math.random() < dt * 14) { G.fx.spark(p, 4, 2.4, [2.4, 4.4, 8]); G.fx.pop(p, .3, [1.2, 2.2, 4]); } if (i && !this.fit[1]) this.hide(); else this.show(i); } }
-    // 最后一下：按住稳环，蓝光把环合上
-    const full = this.ready && s.tight && this.reach[0] >= 1 && this.reach[1] >= 1; if (this.ring < 1) { this.ring = clamp(this.ring + (full ? dt / K.shut : -dt * .8)); s.dim = damp(s.dim, full ? .12 : 1, full ? 5 : 2, dt); if (full) { if (!this.press) { this.press = 1; A.nz(2.4, 160, .8, .6, 1400); A.tn(55, 2.4, .4, 'sawtooth', 220); } this.rev = Math.max(1, this.rev - dt * 6); s.heat = Math.min(s.heat, .7); } else this.press = 0; if (this.ring >= 1) this.close(); }
-    U.uSw.value = this.ring > .02 ? this.ring : 1; s.live = this.ring > .02 ? 1 : 0;
-  }
-  close() { const s = this.s; s.live = 1; s.wheel = 0; s.amb = .62; s.dim = 1; s.warmK = 0; this.goal = '亮起来了'; U.uKick.value = 1; G.kickCam = 2.6; G.hud.buzz([60, 30, 140]); A.burst(); A.win && A.light(4); for (let i = 0; i < 10; i++) G.fx.pop(polar(i / 10 * TAU, 3, .1), 1.2, [1.2, 2.4, 5]); this.cable.root.visible = true; }
-  onGraze() { }
-  picked() { if (this.hidOn && this.hid.blind && !G.cur) G.go(.45); }
-  // 拿起探针，镜头自己靠近那只盖子
-  get hunting() { return this.hidOn && this.hid.blind && G.hud.tool === XR && !G.cur; }
-  // 这一场要看窗外那三处，全景抬高一点：环往下挪，前沿让给工具栏
-  wide(T) { const s = G.hud.box.solid, low = G.h < 330; return G.fit({ l: G.w * .10, r: G.w * .90, t: s[1].b + (low ? 56 : 60), b: s[3].t + (low ? 78 : 70) }, V(0, .02, -.18), 4.9, low ? 1.95 : 2.1, V(0, low ? .34 : .36, 1)); }
-  view(T) { if (!this.hunting) { if (this.wasH) { this.wasH = 0; G.go(.4); } return this.wide(T); } this.wasH = 1; const low = G.h < 320, B = G.hud.box.bite, s = near(C0, 1.72, .62, .60), q = G.fit({ ...B, b: B.b - (low ? 8 : 0) }, s.at, s.w, s.h, s.n); if (low) q.y -= 45; return q; } // 矮屏往上挪：手指在探针窗下面六十来个像素，起手不能碰到工具栏
-  grade() { return clamp((this.kept - 6) / 13); } brag() { return `合环前还剩 ${Math.round(this.kept)} 圈`; }
-  why(w) { return { wheel: '飞轮停了，全城黑了', hospital: '医院的备用灯灭了' }[w]; } reading(w) { return { wheel: '车站能还你一股电，别给太晚。', hospital: '医院只能撑三十几秒。', coil: '稳环太久，线圈会烧断；看清断在哪就送电。' }[w]; }
-  adv() { const s = this.s; if (s.live > .5) return { t: '', want: 0 }; if (s.tight && s.cur && !s.cur.on && this.tidyT > 2.2) return { t: '灯停着', want: 0 }; return { t: '', want: 0 }; }
-  top() { const s = this.s; return { rateLabel: this.ring > 0 || !this.go ? '' : s.tight ? '停着' : s.cur && !s.cur.on ? '正在亮' : '' }; }
-  hunt() { const x = this.hidOn && this.hid.x; return x && x.on && !x.found ? x.look : null; }
-  // ---- 画 ----
-  draw(p) {
-    if (this.hidOn && (!this.hid.done || this.hid.x.o > 0)) { const x = this.hid.x; if (x.on) x.draw(p); else x.frame(p); }
-    this.tags = []; if (G.cur || !this.go || this.hunting || this.ring > 0) return; if (G.ct < .7) return; const g = p.g, s = this.s, B = G.hud.box, low = G.h < 330, w = low ? 74 : 84, h = 38, y = low ? 70 : 86, X = this.at3.map(v => G.scr(v)), mid = G.w / 2, gap = w + (low ? 12 : 20); this.order_ = [0, 1, 2];
-    s.lots.forEach((o, i) => {
-      const x = clamp(X[i].x, mid + (i - 1) * gap * 1.02 - 6, mid + (i - 1) * gap * 1.02 + 6), on = s.now === i && !o.on; this.tags[i] = o.on ? null : { x, y, w }; const bad = i === 1 && !o.on && this.bat < 10; if (o.on) return;
-      { const q = X[i], y1 = y + h / 2; if (q.y > y1 + 4) { g.beginPath(); g.moveTo(clamp(q.x, x - w / 2 + 8, x + w / 2 - 8), y1); g.lineTo(q.x, q.y); g.strokeStyle = on ? '#ffe2a0' : 'rgba(200,215,222,.75)'; g.lineWidth = 1.6; g.stroke(); } else if (Math.abs(q.x - x) > w / 2) { g.beginPath(); g.moveTo(x + Math.sign(q.x - x) * w / 2, y); g.lineTo(q.x, q.y); g.strokeStyle = on ? '#ffe2a0' : 'rgba(200,215,222,.75)'; g.lineWidth = 1.6; g.stroke(); } g.beginPath(); g.arc(q.x, q.y, 3.4, 0, TAU); g.fillStyle = on ? '#ffe2a0' : '#d5dfe4'; g.fill(); }
-      g.fillStyle = on ? '#fff1c9' : bad ? 'rgba(120,30,18,.94)' : 'rgba(8,16,22,.90)'; g.beginPath(); g.roundRect(x - w / 2, y - h / 2, w, h, 6); g.fill(); if (o.v > 0) { g.save(); g.clip(); g.fillStyle = on ? '#ffc558' : 'rgba(255,207,107,.38)'; g.fillRect(x - w / 2, y - h / 2, w * o.v, h); g.restore(); } g.strokeStyle = on ? '#fff' : bad ? '#ff8a66' : '#9fb0ba'; g.lineWidth = on ? 2.4 : 1.4; g.beginPath(); g.roundRect(x - w / 2, y - h / 2, w, h, 6); g.stroke();
-      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = on ? '#1a1206' : '#fff4dc'; g.font = '900 15px "Noto Sans SC",sans-serif'; g.fillText(o.name, x, y - 7.5); g.font = '700 12px "Noto Sans SC",sans-serif'; g.fillStyle = on ? '#4a3510' : bad ? '#ffd9cc' : '#c4d0d6'; g.fillText(i === 1 ? `还能撑${Math.ceil(this.bat)}秒` : o.tip, x, y + 9.5); g.textBaseline = 'alphabetic';
+export class Ep3 extends WinterDeck{
+  constructor(G){
+    super(G,3);
+    const s=this.s;
+    Object.assign(this,{
+      dark:false,cine:true,go:false,phase:0,all:27,job:null,done:0,
+      rev:INITIAL,bat:BACKUP,ring:0,fit:[0,0,0],reach:[0,0],path:[],
+      firstLine:-1,stats:[],back:0,
+      lookFor:null,boosted:false,
     });
-    { const q = G.scr(V(0, .05, 1.45)); q.y = Math.min(q.y, B.solid[3].t - 19); const low_ = this.rev < K.low + 2; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 17px "Noto Sans SC",sans-serif'; const t = `飞轮剩${Math.ceil(this.rev)}圈`, W = g.measureText(t).width + 18; g.fillStyle = low_ ? 'rgba(150,36,20,.95)' : 'rgba(8,16,22,.88)'; g.beginPath(); g.roundRect(q.x - W / 2, q.y - 14, W, 28, 5); g.fill(); g.fillStyle = this.back > 0 ? '#8dffcf' : '#fff4dc'; g.fillText(t, q.x, q.y + 1); g.textBaseline = 'alphabetic'; }
+    s.plan([{id:LOT.WEST2,name:'泵站',tip:'线圈降温'},{id:LOT.SOUTH2,name:'医院'},
+      {id:LOT.EAST2,name:'车站',tip:'刹车回电'}]);
+    this.at3=[V(-20,-2.25,-45),V(HOSPITAL.x+1.47,-3.49,HOSPITAL.z+.11),V(18.62,-1.05,-11.48)];
+    s.heating=new Float32Array(8);
+    s.now=-1;s.pick=()=>-1;s.amb=.13;s.warmK=.37;s.spin=5.44;
+    s.lotK=()=>this.hosp();
+    s.split=dt=>this.flowToCity(dt);
+    this.build();this.rail.root.position.set(0,1.65,23.65);this.buildDrive();dressTrain(this);install(this);
+    this.hid=new Inside(this,(Math.random()<.5?-1:1)*(.42+Math.random()*.38));this.placeLoose();
+    this.film=track([
+      [0,V(0,6.2,12.9),V(0,.04,-.22)],[1.1,V(-.56,4.46,6.75),V(.4,.28,-2.95)],
+      [2.45,V(1.12,2.46,-.75),polar(CUTA,4.7,.75)],
+      [3.8,V(2.42,2.27,-5.29),V(4.5,-2.37,-20)],
+      [5.12,V(2.94,1.11,-11.2),V(6.1,-4.08,-40)],
+      [6.28,V(4.2,-.75,-19.5),V(TOWER.x,-.42,TOWER.z)],
+      [7.15,V(4.7,-.97,-22.3),V(TOWER.x,.6,TOWER.z)]]);
+    this.filmT=7.15;
+    this.end=[{text:'等等，哪来的黑缆？那头是渡鸦的机房！',mood:'alert'}];
   }
-  mini(g, ui) {
-    const s = this.s, X = 33, Y = 33, r = 25; ui.plate(g); if (s.live > .5 && !(this.ring > 0 && this.ring < 1)) { ui.mini(g); return; } const arc = (a, b, c, w, d) => { g.beginPath(); g.arc(X, Y, r, -Math.max(a, b), -Math.min(a, b)); g.strokeStyle = c; g.lineWidth = w; g.setLineDash(d || []); g.stroke(); g.setLineDash([]); }, H = Math.PI / 2, P = (a, q = r) => [X + Math.cos(a) * q, Y - Math.sin(a) * q];
-    arc(0, TAU, '#3b4a55', 4); arc(H, H + Math.PI * this.reach[0], '#8fdcff', 4); arc(H, H - Math.PI * this.reach[1], '#8fdcff', 4); if (this.ring > 0) { arc(H, H + Math.PI * this.ring, '#fff', 3); arc(H, H - Math.PI * this.ring, '#fff', 3); }
-    if (this.dark) [[A0, this.fit[0], this.seen[0]], [B0, this.fit[2], this.seen[1]]].forEach(([a, ok, on]) => { if (ok || !on) return; const q = P(a); g.beginPath(); g.arc(q[0], q[1], 6.4, 0, TAU); g.fillStyle = '#0b1218'; g.fill(); g.beginPath(); for (const k of [-1, 1]) { g.moveTo(q[0] - 3.6, q[1] - 3.6 * k); g.lineTo(q[0] + 3.6, q[1] + 3.6 * k); } g.strokeStyle = '#ff8a5a'; g.lineWidth = 2.6; g.stroke(); });
-    if (this.hidOn && !this.fit[1]) { arc(C0 - TRAY, C0 + TRAY, '#ff8a5a', 7, [3, 2]); } g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = this.rev < K.low + 2 ? '#ff9a72' : '#fff4dc'; g.font = '900 17px "Noto Sans SC",sans-serif'; g.fillText(String(Math.ceil(this.rev)), X, Y - 3); g.font = '700 10px "Noto Sans SC",sans-serif'; g.fillText('圈', X, Y + 11); g.textBaseline = 'alphabetic'; ui.power(g, !s.dead && !!s.src); ui.lots(g, s.lots);
+  get progress(){
+    const f=this.job,part=f&&!f.done?clamp((f.st+(f.p||0))/f.steps.length):0;
+    return this.ring>=1?1:clamp((this.done+part)/this.all,0,.99);
   }
-  // ---- 模型 ----
-  build() {
-    const K_ = G.body.K, add = (g, m, o = this.root) => { const q = new THREE.Mesh(g, m); m.userData.keep = Object.values(K_).includes(m); q.frustumCulled = false; o.add(q); return q; }, set = (a, r = LR, y = LY) => { const x = axes(a); return new THREE.Matrix4().makeBasis(x.t.clone().negate(), V(0, 1, 0), x.n).setPosition(x.at(r, y)); }, put = (g, a, m, r, y) => add(g.applyMatrix4(set(a, r, y)), m);
-    // 一圈接线，分左右两半，都从正后方往前走。uv.x 是走了几成；断口那里留空
-    this.wires = [1, -1].map((s, i) => { const P = []; for (let k = 0; k <= 60; k++) P.push(polar(Math.PI / 2 + s * k / 60 * Math.PI, LR, LY)); const u = { ...U, uR: { value: 0 }, uB: { value: new THREE.Vector2(Math.abs((i ? B0 : A0) - Math.PI / 2) / Math.PI, HALF / Math.PI * 1.5) }, uB0: { value: 1 } }, m = new THREE.ShaderMaterial({ uniforms: u, vertexShader: 'varying float u;varying vec3 vN,vE,w;void main(){u=uv.x;w=position;vec4 v=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vE=normalize(-v.xyz);gl_Position=projectionMatrix*v;}', fragmentShader: 'varying float u;varying vec3 vN,vE,w;uniform float uR,uB0,uT,uCity,uP;uniform vec2 uB;void main(){if(uB0>.5&&abs(u-uB.x)<uB.y)discard;float r=abs(dot(normalize(vN),normalize(vE))),on=smoothstep(uR+.006,uR-.012,u)*step(.004,uR),f=fract(u*15.-uT*2.2),h=pow(f,4.);vec3 c=vec3(.16,.075,.035)*(.25+.75*r)*(.55+.6*uCity)+vec3(.40,.30,.22)*pow(r,9.)*.55;c+=on*(vec3(.16,.62,1.5)*(.5+.6*r)+vec3(1.1,2.2,3.0)*h*r);c+=on*vec3(2.4,3.2,3.8)*smoothstep(.022,.0,uR-u);gl_FragColor=vec4(c,1.);}' }); m.uniforms.uB = u.uB; const q = add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P), 200, .072, 10), m); return q; });
-    const gl = this.halos = [1, -1].map((s, i) => { const P = []; for (let k = 0; k <= 60; k++) P.push(polar(Math.PI / 2 + s * k / 60 * Math.PI, LR, LY)); const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...U, uR: this.wires[i].material.uniforms.uR }, vertexShader: 'varying float u;varying vec3 vN,vE;void main(){u=uv.x;vec4 v=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vE=normalize(-v.xyz);gl_Position=projectionMatrix*v;}', fragmentShader: 'varying float u;varying vec3 vN,vE;uniform float uR;void main(){float r=abs(dot(normalize(vN),normalize(vE))),on=smoothstep(uR+.006,uR-.012,u)*step(.004,uR);gl_FragColor=vec4(vec3(.10,.42,1.05)*pow(r,2.6)*on*(.55+1.6*smoothstep(.05,0.,uR-u)),1.);}' }); const q = add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P), 200, .22, 10), m); q.renderOrder = 5; return q; }); void gl;
-    // 托架：一格一只
-    for (let i = 0; i < 32; i++) { const a = (i + .5) / 32 * TAU; if (Math.abs(a - A0) < .1 || Math.abs(a - (B0 + TAU)) < .1 || Math.abs(a - C0) < TRAY * 1.1) continue; put(mg([chip(.05, .16, .20, .008).translate(0, -.06, 0), at(cyl(.092, .045, 14), 0, 0, 0, 0, 0, TAU / 4)]), a, K_.iron); }
-    // 两处断口：一边固定的铜接头，一边带着短线的活头
-    this.ends = [[1, A0], [-1, B0]].map(([s, a]) => { const m = s > 0 ? 1 : -1, W = HALF * LR; put(mg([at(cyl(.105, .16, 18), W * 1.35 * m, 0, 0, 0, 0, TAU / 4)]), a, K_.copper); put(mg([chip(.70, .05, .30, .01).translate(0, -.17, 0), chip(.05, .14, .22, .008).translate(-.26, -.1, 0), chip(.05, .14, .22, .008).translate(.26, -.1, 0)]), a, K_.iron); const g = new THREE.Group(); g.applyMatrix4(set(a)); g.scale.setScalar(1); add(mg([at(cyl(.112, .40, 20), 0, 0, 0, 0, 0, TAU / 4)]), K_.copper, g); add(mg([-.13, .13].map(x => at(cyl(.124, .05, 20), x, 0, 0, 0, 0, TAU / 4))), K_.bright, g); add(at(cyl(.074, .20, 12), -m * .28, 0, 0, 0, 0, TAU / 4), K_.black, g); this.root.add(g); g.userData.home = g.position.clone(); return g; });
-    // 盖子和里面一排接头
-    const cover = K_.steel.clone(); cover.onBeforeCompile = K_.steel.onBeforeCompile; cover.customProgramCacheKey = K_.steel.customProgramCacheKey; shell(cover); const trim = K_.iron.clone(); trim.onBeforeCompile = K_.iron.onBeforeCompile; trim.customProgramCacheKey = K_.iron.customProgramCacheKey; shell(trim); const C = [], D = [], n = 9; for (let i = 0; i < n; i++) { const a = C0 + (i - (n - 1) / 2) / (n / 2) * TRAY, w = TRAY * 2 / n * LR * 1.02; C.push(chip(w, .30, .34, .02).applyMatrix4(set(a, LR, LY - .01))); if (i % 2 === 0) D.push(chip(.05, .34, .38, .008).applyMatrix4(set(a, LR, LY - .01)), at(cyl(.024, .03, 6), 0, .16, .08).applyMatrix4(set(a, LR, LY)), at(cyl(.024, .03, 6), 0, .16, -.08).applyMatrix4(set(a, LR, LY))); } add(mg(C), cover); add(mg(D), trim);
-    this.inn = new THREE.Group(); this.root.add(this.inn); const std = (c, m = .7, r = .4) => inner(new THREE.MeshStandardMaterial({ color: c, metalness: m, roughness: r }), [.30, .30, .28]), cu = std(0xc87a45), st = std(0xb8c2c8), bk = std(0x20262b, .2, .7); { const P = []; for (let k = 0; k <= 16; k++) P.push(polar(C0 + TRAY * 1.05 * (1 - k / 8), LR, LY - .02)); add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P), 60, .045, 8), bk, this.inn); }
-    this.good = []; const J = () => mg([chip(.17, .10, .10, .012), at(cyl(.030, .06, 6), 0, .075, .0)]); this.J = J; this.cu = cu; this.st = st; const pl = plate(3.6, 1.5); pl.applyMatrix4(set(C0, LR + .18, LY)); this.inn.add(pl);
-    // 水塔：泵站那片的记号，高得过前面的线圈
-    { const o = V(-15.4, -13, -38), leg = []; for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + .4; leg.push(at(cyl(.11, 10.5, 6), o.x + Math.cos(a) * 1.0, o.y + 5.2, o.z + Math.sin(a) * 1.0)); } add(mg([...leg, at(new THREE.SphereGeometry(1.7, 24, 14), o.x, o.y + 11.6, o.z), at(cyl(1.72, .9, 24), o.x, o.y + 11.2, o.z)]), new THREE.MeshBasicMaterial({ color: 0x18242c })); this.tower = add(mg([at(new THREE.TorusGeometry(1.78, .09, 6, 36), o.x, o.y + 11.7, o.z, TAU / 4), at(new THREE.TorusGeometry(1.78, .09, 6, 36), o.x, o.y + 10.8, o.z, TAU / 4), at(new THREE.SphereGeometry(.2, 10, 8), o.x, o.y + 13.5, o.z)]), glowM([.05, .1, .12])); }
-    this.rail = new Rail(); this.root.add(this.rail.root); this.cable = new BlackCable(K_); this.cable.root.visible = false; this.root.add(this.cable.root);
+  hosp(){
+    if(this.s.dead)return 0;
+    const o=this.s.lots[HOSP];
+    return o.on?1:Math.max(o.v,(.12+.66*clamp(this.bat/BACKUP))*(.73+.27*Math.cos(this.G.now*7)));
   }
-  // 盖子里每隔一段一只接头，其中一只歪着
-  placeLoose() {
-    const bad = this.hid.x3.a, N = 7, put = (g, m, a, t = 0) => { const x = axes(a), q = new THREE.Mesh(g, m), M = new THREE.Matrix4().makeBasis(x.t.clone().negate(), V(0, 1, 0), x.n).setPosition(x.at(LR, LY + .01)); q.applyMatrix4(M); if (t) q.rotateZ(t); this.inn.add(q); return q; };
-    for (let i = 0; i < N; i++) { const a = C0 + (i / (N - 1) * 2 - 1) * TRAY * .92; if (Math.abs(a - bad) < .075) continue; put(mg([chip(.19, .15, .12, .014)]), this.cu, a); put(at(new THREE.CylinderGeometry(.042, .046, .05, 6), 0, 0, .085, TAU / 4), this.st, a); }
-    this.tilt = put(mg([chip(.19, .15, .12, .014)]), this.cu, bad, .42); this.tilt.position.y += .05; const g = new THREE.Group(), x = axes(bad); g.applyMatrix4(new THREE.Matrix4().makeBasis(x.t.clone().negate(), V(0, 1, 0), x.n).setPosition(x.at(LR - .10, LY + .02))); g.add(new THREE.Mesh(at(new THREE.CylinderGeometry(.052, .058, .06, 6), 0, 0, 0, TAU / 4), this.st)); this.inn.add(g); this.loose = g.children[0]; this.looseG = g;
+  // 飞轮出线必须修妥，玩家选中的那条支路也得真正接好。变压器合好后才轮得到第三处。
+  flowToCity(dt){
+    const s=this.s,o=s.cur;s.flowing=0;
+    if(!o||o.on||s.dead||s.tight||!this.go)return;
+    s.flowing=.55;
+    o.v=Math.min(1,o.v+dt*s.flowing);
+    if(o.v>=1)s.light(o);
   }
-  frame(dt) {
-    const s = this.s, w = this.wires; [0, 1].forEach(i => { w[i].material.uniforms.uR.value = this.reach[i]; w[i].material.uniforms.uB0.value = this.fit[i ? 2 : 0] || this.cuts && this.cuts[i].st > 0 ? 0 : 1; if (!this.dark) { this.ends[i].position.copy(this.ends[i].userData.home); w[i].material.uniforms.uB0.value = 0; } });
-    const x = this.hid && this.hid.x; this.inn.visible = !!(x && x.win); if (this.tilt && this.hid.st === 1) { const k = this.hid.p; this.looseG.position.y = LY + .02 + .03 * (1 - k); } if (this.tilt && x && !this.hid.done && this.inn.visible && Math.random() < dt * 16) G.fx.spark(this.hid.pos, 2, 1.2, [6, 3, 1]);
-    { const k = s.lots[0].on ? 1 : s.lots[0].v * .6; this.tower.material.color.setRGB(.06 + .5 * k, .12 + 2.1 * k, .15 + 2.8 * k); }
-    // 列车：等在桥上，车站一亮就滑进站
-    const st = s.lots[2], R = this.rail; if (this.come) { const to = 17.4, d = R.x - to; R.x = Math.max(to, R.x - Math.min(16, 1.2 + d * 1.15) * dt); } else R.x = 38; R.frame(dt, st.on ? 1 : st.v * .7, this.come ? 1 : .22, this.come ? clamp((R.x - 17.4) / 4) : .15);
-    if (!G.paused && this.come && R.x > 19 && Math.random() < dt * 30) G.fx.spark(V(R.x + 2, -4.6, -35.8), 2, 3, [7, 4, 1.4]);
+  onLit(o){
+    const i=this.s.lots.indexOf(o);
+    if(i===PUMP){this.s.warmK=this.firstLine===PUMP?.205:.315;this.s.heating[o.id]=1;A.nz(.52,640,1,.18,1260);}
+    if(i===RAIL){
+      this.trainT=.001;this.trainFrom=this.rail.x;
+      this.lateTrain=this.railWindow!=null && this.railWindow<=0;
+      this.railWindow=null;
+    }
+    if(i===HOSP)this.bat=Math.max(this.bat,1);
   }
-  after(t, dt) { const s = this.s; s.live = 1; s.amb = .62; if (G.state === 'lost') { s.live = 0; s.amb = 0; s.spin = Math.max(0, (s.spin || 0) - dt * 1.2); } this.reach = this.reach.map(v => Math.max(0, v - dt)); U.uSw.value = 1; }
-  gone() { this.cable.dispose(); }
+  *light(i){
+    if(this.s.lots[i].on)return;
+    const lamp=this.s.lots[i];
+    this.s.now=i;
+    this.sendTo=i;
+    this.goal='给'+lamp.name+'送电';
+    yield ()=>lamp.on;
+    this.sendTo=null;
+    const reply=i===RAIL?this.lateTrain?'车就快停了，只赶上最后一点！':'看车头灯！一刹车，电就回来了！':
+      i===HOSP?'手术灯稳住了！':'有水了！线圈凉得快多了。';
+    if(i===this.firstLine){
+      // 医院和水塔在临江街后面。切到当地镜头，不把机位从楼里硬穿过去。
+      this.cine=true;this.pan=0;this.G.go(i===RAIL?.46:.001);
+      this.yell(reply,'joy',()=>this.pan==null);
+      yield i===RAIL?3.22:2.16;
+      this.pan=null;this.cine=false;this.G.go(i===RAIL?.45:.001);
+    }else if(i!==RAIL)this.say(reply,()=>!!this.G.cur,'joy');
+  }
+  *finish(f){
+    this.job=f;
+    yield ()=>f.done;
+    ++this.done;this.stats.push([f.label,+this.t.toFixed(1),+this.rev.toFixed(1)]);
+    yield ()=>atRest(this.G);
+    this.job=null;
+  }
+  make(pos,label,ops,model,hints,opts={}){
+    return dress(repair(this,pos,label,ops,{model,hints,...opts}),opts.form);
+  }
+  *work(...args){yield* this.finish(this.make(...args));}
+
+  *flow(){
+    const G=this.G,H=G.hud;
+    this.goal='光环熄了';
+    const first=this.first('open');
+    yield first?.54:.25;
+    this.dark=true;
+    this.s.live=0;this.s.wheel=1;this.s.amb=.025;
+    for(let i=0;i<4;i++)A.dark(i);
+    A.burst();G.kickCam=1.44;G.hud.buzz([43,30,88]);
+    this.cuts=[new Cut(this,1,A0,'铜线脱开了'),new Cut(this,-1,B0,'断口泡在水里')];
+    for(const f of this.cuts)G.fx.spark(f.pos,26,3,[2.3,4,8]);
+    yield first?1.23:.44;
+    if(first){
+      H.call([{text:H.currentScene?.opening||'别停啊！再转几圈，我就能把电接回来！',mood:'alert'}],()=>{});
+      yield ()=>!H.calling;
+    }
+    this.go=true;this.cine=false;G.go(.46);
+    yield* this.flywheel();
+    yield* this.chooseLine();
+    yield* this.coils();
+    yield* this.crossing();
+    yield* this.panel();
+    yield* this.closeRing();
+    G.win();
+  }
+
+  *flywheel(){
+    this.phase=1;this.goal='保住飞轮';
+    const axis=this.axle=this.make(ANCHOR,'轴承缺油','气打 扳拧','pump',['把油打进轴承','拧紧油盖']);
+    this.yell('只剩中间这只飞轮了，先给它加油！','alert',()=>fresh(axis));
+    yield* this.finish(axis);
+    this.brake=this.make(V(-1.48,.86,.98),'刹车片粘住了','焊烤 抓拔','rail',['按住，烤松刹车片','往外拔开刹车片']);
+    yield* this.finish(this.brake);
+    this.goal='接回飞轮的电线';
+    this.output=this.make(V(1.59,.81,.42),'出线头脱了','抓拖 焊焊','cable',['拖回飞轮接线口','焊上铜线'],wireOpts);
+    yield* this.finish(this.output);
+    for(const o of this.s.lots)o.v=.14;
+    this.goal='别让盖板刮着轴';
+    this.guard=this.make(V(.44,.81,1.61),'盖板刮轴','扳松 抓拖 扳拧','rail',['拧松盖板螺栓','抬起盖板，拖到白圈里','拧紧，别让它掉下去'],{off:V(-.36,.098,.045)});
+    yield* this.finish(this.guard);
+    this.goal='让三盏灯亮起来';
+    yield* this.work(V(-.94,.54,-.88),'电刷冒火星','气吸 扳敲','socket',['吸净电刷上的黑灰','把电刷敲回去']);
+    A.light(1);this.s.lots.forEach(o=>o.v=.23);
+  }
+  *chooseLine(){
+    this.phase=2;this.choosing=true;this.goal='点一处，先给谁';
+    this.yell('这点电只够先送一处。你来选！','alert',()=>!this.choosing);
+    yield ()=>this.firstLine>=0;
+    this.choosing=false;this.tags=[];
+    const i=this.firstLine,p=this.plant.lines[i].pos;
+    if(i===HOSP){
+      this.goal='先保手术室';
+      yield* this.work(p,'电缆冻硬了','焊烤 抓拖 扳拧','cable',['烤软冻住的线','拖进医院的插座','拧紧护套'],wireOpts);
+      yield* this.work(p.clone().add(V(.17,.16,0)),'接头生绿锈','扳敲 扳拧','bolt',['敲掉绿锈','拧紧线头']);
+      yield* this.light(i);
+      this.goal='拉紧飞轮皮带';
+      this.belt=this.make(V(-1.22,.47,-.56),'皮带打滑','抓装 扳拧','wheel',['装回飞轮皮带','拧紧皮带轮'],{form:'belt'});
+      this.yell('医院用电多，飞轮都拖不动了！','alert',()=>fresh(this.belt));
+      yield* this.finish(this.belt);
+    }else if(i===RAIL){
+      this.railWindow=11.5;this.goal='赶在列车停下前';
+      this.yell('趁车还没停，接上回送开关！','alert',()=>fresh(this.relay));
+      this.relay=this.make(p,'回送开关卡住','冻 扳敲','rail',['喷冷，让它缩一点','把开关敲进去']);
+      yield* this.finish(this.relay);
+      yield* this.light(i);
+      this.goal='接住回来的电';
+      yield* this.work(p.clone().add(V(-.22,.17,0)),'保险片烧红了','冻 焊焊','cable',['喷凉保险片','补好烧断的地方'],wireOpts);
+      this.goal='给医院换电池';
+      yield* this.work(this.plant.lines[HOSP].pos,'医院电瓶没电了','抓装 焊焊','socket',['把新电池装回去','焊好接线片']);
+    }else{
+      this.goal='先让冷却泵转';
+      yield* this.work(p,'泵站开关粘住了','扳敲 抓装','socket',['敲开粘住的触点','装上新触点']);
+      yield* this.light(i);
+      this.goal='给车站解冻';
+      this.yell('车还在站外，岔道冻住了！','panic',()=>this.job?.t>1.8);
+      yield* this.work(this.plant.lines[RAIL].pos,'道岔冻住了','焊烤 扳松','rail',['烤化冰层','把卡住的杆拧松'],{form:'ice'});
+      this.goal='放出冷却泵里的气';
+      yield* this.work(p.clone().add(V(.37,-.08,.21)),'冷却泵进气','扳松 气吸','pump',['松开放气口','往回拉，抽出气泡']);
+      yield* this.work(p.clone().add(V(.06,.13,.18)),'泵叶擦壳了','抓拖 扳敲','wheel',['把叶轮拖回轴心','敲紧止动销'],{form:'vane'});
+    }
+    this.goal='稳住送出去的电';
+    yield* this.work(site(114),'回线烧断了','气吸 焊焊','cable',['吸走接头里的黑烟','把回线焊住'],wireOpts);
+    yield* this.light(i===HOSP?PUMP:HOSP);
+  }
+
+  *follow(side,stop,goal){
+    this.lookFor={side,stop};
+    this.goal=this.s.tight?goal:'点稳环，追蓝光';
+    if(!this.s.tight&&!this.hard)this.yell('点稳环。蓝光停在哪儿，就修哪儿。','alert',()=>this.s.tight);
+    yield ()=>{
+      this.goal=this.s.tight?goal:'点稳环，追蓝光';
+      return this.reach[side]>=stop;
+    };
+    this.lookFor=null;A.arc(.94);this.G.hud.buzz(20);
+    const p=polar(TAU/4+(side?-1:1)*stop*Math.PI,4.42,.68);
+    this.G.fx.spark(p,23,2.5,[2,4,8]);
+  }
+  *coils(){
+    this.phase=3;
+    yield* this.follow(0,.366,'看蓝光往哪儿走');
+    this.goal='接上左侧铜线';
+    yield* this.finish(this.add(this.cuts[0]));this.fit[0]=1;
+    this.goal='给断口降温';
+    yield* this.work(site(194),'冷却管冻裂','焊焊 冻','pipe',['沿裂缝焊到底','来回喷凉焊缝'],steamOpts);
+    this.goal='排掉管里的冰水';
+    yield* this.work(site(212),'管弯堵住了','焊烤 气吸 扳拧','pipe',['烤化弯头里的冰','吸走积水','拧紧放水阀']);
+    yield* this.follow(1,.127,'看蓝光往哪儿走');
+    this.goal='找盖子里的断头';this.hidOn=true;
+    this.yell('蓝光进了盖子，怎么没出来？','alert',()=>!this.hid.blind||this.hunting);
+    yield* this.finish(this.add(this.hid));
+    const center=this.hid.pos.clone().add(V(0,.34,.32));
+    this.goal='换掉烧黑的线芯';
+    yield* this.work(center,'线芯烧黑了','焊切 抓拔','cable',['顺着线皮割开','拔出烧黑的芯'],wireOpts);
+    yield* this.work(center,'缺一节铜芯','抓装 扳拧','socket',['插上新铜芯','把线芯压紧'],{form:'core'});
+    this.goal='清掉接线盒里的灰';this.smokeAt=center;
+    this.soot=this.make(center.clone().add(V(.42,.08,.05)),'接线盒冒烟','气吸 扳敲','socket',['往回拉，吸走浓烟','敲掉触点上的硬壳']);
+    yield* this.finish(this.soot);this.fit[1]=1;
+  }
+
+  *crossing(){
+    this.phase=4;
+    yield* this.follow(1,.616,'跟着右边的蓝光');
+    this.goal='补原线，或绕开';
+    const direct=this.make(this.cuts[1].pos.clone().add(V(-.074,.45,.18)),
+      '原线泡水','气吸 焊焊 冻','cable',['吸干断口里的水','焊住泡水的铜线','趁热喷凉焊口'],{...wireOpts,form:'soaked'});
+    const bypass=this.make(V(1.37,1.04,.52),'穿墙绕线','焊切 抓装 扳拧','rail',['割开护墙','接上旁边的线','拧紧卡箍']);
+    this.choice={direct,bypass};
+    this.yell('原线能修。赶时间就绕过去！','alert',()=>!this.choice||!!this.G.cur);
+    yield ()=>fresh(direct)||fresh(bypass);
+    const shunt=this.bypass=fresh(bypass);
+    this.path.push(shunt?'bypass':'direct');
+    const keep=shunt?bypass:direct, other=shunt?direct:bypass;
+    other.done=other.dead=true;other.release();
+    this.choice=null;this.shunt=keep;
+    const normalHeat=this.s.warmK;
+    if(shunt)this.s.warmK=.61;
+    this.goal=shunt?'把电绕过去':'接回原线';
+    yield* this.finish(keep);
+    if(shunt){
+      this.goal='别让细线烧断';
+      this.yell('绕过去了！这根线太细，撑不久。','panic',()=>fresh(this.jumper));
+      this.jumper=this.make(V(2.44,1.34,1.67),'旁路发红','冻 气打','pipe',['喷凉发红的线','打入冷却液'],steamOpts);
+      yield* this.finish(this.jumper);
+    }else{
+      this.goal='补上烤化的线皮';
+      const f=this.make(site(-11,1.26,3.67),'线皮烤裂了','焊切 气打','cable',['切掉焦黑的线皮','沿裂口打胶'],wireOpts);
+      this.yell('旁边那根也烫坏了，赶紧封住！','alert',()=>fresh(f));
+      yield* this.finish(f);
+    }
+    this.s.warmK=normalHeat;this.fit[2]=1;
+    this.goal='让这股电存得住';
+    yield* this.work(site(134),'电容鼓包了','冻 抓拔 抓装','socket',['先喷凉电容','拔掉旧电容','装进新电容']);
+    this.goal='稳住电压';
+    yield* this.work(site(143,1.18,3.76),'稳压器油黑了','气吸 气打','pump',['抽出黑油','打入新油']);
+  }
+
+  *panel(){
+    this.phase=5;this.goal='打开总配电箱';
+    const latch=this.make(site(51),'箱锁锈死了','焊切 抓拖','rail',['沿锁舌割开','拉开箱门']);
+    // 焊枪割锁，或者用扳手慢慢拧开。松开工具以后两种做法的进度互相独立。
+    const cut=latch.steps[0], pry={k:IW,m:'turn',dir:-1,n:4.88,h:'逆时针，慢慢拧开锁'};
+    latch.need=()=>latch.st?GR:[TO,IW];
+    latch.use=k=>{
+      if(latch.st||latch.s.k===k)return;
+      const next=k===IW?pry:cut;
+      latch.s.progress=latch.p;latch.steps[0]=next;latch.p=next.progress||0;
+      latch.appear();
+    };
+    yield* this.finish(latch);
+    this.goal='接回仪表';
+    yield* this.work(site(46),'表线缩进去了','抓拖 焊焊','cable',['把线头拖回表盘','焊牢表线'],wireOpts);
+    this.goal='接通最后一处';
+    const index=this.s.lots.findIndex(o=>!o.on);
+    const p=this.plant.lines[index].pos;
+    yield* this.work(p,'变压器结冰','扳敲 焊烤','socket',['敲碎冰壳','按住，烤干接头'],{form:'ice'});
+    yield* this.work(p.clone().add(V(index===RAIL?-.16:.16,.21,.28)),'街口保险熔了','抓拔 抓装 扳拧','socket',['拔下烧坏的保险','装上新保险','拧紧压片'],{form:'fuse'});
+    while(this.s.left)yield* this.light(this.s.lots.findIndex(o=>!o.on));
+  }
+  *closeRing(){
+    this.phase=6;this.goal='合上最后一组线圈';
+    yield* this.work(site(68),'末节线圈烫手','冻 扳拧','wheel',['喷凉发红的线圈','拧紧压圈']);
+    this.goal='给点火嘴通气';
+    yield* this.work(site(103,1.26,3.71),'点火嘴堵了','扳敲 气打','nozzle',['敲松堵住的嘴','打一口燃料']);
+    yield* this.follow(1,1,'让蓝光走完一圈');
+    this.ready=true;
+    this.goal='点送电，焊住断口';
+    this.seal=this.add(new Bridge(this));
+    this.yell('还差这道缝！点送电，焊上！','panic',()=>!this.s.tight);
+    yield* this.finish(this.seal);
+    this.kept=this.rev;this.ring=1;
+    this.s.live=1;this.s.wheel=0;this.s.amb=.38;this.s.dim=1;this.s.warmK=0;
+    this.goal='光环亮了';
+    U.uSw.value=1;U.uKick.value=1;
+    this.G.kickCam=2.12;A.burst();A.light(4);this.G.hud.buzz([63,32,114]);
+    for(let i=0;i<12;i++)this.G.fx.pop(polar(i/12*TAU,3,.1),1.15,[1.12,2.64,5]);
+    this.cable.root.visible=true;
+  }
+
+  // 城市回路、飞轮的惯性、线圈热量和供电损耗分开算。选择改变之后每秒的用电。
+  step(dt){
+    const s=this.s,G=this.G;
+    if(!this.go||G.over)return;
+    if(this.pan!=null)this.pan+=dt;
+    if(this.railWindow!=null)this.railWindow=Math.max(0,this.railWindow-dt);
+    if(this.trainT){
+      this.trainT+=dt;
+      if(this.trainT>=1.05&&!this.paid){
+        this.paid=true;
+        this.back=this.firstLine===RAIL&&!this.lateTrain?12:4;
+        A.nz(1.67,1200,.68,.32,250);
+      }
+    }
+    if(this.back>0){
+      const amount=Math.min(this.back,dt*6.75);
+      this.back-=amount;this.rev+=amount;
+    }
+    if(this.cine)return;
+    if(!s.lots[HOSP].on){
+      this.bat-=dt*(this.hard?1.06:1);
+      if(this.bat<=0){this.bat=0;G.lose('hospital');return;}
+      if(this.bat<19&&!this.finalLamp){
+        this.finalLamp=true;A.alarm();
+        this.yell('手术室只剩最后一排灯了！','panic',()=>s.lots[HOSP].on);
+      }
+    }
+    const worn=(!this.axle?.done?.315:0)+(!this.brake?.done?.178:0)+(!this.guard?.done?.083:0);
+    const load=(s.tight?.099:s.cur?.17:.036)+(this.belt&&!this.belt.done?.25:0);
+    const branch=this.firstLine===HOSP?.031:this.firstLine===PUMP?.006:this.firstLine===RAIL?.039:0;
+    const wire=this.bypass&&!this.fit[2]?.12:0;
+    const coasting=.318+.072*clamp(this.rev/INITIAL);
+    // 还在往外送，电就从尚未接通的母线逸出。稳环立即截断漏流。
+    this.leak=this.lookFor&&!s.tight?clamp(((this.lookFor.wait||0)-3.2)/6):0;
+    this.drawRate=(coasting+load+worn+branch+wire+5.4*this.leak)*(this.hard?1.105:1);
+    if(this.leak>0&&Math.random()<dt*13){
+      const side=this.lookFor.side,ang=TAU/4+(side?-1:1)*this.reach[side]*Math.PI;
+      G.fx.spark(polar(ang,4.42,.78),6,2.25,[3.7,1.25,.6]);
+    }
+    this.rev=Math.max(0,this.rev-this.drawRate*dt);
+    s.spin=.19+5.15*Math.sqrt(this.rev/INITIAL);
+    if(this.rev<=0){s.spin=0;G.lose('wheel');return;}
+    if(this.rev<20&&!this.limp){
+      this.limp=true;A.alarm();
+      this.say('飞轮慢下来了，得抓紧！',()=>this.rev>22||this.ready,'panic');
+    }
+    // 换工位时飞轮先打颤。看得见轴承、能换工具以后才算最后三秒。
+    if(!this.boosted&&this.rev<8.8&&!this.rescue&&!this.choice&&!this.choosing&&atRest(G)&&!this.hunting&&!this.ready){
+      this.rescue=this.make(ANCHOR,'飞轮快停了','气打','pump',['给轴承再打一口油']);
+      this.reserveT=RESCUE;this.shudder=1.95;
+      this.yell('轴承卡住了！快补一口油！','panic',()=>!this.rescue);
+      G.hud.flash(PU,'ask');A.low();
+    }
+    if(this.rescue){
+      if(this.rescue.done){
+        this.rescue=null;this.boosted=true;this.rev+=REVIVE;A.seat();G.hud.buzz(28);
+        this.yell('又转起来了！','joy',()=>!!G.cur);
+      }else if(this.shudder>0){
+        this.shudder-=dt;
+        if(this.shudder<=0){G.hud.buzz(32);A.alarm();}
+      }else if((this.reserveT-=dt)<=0){
+        this.rev=0;s.spin=0;G.lose('wheel');return;
+      }
+    }
+    if(this.lookFor&&s.tight){
+      const {side,stop}=this.lookFor;
+      this.reach[side]=Math.min(stop,this.reach[side]+dt*.424);
+      if(this.reach[side]>.008&&Math.random()<dt*14){
+        const a=Math.PI/2+(side?-1:1)*this.reach[side]*Math.PI;
+        G.fx.spark(polar(a,4.42,.71),3,1.36,[.41,1.44,4.6]);
+      }
+    }
+    if(this.fit[0])this.reach[0]=Math.min(this.ready?1:.978,this.reach[0]+dt*.29);
+    if(this.fit[1]&&!this.fit[2]&&!this.lookFor)this.reach[1]=Math.min(.486,this.reach[1]+dt*.20);
+    if(this.fit[2]&&this.phase<6)this.reach[1]=Math.min(.922,this.reach[1]+dt*.18);
+    if(this.ready){
+      this.goal=s.tight?'点送电，焊住断口':'沿着亮线焊到底';
+      if(this.seal){
+        this.ring=clamp(this.seal.done?1:this.seal.p*.97);
+        s.live=this.ring>.05?1:0;U.uSw.value=this.ring>.05?this.ring:1;
+      }
+    }
+    if(this.lookFor&&!s.tight){
+      this.lookFor.wait=(this.lookFor.wait||0)+dt;
+      if(this.lookFor.wait>6&&!this.lookFor.told){
+        this.lookFor.told=true;
+        this.yell('断口在漏电！点稳环，把电收回来！','alert',()=>!this.lookFor||s.tight);
+      }
+    }
+    if(s.tight&&s.heat>.53&&!G.cur&&!this.ready&&!this.lookFor)this.say('线圈热了，先送电。',()=>!s.tight||!!G.cur);
+  }
+  flip(){
+    const now=this.G.now;
+    if(!this.go||this.cine||this.ring>=1)return;
+    const quick=now-(this.lastFlip??-12)<1.65;
+    this.rev=Math.max(0,this.rev-(quick?2.25:.46));
+    this.lastFlip=now;
+    if(quick&&this.s.rough&&!this.gulp){
+      this.gulp=true;this.yell('来回切太费电，别急！','alert',()=>!this.s.rough);
+    }
+    this.kick=1;
+  }
+  shown(f){return (this.G.cur||this.G.ct>=.7)&&(!this.rescue||f===this.rescue);}
+  at(x,y){
+    if(!this.choosing||this.firstLine>=0)return false;
+    const hit=this.tags?.find(q=>Math.abs(q.x-x)<q.w*.5+5&&Math.abs(q.y-y)<q.h*.5+4);
+    if(!hit)return false;
+    this.firstLine=hit.i;this.path.push(['pump','hospital','rail'][hit.i]);
+    if(hit.i===PUMP)this.all++;
+    this.G.hud.buzz(18);A.sel();this.G.log.push([+this.G.time.toFixed(1),'line',hit.i]);
+    return true;
+  }
+  get hunting(){return !!this.hidOn&&!!this.hid.blind&&this.G.tool===XR&&!this.G.cur;}
+  picked(){if(this.hidOn&&this.hid.blind&&!this.G.cur)this.G.go(.37);}
+  hunt(){const x=this.hidOn&&this.hid.x;return x&&x.on&&!x.found?x.look:null;}
+  view(T){return view(this,T);}
+  draw(p){paint(this,p);}
+  mini(g,ui){meter(this,g,ui);}
+  top(){
+    const emergency=!!this.rescue&&this.shudder<=0;
+    return {main:emergency?Math.ceil(this.reserveT):Math.ceil(this.rev),
+      measure:emergency?'补油':'飞轮',unit:emergency?'秒':'圈',
+      low:this.rev<20,bar:clamp(this.rev/INITIAL),drop:this.rev<20,
+      record:Math.ceil(this.rev),recordMeter:'飞轮',recordUnit:'圈',rateLabel:this.leak>0?'漏电':this.back>0?'回电':this.railWindow>0?'刹车 '+Math.ceil(this.railWindow)+'秒':'',
+      objective:this.rescue?'给飞轮补油':this.goal};
+  }
+  adv(){
+    if(!this.go||this.cine||this.rescue)return {t:'',want:false};
+    if(this.ready&&this.s.tight)return {t:'焊住它',want:true};
+    if(this.sendTo!=null&&this.s.tight)return {t:'接通线路',want:true};
+    if(this.lookFor&&!this.s.tight)return {t:'查断线',want:true};
+    if(this.s.tight&&this.s.heat>.5)return {t:'线圈烫了',want:true};
+    return {t:'',want:false};
+  }
+  grade(){
+    return clamp(.32+.68*clamp((this.kept-4)/(this.hard?17:23))-(this.boosted?.26:0)-(this.lateTrain?.15:0));
+  }
+  brag(){return this.boosted?'飞轮救回来一次':'合环时还剩 '+Math.ceil(this.kept)+' 圈';}
+  why(w){return {wheel:'飞轮停了，光环没能点着',hospital:'手术室的备用灯灭了'}[w];}
+  reading(w){return {wheel:this.leak>0?'断线时点稳环，让蓝光带你找到缺口。':'先接车站，列车刹车能回一股电。',hospital:'先给医院送电，保住手术灯。',coil:'蓝光停下来就能修。点送电，让线圈凉一凉。'}[w];}
+  gone(){forget(this);super.gone();}
+  after(t,dt){
+    const s=this.s;
+    if(this.G.state==='lost'){s.live=0;s.amb=0;s.spin=Math.max(0,(s.spin||0)-dt*1.2);this.reach=this.reach.map(v=>Math.max(0,v-dt));}
+    else{s.live=1;s.amb=.40;s.dim=1;}
+    U.uSw.value=1;
+  }
 }

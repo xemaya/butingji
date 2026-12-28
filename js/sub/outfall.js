@@ -1,5 +1,5 @@
 // 第二场船外的东西：断掉的排污管线和水泥管墩、一股一股冲过来的绿水、吸绿水的刻度管。竖着的管口在 sea.js 的 Outfall
-import { THREE, V, clamp, damp, mg, at, cyl } from '../kit.js';
+import { THREE, V, clamp, damp, mg, at, cyl, box } from '../kit.js';
 import { stone, block } from './stone.js';
 
 const std = (color, metalness, roughness, o = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, envMapIntensity: .9, ...o }), bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
@@ -48,10 +48,16 @@ export class Surge {
 
 // ---------- 刻度管：绿水沿着刻度往上升 ----------
 export class Tube {
-  constructor(root) {
+  constructor(root, clear = false) {
     const o = this.o = new THREE.Group(), H = .56, R = .105, st = std(0xd8dcdc, .9, .3); this.H = H; root.add(o); o.visible = false;
-    add(o, cyl(R * .98, H, 18), new THREE.MeshBasicMaterial({ color: 0x0b1a1c, side: THREE.BackSide })); this.liq = add(o, at(cyl(R * .82, H, 18), 0, H / 2, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(.22, 1.7, .16) })); this.liq.position.y = -H / 2; add(o, mg([at(cyl(R + .025, .06, 18), 0, H / 2 + .02, 0), at(cyl(R + .025, .06, 18), 0, -H / 2 - .02, 0)]), st);
-    add(o, mg(Array.from({ length: 6 }, (_, i) => at(bx(i % 2 ? .07 : .12, .012, .01), 0, -H / 2 + H * (i + .5) / 6, R + .01))), new THREE.MeshBasicMaterial({ color: 0xf4f7ee })); const g = add(o, cyl(R, H, 18), std(0xcfe8ea, .1, .08, { transparent: true, opacity: .20, depthWrite: false })); g.renderOrder = 7; this.fill(0);
+    add(o, cyl(R * .98, H, 18), new THREE.MeshBasicMaterial({ color: 0x0b1a1c, side: THREE.BackSide })); this.liq = add(o, at(cyl(R * .82, H, 18), 0, H / 2, 0), new THREE.MeshBasicMaterial({ color: clear ? new THREE.Color(.20, .93, 1.36) : new THREE.Color(.26, 1.54, .032) })); this.liq.position.y = -H / 2; add(o, mg([at(cyl(R + .025, .06, 18), 0, H / 2 + .02, 0), at(cyl(R + .025, .06, 18), 0, -H / 2 - .02, 0)]), st);
+    const rim = new THREE.MeshBasicMaterial({ color: clear ? 0x6ae5ff : 0xb1f95d });
+    add(o, cyl(R + .011, .032, 18), rim).position.y = H / 2 - .029;
+    const glint = new THREE.MeshBasicMaterial({ color: 0xf1ffef });
+    this.level = add(o, cyl(R * .84, .012, 18), glint);
+    add(o, mg([box(.011,H * .83,.006,.003).translate(-.071,0,.083),
+      ...Array.from({ length: 7 }, (_, i) => at(bx(i % 2 ? .04 : .075, .009, .005), .039, -H / 2 + H * (i + .6) / 8, R + .01))]), glint);
+     const g = add(o, cyl(R, H, 18), std(0xcfe8ea, .1, .08, { transparent: true, opacity: .20, depthWrite: false })); g.renderOrder = 7; this.fill(0);
   }
-  fill(k) { this.k = k; this.liq.scale.y = Math.max(.02, k); this.liq.visible = k > .01; }
+  fill(k) { this.k = k; this.level.position.y = (k - .5) * this.H; this.level.visible = k > .01; this.liq.scale.y = Math.max(.02, k); this.liq.visible = k > .01; }
 }

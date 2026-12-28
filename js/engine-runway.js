@@ -236,7 +236,7 @@ function weatherSkin(mat,glass=false){
   };
 }
 
-function airframe(scene){
+export function airframe(scene){
   const aircraft=grp(),motor=grp();scene.add(aircraft);aircraft.add(motor);
   const {add,done}=batch(aircraft),rot=batch(motor);
   const enamel=coat(0x1c6562,54,.9),metal=coat(0xb1b2ae,65,.97),trim=coat(0xd39c4b,51,.85);
@@ -448,9 +448,9 @@ function route(){
       p.alt=Math.max(.072,p.alt-.113*Math.sin(TAU*u)+.744*arc*k);
       p.raise=from.raise*(1-sm(0,.21,u));p.glow=from.glow*(1-sm(0,.16,u));p.flash=0;p.prop=t*SPIN;
     }else if(phase==='taxi'){
-      const sec=u*3.2,ground=.212+Math.min(.22,from.alt*.211),a=sec-ground;
+      const sec=q.elapsed??u*3.2,ground=.212+Math.min(.22,from.alt*.211),a=sec-ground;
       p={...from};
-      const travel=SPEED*sec-5.86*sec*u;
+      const travel=q.travel??(SPEED*sec-5.86*sec*u);
       p.z=from.z-travel;
       p.alt=from.alt*(1-sm(0,ground,sec))+.042*Math.sin(Math.PI*clamp(a/.218));
       p.compress=a>0?.081*Math.sin(Math.PI*clamp(a/.143))+.014*sm(.14,.21,a):0;

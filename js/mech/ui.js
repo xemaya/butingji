@@ -21,9 +21,10 @@ export const UI = {
   quit() { if (!home.inside && !window.JH_BOT) { location.href = 'index.html' + location.search; return; } G.menu(); home.send('exit'); },
   result() {
     if (G.state === 'lost') { G.hud.fail({ pod: '舱滑出护栏，掉下去了', sunk: '后脚又踩穿，机甲卡死了', slip: '踏空太多次，桥塌了', buckle: '腿撑得太久，把缆压断了', idle: '腿一直没抬起来，桥烧断了', burn: G.sim.ep === 4 && !G.sim.gone ? '一直拖着坏腿，桥先断了' : '桥烧断了，差几步没走完' }[G.why] || '桥塌了', Math.round(G.sim.ratio * 100)); return; }
-    const k = 'end' + G.ep + (G.ep === 4 && G.late ? 'l' : ''), done = () => { const { rank, score, note } = G.res; A.stamp(); G.hud.win({ rank, score, note, next: false }); home.send('done', { hard: !!G.hard, rank, score }); }; if (this.told[k]) done(); else G.hud.call(G.ep === 4 ? ending[G.late ? '4late' : 4] : ending[G.ep], () => { this.tell(k); done(); });
+    const k = 'evac.end.' + G.ep + (G.ep === 4 && G.late ? 'l' : ''), done = () => { const { rank, score, note } = G.res; A.stamp(); G.hud.win({ rank, score, note, next: false }); home.send('done', { hard: !!G.hard, rank, score }); }; if (this.told[k]) done(); else G.hud.call(G.ep === 4 ? ending[G.late ? '4late' : 4] : ending[G.ep], () => { this.tell(k); done(); });
   },
   goal() {
+    if(G.objective)return G.objective;
     const s = G.sim, f = G.first(), up = s.k > .5; if (s.leaving) return '踏上对岸'; if (s.jam) return '焊好垫梁'; if (s.phase === 'stuck' || s.phase === 'sunk') return '把脚拔出来'; if (s.moving && !f) return '往前迈步';
     if (s.ep === 2) return f?.again ? '重搭断梁' : f?.scan && f === (G.cur || f) && s.over < .5 ? '照清横梁' : up ? s.lead === 'rr' ? '给后脚找好梁' : '给前脚找落点' : s.lead === 'rr' ? '该迈后脚了' : '该迈前脚了';
     if (s.ep === 3) return s.strap[0] + s.strap[1] >= 2 ? '走到石墩上' : up ? s.lead === 'rf' ? '趁松收扣带' : '快迈过左脚' : s.lead === 'rf' ? '抬右脚收带子' : '先迈左脚';
@@ -31,19 +32,26 @@ export const UI = {
     if (s.ready) return up ? '看准落脚点' : '抬腿迈步'; if (f?.lock) return f.s.k === 2 ? '烧红锁销' : up ? '拔出锁销' : '先抬起腿'; return f ? '修好机甲' : '稳住机身';
   },
   button() {
+    if(G.lockKey&&G.sim.phase==='stand')return {v:0,on:false,stuck:G.lockKey};
     const s = G.sim, step = s.ready ? '迈步' : '落脚'; if (this.flip[0] !== step) { this.flip[0] = step; G.hud.palText(); } if (s.leaving) return { v: 0, line: 1, busy: '上岸中', on: 0 };
     const busy = s.jam ? '脚陷住了' : { lift: '抬腿中', lower: '落脚中', swing: '迈步中', walk: '跟上中', stuck: '拔脚中', sunk: '下陷中' }[s.phase] || '', up = s.phase === 'raised', top = G.first(), sure = s.solid && s.known; let advice = '';
-    if (up) advice = s.ready ? s.swayOn || s.ep === 2 || s.cross ? sure ? '踩得实' : '' : s.ep === 3 && s.lead === 'lf' ? '舱在滑' : '' : s.over > .62 ? '快撑不住' : '';
+    if (up) advice = s.ready ? s.swayOn || s.ep === 2 || s.cross ? sure ? '踩得实' : '' : s.ep === 3 && s.lead === 'lf' && s.strap[0]+s.strap[1]<2 ? '舱在滑' : '' : s.over > .62 ? '快撑不住' : '';
     else if (s.phase === 'stand' && s.over < .35) { const f = G.cur || top, other = G.faults.some(q => !q.lock && !q.lift && !q.opt && !q.scan && !q.done); if (s.ep === 1 && s.ready && !other) advice = '可以走了'; else if (f?.blocked && (!other || G.cur === f) && !(f.sideways && s.lead !== 'rf')) advice = f.sideways ? '抬右脚' : f.shed ? '抬空再切' : '锁销受力'; else if (s.ep > 1 && s.gone && !other) advice = '可以走了'; }
+    if(s.ep===4&&!busy&&!G.cur&&!s.ashore){
+      if(!G.episode.test&&!up)advice='抬脚试梁';
+      else if(s.ready&&!up)advice='准备迈步';
+      else if(s.ready&&up&&s.solid)advice=s.cross?'现在跨':'落点稳';
+    }
     return { v: s.over, line: .66, busy, advice, on: up, want: up && (s.ready ? sure && !!advice : s.over > .62), returnCue: true };
   },
   frame(dt) {
-    if (G.over) { G.hud.frame(dt, {}); return; } const s = G.sim, bit = grip.t, top = G.first(), hide = s.phase === 'swing' || s.leaving || s.phase === 'stuck' || s.phase === 'sunk' || G.pre > 0, F = G.faults.filter(f => !f.done && (!G.cur || G.cur === f));
+    if (G.over) { G.hud.frame(dt, {}); return; } const s = G.sim, bit = grip.t, top = G.first(), hide = G.cutscene || s.phase === 'swing' || s.leaving || s.phase === 'stuck' || s.phase === 'sunk' || G.pre > 0, F = G.faults.filter(f => !f.blind&&!f.dead&&!f.done && (!G.cur || G.cur === f));
     const spots = bit || hide && !G.cur ? [] : F.map(f => { const a = G.scr(!G.cur && f.mid ? f.mid() : f.a()); return { t: f, x: a.x, y: a.y, r: G.cur ? marks.R(a, f) : 20, top: f === top && !this.loaded(f) && !(f.shed && !G.cur && G.gain(f) < 1), }; }), aid = shots.look(G.port);
     G.hud.frame(dt, {
-      instruction: s.phase !== 'raised' || !s.ready || s.solid && s.known ? '' : s.ep === 2 ? s.known ? s.heavy ? '后脚踩绿梁，黄的只撑一回' : '等脚印荡到亮梁上' : '还没照过，看不清' : s.cross ? '等桥荡过去，脚印变绿' : '桥在晃，等脚印变绿', main: s.left, record: Math.round(s.ratio * 100), recordMeter: '主缆承力', recordUnit: '%', measure: s.ep === 4 ? '离对岸' : '离石墩', mile: 1, progress: G.progress(), objective: this.goal(), rate: 0, bar: 1 - s.left / s.P0, low: false, drop: false, mini: g => this.mini(g), act: this.button(),
-      cards: hide ? [] : G.faults.filter(f => !f.done).map(f => ({ text: f.label, w: G.gain(f), t: f })), spots, tip: this.tip(bit), shots: shots.pips(), aid, fog: null, hunt: null, part: null,
-      draw: p => { this.legs(p.g); if (aid && G.tool === PU && !bit && !shots.still) shots.draw(p); if (!G.leave) draw(p, bit); },
+      instruction: G.instruct || (s.phase !== 'raised' || !s.ready || s.solid && s.known ? '' : s.ep === 2 ? s.known ? s.heavy ? '后脚踩绿梁，黄的只撑一回' : '等脚印荡到亮梁上' : '还没照过，看不清' : s.cross ? '等桥荡过去，脚印变绿' : '桥在晃，等脚印变绿'), main: s.ep===4&&s.ashore ? Number(G.rig.clips[0])+Number(G.rig.clips[1]):s.left, record: Math.round(s.ratio * 100), recordMeter: '主缆承力', recordUnit: '%', measure: s.ashore ? '托架锁紧' : s.ep === 4 ? '离对岸' : '离石墩', unit:s.ashore?'/ 2 边':'格',mile:s.ashore?0:1, progress: G.progress(), objective: this.goal(), rate: 0, bar: 1 - s.left / s.P0, low: false, drop: false, mini: g => this.mini(g), act: this.button(),
+      cards: hide ? [] : G.faults.filter(f => !f.done).map(f => ({ text: f.label, w: G.gain(f), t: f })), spots, tip: this.tip(bit), shots: shots.pips(), aid, fog: null, hunt: G.episode.channel?.x?.on?G.episode.channel.x.look:null, part: null,
+      draw: p => { this.legs(p.g);
+        G.script.draw?.(p,G);if(G.episode.channel?.x?.on)G.episode.channel.x.draw(p); if (aid && G.tool === PU && !bit && !shots.still) shots.draw(p); if (!G.leave) draw(p, bit); },
     });
   },
   // 腿还压着：只突出左下的撑住，锁销和抓钳先不亮

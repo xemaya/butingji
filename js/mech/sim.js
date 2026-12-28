@@ -5,10 +5,10 @@ export const CAP = 120, STRAND = 30;
 const LIFT = 1.15, LOWER = .75, SWING = .92, TUCK = .42, ROCK = RIM + .3;
 // 每场：抬脚的次序和跟着走的脚、出发时离石墩几格、三条腿多久发软、桥自己烧多快
 export const PLAN = {
-  1: { order: [['rf', 'lr', 'rr', 'lf']], cells: 9, hot: .072, burn: .60 },
-  2: { order: [['rf', 'lf'], ['rr', 'lr']], cells: 7, hot: .076, burn: .66 },
-  3: { order: [['lf', 'rr'], ['rf', 'lr']], cells: 6, hot: .078, burn: .58 },
-  4: { order: [['rr', 'rf', 'lr', 'lf']], cells: 13, hot: .070, burn: .78 },
+  1: { order: [['rf', 'lr', 'rr', 'lf']], cells: 12, hot: .063, burn: .33 },
+  2: { order: [['rf', 'lf'], ['rr', 'lr']], cells: 7, hot: .064, burn: .33 },
+  3: { order: [['lf', 'rr'], ['rf', 'lr']], cells: 8, hot: .061, burn: .32 },
+  4: { order: [['rr', 'rf', 'lr', 'lf']], cells: 18, hot: .060, burn: .31 },
 };
 // 第二场桥板底下的横梁，离石墩几米。F 完整，谁都能踩；N 窄，只托得住前脚；H 断了一半，只撑得住一脚
 const BEAMS = [[-9.0, 'F'], [-6.9, 'F'], [-4.3, 'H'], [-3.0, 'N'], [-2.0, 'H'], [-1.0, 'N']];
@@ -21,7 +21,7 @@ export class Sim {
     this.burn = this.travel - 6.4; this.feet = {}; for (const k of LEG) this.feet[k] = { x: this.plant[k].b - this.travel, y: 0, z: this.plant[k].z, tilt: 0 }; this.loads = {};
     this.beams = ep === 2 ? BEAMS.map(([d, kind]) => ({ b: RIM + d, kind, seen: false, broken: false, w: kind === 'N' ? .34 : NEAR })) : []; this.sunk = 0; this.jam = null; this.scans = [];
     this.pod = ep === 3 ? 1 : 0; this.podV = 0; this.strap = [0, 0]; this.worst = this.pod;
-    this.limp = ep === 4; this.good = 0; this.gone = false; this.gap = ep === 4 ? 1.9 : 0; this.open = 0; this.share(); this.place(); this.P0 = this.left;
+    this.stowed=ep===1?0:1;this.kneel=0;this.limp = ep === 4; this.good = 0; this.gone = false; this.gap = ep === 4 ? 1.9 : 0; this.open = 0; this.share(); this.place(); this.P0 = this.left;
   }
   get lead() { return this.P.order[this.turn % this.P.order.length][0]; } get leg() { return this.lead; } get heavy() { return this.ep === 2 && this.lead === 'rr'; }
   get air() { return sm(.38, 1, this.k); } get raised() { return this.phase === 'raised'; } get free() { return this.k > .93 && (this.phase === 'raised' || this.phase === 'lift'); }
@@ -58,18 +58,18 @@ export class Sim {
   step(dt, drain = 0) {
     this.t += dt; this.pt += dt; this.swayT += dt; if (this.solid) this.okT = this.swayT; const e = this.events;
     this.dip *= Math.exp(-dt * 5); this.shake *= Math.exp(-dt * 4.2);
-    if (this.phase === 'lift') { this.k = sm(0, LIFT, this.pt); if (!this.pressed && this.k > .34) { this.pressed = true; this.dip = .13; this.shake = Math.max(this.shake, .28); this.snapOff(); e.push('press'); } if (this.pt >= LIFT) { this.k = 1; this.set('raised'); if (this.ep === 2) this.swayT = -1.29; /* 落点总从近处往远处荡 */ e.push('raised'); } }
+    if (this.phase === 'lift') { this.k = sm(0, LIFT, this.pt); if (!this.pressed && this.k > .34) { this.pressed = true; this.dip = .13; this.shake = Math.max(this.shake, .28); this.snapOff(); e.push('press'); } if (this.pt >= LIFT) { this.k = 1; this.set('raised'); if (this.ep === 2) {this.swayT = -1.29;this.okT=this.solid?this.swayT:-99;} /* 落点总从近处往远处荡 */ e.push('raised'); } }
     else if (this.phase === 'lower') { this.k = this.k0 * (1 - sm(0, LOWER, this.pt)); if (this.pt >= LOWER) { this.k = 0; this.dip = .16; this.set('stand'); e.push('down'); } }
     else if (this.phase === 'swing') { const q = this.pt / SWING; this.k = this.hit ? 1 - sm(.80, 1, q) : 1; this.travel = lerp(this.w0, this.w1, .32 * sm(.1, 1, q)); if (q >= 1) this.land(); }
     else if (this.phase === 'stuck') { this.k = lerp(this.k, 1, 1 - Math.exp(-dt * 4)); if (this.pt >= 1.15) { this.set('raised'); e.push('again'); } }
     else if (this.phase === 'sunk') { this.k = Math.max(0, 1 - this.pt / .5); if (this.pt >= 1) { this.k = 0; this.set('stand'); e.push('jam'); } }
     else if (this.phase === 'walk') this.walk(dt); else if (this.phase === 'off') this.go(dt);
     const lift = this.k > .5 && !this.leaving;
-    if (lift) { this.braced += dt; this.over = Math.min(1, this.over + dt * this.P.hot * (this.hard ? 1.6 : 1) * (1 + this.weak * .85) * (this.gone ? 2.7 : 1)); if (this.over > .66 && !this.warned) { this.warned = true; e.push('hot'); } if (this.over >= 1 && (this.phase === 'raised' || this.phase === 'lift')) this.buckle(); }
+    if (lift) { this.braced += dt; this.over = Math.min(1, this.over + dt * this.P.hot * (this.hard ? 1.25 : 1) * (1 + this.weak * .85) * (this.gone ? 1.64 : 1)); if (this.over > .66 && !this.warned) { this.warned = true; e.push('hot'); } if (this.over >= 1 && (this.phase === 'raised' || this.phase === 'lift')) this.buckle(); }
     else { this.over = Math.max(0, this.over - dt * (this.moving ? .16 : .24)); if (this.over < .5) this.warned = false; }
     if (this.ep === 3) this.slide(dt, lift); this.share();
-    this.still = this.moving ? 0 : (this.still || 0) + dt; const creep = 1 + clamp((this.still - 28) / 30, 0, 2.2); /* 久站不走，火顺着主缆越烧越快 */
-    this.finish(dt, this.leaving ? 0 : this.moving ? .28 : creep * this.P.burn * (this.hard ? 1.85 : 1) + drain + (lift ? .30 + this.over * .9 : 0) + (this.jam ? 1.2 : 0));
+    this.still = this.moving || this.working ? 0 : (this.still || 0) + dt; const creep = 1 + clamp((this.still - 28) / 30, 0, 2.2); /* 久站不走，火顺着主缆越烧越快 */
+    this.finish(dt, this.leaving || this.ashore ? 0 : this.moving ? .28 : creep * this.P.burn * (this.hard ? 1.15 : 1) + drain*.18 + (lift ? .086 + this.over * .17 : 0) + (this.jam ? .26 : 0));
   }
   // 抬哪边的脚，机身就往另一边歪，舱也往另一边滑。近侧是右
   slide(dt, lift) { const c = (this.strap[0] + this.strap[1]) / 2, out = lift && this.lead === 'lf', back = lift && this.lead === 'rf', want = out ? (this.hard ? .80 : .62) * (1 - .94 * c) * (this.pod > 2 ? .55 : 1) : back ? -.62 : 0; this.podV = lerp(this.podV, want, 1 - Math.exp(-dt * 5)); const p0 = this.pod, floor = c > .98 ? 0 : .35 * (1 - c); this.pod = Math.max(this.podV < 0 ? Math.min(p0, floor) : 0, p0 + this.podV * dt); this.worst = Math.max(this.worst, this.pod); if (p0 < 2 && this.pod >= 2) this.events.push('rail'); if (c > .98 && !lift) this.pod = lerp(this.pod, 0, 1 - Math.exp(-dt * 3)); if (this.pod >= 3) { this.pod = 3; this.lost ||= 'pod'; } }

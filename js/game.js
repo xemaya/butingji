@@ -38,6 +38,12 @@ export const G = {
     return C[k] = this.place(L, at, n, UP, B);
   },
   target(v) {
+    if(v==='front'&&this.scan?.panelCheck){
+      const c=this.scan.center,B=this.hud.box.bite;
+      const points=[];
+      for(const x of [-1.18,1.18])for(const y of [-.64,.52])points.push(c.clone().add(V(x,y,0)));
+      return this.place(points,c,V(0,.12,1),UP,{...B,b:Math.min(B.b,this.hud.box.solid[3].t-28)});
+    }
     if (v === 'crank') return this.place([cr(-1.1, -.5, .27), cr(1.1, -.5, .27), cr(0, .32, .27), cr(0, -1.3, .27)], cr(0, -.5, .2), V(0, 0, 1), this.calm ? UP : cr(0, 1, 0), this.ui.free());
     if (v === 'rods') { const x = this.scan && this.scan.x; if (x && x.shot) this.rs = x.shot(); const s = this.rs; if (s) return { pos: s.at.clone().add(V(0, 0, s.d)), q: this.face(s.at, V(0, 0, 1), UP), d: s.d, sx: s.sx, sy: s.sy }; v = 'all'; }
     const F = this.frame(v), n = F.n.clone(), m = v === 'all' ? 1 : .5, p = this.hud.p, t = this.now; if (v === 'title') { n.x += Math.sin(t * .13) * .10; n.y += Math.sin(t * .19) * .03; } else if (v !== 'front') { const st = this.hud.touch || !p.seen; n.applyAxisAngle(UP, this.az * m + (st ? 0 : (p.x / this.w - .5) * -.10)); n.applyAxisAngle(V(1, 0, 0), this.el * m + (st ? 0 : (p.y / this.h - .5) * .07)); }
@@ -90,6 +96,14 @@ export const G = {
     this.proofSeconds=this.proofAt=0;this.ep?.dispose?.();
     const e = this.e; this.ep = ep; this.flame.show(false); this.crest.m.visible = false; Object.assign(this, { gauge: null, goal: '', progress: null, failText: '', miniMark: null, mini: null, act: null, noCards: false }); // 界面钩子每场自己填，开局先清空
     this.cancel(); this.faults.forEach(f => f.gone && f.gone()); this.beads.forEach(m => this.bin(m)); this.fx.a.length = 0; this.fog.clear(); this.seams.clear();
+    if(this.rack){
+      this.rack.removeFromParent();
+      this.rack.traverse(o=>{
+        o.geometry?.dispose();
+        for(const m of [].concat(o.material||[]))if(!m.userData.keep)m.dispose();
+      });
+    }
+    this.rack=new THREE.Group();e.root.add(this.rack);
     Object.assign(this, { faults: [], tweens: [], beads: [], sim: new Flight(this.hard, ep ? ep.tune : {}), env: blank(), dawn: 0, vib: 0, gearsIn: true, loss: {}, combo: 0, maxC: 0, score: 0, qs: [], tally: [0, 0, 0, 0, 0], time: 0, over: false, paused: false, wait: null, sayT: 9, shown: 0, bk: null, fl: 1, endT: 0, run: null, count: {}, at: {}, last: null, cap: 1, shy: false, rv: null, calm: false, got: null, fire: false, kick: 0, mo: 0, sput: -1, mute: 0, near: 0, rs: null, words: [] });
     e.open = 0; e.gearOut = 0; e.cyls.forEach(c => { Object.assign(c, { temp: .35, out: 0, stuck: null, shake: 0, frost: 0, burn: 0, soot: 0, wet: 0, fly: 0, keep: 0, dim: 0 }); c.plug.visible = c.wire.visible = true; c.plug.position.set(0, 3.5, .49); c.plug.children[1].material = e.M.ceramic; }); e.bolts.forEach(b => { b.visible = true; b.position.z = b.userData.z; }); this.parts.reset(); this.parts.ring.visible = false; if (ep) ep.start();
   },
@@ -114,7 +128,7 @@ export const G = {
   press(f, x, y) { this.vp = { x, y }; f.idle = 0; f.touched = 1; if (f.down(x, y) === false || f.done) return false; this.held = f; return true; },
   drag(f, x, y) { this.vp = { x, y }; if (this.held !== f) return; f.move && f.move(x, y); },
   lift(f) { const h = this.held === f; this.held = this.weld = null; if (h && f.up) f.up(); },
-  get offer() { return offer(); }, get aid() { return this.gearsIn && !this.ep?.film && this.e.open < .05 ? shots.aid : null; }, // 前盖开着时没有注油嘴，打不了
+  get offer() { return offer(); }, get aid() { return this.gearsIn && !this.ep?.hideAid && !this.ep?.film && this.e.open < .05 ? shots.aid : null; }, // 前盖开着时没有注油嘴，打不了
   find(x, y) { // 点到哪一处：最近的算，差五十六像素以内都算；正好要用手里这件的优先一点
     let b = null, bd = 1e9; const lim = grip.t ? 40 : this.hud.REACH; for (const f of shots.open(this.tool) && this.aid ? [...this.faults, this.aid] : this.faults) { if (f.done || f.blind || f.shut || f.observe || f.view !== this.view) continue; const s = this.scr(f.a()); let d = far(f, x, y); if (d > Math.max(lim, size(f) * s.k + 20)) continue; d -= fits(f) ? 14 : 0; if (d < bd) { bd = d; b = f; } } return b;
   },

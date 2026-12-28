@@ -11,7 +11,7 @@ export const SHORT = 1500, SHORT_CORNERS = [{ a: 430, b: 640, speed: 41, left: t
 export const course = id => id === 4 ? { lap: SHORT, corners: SHORT_CORNERS } : { lap: LAP, corners: CORNERS };
 export const PIT = 2530, CHAIN = 92; // 送链条的车几秒赶到
 export const LANES = [4]; // 哪几场能换线、借风。两车一起开关，右下的键和提示也跟着走。要恢复前三场，把场次号加进来就行
-export const RESERVE = 18; // 拖车的储备动力能撑几秒。每次挂上重新算，用完 4 秒内从 52.5 掉到 43.5，tools/v8.test.mjs 核对
+export const RESERVE = 18; // 拖车的储备动力能撑几秒。第二圈另带一块电池，重新算，用完 4 秒内从 52.5 掉到 43.5，tools/v8.test.mjs 核对
 export const CARLEN = 5, TOW = 4, DRAFT = 60; // 车身长，借风能多跑多少（米每秒），尾流拖多远
 // 十七号冒烟重刹让出内线：水温低于 COOL 时换线切进去，GAP 秒里弯速多 INSIDE、出弯多 PUSH 米每秒
 export const COOL = .74, GAP = 6, INSIDE = .20, PUSH = 5, SMOKE = .94, WIDE = .86; // SMOKE 是它自己慢多少；WIDE 是油门卡死时进弯推头，弯速剩多少
@@ -118,7 +118,8 @@ export class Sim {
       (!this.valve || !this.chain && this.chainHere);
   }
   // 拖车还能使劲几秒
-  get reserve() { return this.stopped ? Math.max(0,RESERVE-(this.t-(this.towIn?.t??this.t))) : 0; }
+  get battery(){return this.towIn?.at>=this.road.lap?26:RESERVE;}
+  get reserve() { return this.stopped ? Math.max(0,this.battery-(this.t-(this.towIn?.t??this.t))) : 0; }
   book() { if (!this.zone) return false; this.hook=!this.hook; this.hookT=0; return true; }
   restart() {
     if (!this.stopped) return;
@@ -165,11 +166,11 @@ export class Sim {
     if (d>0 && same && (d<9 || this.rheat>=1)) to(1-this.line);
     else if (d>10 && d<45 && this.t-this.rlineAt>5 && !same && this.rheat<.15 && open>.8) to(this.line);
   }
-  // 十七号第二、五圈进右弯前刹得特别狠，胎先冒烟。写在它自己的路书里，跟谁领先无关。
+  // 十七号第二圈和末圈进右弯前刹得特别狠，胎先冒烟。写在它自己的路书里，跟谁领先无关。
   get smoking() {
     if (this.race.id!==4) return false;
     const lap=Math.floor(this.other/this.road.lap), s=this.other%this.road.lap, c=this.road.corners[1];
-    return (lap===1 || lap===4) && s>c.a-280 && s<c.b;
+    return (lap===1 || lap===this.race.laps-1) && s>c.a-280 && s<c.b;
   }
   // 一次重刹只让出一次内线
   get dive() { return this.smoking && this.dived!==Math.floor(this.other/this.road.lap); }
@@ -224,7 +225,7 @@ export class Sim {
     if (e.oilLeak && this.race.id===2)
       this.sump=Math.max(.22, this.sump-dt*(.024+.05*this.thr));
     const slosh = this.left * ease((.93-this.sump)/.33) * (.22+.63*this.thr);
-    const pressure = 1 - Math.max(e.blockage * (.47 + .49 * this.thr), slosh);
+    const pressure = 1 - Math.max(e.blockage * (.47 + .49 * this.thr), slosh, e.starve||0);
     this.oil += (pressure * (e.oilLeak ? .61 : 1) - this.oil) * (1 - Math.exp(-dt * 2.8));
     // 左弯断油，轴承就磨。给着油磨得快，收着油磨得慢。先上过一层油的，先磨掉那层油。
     if (this.race.id===2) {
@@ -299,7 +300,7 @@ export class Sim {
     // 也不能为了贴到新的速度上限自己补油。牵引时动力来自前车。
     const coasting=this.slow || this.cut>0;
     const rolling=Math.max(0,this.speed-(.09+.61*(1-this.bend))*dt);
-    let v=this.stopped ? advance(this.speed,roadSpeed(this.s,52.5-9*ease((this.t-(this.towIn?.t??this.t)-RESERVE)/4),.975,this.road),4.8,dt)
+    let v=this.stopped ? advance(this.speed,roadSpeed(this.s,52.5-(this.hitchDrag||0)-9*ease((this.t-(this.towIn?.t??this.t)-this.battery)/4),.975,this.road),4.8,dt)
       : coasting ? Math.min(rolling,advance(this.speed,target,0,dt))
       : advance(this.speed,target,accel,dt);
     // 同一条线上不能从前车身子里穿过去，两边都一样。

@@ -8,3 +8,9 @@ body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif
 @media (max-height:479px){.h-say{max-width:224px}}@media (max-height:329px){.h-say{max-width:214px}}/* 手机上师傅喊一句最多十三个字，放宽到一行，不碰提示 */
 /* 窄横屏里不让两侧的对话盖住喷喉焊缝。 */
 @media(max-width:710px) and (min-height:330px){.hud.bite .h-say{max-width:156px;font-size:14px}}
+.orbit-voices{
+  position:absolute;bottom:7%;left:2%;width:96%;margin:0;pointer-events:none;
+  font:900 clamp(17px,4.7vh,29px)/1.4 "Noto Sans SC",sans-serif;text-align:center;letter-spacing:.03em;
+  color:#fff3d5;text-shadow:0 2px 3px #000,0 0 9px #091529;
+  -webkit-text-stroke:3px #091625;paint-order:stroke fill;
+}

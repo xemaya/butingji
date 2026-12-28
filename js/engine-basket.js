@@ -4,6 +4,7 @@ import {Kit,block,disc,palette,paint,ink,decal,aureole,sides,IRON,NICKEL,INK} fr
 import {medicine,gripper,evidence} from './engine-parcel.js';
 import {makeLens} from './engine-grade.js';
 import {clean} from './engine-notice.js';
+import {medic} from './engine-e4-medic.js';
 
 const rand=s=>()=>((s=s*16807%2147483647)/2147483647);
 // 夜里的山坡：雪地、两道山影、一间亮着窗的诊所。lit 诊所的灯亮几成
@@ -70,7 +71,8 @@ export function makeBasket(far){
   // 篮子边上挂一盏灯笼，照着手里的活
   const near=new Kit(m);near.put(0x3a2a1c,block(7,300,7,2),0,-62,0);near.put(0x3a2a1c,block(48,5,5,2),-20,86,0);near.line(0x2a2420,[[-36,86,0],[-36,74,0]],1.4);near.put(0xffb45a,new T.SphereGeometry(19,24,18).scale(1,1.22,1),-36,48,0,'bulb');for(const y of [71,25])near.put(0x7a2417,block(22,5,22,2),-36,y,0);for(let i=0;i<8;i++){const q=i*TAU/8;near.line(0x9c5a22,[[-36+Math.cos(q)*11,68,Math.sin(q)*11],[-36+Math.cos(q)*19.8,48,Math.sin(q)*19.8],[-36+Math.cos(q)*11,28,Math.sin(q)*11]],.8);}const post=near.done(),halo=aureole(post,-36,48,22,190,180,0xffa246);
   const note=new T.Group(),leaf=decal(note,slip(),0,0,0,150,98);leaf.material.side=T.DoubleSide;leaf.material.depthTest=false;leaf.renderOrder=9;note.visible=false;
-  const step=sill.done(),sled=table.done(),room=grp(sled,step,post,bin,box,tool,note),key=new T.DirectionalLight(0xbfdcff,1.35),rim=new T.DirectionalLight(0x89c4ff,1.9),warm=new T.PointLight(0xffb060,46000,420,2),cabin=new T.PointLight(0xffe0b0,20000,300,2);key.position.set(-.2,1,.8);rim.position.set(-.6,.5,-.4);
+  const doctor=medic(m);
+  const step=sill.done(),sled=table.done(),room=grp(sled,step,post,bin,box,tool,note,doctor.root),key=new T.DirectionalLight(0xbfdcff,1.35),rim=new T.DirectionalLight(0x89c4ff,1.9),warm=new T.PointLight(0xffb060,46000,420,2),cabin=new T.PointLight(0xffe0b0,20000,300,2);key.position.set(-.2,1,.8);rim.position.set(-.6,.5,-.4);
   scene.add(back,room,desk.root,key,rim,warm,cabin,new T.HemisphereLight(0xb9d6ee,0x7a6550,1.15));const lens=makeLens(scene,cam);let w=0,h=0,scale=1,D=1;
   // 物件按屏幕上的位置摆，拖到哪就是哪
   const place=(a,p,z,k=1)=>{const d=1-z/D;a.position.set((p.x-w*.5)/scale*d,(h*.5-p.y)/scale*d,z);a.scale.setScalar(k*d);};
@@ -83,10 +85,13 @@ export function makeBasket(far){
       }else{
         const u=s.phase==='receipt'?1:sm(0,.55,age),W=w/scale,H=h/scale,a0=small.width/small.height,z=-420,d=1-z/D,ph=Math.max(H,W/a0)*1.03*d;back.position.set(0,0,z);back.scale.set(ph*a0,ph,1);
         place(step,{x:start.x+60*scale,y:start.y+4*scale},-14);place(sled,{x:q.x,y:q.y+58*scale},-10);sled.rotation.x=.10;place(bin,{x:q.x,y:q.y+6*scale},0,.98);bin.rotation.x=.42;place(post,{x:q.x+122*scale,y:q.y-34*scale},-46);halo.value=.8+.05*Math.sin(t*7);
+        const sign=Math.max(0,v-.79);
+        place(doctor.root,{x:q.x+scale*(9-12*given),y:q.y-41*scale},-122,1.01);
+        doctor.pose(t,given,v);
         // 松手以后落进篮里：先到口上，再沉下去，前沿自然挡住下半截
         const drop=sm(.05,.62,given),bump=given>.62?Math.sin((given-.62)*22)*Math.exp(-(given-.62)*14)*3:0;place(box,{x:lerp(b.x,q.x,sm(0,.3,given)),y:lerp(b.y,q.y-52*scale,sm(0,.28,given))+drop*34*scale+scale*60*(1-u)},lerp(held?46:20,0,sm(0,.3,given)),lerp(held?.96:.92,.84,sm(0,.4,given)));box.position.y+=bump;box.rotation.set(lerp(.16,.34,drop),lerp(-.10,-.02,drop),held?.021*Math.cos(t*5):0);
         tool.visible=held&&given<.03;tool.position.copy(box.position);tool.scale.copy(box.scale);tool.quaternion.copy(box.quaternion);tool.translateY(42*tool.scale.y);
-        note.visible=v>0;if(v>0){const e=sm(0,.62,v);place(note,{x:lerp(q.x,w*.5,e),y:lerp(q.y-30*scale,h*.47,e)},lerp(30,196,e),lerp(.25,Math.min(1.5,H/176),e));note.rotation.set((1-e)*-1.2,(1-e)*2.4,-.04+.016*Math.sin(t*2.2));}
+        note.visible=sign>0;if(sign>0){const e=sm(0,.86,sign);place(note,{x:lerp(q.x,w*.364,e),y:lerp(q.y-30*scale,h*.475,e)},lerp(30,196,e),lerp(.25,Math.min(1.5,H/176),e));note.rotation.set((1-e)*-1.2,(1-e)*2.4,-.04+.016*Math.sin(t*2.2));}
         warm.position.copy(post.position).add(new T.Vector3(-40,46,70));warm.intensity=46000+26000*sm(0,1,v);cabin.position.set((start.x-w*.5)/scale,70,90);cabin.intensity=24000*(1-.6*sm(0,1,v));
       }
       lens.render(r,t);

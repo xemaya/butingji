@@ -1,14 +1,10 @@
-// 每场先演一段现场，再说一两句，然后交给玩家
-export const opening = {
-  1: [{ text: '渡鸦锁了我的右前腿。他们说，扔下这舱人才给开锁。', mood: 'alert' }, { text: '人，我一个也不放下。你拔锁销，我来抬腿。' }],
-  2: [{ text: '听见没有？那块板隔了两秒才落地。', mood: 'alert' }, { text: '桥板没了，梁还在。拿探针照照，哪根能踩？' }],
-  3: [{ text: '右边两条扣带全断了！舱在往外滑！', mood: 'panic' }, { text: '都抓稳了，我得让它晃回来一次。' }],
-  4: [{ text: '右后腿的限位销被焊死了，只能拖着走。', mood: 'alert' }, { text: '修它一次能走两步。要是不行……就不要这条腿了。' }],
+// 首句从章节简报同一个故事条目读取，避免旧存档跳过新版开场。
+export const opening = (n,scene) => [{text:scene.opening,mood:'alert'}];
+const radio=text=>({text,face:'assets/crew/radio.svg',name:'工友'});
+export const ending={
+  1:[{text:'听见没有？咱们走起来了！',mood:'joy'}],
+  2:[radio('老石，我刚才从窗户往下看……底下什么都没了。')],
+  3:[radio('老石，能坐回去了吗？'),{text:'慢点，一个一个来。',mood:'joy'}],
+  4:[radio('老石，你那条腿呢？'),{text:'回头捡。',mood:'joy'}],
 };
-export const ending = {
-  1: [{ text: '踩稳了！后座那杯水还剩多少？', mood: 'joy' }],
-  2: [{ text: '过来了。好板子，得留给最重的那条腿。', mood: 'joy' }],
-  3: [{ text: '里头敲了两下，都没事。', mood: 'joy' }, { text: '歪了没关系，扶正就行。' }],
-  4: [{ text: '早早扔了它，三条腿也走过来了。', mood: 'joy' }, { text: '腿可以再装。人齐了就行。' }],
-  '4late': [{ text: '陪我走到桥头才撒手，够意思了。', mood: 'joy' }, { text: '腿可以再装。人齐了就行。' }],
-};
+ending['4late']=ending[4];

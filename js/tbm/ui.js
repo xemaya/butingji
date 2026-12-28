@@ -19,7 +19,7 @@ export const UI={
     G.hud=new Hud({
       app:document.getElementById('app'),cv:document.getElementById('gl'),grip,
       tools:TOOLS.map((t,i)=>({name:t.name,icon:icons[i]})),unit:'环',mini:[W,H],host:G.host,
-      parts:GR,partner:{immediate:true,name:'陆禾',flip:['推进','停推'],face:{calm:'assets/crew/lu-calm.webp',joy:'assets/crew/lu-joy.webp',panic:'assets/crew/lu-panic.webp',alert:'assets/crew/lu-alert.webp'}},
+      parts:GR,partner:{name:'陆禾',flip:['推进','停推'],face:{calm:'assets/crew/lu-calm.webp',joy:'assets/crew/lu-joy.webp',panic:'assets/crew/lu-panic.webp',alert:'assets/crew/lu-alert.webp'}},
     });
     A.mute=G.hud.mute;
     for(const t of ['pointerup','touchend','click','keydown']) addEventListener(t,()=>{
@@ -56,12 +56,13 @@ export const UI={
       const a=G.scr(!G.cur&&f.mid?f.mid():f.a());
       return {t:f,x:a.x,y:a.y,r:G.cur?marks.R(a,f):22,top:f===act};
     });
+    G.openMarks=spots;
     const loose=G.offer,scan=G.scan,aid=shots.look(!off&&G.port);
     G.hud.frame(dt,{
       probeHint:G.law?.seek,probeAction:G.law?.found,
       main:law.left,measure:law.measure,progress:s.progress,objective:law.objective,instruction:law.instruction,
       record:s.lead,recordMeter:'领先积水',recordUnit:'环',
-      rate:0,rateLabel:gap>0?'领先水'+gap+'环':s.lead>0?'水快追上了':'水追上了',bar:s.support/100,low:s.lead<1.2,
+      rate:0,rateLabel:gap>0?'领先水'+gap+'环':s.lead>0?'水快追上了':'淹没前 '+Math.max(1,Math.ceil((1+s.lead)/s.tide))+' 秒',bar:s.support/100,low:s.lead<1.2,
       drop:false,mini:g=>plate(g,law),
       act:{v:0,line:1.01,want:false,on:s.halted,advice:''},
       part:loose&&!off?{icon:'assets/tbm/clamp.svg',name:'卡扣',t:loose.t,held:!!G.got}:null,

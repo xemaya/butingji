@@ -13,6 +13,8 @@ import { S as A } from './audio.js';
 import { G } from './game.js';
 import { UI, home } from './ui.js';
 import { grip, pose } from './bite.js';
+import {Probe} from '../xray.js';
+let probe;
 import { Machine } from './machine.js';
 import { Show } from './show.js';
 const el = id => document.getElementById(id), cv = el('gl'); let r, scene, hand, tools, lamps, last = 0, gone = false;
@@ -50,7 +52,7 @@ async function boot() {
   G.body = new Machine(scene, materials()); G.fx = new Fx(scene);
   UI.init(gearIcons(r,tools,scene.environment));
   tools.forEach(t=>{t.visible=false;scene.add(t);});
-  hand=new Hand({tools,table:TOOLS,cam:G.cam});
+  hand=new Hand({tools,table:TOOLS,cam:G.cam});probe=new Probe(r,tools,hand);
   G.ui=UI;G.show=new Show(G,()=>home.send('showend'),{r,scene,lamps,hand,tools});fit();G.menu();
   feel(G,A,{table:TOOLS,way:spin,hot:heat,nth:()=>grip.t?.hit||1});
   if (home.full != null) UI.go(!!home.full); window.JH = { r_: r, G, UI, A, r, frame, grip }; frame(1 / 60); el('boot').classList.add('ok'); requestAnimationFrame(tick); home.send('load', { p: 1 }); home.send('ready'); loadGear.sharpen();
@@ -87,7 +89,8 @@ const SZ = new THREE.Vector2();
 function frame(dt, draw = true) { // 测试用它手动走一帧；draw 为假只算不画
   if (G.state === 'menu') { if (G.show.active) G.show.step(dt); else { G.now += dt; G.show.poster(dt); } if (draw) G.show.draw(dt); return; }
   G.show.leave(); if (!G.paused) G.step(dt); if (!draw) return;
-  const d = G.paused ? 0 : dt; hold(d); G.fx.step(d); G.fx.flush(); paint(); UI.frame(d);
+  const d = G.paused ? 0 : dt; G.script?.onFrame?.(d,G);
+  if(!probe.step(d,G.faults,!G.over))hold(d); G.fx.step(d); G.fx.flush(); paint(); UI.frame(d);
 }
 function tick(now){
   requestAnimationFrame(tick); if (skipIdle(G,now-last)) return;

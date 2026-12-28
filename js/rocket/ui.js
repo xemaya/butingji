@@ -36,10 +36,14 @@ export const UI = {
   frame(dt) {
     if (G.state !== 'play') { this.hud.frame(dt, {}); return; } const urge = !G.over && !!G.ep.urge, mute = urge && !grip.t; // 同一刻只催一件事：催左下角的键时，故障牌、圈、换工具的话都收掉；手上正咬着的那处，圈和手势还留着。手上的活正停着（点着火、泡在油里）也不说怎么修，要说的是键
     const s = G.sim, dark = G.dark, f = G.cur, near = !!f, see = dark || G.over || mute ? [] : G.shown_(), top = dark || mute ? null : G.lead(), bit = grip.t, spots = see.filter(x => (x !== f || !grip.t) && G.fog.of(x) < .6).map(x => { const p = O.at(x); return { t: x, x: p.x, y: p.y, r: near ? O.R(p, x) : 22, top: x === top }; });
-    const k = G.offer, sc = G.scan, aid = shots.look(!dark && !G.over && G.view === 'all' && !s.off); // 白汽盖住的坏处不画圈，照样点得中
+    const k = G.offer, sc = G.scan, aid = shots.look(!dark && !G.ep.night && !G.ep.film && !G.over && G.view === 'all' && !s.off); // 白汽盖住的坏处不画圈，照样点得中
     const m = G.gauge; // 场次给的：左上角 gauge、目标 goal、进度 progress、键的数据 act、小图 mini 整张换掉、miniMark 在原图上加画。没有就照旧
     this.hud.frame(dt, {
-      record:m?.v ?? s.fuel, recordMeter:m?.name ?? '燃料', recordUnit:m?.unit ?? '吨', progress:G.progress ?? s.v, objective:G.goal ?? (s.off?'点火升空':s.lean?'解除偏航':s.drive>.25?'冲刺入轨':undefined), measure:m ? m.name : s.off?'坠毁前':'燃料', ...(m ? { main: m.v, unit: m.unit, rate: 0, bar: m.bar, low: m.low } : s.off ? { main: Math.ceil(s.left), unit: '秒', rate: 0, bar: s.left / 30, low: s.left < 8 } : { main: s.fuel, unit:'吨', rate: -s.use, bar: s.fuel / F0, low: s.fuel < 45 }), drop: !m && !!s.cool, mini: g => { if (G.mini) G.mini(g); else { this.mini(g); G.miniMark?.(g); } }, spots,
+      // 坠落倒计时单独记，进度由维修和升轨共同决定。
+      record:G.ep.finished&&G.ep.id===4?Math.ceil(G.ep.remain):m?.v??s.fuel,
+      recordMeter:G.ep.finished&&G.ep.id===4?'坠落倒计时':m?.name??'燃料',
+      recordUnit:G.ep.finished&&G.ep.id===4?'秒':m?.unit??'吨',
+      recordProgress: G.ep.id === 4, progress:G.progress ?? s.v, objective:G.goal ?? (s.off?'点火升空':s.lean?'解除偏航':s.drive>.25?'冲刺入轨':undefined), measure:m ? m.name : s.off?'坠毁前':'燃料', ...(m ? { main: m.v, unit: m.unit, rate: 0, bar: m.bar, low: m.low } : s.off ? { main: Math.ceil(s.left), unit: '秒', rate: 0, bar: s.left / 30, low: s.left < 8 } : { main: s.fuel, unit:'吨', rate: -s.use, bar: s.fuel / F0, low: s.fuel < 45 }), drop: !m && !!s.cool, mini: g => { if (G.mini) G.mini(g); else { this.mini(g); G.miniMark?.(g); } }, spots,
       act: G.over || G.shy && !this.hud.les || s.off || s.lean ? null : { v: Math.min(1, s.hot), line: RED, on: !!s.cool, stuck: s.stuck ? '降温没反应！' : '', ...G.act }, // 头像那一圈是三段里最红的那段
       part: k && !G.over && !dark ? { icon: this.parts[k.k], name: NAME[k.k], t: k.t, held: !!G.got } : null, // 小机器人手里拿着的新零件；夹走以后 held 为真
       cards: urge ? [] : G.open_().filter(x => G.ep.carded(x)).map(x => ({ text: x.label, w: G.gain(x), t: x })), tip: urge || f && (!G.ep.carded(f) || f.s && f.s.m !== 'scan' && G.ep.still(f)) ? null : tip(bit), shots: shots.pips(), fog: G.fog.look(see), hunt: sc && sc.x.on ? sc.x.look : null, aid, // fog、hunt、aid 界面不用，自动测试看它们

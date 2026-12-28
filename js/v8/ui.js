@@ -106,7 +106,7 @@ export const UI = {
       rate: s.vs, bar: .5+s.d/(2*D0), low:s.d<-.5, drop:s.slow && s.vs<-.2, mini:g=>dashboard(g,G), spots,
       act: G.over || G.shy ? null : { v: Math.min(1, Math.max(s.T>WARN?.8:0, 1-left/30)), line: WARN, on: s.slow, oilTurn:s.oilTurn, exit:s.phase==='exit',
         want:q.want===null?null:true, command:q.want, advice:work?q.cue:'', busy:s.stopped ? G.lid?'先合盖':'牵引中' : G.grid>0?'发车':s.cut>0?'断油 '+Math.ceil(s.cut):'', bend:s.phase==='corner', stuck: s.stopped || G.grid>0 ? true : G.e.stuck ? '油门卡死，减不了速！' : s.cut > 0 ? '水温降下来才会恢复供油。' : '' }, // 头像那一圈就是水温
-      part: k && !G.over && !dark ? { icon: this.parts[k.k], name: NAME[k.k], t: k.t, held: !!G.got } : null, // 小机器人手里拿着的新零件；夹走以后 held 为真
+      part: k && !G.over && !dark ? { icon: this.parts[k.k], name: NAME[k.k] || k.t.partName || ({valve:'气门',chain:'链条'})[k.k], t: k.t, held: !!G.got } : null, // 小机器人手里拿着的新零件；夹走以后 held 为真
       cards: G.open_().map(x => ({ text: x.label, w: x===G.cur ? 1000 : Math.max(1e-6, G.gain(x) * (x.fx ? 1 : .01)), t: x })), tip: tip(bit), shots: shots.all?shots.pips():null,
       fog: G.fog.look(see), hunt: sc && sc.x.on ? sc.x.look : null, aid, // fog、hunt、aid 界面不用，自动测试看它们
       draw: p => {

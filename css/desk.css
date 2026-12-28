@@ -47,10 +47,6 @@
 @media(max-height:308px){#drawer{gap:2.6vh;padding-top:calc(var(--st) + 2vh);padding-bottom:calc(var(--sb) + 3vh)}.case-paper aside{gap:3px}}
 .quiet :is(#desk,#drawer,.pn,#blade,#ui,.st,.po,#dots,#snd,.bd,.st iframe){animation:none!important;transition:none!important}
 #desk .desk-alert{position:fixed;left:0;right:0;bottom:0;background:#671f15;color:white;padding:5px 20px;text-align:center;pointer-events:auto;font-size:14px}
-.d-hard .hard-copy{align-self:center;width:min(80vw,calc(530 * var(--D)));margin:auto;border-left:5px solid var(--signal);padding:1em 0 1em 2em;font-size:clamp(14px,4.5vh,20px)}
-#drawer .hard-copy h3{font-size:1.6em;letter-spacing:.06em}
-#drawer .hard-copy p{font-size:1em;margin:.6em 0 1em;color:#d2dcce;line-height:1.6}
-#drawer .hard-copy button{padding:.67em 1.4em;background:#ff7951;color:#131815;border-radius:3px}
 .case-paper p{text-wrap:balance}
 @media(max-height:410px){
   #drawer .desk-options{gap:6px 12px}
@@ -60,9 +56,6 @@
   .desk-options small{font-size:clamp(11px,3.55vh,13px);line-height:1.25;margin-top:2px}
   .desk-options i{padding:.45em 1em}
 }
-/* 展开章节后可任选四场（赛车五场），总览显示该难度最好进度。 */
-.desk-card .map-person{position:absolute;right:6%;top:10%;font-size:max(11px,calc(12*var(--D)));line-height:1.25;color:#faf4d9;border-radius:2px;background:#0a1916d9;padding:.13em .36em;text-shadow:0 1px #000}
-.desk-card .map-person:has(+em){right:28%}
 
 /* 八个现场分别存放手记。蓝图始终可见，不在空位提前透露证词。 */
 #drawer .field-open{background:#f6c26e;color:#1d2c26;font-size:var(--nav);padding:0 .92em;border-radius:4px}
@@ -84,62 +77,11 @@
 #drawer .field-tabs [aria-pressed=true]{background:var(--cream);color:#132520}
 .field-tabs [aria-pressed=true] i{color:#9d421e}
 @media(max-height:310px){.field-paper{gap:4px;padding:1% 5%}#drawer .field-page p{font-size:13px;line-height:1.37}.field-who img{height:24px}.field-page figcaption{padding:2.5% 3%}}
-/* 工具箱左盖与实时取景窗 */
-#app[data-view=home] #desk{
-  --panel:43%;pointer-events:auto;overflow:hidden;
-  background:transparent
-}
-/* 拆成独立的合成层，避免 WebView 在视频帧下重复光栅化整块大面积裁剪。 */
-#desk::before{content:"";position:absolute;inset:0 57% 0 -12%;pointer-events:none;transform:skewX(-10deg) translateZ(0);background:radial-gradient(ellipse at 46% -15%,#35494d,#132426 62%,#091516);border-right:max(3px,.43vw) solid #718480;box-shadow:5px 0 24px #050d11c0}
-#desk::after{content:"";position:absolute;top:64%;bottom:20%;left:calc(43% - 3.88vh);width:max(3px,.43vw);background:#ff783f;transform:skewX(-10deg) translateZ(0);pointer-events:none}
-#desk .desk-copy,#desk .desk-corner,#desk .desk-preview{transform:translateZ(0);backface-visibility:hidden}
-#desk .desk-preview{background:linear-gradient(0deg,#02080af5,transparent 29%,transparent 88%,#02080955)}
-.desk-copy{position:absolute;inset:calc(var(--st) + 4.7vh) auto calc(var(--sb) + 3vh) max(4.1vw,calc(var(--sl) + 10px));width:min(34vw,calc(323*var(--D)));display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;z-index:1}
-#desk .desk-logo{flex:0 1 30%;min-height:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;}
-#desk .desk-logo svg{width:100%;height:auto;max-height:80%;stroke:none;fill:none;stroke-linejoin:miter;stroke-linecap:butt;overflow:visible}
-#desk .desk-logo small{font:italic 900 max(9px,calc(11*var(--D)))/1.05 var(--num);letter-spacing:.48em;color:#c7d2c9;display:flex;gap:.65em;align-items:center;justify-content:center;width:100%;padding-left:.28em}
-.desk-logo small:before,.desk-logo small:after{content:"";height:3px;flex:1;transform:skewX(-25deg);background:repeating-linear-gradient(90deg,#ff814d 0 4px,transparent 4px 6px)}
-.desk-switch,.desk-keys,.desk-foot,.desk-stages{display:flex;align-items:center;justify-content:space-between}
-.desk-switch{min-height:42px}
-.desk-name{display:grid;gap:1vh;text-align:center;line-height:1.05}
-.desk-name small{letter-spacing:.18em;font-size:max(10px,calc(11*var(--D)));color:#ff9760;font-weight:700}
-.desk-name strong{font-size:clamp(16px,calc(22*var(--D)),3.6vw);letter-spacing:.065em}
-#desk .desk-switch button{height:max(40px,calc(43*var(--D)));width:max(40px,calc(43*var(--D)));border:1px solid #cbe6df46;color:#f7ebcf;background:linear-gradient(#3f5555,#263738);border-radius:3px;box-shadow:inset 0 1px #f3fce619,0 3px 0 #050b0b;font-size:max(15px,calc(16*var(--D)))}
-.desk-switch [data-action=prev] svg{transform:scaleX(-1)}
-.desk-stages{gap:calc(5*var(--D))}
-#desk .desk-stages button{position:relative;flex:1;font:700 max(13px,calc(15*var(--D)))/1 var(--num);color:#a5b8b4;min-height:37px;height:calc(35*var(--D));gap:.26em;letter-spacing:.03em}
-.desk-stages i{position:absolute;top:84%;height:max(2px,calc(2.7*var(--D)));width:94%;background:#536667;transform:skew(-24deg)}
-.desk-stages small{font-size:.8em;color:#89d6bf}
-.desk-stages button[data-won="1"] i{background:#80c5ad}
-#desk .desk-stages button[aria-pressed=true]{color:#ff9862}
-#desk .desk-stages button[aria-pressed=true] i{background:#ff7845;box-shadow:0 0 9px #ff6f3948}
-.desk-keys{gap:calc(9*var(--D));margin-top:1vh}
-#desk .desk-keys button{height:max(43px,calc(49*var(--D)));border-radius:3px}
-#desk .desk-play{flex:1;font-size:max(16px,calc(19*var(--D)));letter-spacing:.08em;background:linear-gradient(170deg,#ff9965,#ff6730 68%);box-shadow:inset 0 1px #ffd49c,inset 0 -3px #af3819;color:#22140e}
-#desk .desk-play svg{fill:currentColor;stroke-width:1;width:1em}
-#desk .desk-level{width:27%;color:#d5dcd0;font-size:max(13px,calc(15*var(--D)));background:#253c3d;border:1px solid #91adad6e}
-#desk .desk-level[aria-pressed=true]{color:#ff9262;border-color:#ff7843}
-#desk .desk-foot button{min-height:36px;font-size:max(11px,calc(13.2*var(--D)));color:#d0dad2;gap:.32em}
-#desk .desk-foot svg{width:1.1em;color:#9db9b6}
-.desk-corner{position:absolute;right:calc(var(--sr) + 2.6vw);top:calc(var(--st) + 4vh);z-index:2}
-#desk .desk-corner button{font-size:var(--nav);background:#061012bd;box-shadow:inset 0 0 0 1px #d2e1d040;min-width:max(40px,calc(40*var(--D)));height:max(40px,calc(40*var(--D)));border-radius:4px}
-#desk .desk-preview{position:absolute;inset:0 0 0 47%;text-align:left;text-shadow:0 1px 6px #000;outline-offset:-5px;overflow:hidden}
-#desk .desk-preview:hover,#desk .desk-preview:active{transform:none;filter:none}
-.live-tag{display:flex;gap:.45em;align-items:center;position:absolute;right:calc(var(--sr) + 2.6vw);bottom:calc(var(--sb) + 5vh);font-size:max(11px,calc(12*var(--D)));padding:.58em .8em;background:#091418b8;border:1px solid #cbd6ce6b;border-radius:3px;color:#ecefe8}
-#desk .desk-preview:hover .live-tag{border-color:#ff8f56;color:#ffbf88}
-.live-caption{position:absolute;bottom:calc(var(--sb) + 5vh);left:0;display:grid;gap:.45vh;line-height:1.35}
-.live-caption b{font-size:max(10px,calc(11*var(--D)));color:#ffae78;letter-spacing:.12em;white-space:pre}
-.live-caption strong{font-size:max(17px,calc(23*var(--D)));letter-spacing:.1em}
-.live-caption span{font-weight:550;font-size:max(11px,calc(12*var(--D)));color:#e3e9e4}
 #drawer .desk-options button:first-child{grid-column:auto;padding:0 5%}
 .desk-gain{display:grid;align-content:center;gap:1vh;background:#b6d8c612;border-radius:4px;padding:0 7%;font-weight:800;font-size:max(14px,calc(17*var(--D)))}
 .desk-gain span{display:flex;justify-content:space-between}
 .desk-gain output{font:700 1em var(--num);color:#ff9965}
 .desk-gain input{width:100%;margin:0;accent-color:#ff7243;min-height:20px;touch-action:pan-x}
-@media(max-width:695px){.live-caption span{display:none}.desk-copy{width:34.5vw}#desk .desk-foot button{font-size:11px}}
-@media(max-height:310px){#desk .desk-logo{flex-basis:28%}#desk .desk-logo svg{max-height:77%}.desk-copy{top:calc(var(--st) + 3vh);bottom:calc(var(--sb) + 2vh)}.desk-keys{margin-top:.4vh}}
-@media(max-width:575px){#desk .desk-foot button svg{display:none}.live-tag{font-size:10px}.desk-name strong{font-size:14px}.desk-name small{font-size:9px;letter-spacing:.05em}}
-@media(max-aspect-ratio:15/10){#desk .desk-keys button{font-size:14px}.desk-name strong{font-size:16px}#desk .desk-foot button{font-size:11px}}
 #drawer footer .old-open{display:inline-flex;min-height:26px;font:inherit;color:#ffc68b;text-decoration:underline;text-underline-offset:3px;margin-right:1.6em}
 .old-pages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;overflow:auto;touch-action:pan-y;overscroll-behavior:contain;min-height:0}
 .old-pages *{touch-action:pan-y}
@@ -147,3 +89,108 @@
 .old-pages small{color:#ffb87b}
 .old-pages h3{line-height:1.65}.old-pages p{font-size:max(13px,calc(var(--D)*14));line-height:1.5;color:#c3d5cf}
 .old-pages article div{color:#87d3c6;font-size:max(12px,calc(var(--D)*12));padding-top:.5em}
+/* 机库主界面。左边开局，右边翻章；所有操作落在同一深度的夜景上。 */
+#app[data-view=home] #desk{
+  --rim:rgba(228,242,255,.30);--lit:#ff812d;--ice:#f7f4df;
+  --left:max(3.8vw,calc(var(--sl) + 12px));--right:max(2.8vw,calc(var(--sr) + 12px));
+  pointer-events:auto;overflow:hidden;
+  background:linear-gradient(0deg,rgba(2,5,10,.91),rgba(2,6,11,.69) 16%,transparent 44%),
+    linear-gradient(90deg,#050a0e3b 27%,#060c1352 36%,transparent 58%),
+    linear-gradient(180deg,#0106124d,transparent 25%)
+}
+#desk .desk-copy{position:absolute;left:var(--left);top:calc(var(--st) + 5vh);bottom:calc(var(--sb) + 3.3vh);
+  width:min(35vw,85vh);display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+.desk-logo{position:relative;display:flex;align-items:center;justify-content:center;width:110%;min-height:0;flex:0 1 36%}
+.desk-logo .game-mark{width:100%;max-height:100%;object-fit:contain;filter:drop-shadow(0 4px 6px #01040adc)}
+.desk-keys{display:flex;flex-direction:column;gap:max(3px,1.9vh);align-items:center;width:94%}
+#desk .desk-play{position:relative;isolation:isolate;width:100%;height:clamp(46px,15.5vh,9.4vw);
+  color:#211710;gap:1em;font-family:var(--body);font-size:clamp(20px,min(3.08vw,6.8vh),48px);
+  font-weight:1000;letter-spacing:.1em;text-indent:.45em;filter:drop-shadow(0 4px 0 #180e09b8)}
+.desk-play::before,.desk-play::after{position:absolute;content:"";z-index:-1;inset:0;
+  clip-path:polygon(5% 0,100% 0,96% 74%,90% 100%,0 100%)}
+.desk-play::before{background:linear-gradient(168deg,#fff7c9,#ffa566 37%,#f77425 66%,#b54113)}
+.desk-play::after{inset:2px 2px 5px;background:linear-gradient(110deg,#ffc658 0%,#ff9734 30%,#ff6a1c 74%,#ec500d);
+  box-shadow:inset 0 -3px 0 #ffba4855}
+.desk-play span{display:inline-block;transform:skewX(-10deg);-webkit-text-stroke:.022em currentColor;text-shadow:0 1px #ffd089}
+#desk .desk-play svg{position:absolute;right:10%;width:.92em;height:1.05em;stroke-width:3.5;transform:skewX(-10deg)}
+#desk .desk-play:active{transform:translateY(3px);filter:brightness(1.14)}
+#desk .desk-level{height:clamp(39px,10vh,62px);width:85%;gap:clamp(10px,1.55vw,26px);
+  font-size:clamp(14px,min(1.88vw,4.3vh),28px);letter-spacing:.12em;color:#b2b9be;text-shadow:0 2px 4px #000}
+.desk-level i{position:relative;display:block;width:3.7em;height:1.34em;border-radius:.16em;transform:skewX(-12deg);
+  background:#070c11;border:1px solid #81909a;box-shadow:0 1px 0 #000,inset 0 1px 5px #000;}
+.desk-level i::before{position:absolute;content:"";inset:2px 50% 2px 2px;
+  background:linear-gradient(#ffda85,#ff8929 73%,#ee6316);box-shadow:0 0 10px #ff782841;transition:transform .13s ease-out}
+.desk-level[aria-checked=true] i::before{transform:translateX(100%);background:linear-gradient(#ffa471,#fa4821 75%,#c3290f)}
+.desk-level[aria-checked=false] span:first-child,.desk-level[aria-checked=true] span:last-child{color:#fff4db}
+.desk-foot{width:100%;display:flex;justify-content:space-between;align-items:center}
+#desk .desk-foot button{font-size:clamp(13px,min(1.77vw,3.9vh),25px);gap:.38em;color:#dae1e3;
+  min-height:40px;padding:0 .38em;letter-spacing:.035em;text-shadow:0 1px 4px #000}
+#desk .desk-foot .fresh{color:#ffce75}
+#desk .desk-foot svg{width:1.38em;height:1.38em}
+#desk .desk-preview{position:absolute;inset:0 0 0 40%;outline-offset:-5px}
+#desk .desk-preview:hover,#desk .desk-preview:active{transform:none;filter:none}
+#desk .desk-corner{position:absolute;top:calc(var(--st) + 3.8vh);right:var(--right);display:flex}
+#desk .desk-corner button,.live-tag{width:clamp(40px,10.6vh,68px);aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+  color:#fffdf1;background:#06101aa1;border:1px solid var(--rim);border-radius:50%;box-shadow:0 2px 4px #0005}
+.live-tag{position:absolute;right:var(--right);top:calc(var(--st) + 3.8vh);margin-right:clamp(54px,13.8vh,90px)}
+#desk .desk-corner svg,#desk .live-tag svg{width:56%;height:auto;aspect-ratio:1;stroke-width:2.1}
+#desk .desk-preview:active .live-tag{color:#ffb368}
+.desk-preview[aria-busy] .live-tag{border:3px solid #ffbd7b;border-left-color:#ffbd7b33;animation:reel-loading .9s linear infinite}
+.desk-preview[aria-busy] svg{visibility:hidden}
+@keyframes reel-loading{to{transform:rotate(360deg)}}
+.mission-rail{position:absolute;left:44%;right:var(--right);bottom:calc(var(--sb) + 4vh);display:flex;flex-direction:column;gap:1.3vh;pointer-events:none}
+.mission-rail button{pointer-events:auto}
+.desk-switch{display:flex;align-items:center;justify-content:space-between;
+  background:linear-gradient(90deg,transparent,#0207116b 23% 77%,transparent)}
+.desk-name{display:flex;align-items:center;justify-content:center;gap:1em;min-width:0;
+  font-size:clamp(13px,min(1.75vw,4.4vh),28px);transform:skewX(-9deg)}
+.desk-name small{display:block;color:#ff963b;font:900 1.05em/1 var(--body);letter-spacing:.01em;text-shadow:0 2px 6px #100600}
+.desk-name strong{display:block;font-size:clamp(18px,min(3.35vw,7.7vh),54px);font-weight:1000;
+  color:#fff7e9;letter-spacing:.05em;line-height:1.18;white-space:nowrap;text-shadow:1px 3px #070707,0 2px 14px #000}
+#desk .desk-switch button{width:clamp(40px,11vh,74px);height:clamp(40px,11.5vh,76px);
+  color:#fff4dc;filter:drop-shadow(1px 2px 3px #080808)}
+#desk .desk-switch svg{width:64%;height:80%;stroke-width:3.15;stroke-linejoin:miter;stroke-linecap:square}
+.desk-switch [data-action=prev] svg{transform:scaleX(-1)}
+.desk-stages{display:flex;align-items:stretch;gap:clamp(4px,.85vw,14px);padding:0 3%}
+#desk .desk-stages button{flex:1;position:relative;min-width:36px;gap:.47em;min-height:38px;
+  isolation:isolate;height:clamp(38px,10vh,65px);color:#ccd5dc;font-size:clamp(13px,min(1.85vw,4.5vh),30px)}
+.desk-stages button::before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-12deg);
+  background:linear-gradient(175deg,#34404ce6,#141c24e6);border:1px solid #8da0ac60;border-bottom:2px solid #98a7adab}
+.desk-stages button b{font:italic 750 1.05em/1 var(--num)}
+.desk-stages button span{display:none}
+.desk-stages button small{color:#ffce6b}
+.desk-stages button small:empty{display:none}
+#desk .desk-stages button[aria-pressed=true]{flex:3.1;color:#fff3d8}
+.desk-stages button[aria-pressed=true]::before{background:linear-gradient(175deg,#7a3919ef,#34160eed);border-color:#ffae50;border-bottom-color:#ff7921}
+.desk-stages button[aria-pressed=true] b{color:#ffa548}
+.desk-stages button[aria-pressed=true] span{display:block;white-space:nowrap;letter-spacing:.04em}
+#load-alert{position:absolute;right:var(--right);top:40%;background:#151c22ec;color:white;padding:10px}
+@media (hover:hover){
+  #desk .desk-play:hover{filter:brightness(1.12)}
+  #desk .desk-preview:hover .live-tag,#desk .desk-switch button:hover,#desk .desk-corner button:hover{color:var(--lit)}
+}
+@media(max-height:310px){
+  #desk .desk-copy{top:calc(var(--st) + 3.5vh);bottom:calc(var(--sb) + 2.3vh);width:34vw}
+  .desk-keys{gap:0}
+  .desk-logo{flex-basis:34%}
+  .mission-rail{bottom:calc(var(--sb) + 2.6vh);gap:.6vh}
+  #desk .desk-switch button{height:37px}
+  #desk .desk-stages button{height:36px}
+}
+@media(max-width:690px),(max-aspect-ratio:3/2){
+  .desk-name{gap:.51em}
+  #desk .desk-foot button{padding:0 .12em;font-size:12px}
+  #desk .desk-stages button{gap:.23em}
+  .desk-stages{padding:0}
+  .mission-rail{left:41%}
+  .desk-stages button[aria-pressed=true] span{letter-spacing:0}
+}
+@media(max-width:572px){
+  #desk .desk-foot button{flex-direction:column;gap:3px;min-width:40px}
+  #desk .desk-level{width:100%;gap:.5em}
+  #desk .desk-stages button{flex:0 0 36px}
+  #desk .desk-stages button[aria-pressed=true]{flex:1 1 auto}
+  .desk-name small,.desk-stages button[aria-pressed=true] b,.desk-stages button[aria-pressed=true] small{display:none}
+  .desk-name strong{font-size:min(3.35vw,20px)}
+}
+.quiet .desk-level i::before{transition:none}

@@ -22,13 +22,17 @@ test('四场首战兼容两个来源，旧米数不篡改，重打可以产生�
     assert.deepEqual(db.get('v8.races.2.n'),before);
   }
 });
-test('首屏入口与包名、演示菜单保持一致，不再有第二级机器列表',()=>{
+test('首屏沿用包名，四场直达，演示只保留返回键',()=>{
   assert.equal(TITLE,'飓风急修');
   for(const f of ['home.html','index.html','tools/android/res/values/values.xml'])assert.ok(readFileSync(f,'utf8').includes(TITLE));
   const menu=readFileSync('home.html','utf8');
-  for(const option of ['resume','exit','restart'])assert.ok(menu.includes('data-reel="'+option+'"'));
+  assert.match(menu,/data-reel="exit"/);
+  assert.doesNotMatch(menu,/reel-menu|data-reel="(resume|restart)"/);
+  const desk=readFileSync('js/desk.js','utf8');
+  assert.match(desk,/role="switch" aria-label="严苛难度"/);
+  assert.doesNotMatch(desk,/confirmHard|hard\.read|live-caption|全屏演示/);
   assert.doesNotMatch(readFileSync('js/desk.js','utf8'),/desk-grid|选择关卡/);
-  assert.deepEqual(RACES.map(r=>r.title),['重返赛道','死亡左弯','移动维修站','最后五圈']);
+  assert.deepEqual(RACES.map(r=>r.title),['八号车归来','未公开事故','赛道急修','冠军争夺战']);
 });
 test('音乐旋钮控制各场景，实际操作时仍有音乐，暂停归零',()=>{
   const prefs={},s=new Score(null,(k,v)=>prefs[k]??v);

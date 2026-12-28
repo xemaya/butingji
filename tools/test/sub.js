@@ -1,3 +1,8 @@
+import * as ep1 from './sub1.js';
+import * as ep2 from './sub2.js';
+import * as ep3 from './sub3.js';
+import * as ep4 from './sub4.js';
+const hands={e1:ep1,e2:ep2,e3:ep3,e4:ep4};
 // 深潜器四场短篇的手：给 play.js 的 Player 补上这一章才有的左手。只用真手势（点键、点工具、点坏处、拖），不改游戏里的任何数
 //   import { drive } from './sub.js';   await drive(player);   await player.game(300);
 //   plan   左手怎么打。mix 看船况和前面的距离自己选；fix 每次先停下修好再走；rush 能冲就先冲到石头后面再修
@@ -24,7 +29,7 @@ export async function drive(p, { plan = 'mix', think = 0, real = null } = {}) {
   };
   const leaks = () => G.faults.filter(f => !f.done && !f.blind && f.flow && f.k >= 0 && f.flow() > .012);
   function pilot(E, plan) {
-    const s = G.sim, on = hud.held; if (plan === 'push') return true; if (plan === 'hover') return false; if (plan === 'lamp') { const k = hud.e.pal.classList; return k.contains('ask') || k.contains('recommend') || k.contains('hot') ? !on : on; } return (EYES[E.id] || (() => false))(E, s, on, plan === 'bare' ? 'rush' : plan);
+    const s = G.sim, on = hud.held; if (plan === 'push') return true; if (plan === 'hover') return false; if (plan === 'lamp') { const k = hud.e.pal.classList; return k.contains('ask') || k.contains('recommend') || k.contains('hot') ? !on : on; } const own=hands[E.id]?.pilot?.(E,s,on,plan,p); if(own!==undefined)return own; return (EYES[E.id] || (() => false))(E, s, on, plan === 'bare' ? 'rush' : plan);
   }
   const wet = s => Math.max(...s.lv.slice(0, 4)), EYES = {
     // 敲门声：绿线够得着下一块石头就走，石头要砸下来就在檐下等；接人时管子一紧就跟，松了就停
@@ -54,5 +59,6 @@ export async function drive(p, { plan = 'mix', think = 0, real = null } = {}) {
       if (final) return true; if (plan === 'fix') return b < .50 && arcs < .3; if (plan === 'rush') return on ? b < .82 && arcs < .9 : b < .50; return on ? b < (low ? .84 : .62) && arcs < .72 : b < .50 && arcs < .72;
     },
   };
+  await hands[G.E.id]?.setup?.(p,{plan,think,real});
   return p;
 }

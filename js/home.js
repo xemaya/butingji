@@ -27,7 +27,10 @@ const S = {
   tick() { this.hiss(3200, .03, .22); this.tone(420, 250, .05, .10); }, clunk() { this.tone(150, 52, .20, .5); this.hiss(900, .07, .35); }, slide() { this.hiss(520, .34, .16); }, stamp(at) { this.tone(190, 70, .12, .5, at); this.hiss(1500, .05, .4, at); },
   chirp() { const f = 880 * (1 + Math.floor(Math.random() * 4) * .06); this.tone(f, f * 1.5, .08, .10, 0, 'triangle'); this.tone(f * 1.5, f * 1.26, .13, .10, .10, 'triangle'); },
 };
-loading=ignition(S,store);
+loading=ignition(S,store,()=>{
+  if(!live)arm(80);
+  else if(live.ready)preview();
+});
 const score=new Score(()=>S.wake(),store.get);
 // 浏览器首触解锁。独立安卓壳已允许媒体播放，在标题真正就绪后再起奏。
 for (const evt of ['pointerdown','keydown'])addEventListener(evt,()=>{
@@ -75,17 +78,52 @@ function nextOf(i, h) {
 
 // 首页、全屏演示、实际游戏共享同一台机器。切章先拆旧页，异步消息按来源过滤。
 let cur=storyIndex(), state='title', live=null, timer=0, want=null, swipe=null, suppressUntil=0;
-const menu=el('reel-menu');
-const cover=document.createElement('img');
-cover.draggable=false;
-cover.alt='';
-deck.append(cover);
+const exitReel=el('reel-back');
+const strip=document.createElement('div');
+strip.id='strip';deck.append(strip);
+// 切章不在手指下拆三维场景。只让左右两张已解码的海报随当前机位平移。
+const cards=L.map((m,i)=>{
+  const image=new Image();
+  image.alt=''; image.draggable=false; image.decoding='async';
+  return image;
+});
+const wrap=i=>(i+L.length)%L.length;
+let slide=null,retired=null;
+function posters(index){
+  const visible=[];
+  for(const delta of [0,-1,1]){
+    const i=wrap(index+delta),card=cards[i];
+    if(!card.src){
+      card.src=L[i].still;
+      card.decode?.().catch(()=>{});
+    }
+    card.style.transform=`translate3d(${delta*100}%,0,0)`;
+    if(!card.isConnected)strip.prepend(card);
+    visible.push(card);
+  }
+  for(const card of cards)if(card.isConnected&&!visible.includes(card))card.remove();
+}
+function landStrip(){
+  slide?.cancel();slide=null;
+  strip.style.transform='';
+  if(retired)retired.hidden=true;
+  posters(cur);
+}
+function glide(from,dir){
+  if(quiet()||!strip.animate){landStrip();return;}
+  const move=x=>`translate3d(${x}px,0,0)`;
+  const end=-dir*deck.clientWidth;
+  const anim=slide=strip.animate([{transform:move(from)},{transform:move(end)}],
+    {duration:dir?235:150,easing:'cubic-bezier(.2,.72,.22,1)',fill:'forwards'});
+  anim.onfinish=()=>{if(slide===anim)landStrip();};
+}
 const quiet=()=>store.get('motion',calm);
 const post=data=>{
   if(live?.f.contentWindow)live.f.contentWindow.postMessage({from:L[live.i].id,...data},location.origin==='null'?'*':location.origin);
 };
 function scene(s){
   app.dataset.s=state=s;
+  exitReel.hidden=s!=='show';
   if(live)live.f.tabIndex=s==='play'?0:-1;
 }
 function silence(on){
@@ -97,35 +135,49 @@ function silence(on){
 function saveOption(k,v){
   store.set(k,v);
   if(k==='music'||k==='musicLevel')score.configure();
-  if(k==='sfxLevel')silence(state==='title'||!menu.hidden);
+  if(k==='sfxLevel')silence(state==='title');
 }
 function mute(v){
   S.mute=!!v;store.set('mute',S.mute);
   score.configure();
   post({type:'mute',on:S.mute});
 }
-function cancel(){want=null;desk.sync();}
+function cancel(){
+  want=null;
+  desk.sync();
+  if(state==='title'&&live?.ready)preview();
+}
 function drop(){
   if(!live)return;
   clearTimeout(live.dead); clearTimeout(live.loop);
   live.f.remove();live=null;
 }
-function to(index){
+function to(index,from=0){
   if(state!=='title'||!L[index]||index===cur)return;
-  clearTimeout(timer);drop();cur=index;want=null;
+  if(slide)landStrip();
+  const dir=wrap(cur-1)===index?-1:1;
+  const beside=wrap(cur+dir)===index;
+  if(live){
+    clearTimeout(live.dead);clearTimeout(live.loop);
+    retired=live.f;live=null;
+  }
+  cur=index;want=null;
   store.set('machine',L[cur].id);
   desk.resetSelection();
   S.slide();buzz(6);
-  if(!quiet())deck.animate([{opacity:.15,transform:'translateX(2%)'},{opacity:1,transform:'none'}],{duration:270});
-  arm(210);
+  if(beside)glide(from,dir);else landStrip();
+  arm(quiet()?120:560);
 }
 function arm(delay){
   el('load-alert')?.remove();
-  cover.src=L[cur].still;
   clearTimeout(timer);timer=setTimeout(load,delay);
 }
 function load(){
+  clearTimeout(timer);
   if(live)return;
+  if(swipe&&!want){arm(180);return;}
+  if(slide)landStrip();
+  retired?.remove();retired=null;
   el('load-alert')?.remove();
   const m=L[cur], f=document.createElement('iframe');
   const me=live={f,i:cur,p:0,ready:false,loop:0,dead:0};
@@ -133,15 +185,15 @@ function load(){
   f.src=m.page+location.search+'#title';
   me.dead=setTimeout(()=>{
     if(live!==me||me.ready)return;
-    drop();cancel();loading.ready(false);
+    drop();cancel();
     const alert=document.createElement('button');
     alert.id='load-alert';alert.textContent='载入中断，点此重试';
     alert.onclick=()=>load();el('desk').append(alert);
   },35000);
-  deck.append(f);
+  strip.append(f);
 }
 function preview(){
-  if(!live?.ready||state!=='title'||want)return;
+  if(!live?.ready||state!=='title'||want||loading.visible)return;
   clearTimeout(live.loop);
   silence(true);
   if(quiet()){
@@ -155,15 +207,15 @@ function preview(){
 function fire(){
   if(!want||state!=='title')return;
   if(!live)load();
-  if(!live.ready){desk.loading(live.p);return;}
+  if(!live.ready){desk.loading(live.p,want.k);return;}
   const {k,hard,episode}=want,m=L[cur]; want=null;
   clearTimeout(live.loop);
-  scene(k);live.f.classList.add('ok');
+  desk.sync();scene(k);live.f.classList.add('ok');
   silence(false);post({type:'mute',on:S.mute});
   if(k==='show'){
     score.change(m.id,'preview');
     post({type:'show'});
-    menu.hidden=true;
+    exitReel.focus({preventScroll:true});
   }else{
     // 只有真正开局才覆盖继续位置。开始与继续都直入选中的场次。
     store.set('shift.attempt',m.id);
@@ -195,55 +247,52 @@ function film(){
   if(state!=='title'||desk.overlay)return;
   S.wake();S.tick();want={k:'show'};fire();
 }
-function pauseFilm(paused){
-  if(state!=='show')return;
-  const win=live.f.contentWindow;
-  if(paused&&menu.hidden)live.wasHeld=win.JH_HOLD;
-  win.JH_HOLD=paused?true:live.wasHeld;
-  silence(paused);menu.hidden=!paused;
-  score.change(L[cur].id,paused?'paused':'preview');
-  if(paused)menu.querySelector('button').focus({preventScroll:true});
-  else window.focus();
-}
 function back(){
-  if(state==='show'&&!menu.hidden)pauseFilm(false);
   scene('title');score.change('','menu');
   S.mute=!!store.get('mute',false);
   window.focus();desk.sync();preview();
 }
 function stop(){
   if(state!=='show')return;
-  if(!menu.hidden)pauseFilm(false);
   back();
+  app.querySelector('.desk-preview').focus({preventScroll:true});
 }
-menu.addEventListener('click',e=>{
-  const choice=e.target.closest('[data-reel]')?.dataset.reel;
-  if(!choice||state!=='show')return;
-  if(choice==='exit')return stop();
-  if(choice==='restart'){
-    live.restarting=true;
-    post({type:'stop'});
-    post({type:'show'});
-  }
-  pauseFilm(false);
-});
+exitReel.addEventListener('click',stop);
 app.addEventListener('click',e=>{
   if(performance.now()<suppressUntil){e.stopPropagation();e.preventDefault();return;}
-  if(state==='show'&&menu.hidden){e.stopPropagation();e.preventDefault();pauseFilm(true);}
+  // 演示在后台的 iframe 播放，触摸不穿透到机器页的重播或跳过手势。
+  if(state==='show'&&!exitReel.contains(e.target)){
+    e.stopPropagation();e.preventDefault();
+    if(!quiet())exitReel.animate([{opacity:1},{opacity:.85}],{duration:700});
+  }
 },true);
 app.addEventListener('pointerdown',e=>{
   if(e.button||!e.isPrimary||state!=='title'||desk.overlay)return;
-  swipe={x:e.clientX,y:e.clientY,id:e.pointerId};
+  if(slide)landStrip();
+  suppressUntil=0;
+  swipe={x:e.clientX,y:e.clientY,id:e.pointerId,dx:0};
 });
-app.addEventListener('pointerup',e=>{
+app.addEventListener('pointermove',e=>{
+  if(swipe?.id!==e.pointerId||state!=='title'||!e.isPrimary)return;
+  const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;
+  if(!swipe.dx&&(Math.abs(dx)<7||Math.abs(dx)<Math.abs(dy)*1.2))return;
+  if(!swipe.dx&&e.buttons&&e.isTrusted)app.setPointerCapture(e.pointerId);
+  swipe.dx=clamp(dx,-deck.clientWidth,deck.clientWidth);
+  if(!quiet())strip.style.transform=`translate3d(${swipe.dx}px,0,0)`;
+});
+function finishSwipe(e){
   if(swipe?.id!==e.pointerId)return;
-  const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;swipe=null;
-  if(state==='title'&&!desk.overlay&&Math.abs(dx)>38&&Math.abs(dx)>Math.abs(dy)*1.2){
-    suppressUntil=performance.now()+160;
-    to((cur+(dx<0?1:-1)+L.length)%L.length);
+  const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y,from=swipe.dx;swipe=null;
+  if(e.type==='pointerup'&&state==='title'&&!desk.overlay&&Math.abs(dx)>38&&Math.abs(dx)>Math.abs(dy)*1.2){
+    suppressUntil=performance.now()+100;
+    to(wrap(cur+(dx<0?1:-1)),from);
+  }else if(from){
+    suppressUntil=performance.now()+100;
+    glide(from,0);
   }
-});
-app.addEventListener('pointercancel',()=>swipe=null);
+}
+app.addEventListener('pointerup',finishSwipe);
+app.addEventListener('pointercancel',finishSwipe);
 let wheelAt=-Infinity;
 app.addEventListener('wheel',e=>{
   if(desk.overlay||state!=='title'||performance.now()-wheelAt<420)return;
@@ -252,7 +301,10 @@ app.addEventListener('wheel',e=>{
 },{passive:true});
 addEventListener('keydown',e=>{
   if(e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
-  if(loading.skip?.()){e.preventDefault();return;}
+  if(loading.visible){
+    if(['Enter','Escape',' '].includes(e.key)){loading.skip();e.preventDefault();}
+    return;
+  }
   if(caseOpen){e.preventDefault();caseOpen();return;}
   if(state==='play'){live?.f.contentWindow.focus();return;}
   if(e.key==='Escape'){
@@ -263,11 +315,7 @@ addEventListener('keydown',e=>{
   }
   if(desk.overlay)return;
   if(state==='show'){
-    if(menu.hidden){e.preventDefault();pauseFilm(true);}
-    else if(e.key==='Tab'){
-      const buttons=[...menu.querySelectorAll('button')];
-      e.preventDefault();buttons[(buttons.indexOf(document.activeElement)+(e.shiftKey?-1:1)+buttons.length)%buttons.length].focus();
-    }
+    if(e.key==='Tab'){e.preventDefault();exitReel.focus({preventScroll:true});}
     return;
   }
   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();to((cur+(e.key==='ArrowRight'?1:-1)+L.length)%L.length);}
@@ -279,17 +327,15 @@ addEventListener('message',e=>{
   const m=L[me.i];
   if(d.type==='load'){
     me.p=clamp(+d.p||0,me.p,1);
-    loading.load(Math.min(.98,me.p));if(want)desk.loading(me.p);return;
+    if(want)desk.loading(me.p,want.k);return;
   }
   if(d.type==='ready'){
-    if(me.ready)return;me.ready=true;clearTimeout(me.dead);
+    if(me.ready)return;me.ready=true;me.p=1;clearTimeout(me.dead);
     if(window.APP&&!score.enabled&&!document.hidden)score.activate();
-    loading.ready();
     if(want)fire();else preview();
     return;
   }
   if(d.type==='showend'){
-    if(me.restarting){me.restarting=false;return;}
     if(state==='show'){back();return;}
     if(state==='title'&&!quiet()){clearTimeout(me.loop);me.loop=setTimeout(preview,600);}
     return;
@@ -310,7 +356,7 @@ addEventListener('message',e=>{
     if(i!==cur){to(i);start(h);}
   }
 });
-desk=makeDesk({app,get:store.get,save:saveOption,rec,current:()=>cur,choose:to,start,film,preview,tick:()=>S.tick(),volume:mute,logo:mark(),practiceTools:()=>live?.f.contentWindow?.JH?.G?.hud?.o?.tools});
-// 让启动转子先出第一帧，再争用 GPU。回访直接热身。
-arm(window.APP&&!store.get('intro.tornado',false)&&!quiet()?640:0);
+desk=makeDesk({app,get:store.get,save:saveOption,rec,cancelPending:()=>{if(want)cancel();},current:()=>cur,choose:to,start,film,preview,tick:()=>S.tick(),volume:mute,logo:mark(),practiceTools:()=>live?.f.contentWindow?.JH?.G?.hud?.o?.tools});
+// 先解码三个邻近机位。片头落定或玩家主动跳过后才抢占三维资源。
+posters(cur);
 window.HOME={score,to,start,film,stop,cancel,desk,skipIntro:()=>caseOpen?(caseOpen(),true):loading.skip?.(),get s(){return {cur,aim:cur,state,live:live&&{i:live.i,p:live.p,ready:live.ready},want,frames:document.querySelectorAll('iframe').length};}};

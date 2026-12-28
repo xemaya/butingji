@@ -8,36 +8,41 @@
 #app{position:fixed;inset:0;overflow:hidden;color:var(--ink);font-family:var(--body);touch-action:none;user-select:none;-webkit-user-select:none}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;touch-action:none}button:focus{outline:none}button:focus-visible{outline:calc(3 * var(--u)) solid var(--bone);outline-offset:calc(2 * var(--u))}[hidden]{display:none!important}
 
-#deck,#deck>img,#deck iframe,#reel-menu{position:absolute;inset:0;border:none;width:100%;height:100%}
-#deck{background:#060d0f;overflow:hidden}
-#deck>img{object-fit:cover;object-position:73% 50%}
-#deck iframe{opacity:0;pointer-events:none;transition:opacity .25s}
-#deck iframe.ok{opacity:1}
-[data-s=play] #deck iframe{pointer-events:auto}
-[data-s=title] #deck iframe{left:32%;width:72%}
-#reel-menu{z-index:12;display:grid;place-items:center;background:#000b;backdrop-filter:blur(4px)}
-#reel-menu div{background:#111f22ee;border:1px solid #86908860;color:#f3efdf;padding:clamp(10px,4vh,34px);display:grid;gap:max(5px,1.5vh);width:min(76%,335px);border-top:3px solid #ff6832}
-#reel-menu h2{font-size:clamp(17px,5vh,29px);margin:0 0 1vh;text-align:center;letter-spacing:.12em}
-#reel-menu button{background:#2a3d3e;min-height:40px;padding:2vh;font-size:clamp(15px,4vh,20px);font-weight:800}
-#reel-menu button:first-of-type{background:#ff713b;color:#221510}
-#reel-menu button:hover{filter:brightness(1.25)}
-#reel-menu button:active{transform:translateY(1px)}
-.quiet #deck iframe{transition:none}
-@media(max-aspect-ratio:17/10){[data-s=title] #deck iframe{left:31%;width:78%}}
-#boot-desk{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse,#253b44,#081319 57%,#020608);z-index:50;isolation:isolate;touch-action:manipulation;color:#e6ebde;font-family:var(--body);overflow:hidden}
+/* 只有选择章节时才给机库预览做遮罩。实机和全屏演示使用整个视口。 */
+#deck,#strip,#strip>img,#strip>iframe{position:absolute;inset:0;width:100%;height:100%;border:none}
+#deck{overflow:hidden;background:#050b11}
+#strip{isolation:isolate;will-change:transform}
+#strip>img{object-fit:cover;object-position:right center;pointer-events:none}
+#strip>iframe{opacity:0;pointer-events:none;transition:opacity .26s}
+#strip>iframe.ok{opacity:1}
+[data-s=play] #strip>iframe{pointer-events:auto}
+[data-s=title] #deck{
+  left:29%;width:71%;
+  mask-image:linear-gradient(90deg,transparent,black 25%);
+  -webkit-mask-image:linear-gradient(90deg,transparent,black 25%)
+}
+[data-s=title] #strip>iframe{height:119%;top:-13%;width:103%;left:-2%}
+[data-s=title] #strip>img{height:110%;top:-10%}
+#app[data-s=title]{background:#091019 url(../assets/crew/hangar.webp) left 56% / cover no-repeat}
+#reel-back{position:absolute;z-index:12;left:calc(var(--sl) + 2.5vw);top:calc(var(--st) + 4vh);display:grid;place-items:center;
+  color:#fff8e6;background:#080e17ab;border:1px solid #e4f1ff42;border-radius:50%;
+  width:clamp(44px,11vh,68px);aspect-ratio:1;opacity:.85;box-shadow:0 2px 8px #0005}
+#reel-back svg{width:55%;fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round}
+#reel-back:active{opacity:1;background:#b44214}
+.quiet #strip>iframe{transition:none}
+
+#boot-desk{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse,#253b44,#081319 57%,#020608);z-index:50;isolation:isolate;touch-action:manipulation;color:#e6ebde;font-family:var(--body);overflow:hidden;cursor:pointer}
 #boot-desk canvas{width:100%;height:100%;position:absolute;inset:0}
-#boot-desk::after{content:"";pointer-events:none;position:absolute;inset:0;background:radial-gradient(ellipse,transparent 38%,#02070bbf 100%);z-index:0}
-#boot-desk button{position:absolute;bottom:calc(4vh + var(--sb));right:calc(3vw + var(--sr));min-height:40px;font-weight:bold;font-size:max(13px,calc(var(--u)*14));padding:0 12px;letter-spacing:.08em;color:#cbd4cf;z-index:2}
-#boot-desk.up{pointer-events:none;opacity:0;transform:scale(1.24);transition:opacity .27s .04s,transform .3s cubic-bezier(.5,.1,.6,1)}
-.bolt-title{position:absolute;left:46%;top:50%;width:min(37vw,76vh);text-align:center;filter:drop-shadow(2px 4px 10px #020303aa);transform:translate(-16%,-50%);opacity:0;z-index:1}
-.bolt-title svg{width:100%;display:block}
-.bolt-title small{font:italic 900 clamp(11px,3.7vh,36px)/1 var(--num);letter-spacing:.42em;color:#ffe4bd}
+#boot-desk::after{content:"";pointer-events:none;position:absolute;inset:0;background:radial-gradient(ellipse,transparent 38%,#02070bbf 100%)}
+#boot-desk button{position:absolute;bottom:calc(5vh + var(--sb));right:calc(3vw + var(--sr));min-height:40px;font-weight:bold;font-size:max(13px,calc(var(--u)*14));padding:0 14px;letter-spacing:.12em;color:#cbd4cf;z-index:2}
+#boot-desk.waiting button{right:50%;transform:translateX(50%);color:#ffedcf;letter-spacing:.28em;text-indent:.28em;animation:call-in 2.2s ease-in-out infinite alternate}
+#boot-desk.up{pointer-events:none;opacity:0;transform:scale(1.12);transition:opacity .24s,transform .28s cubic-bezier(.5,.1,.6,1)}
+.bolt-title{position:absolute;left:46%;top:50%;width:min(45vw,98vh);filter:drop-shadow(2px 4px 10px #020303aa);transform:translate(-16%,-50%);opacity:0;z-index:1}
+.game-mark{display:block;width:100%;height:auto;pointer-events:none}
 #boot-desk.locked .bolt-title{transform:translate(0,-50%);opacity:1;transition:transform .44s cubic-bezier(.15,.88,.12,1),opacity .19s}
-#boot-desk.no-rotor .bolt-title{left:32%;transition:none}
-#boot-desk.locked canvas{filter:drop-shadow(0 0 15px #ff672131)}
-.bolt-meter{position:absolute;bottom:calc(10vh + var(--sb));width:31vw;display:flex;align-items:center;gap:12px;z-index:1}
-.bolt-meter i{height:5px;flex:1;background:linear-gradient(to right,#f7793c var(--amount,0%),#455a60 var(--amount,0%));mask-image:repeating-linear-gradient(115deg,#000 0 8px,transparent 8px 11px)}
-.bolt-meter output{font:700 max(11px,2.9vh)/1 var(--num);color:#f3b68a}
+#boot-desk.no-rotor .bolt-title{left:50%;transform:translate(-50%,-50%);transition:none}
+#boot-desk.no-rotor button{animation:none}
+@keyframes call-in{to{opacity:.63}}
 #toolbox{position:fixed;inset:0;z-index:28;pointer-events:auto;overflow:hidden;background:transparent;perspective:850px}
 #toolbox>div{width:100%;position:absolute;background:repeating-linear-gradient(0deg,#b1ceff04 0 1px,transparent 1px 3px),linear-gradient(120deg,#10212a,#344753 45%,#101b21 80%);box-shadow:inset 0 0 0 3px #03090e,inset 0 0 0 5px #73858588,inset 0 0 68px #0009;transition:transform .48s cubic-bezier(.72,.01,.23,1)}
 #toolbox .lid{top:0;height:60%;transform-origin:top;animation:lid-in .18s both}

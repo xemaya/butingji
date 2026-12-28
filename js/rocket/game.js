@@ -8,6 +8,7 @@ import * as F from './faults.js';
 import { runner } from './flight.js';
 import { episode } from '../episode.js';
 import { Ep } from './ep.js';
+import { Rendezvous } from './night.js';
 import { Ep1 } from './ep1.js';
 import { Ep2 } from './ep2.js';
 import { Ep3 } from './ep3.js';
@@ -19,13 +20,6 @@ import { XR, PU } from './tools.js';
 // 头像缺图时换成一个剪影：不报错、不露出裂开的图标
 const SHADE = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#2c3b3c"/><circle cx="48" cy="38" r="17" fill="#8fa6a4"/><path d="M14 96c2-24 16-34 34-34s32 10 34 34z" fill="#8fa6a4"/></svg>');
 const faces = h => { for (const i of [h.e.pal.querySelector('img'), h.box2.querySelector('.who img')]) if (i && !i.safe) { i.safe = 1; i.addEventListener('error', () => { if (!i.src.startsWith('data:')) i.src = SHADE; }); if (i.src && i.complete && !i.naturalWidth && !i.src.startsWith('data:')) i.src = SHADE; } };
-const calls = [
-  '',
-  '松岭村的路塌了。快，赶在渡鸦封塔前发射！',
-  '听，上泵响了一声。我刚点火，下泵也跟着响了！',
-  '那盏红灯又追上来了。它把爪子伸出来了！',
-  '山里有人在叫咱们。一点火，声音就没了。',
-];
 const EPS = [Ep, Ep1, Ep2, Ep3, Ep4], hyp = Math.hypot, FOV = 36, TN = Math.tan(FOV / 2 * Math.PI / 180), SHOTS = 2;
 const PR = { Leak: 7, Ice: 5, Seam: 6, Hole: 8.5, Tube: 8.2, Press: 7.5, Pump: 6.5, Clog: 9, Port: 99 }; // 越大越该先修；开了头的先做完
 const nm = f => f.kin || f.constructor.name, look = (p, l) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(p, l, V(0, 1, 0)));
@@ -44,7 +38,7 @@ export const G = {
 
   // ---- 镜头：一个全景，咬住才推近；拿探针找的时候靠近要找的那一片 ----
   target(v) {
-    let at, n, d, x, y; const e = v !== 'menu' && this.ep && this.ep.eye(v); if (e) { at = V(...e.look); d = this.h / 2 / TN / e.s; x = e.x; y = e.y; n = e.n ? V(...e.n) : V(.05, .08, 1); } else if (v === 'pump0' || v === 'pump1' || v === 'pipe') { const Q = this.ui.scan(v); at = V(...Q.at); d = this.h / 2 / TN / Q.s; x = Q.x; y = Q.y; n = V(.0, .05, 1); }
+    let at, n, d, x, y; const e = this.ep?.approach?.eye(this.hud) || (v !== 'menu' && this.ep && this.ep.eye(v)); if (e) { at = V(...e.look); d = this.h / 2 / TN / e.s; x = e.x; y = e.y; n = e.n ? V(...e.n) : V(.05, .08, 1); } else if (v === 'pump0' || v === 'pump1' || v === 'pipe') { const Q = this.ui.scan(v); at = V(...Q.at); d = this.h / 2 / TN / Q.s; x = Q.x; y = Q.y; n = V(.0, .05, 1); }
     else if (v === 'all') { const Q = this.ui.put(); d = this.h / 2 / TN / Q.s; at = V(...Q.at, 0); x = Q.x; y = Q.y; n = V(.05, .08, 1); } else { const T = this.ui.title(), a = this.tt * .22; d = T.d; at = V(...T.look); x = T.x; y = T.y; n = this.face(Math.sin(a) * T.az, Math.sin(a * .7) * T.el); }
     n.normalize().applyAxisAngle(V(0, 1, 0), this.az).applyAxisAngle(V(1, 0, 0), this.el); const pos = at.clone().addScaledVector(n, d); return { pos, q: look(pos, at), d, x, y };
   },
@@ -88,8 +82,24 @@ export const G = {
     this.body.reset(); shots.start(this.body.bits.capAt, SHOTS); this.view = 'menu'; this.ct = 1;
     faces(this.hud); const n = idle ? 0 : episode('rocket'), E = this.ep = new EPS[n](this, n), fly = runner(E.flow()); this.sim = E.s; this.m.flame = E.flame(); this.hud.P.flip = E.keys; this.hud.palText(); this.run = d => fly(d); this.go('all', 1.4);
     // 先听完这一场的来电，再走倒计时。沿用原有存档时也可以看到新开头。
-    const key = 'relay.open.' + n;
-    if (n && !this.ui.told[key]) this.hud.call([{ text:calls[n], mood:'alert' }], () => this.ui.tell(key));
+    if (n >= 3) this.ct = 1;
+    const key = 'orbit.rescue.' + n;
+    const text = this.hud.currentScene?.opening;
+    if (n && text && !this.ui.told[key]) {
+      if (n !== 3) {
+        E.approach = new Rendezvous(n);
+        E.root.add(E.approach.root);
+        this.ct = 1;
+      }
+      const lines = n === 1 ? [
+        {text, mood:'alert', face:'assets/crew/radio.svg', name:'站长'},
+        {text:'站长，你们六个等我。今天这趟先救人！'},
+      ] : [{text, mood:'alert'}];
+      this.hud.call(lines, () => {
+        if (E.approach) { E.approach.root.visible = false; E.approach = null; this.ct = 1; }
+        this.ui.tell(key);
+      });
+    }
   },
   menu(ease) { this.start(false, true); this.hud.stop(); this.state = 'menu'; this.run = null; this.tt = 0; if (ease) this.go('menu', 1.1); else { this.view = 'menu'; this.ct = 1; this.camera(0); } A.quiet(); }, // 标题画面。ease 是从修理画面慢慢退过去
 
@@ -123,7 +133,7 @@ export const G = {
   lift(f) { const h = this.held === f; this.held = this.weld = null; if (h && f.up) f.up(); },
   drop(sec) { this.held = this.weld = null; if (grip.on) grip.broke(sec || (grip.mode === 'trace' ? .5 : .25)); }, cancel() { this.free(); this.hud.cancel(); }, // drop 是故障自己说“这一下断了”，工具还咬着
   find(x, y) { // 点到哪一处：最近的算，差五十六像素以内都算。这一场另外能点的（空夹座、好接头）也算；拿着气压枪，总加注口也能点
-    let b = null, bd = 1e9; const E = this.ep, lim = grip.t ? 40 : this.hud.REACH, S = [...this.faults, ...E.acts()]; if (shots.open(this.tool) && !this.sim.off) S.push(shots.aid);
+    let b = null, bd = 1e9; const E = this.ep, lim = grip.t ? 40 : this.hud.REACH, S = [...this.faults, ...E.acts()]; if (shots.open(this.tool) && !E.night && !this.sim.off) S.push(shots.aid);
     for (const f of S) { if (f.done || f.dead || f.blind || f.view !== this.view || f !== this.cur && E.lost && E.lost(f)) continue; const s = this.scr(f.a()); let d = far(f, x, y); if (d > Math.max(lim, size(f) * s.k + 24)) continue; d += this.fits(f) ? -8 : 0; if (d < bd) { bd = d; b = f; } } return b;
   },
 
@@ -134,7 +144,7 @@ export const G = {
   step(dt) {
     const H = this.hud, talk = H.calling, ice = this.state === 'play' && !talk && H.frozen, sl = this.slow = ice ? .05 : 1, gd = dt * sl, m = this.m, s = this.sim; this.now += dt; this.sayT += dt; this.flash *= Math.exp(-dt * 5.5); this.spray = 0; this.fire = lit();
     for (const w of this.tweens.slice()) { w.t = Math.min(1, w.t + (ice ? 0 : dt) / w.d); w.o[w.k] = lerp(w.a, w.b, sm(0, 1, w.t)); if (w.t >= 1) { this.tweens = this.tweens.filter(x => x !== w); w.f && w.f(); } } if (!talk && !ice) for (const w of (this.lt || []).slice()) if ((w.t -= dt) <= 0) { this.lt = this.lt.filter(x => x !== w); w.f(); }
-    const p0 = m.pulse; m.pulse += gd / .105; if (Math.floor(p0) !== Math.floor(m.pulse) && this.state === 'play' && !this.over && !talk && s.lean && !s.off) A.chug(); this.music(dt); this.camera(dt);
+    const p0 = m.pulse; m.pulse += gd / .105; if (Math.floor(p0) !== Math.floor(m.pulse) && this.state === 'play' && !this.over && !talk && s.lean && !s.off) A.chug(); this.music(dt); this.ep?.approach?.advance(dt); this.camera(dt);
     if (this.state !== 'play') {
       const E = this.ep; this.tt += dt; if (this.state === 'win') { this.wt += dt; E.after(dt, this.wt); if (this.wt > E.wait && !this.shown) { this.shown = 1; this.ui.result(this.res); } }
       else { m.flame = damp(m.flame, 1, 4, dt); s.T[0] = .34; s.T[1] = .82 + .05 * Math.sin(this.now * .6); s.T[2] = .60; s.ice[0] = .7; s.ice[1] = .5; s.ice[2] = .4; } this.fogs(dt); this.loops(); return;

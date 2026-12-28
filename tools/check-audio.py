@@ -21,6 +21,8 @@ with sync_playwright() as pw:
     page.on('response',lambda r:issues.append([r.status,r.url]) if r.status>=400 else None)
     def boot():
         page.goto(opt.base+'/index.html?phone')
+        page.wait_for_function("frames[0]?.HOME")
+        page.evaluate('frames[0].HOME.skipIntro()')
         page.wait_for_function('frames[0]?.HOME?.s?.live?.ready && !frames[0].document.getElementById("boot-desk")')
         return page.frames[1]
     d=boot()
@@ -51,11 +53,14 @@ with sync_playwright() as pw:
     title=live('night');title['amplitude']=listen('night');records.append(title)
     d.locator('input[data-mix=music]').fill('0');off()
     assert d.locator('[data-action=toggle-sound]').get_attribute('aria-checked')=='true'
-    page.reload();page.wait_for_function('frames[0]?.HOME?.s.live?.ready && !frames[0].document.getElementById("boot-desk")')
+    page.reload()
+    page.wait_for_function("frames[0]?.HOME")
+    page.evaluate('frames[0].HOME.skipIntro()')
+    page.wait_for_function('frames[0]?.HOME?.s.live?.ready && !frames[0].document.getElementById("boot-desk")')
     d=page.frames[1];tap('options');off()
     assert d.locator('input[data-mix=music]').input_value()=='0'
     d.locator('input[data-mix=music]').fill('90');live('night');tap('close')
-    tap('volume');off();tap('volume');live('night')
+    tap('options');tap('toggle-sound');off();tap('toggle-sound');live('night');tap('close')
     for n,(stage,theme) in enumerate(zip(ids,tracks)):
         d.evaluate('i=>HOME.to(i)',n)
         d.wait_for_function('i=>HOME.s.live?.ready && HOME.s.live.i===i',arg=n)

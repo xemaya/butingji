@@ -1,4 +1,6 @@
-import { V, TAU, clamp, lerp, sm } from '../kit.js';
+import {Freight} from './freight.js';
+import {scope} from '../inspection.js';
+import { THREE, V, TAU, clamp, lerp, sm } from '../kit.js';
 import { wire, begin, fits, far, shots, offer, takePart, givePart, lit } from '../chain.js';
 import { TO, LN, XR, PU } from './tools.js';
 import { S as A } from './audio.js';
@@ -44,9 +46,14 @@ export const G={
     if(this.show?.active)return this.show.shot();
     if(this.state==='menu')return this.fit({l:this.w*.466,r:this.w*.99,t:this.h*.08,b:this.h*.92},
       V(-.94,.15,0),4.83,3.05,V(-1.52,.22,1));
+    if(this.state==='win'&&this.rule?.winShot)return this.rule.winShot(this);
     if(this.cur)return close(this.cur);
+    const inside=this.rule?.viewShot?.(this);if(inside)return inside;
+    const lens=scope(this,this.inspection);
+    if(lens)return lens;
     const watch=!this.over&&!this.scanning&&this.rule?.watch?.(this);if(watch)return watch;
     if(this.scanning){
+      const local=this.scan?.camera?.(this);if(local)return local;
       const top=this.hud.box.solid[1].b+3,bot=this.hud.box.solid[3].t-8;
       // 矮屏的探针给下方工具栏和右上小图各留一条通路。
       const mid=this.w*.5+(this.h<315?28:0);
@@ -89,7 +96,17 @@ export const G={
   reset(hard=false){
     this.free();this.hud.cancel();scene.stop();this.faults.forEach(f=>{if(!f.done)f.gone?.();});
     this.hard=!!hard;
+    if(this.works){
+      this.works.removeFromParent();
+      this.works.traverse(o=>{
+        o.geometry?.dispose();for(const m of [].concat(o.material||[]))if(!m.userData.keep)m.dispose();
+      });
+    }
+    this.cleanup=[];
+    this.works=new THREE.Group();this.body.root.parent.add(this.works);
+    this.inspection={G:this,root:this.works};
     const sim=new Sim(hard),ep=episode('fan'),what=plan(ep);
+    this.freight=[1,3,4].includes(ep)?new Freight(this):null;
     this.bark=null;this.ep=ep;this.rule=sim.rule=new what.Rule(this,sim);this.body.guest.reset();
     this.body.reset();this.fx.a.length=0;this.fog.clear();A.quiet();shots.start(PORT,2);
     Object.assign(this,{hard:!!hard,paused:false,sim,faults:[],cur:null,found:false,got:null,order:0,
@@ -100,11 +117,13 @@ export const G={
     this.reset(hard);this.hud.P.flip=['加速','减速'];
     this.hud.start(hard);this.hud.palText();this.state='play';this.go(1.2);
     // 看过一次的话不再重放，征兆照样演
-    const key='open'+this.ep,again=!!this.ui.told[key];
+    const key='whiteout'+this.ep,again=!!this.ui.told[key];
     scene.open(plan(this.ep),again);this.ui.told[key]=1;
   },
   menu(){this.reset();this.hud.stop();this.state='menu';this.go(.84);},
+  later(t,fn){this.cleanup.push({t,fn});},
   add(f){
+    f.load??=.9;
     this.faults.push(f);if(f.born)f.born();
     if(f.x&&this.tool===XR)this.go(.4);
     if(!this.scene)A.radio();return f;
@@ -132,7 +151,7 @@ export const G={
   },
   finish(how){
     this.free();this.cur=null;this.body.bug.visible=false;this.go(.82);
-    this.state=how;this.end=how==='win'?4.4:3.4;this.finishTime=0;A.quiet();this.hud.over();this.fog.clear();
+    this.state=how;this.end=how==='win'?(this.ep===4?8:5.8):3.4;this.finishTime=0;A.quiet();this.hud.over();this.fog.clear();
   },
   press(f,x,y){
     if(f.done||!fits(f))return false;
@@ -188,6 +207,7 @@ export const G={
     this.free();this.cur=f;if(!f.aid&&!f.rest)this.focus=f;this.go(.31);
   },
   find(x,y){
+    if(this.rule?.busyHands)return null;
     let b=null,m=Infinity;
     const group=[...this.faults];if(shots.open(this.tool)&&this.port)group.push(shots.aid);
     if(this.tool===LN&&this.rule.rest)group.push(this.rule.rest);
@@ -224,6 +244,7 @@ export const G={
     const s=this.sim,r=this.rule,sl=this.state==='lost'?.05:1;
     this.now+=dt;this.swing=Math.max(0,this.swing-dt*6);this.fire=lit();
     this.turn+=dt*this.pace()*sl;this.coreTurn+=dt*s.core*sl;
+    this.cleanup=this.cleanup.filter(c=>{c.t-=dt;if(c.t>0)return true;c.fn();return false;});
     this.portT=Math.max(0,this.portT-dt);
     if(this.over)this.finishTime+=dt;
     this.camera(dt);
@@ -245,7 +266,12 @@ export const G={
     const still=shots.still>0;
     while(!this.wait||this.wait(dt)){
       const q=this.run.next();
-      if(q.done||this.over)return;
+      if(this.over)return;
+      if(q.done){
+        // 最终落点也可能触发判负。先让下面的失败流程完整跑完，再收掉这一局。
+        if(r.down)break;
+        return;
+      }
       if(typeof q.value==='number'){let t=q.value;this.wait=d=>(t-=d)<=0;}
       else this.wait=q.value;
     }
@@ -256,7 +282,7 @@ export const G={
     this.faults=this.faults.filter(f=>!f.dead);
     const before=s.surges;
     r.step(dt);if(this.over)return;
-    s.step(dt,still);shots.step(dt);
+    if(!r.cinematic)s.step(dt,still);shots.step(dt);
     if((this.trackT-=dt)<=0){this.trackT=.2;this.track.push([s.elapsed,s.v]);}
     if(shots.aid&&shots.aid!==this.cur){shots.aid.axial=s.index;shots.aid.pos.set(...(s.index?L.inlet:L.port));}
     s.rattle=clamp(s.over*.45+(s.surge>0?.6:0));
@@ -278,7 +304,7 @@ export const G={
   },
   host:{
     live:()=>!G.over&&!G.paused&&!G.hud.calling&&!G.scene,
-    ready:()=>G.ct>=.68&&!G.leave&&!G.hud.calling&&!G.scene&&!G.rule?.hold,
+    ready:()=>!G.rule?.busyHands&&G.ct>=.68&&!G.leave&&!G.hud.calling&&!G.scene&&!G.rule?.hold,
     need:f=>f.need(),near:f=>G.cur===f,close:f=>G.aim(f),
     find:(x,y)=>G.find(x,y),
     bite(f){
@@ -294,6 +320,7 @@ export const G={
     loose(stay){G.free();if(!stay)G.host.home();},
     home(){if(G.cur&&!G.leave){G.free();G.cur=null;G.go(.39);}},
     see(f){
+      if(G.rule?.busyHands)return;
       if(f.blind){G.hud.flash(XR,'ask');if(G.tool===XR)G.pick();}
       else if (G.hud.canInspect(f)) G.aim(f);
     },

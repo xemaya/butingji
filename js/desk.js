@@ -9,14 +9,12 @@ import {entries,latestEntry,notebook} from './field-notes.js';
 import {RACES,recordsFor} from './v8/races.js';
 
 const path = {
-  go: 'M7 4l13 8-13 8z',
+  go: 'M3 4l8 8-8 8M12 4l8 8-8 8',
   gear: 'M5.5 8.5l-1.6-3L6 3.6l3.1 1.6L11 4l.6-2h2.6l.7 2 2.1 1 2.6-1.1 1.8 2.5-1.6 2.8.7 2 2.1.7v2.4l-2.3.7-.9 1.8 1 2.3-2.4 2-2.5-1.6-2 .6-.5 2h-3l-.5-2.2-2-.8-2.3 1.2-2.1-2.2 1.3-2.3-.9-2.1L1 13v-2.5l2.8-.6z M15.8 12.2a3.8 3.8 0 1 1-7.6 0 3.8 3.8 0 1 1 7.6 0',
   cases: 'M2 5h8l2 2h10v13H2z M3 10h18M6 14h6',
   medal:'M5 3l5 8m0-8 3 5m6-5-5 8m0-8-3 5 M18 15a6 6 0 1 1-12 0 6 6 0 1 1 12 0m-8 0 1.5 1.5L15 13',
   expand: 'M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15',
   back: 'M20 12H3m8-8-8 8 8 8',
-  sound:'M11 4 6 9H2v6h4l5 5z M15 8q4 4 0 8m3-11q7 7 0 14',
-  mute:'M11 4 6 9H2v6h4l5 5zM15 9l6 6m0-6-6 6',
   check:'M4 12l5 5 11-11',
   book:'M12 6Q8 2 2 4v15q6-2 10 1 4-3 10-1V4q-6-2-10 2v14',
   arrow:'M9 4l8 8-8 8',
@@ -31,7 +29,7 @@ const options = [
   ['assist','工具提示','关闭后减少重复提示，首次操作保留示范'],
   ['motion','精简动效','减少切页与连修闪光'],
 ];
-export function makeDesk({app, get, save, rec, current, choose, start, film, tick, volume, logo, practiceTools, preview}) {
+export function makeDesk({app, get, save, rec, current, choose, start, film, tick, volume, logo, practiceTools, preview, cancelPending}) {
   const scene = document.createElement('div'), panel = document.createElement('section');
   scene.id = 'desk'; panel.id = 'drawer'; panel.hidden = true; panel.setAttribute('role','dialog'); panel.setAttribute('aria-modal','true');
   app.append(scene, panel);
@@ -57,25 +55,28 @@ export function makeDesk({app, get, save, rec, current, choose, start, film, tic
   let hard=get('story.hard',false)===true, selected=1, selectedKey='', explicit=false;
   const state=()=>({episode:selected,hard});
   scene.innerHTML=`
-    <section class="desk-copy" aria-label="选择章节">
-      <div class="desk-logo">${logo}<small lang="en">TORNADO FIX</small></div>
+    <section class="desk-copy" aria-label="主菜单">
+      <div class="desk-logo">${logo}</div>
+      <div class="desk-keys">
+        ${b('start','<span>开始游戏</span>'+svg('go'),'desk-play')}
+        <button class="desk-level" data-action="level" type="button" role="switch" aria-label="严苛难度" aria-checked="false">
+          <span>标准</span><i></i><span>严苛</span>
+        </button>
+      </div>
+      <nav class="desk-foot">${b('practice',svg('book')+'练手')}${b('case',svg('cases')+'档案')}${b('badges',svg('medal')+'成就')}</nav>
+    </section>
+    <button type="button" class="desk-preview" data-action="film" aria-label="全屏观看本章演示">
+      <span class="live-tag">${svg('expand')}</span>
+    </button>
+    <section class="mission-rail" aria-label="选择章节">
       <div class="desk-switch">
         ${b('prev',svg('arrow'))}
-        <div class="desk-name"><small></small><strong></strong></div>
+        <div class="desk-name" aria-live="polite"><small></small><strong></strong></div>
         ${b('next',svg('arrow'))}
       </div>
-      <div class="desk-stages" role="group" aria-label="选择场次">${[1,2,3,4].map(i=>b('stage-'+i,'<i></i><b>'+pad(i)+'</b><small></small>')).join('')}</div>
-      <div class="desk-keys">
-        ${b('start',svg('go')+'<span>开始游戏</span>','desk-play')}
-        ${b('level','标准','desk-level')}
-      </div>
-      <div class="desk-foot">${b('practice',svg('book')+'练手')}${b('case',svg('cases')+'档案')}${b('badges',svg('medal')+'成就')}${b('options',svg('gear')+'设置')}</div>
+      <div class="desk-stages" role="group" aria-label="选择场次">${[1,2,3,4].map(i=>b('stage-'+i,'<b>'+pad(i)+'</b><span></span><small></small>')).join('')}</div>
     </section>
-    <div class="desk-corner">${b('volume',svg('sound'))}</div>
-    <button type="button" class="desk-preview" data-action="film" aria-label="全屏观看本章演示">
-      <span class="live-tag">${svg('expand')}全屏演示</span>
-      <span class="live-caption"><b></b><strong></strong><span></span></span>
-    </button>`;
+    <div class="desk-corner">${b('options',svg('gear'))}</div>`;
   const ui = q => scene.querySelector(q);
   const settings = {
     sound: () => !get('mute',false),
@@ -86,8 +87,8 @@ export function makeDesk({app, get, save, rec, current, choose, start, film, tic
   };
   function sync() {
     const k=current(),m=MACHINES[k];
-    const volumeBtn=ui('[data-action="volume"]');
-    volumeBtn.innerHTML=svg(settings.sound()?'sound':'mute'); volumeBtn.setAttribute('aria-label','声音'); volumeBtn.setAttribute('aria-pressed',settings.sound());
+    ui('.desk-preview').removeAttribute('aria-busy');
+    ui('[data-action="options"]').setAttribute('aria-label', '设置');
     document.documentElement.classList.toggle('quiet',settings.motion());
     const key=m.id+Number(hard);
     const scores=m.id==='v8'?recordsFor({get},hard):readEpisodes({get},m.id,hard);
@@ -100,11 +101,14 @@ export function makeDesk({app, get, save, rec, current, choose, start, film, tic
     const task=tasks[selected-1],cleared=scores[selected]?.rank;
     const started=get('story.lastScene.'+key,0)||Object.keys(scores).length;
     ui('.desk-play span').textContent=cleared?'再次挑战':started?'继续游戏':'开始游戏';
-    ui('.desk-level').textContent=hard?'严苛':'标准';
-    ui('.desk-level').setAttribute('aria-pressed',hard);
-    ui('.desk-level').setAttribute('aria-label',hard?'切换到标准难度':'切换到严苛难度');
-    ui('.desk-name small').textContent='第 '+pad(k+1)+' 章　/　'+pad(MACHINES.length);
-    ui('.desk-name strong').textContent=m.name;
+    const level=ui('.desk-level');
+    level.setAttribute('aria-checked',String(hard));
+    level.setAttribute('aria-label','严苛难度');
+    level.title=hard?'切换到标准难度':'切换到严苛难度';
+    ui('.desk-name small').textContent='第'+(k+1)+'章';
+    ui('.desk-name strong').textContent=CHAPTERS[m.id].title;
+    ui('.desk-name').setAttribute('aria-label','第'+(k+1)+'章 '+CHAPTERS[m.id].title);
+    ui('.desk-preview').setAttribute('aria-label','全屏观看'+m.name+'演示');
     ui('[data-action="prev"]').setAttribute('aria-label','上一章');
     ui('[data-action="next"]').setAttribute('aria-label','下一章');
     tasks.forEach((t,i)=>{
@@ -112,20 +116,18 @@ export function makeDesk({app, get, save, rec, current, choose, start, film, tic
       x.setAttribute('aria-pressed',selected===t.id);
       x.setAttribute('aria-label','第'+t.id+'场 '+t.title+(grade?'　'+grade:''));
       x.dataset.won=grade?'1':'0';
+      x.querySelector('span').textContent=t.title;
       x.querySelector('small').textContent=grade||'';
     });
-    ui('.live-caption b').textContent=CHAPTERS[m.id].title+'   /   '+pad(selected);
-    ui('.live-caption strong').textContent=task.title;
-    ui('.live-caption span').textContent=m.line;
     const fresh=latestEntry(get), archive=ui('[data-action=case]');
     archive.classList.toggle('fresh',!!fresh);
     archive.setAttribute('aria-label',fresh?'档案，有新手记':'档案');
-    ui('.desk-play').setAttribute('aria-description',MACHINES[k].name);
+    ui('.desk-play').setAttribute('aria-description',CHAPTERS[m.id].title+'，'+task.title+'，'+(hard?'严苛':'标准'));
     scene.dataset.current=m.id;
   }
   function show(what,selected) {
     if (!sheet) opener=document.activeElement;
-    sheet=what; panel.hidden=false;
+    sheet=what; panel.hidden=false; scene.inert=true;
     const R=rows(), completed=R.filter(won).length;
     panel.className='d-'+what;
     let html='';
@@ -160,10 +162,6 @@ export function makeDesk({app, get, save, rec, current, choose, start, film, tic
       const badges=achievements(R);
       html=heading('个人成就',`已获得　${badges.filter(x=>x.done).length} / ${badges.length}`)+
        '<div class="badge-board">'+badges.map(x=>`<article class="${x.done?'awarded':''}">${svg(x.done?'medal':'check')}<div><h3>${x.name}</h3><p>${x.detail}</p></div><b>${x.value} / ${x.goal}</b><i style="--value:${100*x.value/x.goal}%"></i></article>`).join('')+'</div>';
-    } else if(what==='hard'){
-      html=heading('严苛模式','挑战规则')+
-         '<article class="hard-copy"><h3>机器不会等你。</h3><p>工具和故障不再高亮，多个故障会接连发生。<br>修理动作相同，留给你的时间更短。</p>'+
-         b('confirmHard','切换严苛'+svg('arrow'))+'</article>';
     } else {
       html=heading('设置','本机自动保存')+'<div class="desk-options">'+options.map(([key,name,info])=>
         `<button data-action="toggle-${key}" role="switch" aria-checked="${settings[key]()}"><span><b>${name}</b><small>${info}</small></span><i>${onoff(settings[key]())}</i></button>`
@@ -177,7 +175,7 @@ export function makeDesk({app, get, save, rec, current, choose, start, film, tic
     panel.querySelector('button').focus({preventScroll:true});
   }
   function close(){
-    panel.hidden=true; sheet=''; panel.replaceChildren();
+    panel.hidden=true; sheet=''; scene.inert=false; panel.replaceChildren();
     if (opener?.isConnected) opener.focus({preventScroll:true});
     opener=null;
   }
@@ -187,16 +185,18 @@ export function makeDesk({app, get, save, rec, current, choose, start, film, tic
     const target=e.target.closest('[data-action]'); if(!target) return;
     e.stopPropagation();
     const [action,v]=target.dataset.action.split('-');
-    if(action==='confirmHard'){save('hard.read',true);close();hard=true;sync();return;}
     if(action==='start'){start(hard,selected);return;}
     if(action==='film'){film();return;}
+    cancelPending();
     if(action==='level'){
-      if(!hard&&!get('hard.read',false)){show('hard');return;}
-      hard=!hard;sync();tick();return;
+      hard=!hard;
+      save('story.hard',hard);
+      // 切难度仍留在玩家选中的那一场，成绩改读相应的档位。
+      selectedKey=MACHINES[current()].id+Number(hard);
+      explicit=true;sync();tick();return;
     }
     if(action==='stage'){selected=Number(v);explicit=true;sync();tick();return;}
     if(action==='prev'||action==='next'){choose((current()+(action==='prev'?-1:1)+MACHINES.length)%MACHINES.length);return;}
-    if(action==='volume'){volume(settings.sound());sync();tick();return;}
     tick();
     if(action==='practice'){
       sheet='practice';
@@ -242,6 +242,9 @@ export function makeDesk({app, get, save, rec, current, choose, start, film, tic
   });
   sync();
   return {state,resetSelection,sync,show,back:backKey,get overlay(){return !!sheet;},get mode(){return mode;},
-    loading(p) {ui('.desk-play span').textContent=p==null?'开始游戏':`载入 ${Math.min(99,Math.round(p*100))}%`; if(p==null)sync();},
+    loading(p,kind) {
+      if(kind==='show')ui('.desk-preview').setAttribute('aria-busy','true');
+      else ui('.desk-play span').textContent=`载入 ${Math.min(99,Math.round(p*100))}%`;
+    },
   };
 }

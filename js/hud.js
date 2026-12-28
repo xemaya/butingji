@@ -225,7 +225,11 @@ export class Hud {
     const c = this.cv, at = e => { const b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
     // 两只手都搭在屏幕上时，动的那根算数；正按住喷、按住加油的不会被另一根抢走
     const take = e => { if (this.id != null) { if (this.rest < .3 || this.grip.t && this.grip.mode === 'hold') return false; this.up(true); } this.id = e.pointerId; try { e.target.setPointerCapture(e.pointerId); } catch (x) { } this.touch = e.pointerType === 'touch'; this.down(...at(e)); return true; };
-    c.addEventListener('pointerdown', e => { if (!this.on) return; if (e.button === 2) { this.back(); return; } if (e.button > 0) return; e.preventDefault(); take(e); });
+    c.addEventListener('pointerdown', e => { if (!this.on) return; if (e.button === 2) { this.back(); return; } if (e.button > 0) return;
+      e.preventDefault();
+      // 专属副键可由另一指点按，保持原来按着的工具和触点编号。
+      if(!this.paused && this.host.secondary?.(...at(e)))return;
+      take(e); });
     addEventListener('pointermove', e => { if (this.id == null && e.pointerType === 'mouse') { const p = this.p; [p.x, p.y] = at(e); p.seen = true; return; } if (e.pointerId !== this.id) return; const l = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const k of l.length ? l : [e]) this.move(...at(k)); });
     const up = e => { if (e.pointerId !== this.id) return; this.id = null; const y = this.eye; this.eye = false; const tap = this.p.mv < 10 && this.rest < .35 && e.type === 'pointerup'; this.up(y); if (y && tap) this.sight(); }; addEventListener('pointerup', up); addEventListener('pointercancel', up);
     // 看穿就在右手拇指下面：咬着东西时，从它上面起手也算手上的动作，干脆的一点才算按它

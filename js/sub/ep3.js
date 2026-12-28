@@ -1,160 +1,554 @@
-// 第三场，别出声。黑艇的灯一轮一轮扫过来，石头背后有影子。响的活（推进、拧、焊）留到影子里和灯走远了干；冻、夹、吸不出声，灯下照干
-// 灯照着又响，它就放钩子抢样本箱。赖在一块石头后头不走，它一轮比一轮近，影子一轮比一轮窄。沟口前最后一段没有石头，灯停住不走：故意弄响，引它出钩，把钩子挪到旧锚上
-import { THREE, V, clamp, lerp, damp, rnd, sm } from '../kit.js';
+// 黑艇追击。灯扫过时桨、扳手和火花会传声，停桨能抽水，也能让追兵失去目标。
+import { V, TAU, lerp, sm, damp, clamp } from '../kit.js';
+import { G, P } from './game.js';
+import { ELEC, GAS, MOTOR, PUMP, CREW } from './sim.js';
 import { S as A } from './audio.js';
-import { GAS, MOTOR, CREW } from './sim.js';
-import { G } from './game.js';
-import { Flange, Crack, Rope, Cut, Hang } from './faults.js';
-import { IW, GR, TO } from './tools.js';
+import { IW, TO, LN } from './tools.js';
 import { grip } from './bite.js';
-import { toFix } from './story.js';
-import { Voyage, M, MW, MH, WARN_, STOP_, LINE_, label } from './road.js';
-import { Bed, stone, block } from './stone.js';
-import { Rover, Crate, hook, cable, anchor } from './sea.js';
+import { Voyage, M } from './road.js';
+import { Crack, Cell, Cut, Flange, Foam, Fuse, Bearing } from './faults.js';
+import { repair } from './repair.js';
+import { Deck, BOX, BIN } from './e3-deck.js';
+import { Clatter, Shavings, Net, Reeve, Answer } from './e3-work.js';
+import { sonar, signals } from './e3-sonar.js';
 
-const OUT = 160, LEE = [[-20, 4], [31, 41], [76, 86], [116, 126]], AHEAD = 7, LAST = 132, ANCH = 138; // 沟口、几段石影、石头立在影子前头几米、灯停住不走的地方、旧锚
-const START = 75, FIRST = 67, STOP = -45, SPEED = [10, 11], HALF = 14, BACK = 1.2;   // 灯从船前头几米扫起（头一轮近一点，少等一会儿）、扫到船后几米、每秒扫几米、光有多宽（一半）、转回去要几秒
-const NARROW = [1, .70, .42, 0], NEARER = 30, TIRED = 4;                 // 在原地挨了几轮，影子还剩几成宽；往前走了几米算换了地方；挨到第几轮它就贴上来
-const HEAR = [1.35, 1.1], CALM = 1.4, KNOCK = .40, STARE = 15, DRAG = [10, 8]; // 灯下响几秒就暴露；停手几秒退完；敲一下涨多少；最后那段干躲着几秒它贴上来；箱子被拖几秒就没了
-const BOX = V(4.55, -1.60, 1.05), EYE = V(7.10, -2.85, .75), FAR = [V(10.2, 2.1, -7), V(9.4, 1.95, -4.8), V(8.5, 1.65, -2.6), V(7.6, 1.25, -.6), V(6.9, .85, 1.1)]; // 黑艇一轮比一轮近
-const WHITE = [1, .97, .90], AMBER = [1.25, .74, .10], CRIM = [1.15, .13, .06], mix = (a, b, k) => a.map((v, i) => lerp(v, b[i], k)), css = c => c.map(v => Math.round(clamp(v) * 255)).join(',');
+const ANCHOR=267, OUT=287;
+const SHELTERS=[[26,51,1],[78,108,0],[136,165,1],[187,212,0]];
+const START=62,END=-40,HALF=12,RESET=1.31,RECOVER=3;
+const clear=()=>!G.cur&&!grip.t&&!grip.touch&&!G.endT&&!G.got;
 
 export class Hide extends Voyage {
-  constructor() {
-    super({ id: 'e3', goal: '甩掉黑艇', len: OUT }); const s = G.sim; s.seepy = .87; this.stops = LEE.map(([a, b]) => ({ a, b, b0: b, a0: a })); this.drownHelp = '灯一走远就把漏口拧上、焊上，下一段才推得远。';
-    this.bed = new Bed(this.root, { tone: [.95, 1.0, 1.05] }); const m = stone({ tone: [1.05, 1.1, 1.12] }); this.rocks = LEE.map((_, i) => { const o = new THREE.Group(); this.root.add(o); for (const [p, q, k] of [[[.3, -1.2, -2.9], [1.9, 4.3, 1.5], 2 + i], [[1.9, -2.6, -2.6], [1.7, 2.4, 1.4], 4 + i], [[-.9, -3.4, -1.9], [1.3, 1.1, .9], 1 + i], [[2.6, -3.5, -1.2], [1.1, .8, .8], 6 + i]]) block(o, m, V(...p), q, k, 16); return o; });
-    this.sill = block(this.root, m, V(8, -4.15, .1), [2.1, 1.05, 1.1], 3, 12); this.anchor = anchor(this.root, EYE); this.anchor.traverse(q => { if (q.isMesh) this.rust = q.material; });
-    this.rover = new Rover(this.root); const o = this.rover.o; o.visible = true; o.scale.set(-.80, .80, .80); const lp = this.rover.lamp; lp.scale.set(1.7, 1.7, 1.7); lp.quaternion.setFromUnitVectors(V(0, 1, 0), V(.72, -.12, .68).normalize()); this.box = new Crate(this.root, BOX); this.hk = hook(this.root); this.wire = cable(this.root); this.spot = G.fx.v.searchlight();
-    this.lamp = { k: 0, r: 3, from: V(9, 3.2, 9.5), to: V(10, 0, .5), c: V(...WHITE) }; Object.assign(this, { T: 0, ct_: 0, rel: START, stay: 0, lvl: 0, x0: 0, heat: 0, loud: 0, kick: 0, p_: 0, b: 0, locks: 3, hooks: 0, shone: 0, seen_n: 0, peak: 0, stare: 0, wrong: 0, roverp: FAR[0].clone() }); this.place(0);
+  constructor(){
+    super({id:'e3',goal:'保住样本箱',len:OUT});
+    Object.assign(this,{stage:0,phase:'hunt',T:0,going:false,cine:true,glance:0,
+      anchorX:ANCHOR,rel:START,turning:false,returnT:0,rounds:0,stay:0,alert:0,
+      heat:0,close:0,listen:0,calm:0,hearingDelay:0,echoes:[],noiseT:0,counted:0,stopped:0,
+      locks:3,hooks:0,flare:0,taut:0,reties:0,answered:false,fallT:0,
+      dead:false,stall:0,work:0,peak:0,route:{},events:[],masked:0,
+      response:G.hard?6.15:8.35,rough:.22,beatDelay:0});
+    this.lamp={k:0,r:3,from:V(8,2,-4),to:V(0,0,0),c:V(1,1,1)};
+    this.stops=SHELTERS.map(([a,b,high])=>({a,b,high}));
+    this.deck=new Deck(this);
+    G.sim.seepy=.76;G.sim.lv[MOTOR]=.14;
+    this.worn=[13,.05,1.48,.18];
+    this.deck.step(this,0);
   }
-  drop() { this.spot.drop(); super.drop(); }
-  get gap() { return Math.max(0, OUT - this.x); } get meter() { return { record: this.locks, recordMeter: '箱扣剩', recordUnit: '个' }; }
+  drop(){this.deck.drop();super.drop();}
+  // 主循环在场景交还操作前不消耗水位。不是关机暂停，灯、艇、缆绳仍在动。
+  get afloat(){return this.cine;}
+  get dim(){return this.masked>.5;}
+  get solo(){return !!(this.cine||this.snag||this.pending);}
+  get meter(){return {record:this.locks,recordMeter:'箱扣剩',recordUnit:'个'};}
+  get lens(){return this.rover.lamp.getWorldPosition(V());}
+  get belly(){return this.rover.o.localToWorld(V(-.06,-.43,.32));}
+  along(k){return this.hk.position.clone().add(V(0,.24,0)).lerp(this.belly,k);}
+  get gap(){return Math.max(0,this.cap-this.x);}
+  get sp(){return (G.hard?10.5:9.35)+this.close*.83;}
+  get distracted(){return !!this.diversion&&this.diversion.t<this.diversion.end;}
+  get over_us(){return !this.distracted&&!this.dead&&!this.turning&&Math.abs(this.rel)<=HALF;}
+  get eta(){
+    if(this.dead)return Infinity;
+    if(this.distracted)return Math.max(0,this.diversion.end-this.diversion.t);
+    if(this.turning)return RESET-this.returnT+(START-HALF)/this.sp;
+    if(this.rel>HALF)return (this.rel-HALF)/this.sp;
+    return this.over_us?0:(this.rel-END+START-HALF)/this.sp+RESET;
+  }
+  get covered(){
+    const q=this.under();
+    if(!q||G.sim.push>.36)return false;
+    const f=grip.t||G.cur;
+    return q.high||!f||f.hole().x<.82;
+  }
+  get lit(){return this.going&&this.over_us&&!this.covered&&!this.snag;}
+  get shadeOn(){return this.over_us&&this.covered&&!this.snag;}
+  get danger(){return this.lit||this.listen>0;}
+  get docked(){return this.gap<1.45;}
+  get drive(){return !this.cine&&!this.snag&&!this.dead&&this.going;}
+  // 铆钉和焊枪会响，气压枪、液氮、抓钳和探针可在灯下使用。
+  noisy(f,tool){
+    if(!f||f.quiet||f.aid||f.done||f.blind)return false;
+    const k=tool??[].concat(f.need())[0];
+    return k===IW||k===TO;
+  }
+  mute(f){
+    if(this.cine||this.pending)return true;
+    if(this.snag)return f!==this.hookWork;
+    if(G.cur&&G.cur!==f)return true;
+    return super.mute(f);
+  }
+  // 允许冒险。提示停手不会取消咬合、收回工具或把画好的焊缝清掉。
+  tip(bit){
+    const f=bit||G.cur;
+    if(!f||!this.danger||this.snag||!this.noisy(f,bit?G.tool:undefined))return null;
+    const k=[].concat(f.need())[0];
+    return {key:'beam/'+this.rounds+'/'+f.st,tool:k,quietTool:true,text:bit?'停手，灯正照着':'灯转开再动手'};
+  }
+  act(){
+    if(this.cine)return null;
+    const s=G.sim;
+    const urgent=this.snag||this.docked||this.pending||s.danger>.76||this.over_us||this.eta<1.18||this.listen>0;
+    const want=this.dead?!s.on:s.on?!!urgent:this.drive&&!urgent&&s.danger<.42&&this.eta>2.2;
+    let advice='';
+    if(want)advice=!s.on?(this.dead?'脱险':'灯转开'):s.danger>.76?'抽水':this.snag||this.pending?'稳住':this.docked?'到了':'灯来了';
+    return {v:clamp(s.danger),line:null,on:s.on,want,command:want?!s.on:s.on,advice,returnCue:true};
+  }
+  switched(on){
+    if(!this.drive)return;
+    if(on&&G.sim.choke>.70)this.turbulence=1.6;
+    if(!on)this.stopped++;
+  }
+  log(what){this.events.push({what,t:+this.T.toFixed(2),clock:+G.time.toFixed(2),x:+this.x.toFixed(2),alert:this.alert,locks:this.locks});}
+  soundFrom(v,scale=1){
+    this.echoes.push({v:v.clone(),t:0,scale});
+    if(this.echoes.length>6)this.echoes.shift();
+  }
+  choosePlate(soft){
+    this.route.plate=soft?'clamp':'rivet';
+    if(soft){
+      this.shout('先夹着，撑过这段。','calm');this.deck.temp=true;
+    }else{
+      this.close=1;this.pinged=false;this.soundFrom(P(GAS,0,0,.66),1);
+      this.shout('钉牢了。它也听见了！','alert');
+    }
+    this.log(this.route.plate);
+  }
+  // 每轮先在小图上看到灯锥，临到船前再用短促双震。返扫是灭灯转头，不制造假危险。
+  sweep(gd){
+    if(!this.drive||this.distracted||this.pending)return;
+    if(this.listen>0){
+      this.listen=Math.max(0,this.listen-gd);this.rel=damp(this.rel,0,5,gd);
+      if(this.listen===0)this.rel=-HALF-.03;
+      return;
+    }
+    if(this.turning){
+      this.returnT+=gd;
+      this.rel=lerp(END,START,sm(0,RESET,this.returnT));
+      if(this.returnT>=RESET){this.turning=false;this.pinged=false;this.rel=START;}
+      return;
+    }
+    this.rel-=this.sp*gd;
+    if(this.eta<1.38&&!this.pinged){
+      this.pinged=true;A.ping(1.4);G.hud.buzz([12,42,12]);
+    }
+    if(this.rel<=END){
+      this.turning=true;this.returnT=0;this.rounds++;
+    }
+  }
+  hear(){
+    this.heat=0;this.calm=0;this.counted++;this.alert++;this.log('heard');
+    A.alarm();G.hud.buzz([48,35,55]);
+    if(this.alert>=3){this.lost=true;this.lose('box','黑艇循声追上，拖走了样本箱','灯扫过来，先悬停。拧和焊都等灯走开。');return;}
+    if(this.alert===1){
+      // 灯停下倾听时先给人一次松手的机会。同一把焊枪的尾音不能马上算第二声。
+      this.hearingDelay=G.hard?2.10:2.42;
+      this.listen=this.hearingDelay+2.03;this.rel=0;
+      this.shout(G.sim.on?'它听见了，快悬停！':'它听见了！松手，等三秒。','panic',()=>this.alert>0&&this.listen>0);
+    }else{
+      // 第二声惊动黑艇。打断这一次响动，保留焊到的位置。退回全景才能看到整段放钩。
+      this.pending=true;this.listen=0;this.noiseT=0;
+      if(G.held&&this.noisy(G.held,G.tool)){G.drop();G.go('all',.35);}
+      this.shout('钩子冲着箱子来了！','panic',()=>this.pending||this.snag?.st==='fly');
+    }
+  }
+  noise(gd){
+    if(!this.drive||!gd||this.pending)return;
+    const s=G.sim,f=grip.t,working=f&&G.held===f&&grip.touch&&this.noisy(f,G.tool);
+    const hit=G.kick>(this.wasKick||0)+.28&&G.tool===IW;
+    const moving=working&&(G.weld===f||f.s.m==='hold'||f.p!==this.lastProgress);
+    this.wasKick=G.kick;this.lastProgress=f?.p;
+    if(hit||moving)this.noiseT=.18;
+    else this.noiseT=Math.max(0,this.noiseT-gd);
+    this.turbulence=Math.max(0,(this.turbulence||0)-gd);
+    const spinning=s.push>.39;
+    const loud=spinning||this.noiseT>0||!!this.turbulence;
+    this.audible=loud;
+    const rattle=this.rattle&&!this.rattle.done&&this.rattle.t>1.3;
+    const buzz=rattle?.16:this.electric&&!this.electric.done?.14:0;
+    if((this.beatDelay-=gd)<=0&&(loud||buzz)){
+      this.beatDelay=loud?.34:.66;
+      this.soundFrom(loud?(f&&this.noiseT?f.hole():V(-5.05,-.14,.48)):rattle?P(GAS,.05,.18,.55):this.electric.hole(),loud?.63:.44);
+      if(buzz&&!loud)A.click(.21);
+    }
+    this.hearingDelay=Math.max(0,this.hearingDelay-gd);
+    const exposed=!this.hearingDelay&&(this.lit||this.listen>0||this.turbulence>0);
+    const hear=G.hard?1.26:1.64;
+    const impact=hit&&this.noisy(f)?(G.hard?.29:.21):0;
+    const gain=exposed?(loud?1/hear:buzz||-.46):-.65;
+    this.heat=clamp(this.heat+gd*gain+(exposed?impact:0));
+    if(this.heat>=1)this.hear();
+    else if(this.heat>.5&&!this.warn&&exposed){
+      this.warn=true;A.ping(1.75);G.hud.buzz(19);
+      this.shout(spinning?'灯扫过来了，快悬停！':'它在听，先别动手！','panic',()=>this.lit&&this.heat>.35);
+    }else if(this.heat<.22)this.warn=false;
+    if(this.alert&&!this.pending&&!loud){
+      this.calm+=gd;
+      if(this.calm>=RECOVER){
+        this.calm=0;this.alert--;this.log('quiet');A.seat();
+        if(!this.alert)this.shout('灯挪开了，走。','calm',()=>!this.over_us&&!s.on&&!this.docked);
+      }
+    }else this.calm=0;
+  }
+  popLock(){
+    this.box.pop(3-this.locks);this.locks--;this.box.sag=3-this.locks;
+    G.note('箱扣断了',this.box.top,1);
+    if(this.locks<=0){this.lost=true;this.lose('box','箱扣全断，证据沉进了海沟','先悬停，灯转开再敲。');}
+  }
+  // 先出钩、钩住再扣箱扣。救箱子时不会再把割绳声记作下一声。
+  launch(hang=false,extra=false){
+    this.pending=false;this.snag={st:'fly',t:0,hang,extra,from:this.goal};this.taut=0;this.hookWork=null;
+    this.hk.visible=true;this.hk.position.copy(this.belly);this.box.pull=0;
+    this.listen=0;this.heat=0;A.whoosh();G.hud.pops.length=0;
+  }
+  catchBox(){
+    const g=this.snag;
+    g.st='drag';g.t=0;g.limit=g.hang?(G.hard?10:13):(G.hard?8.5:11);
+    this.box.pull=1;this.hk.position.copy(this.box.top);this.hooks++;
+    G.jolt(7);A.clink();G.fx.spark(this.box.top,13,2.55);
+    if(g.extra){this.log('hook');this.popLock();}
+    if(G.over)return;
+    if(g.hang){
+      this.flare=4.1;this.hookWork=G.add(new Reeve(this));
+      this.shout('这回别割！把钩子挂到锚上！','panic',()=>this.snag===g&&g.st==='drag'&&!this.hookWork?.st);
+    }else{
+      const f=this.hookWork=G.add(new Cut(this));
+      f.label='割断拖缆';
+      f.gone=()=>{
+        if(!f.done)return;
+        this.log('cut');g.t=0;g.st='cut';this.hookWork=null;
+        G.fx.spark(this.box.top,18,2.4);A.clink();
+      };
+      this.shout('它在拖箱子！割断那根绳！','panic',()=>this.snag===g&&g.st==='drag'&&G.held!==f);
+    }
+    this.hookWork.t=1;
+  }
+  tension(){
+    const g=this.snag;
+    g.st='hung';g.t=0;this.log('hang');
+    this.hk.position.copy(this.anchor.eye());this.box.pull=0;this.hookWork=null;
+    A.seat();this.flare=2.3;
+  }
+  tow(gd,dt){
+    const g=this.snag;if(!g||this.dead)return;
+    if(g.st==='hung'){
+      if(!clear())return;
+      this.cine=true;this.bye=true;G.hud.pops.length=0;
+      g.t+=dt;this.taut=sm(.05,.9,g.t);
+      if(g.t>1.08){
+        this.cine=this.bye=false;g.st='ready';g.t=0;
+        const f=this.hookWork=G.add(new Answer(this));f.t=.57;
+        this.shout('就这一下，骗它收绳！','alert',()=>!this.answered&&g.st==='ready');
+      }
+      return;
+    }
+    g.t+=gd;
+    if(g.st==='fly'){
+      const u=clamp(g.t/.86);
+      this.hk.position.lerpVectors(this.belly,this.box.top,u*u);this.hk.rotation.z=(1-u)*5;
+      if(u>=1)this.catchBox();
+    }else if(g.st==='drag'){
+      // 绳头已被钳子提起后，拖力不再传到箱扣。
+      this.box.x=clamp(g.t/g.limit)*.55;
+      if(!g.hold)this.hk.position.copy(this.hookWork?.st?this.hookWork.hole():this.box.top);
+      if(g.t>=g.limit&&!this.hookWork?.st){
+        this.lost=true;this.lose('box','钩子把箱子拽走了',g.hang?'先用抓钳往上提，再往金色锚眼拖。':'拿焊割枪横着割断拖缆。');
+      }
+    }else if(g.st==='cut'){
+      this.box.x=damp(this.box.x,0,5,gd);
+      this.hk.position.y-=gd*(1+g.t*5);this.hk.rotation.z+=gd*4;
+      if(g.t>.83){
+        this.box.x=0;this.hk.visible=false;this.snag=null;this.hookWork=null;
+        this.rel=START;this.turning=false;this.pinged=false;
+        this.goal=g.from;
+        if(g.extra){
+          // 它还在听。三秒里不再弄响能退回一级，此刻继续敲就是第三次暴露。
+          this.calm=0;this.listen=3.45;this.hearingDelay=1.28;this.rel=0;
+          this.shout('它还在听，停三秒！','panic',()=>this.listen>0&&this.alert>=2);
+        }
+      }
+    }else if(g.st==='ready'&&!this.answered&&g.t>this.response&&!grip.touch){
+      const f=this.hookWork;f.done=f.dead=true;
+      this.hookWork=null;this.retract(g);
+    }else if(g.st==='retry'&&clear()){
+      if(this.reties>1){this.lost=true;this.lose('box','黑艇认出了锚，把箱子夺走了','绳子绷紧以后，用扳手敲一下船壳。');}
+      else this.launch(true);
+    }
+  }
+  retract(g){
+    this.reties++;this.taut=0;g.st='retry';g.t=0;
+    this.shout('它松钩了！这次要快！','panic');
+    this.log('missed');A.slip();
+  }
+  routeTo(stage,cap,goal){
+    this.stage=stage;this.cap=cap;this.goal=goal;this.log('stage'+stage);
+    this.pinged=false;this.stall=0;this.stay=0;
+  }
+  // 进度既看船也看维修，不靠时间偷走一截。
+  readings(){
+    const s=G.sim,n=this.snag;
+    const done=this.dead?.965+.035*clamp((this.x-ANCHOR)/(OUT-ANCHOR)):Math.min(.965,.50*this.x/ANCHOR+.46*Math.min(1,G.qs.length/24)+.025*this.taut);
+    this.progress=Math.max(this.progress,done);
+    this.gauge={name:'箱扣',v:this.locks,unit:'个',bar:1-this.heat,low:this.alert>=2||this.locks===1||!!n&&n.st==='drag'};
+    this.instruction='';
+    if(this.dead||this.cine){if(this.dead&&!this.cine&&!s.on)this.instruction='推进，冲出海沟';return;}
+    if(n){
+      if(n.st==='ready')this.goal='引它收绳';
+      else if(n.hang)this.goal='反挂旧锚';
+      else this.goal='护住样本箱';
+      return;
+    }
+    if(!this.docked&&!G.open_().length&&!G.scan&&!G.cur){
+      this.instruction=this.danger?'灯在扫，先悬停':s.danger>.75?'悬停抽水':s.on?'驶向前方':'点推进，往前走';
+    }else if(this.alert&&!s.on&&!this.audible)this.instruction='安静三秒，甩掉它';
+  }
+  step(gd,dt){
+    const s=G.sim;
+    if(this.drive){
+      const prev=this.x;this.T+=gd;
+      super.step(gd,dt);
+      if(this.x>prev+.01)this.stay=0;else this.stay+=gd;
+      this.sweep(gd);this.noise(gd);
+      if(G.over)return;
+      if(this.pending&&!grip.touch){
+        // 没有打响的工作等玩家抬手。镜头回正时再放钩，不偷跑特写外的绳索计时。
+        if(G.cur||G.close)G.go('all',.36);
+        else if(G.ct>=.96){G.got=null;this.launch(false,true);}
+      }
+    }
+    if(this.dead&&!this.cine){
+      this.gear=1;this.move(gd);
+      this.rover.o.position.x=this.after.x-(this.x-ANCHOR)*M;
+    }
+    if(this.diversion)this.diversion.t+=this.cine?dt:gd;
+    if(this.snag)this.tow(gd,dt);
+    if(G.over)return;
+    this.peak=Math.max(this.peak,s.danger);
+    this.masked=damp(this.masked,(this.over_us||this.glance)&&!this.dead?1:0,7,dt);
+    this.flare=Math.max(0,this.flare-dt);
+    this.echoes=this.echoes.filter(q=>(q.t+=dt)<.93);
+    if(this.going&&!this.cine&&!this.dead){
+      // 停着听一会儿没事。既没挪动也没修东西，黑艇会逐寸搜到这一块。
+      const f=G.open_();
+      const measure=this.x+G.qs.length*8+f.reduce((v,z)=>v+z.st+z.p,0);
+      if(Math.abs(measure-this.work)>.04){this.work=measure;this.stall=0;}else this.stall+=gd;
+      const stalled=!f.length&&!this.snag&&!this.docked;
+      const warning=stalled?6:13;
+      if(this.stall>warning&&!this.warned){
+        this.warned=true;this.shout(stalled?'一转灯就推进，别留在这儿！':'它就要搜到这儿了！','panic',()=>this.stall>warning);
+      }
+      if(this.stall<3)this.warned=false;
+      if(this.stall>(stalled?(G.hard?13:16):(G.hard?27:34))){
+        this.lost=true;this.lose('box','黑艇搜到了藏身处','修好漏口，等灯扫过去就推进。');return;
+      }
+      if(this.stay>40&&!this.docked)this.close=damp(this.close,1,2,gd);
+    }
+    s.hush=!this.dead&&this.masked>.56&&!s.on;
+    if(this.winch&&!this.winch.done)this.spinWinch=(this.winch.st+this.winch.p)*TAU*.7;
+    this.deck.step(this,dt);this.readings();
+  }
+  judge(){return !this.cine&&!this.dead&&super.judge();}
+  *wait(...faults){yield ()=>faults.every(f=>f.done)&&!this.snag&&!this.pending&&clear();}
+  *advance(){yield ()=>this.docked&&!this.snag&&!this.pending&&clear();}
+  *release(late){
+    const b=this.deck.beacon.b;
+    this.cine=this.bye=true;
+    this.diversion={late,t:0,end:late?22:25,from:b.position.clone()};
+    this.rel=START;this.turning=false;this.heat=this.alert=this.listen=this.hearingDelay=0;
+    this.log(late?'anchor-beacon':'early-beacon');
+    G.hud.pops.length=0;A.ping(1.52);G.fx.bubbles(b.position,16,3,1);
+    yield 2.79;
+    this.cine=this.bye=false;
+    this.shout(late?'它就停在锚上方！':'它追着桶走了！','joy');
+  }
+  *run(){
+    const s=G.sim,old=this.old;
+    this.cine=true;this.bye=!old;this.glance=1;this.rel=29;
+    // 先看见光掠过胶囊和箱沿。按钮与计时在通话结束后同时交还。
+    G.tween(this,'rel',-24,old?.55:2.06);
+    yield old?.64:2.17;
+    this.glance=0;
+    if(!old)G.hud.call([{text:this.scene.opening,mood:'alert'}]);
+    yield .34;
+    this.seen();this.bye=false;this.going=true;this.rel=START;
+    this.routeTo(1,47,'进石影');
+    const impact=G.add(new Crack(MOTOR,false,.52));impact.q0=.075;impact.label='推进舱裂了';impact.pri=.165;
+    this.box.jig=1;
+    const strap=repair(this,CREW,'箱扣松了','抓装 气打',{model:'rail',pos:BOX.clone().add(V(.1,.08,.37)),quiet:1,
+      hints:['夹紧，往右推回去','往左上推，压牢'],onDone:()=>{this.box.jig=0;this.log('locked');}});
+    this.shout('灯来就悬停。','alert',()=>this.stage===1&&!impact.st);
+    yield* this.wait(impact,strap);
+    const prop=G.add(new Shavings(this));this.shout('吸出来没声，敲一下也行。','calm',()=>!prop.st);
+    yield* this.wait(prop);yield* this.advance();
 
-  // ---- 灯。rel：光斑正中在船前头几米 ----
-  get over_us() { return this.lure ? !this.dead : Math.abs(this.rel) < HALF && !this.turning; } // 光正从船这儿过
-  get lit() { return this.going && this.over_us && !this.under() && !this.snag && !this.dead; }  // 照着船了
-  get eta() { return this.lure ? 0 : this.turning ? (1 - this.turn_) * BACK + (START - HALF) / this.sp : this.rel > HALF ? (this.rel - HALF) / this.sp : this.rel > -HALF ? 0 : (this.rel - STOP) / this.sp + BACK + (START - HALF) / this.sp; } // 还有几秒照到
-  get left_() { return this.lure ? 99 : Math.max(0, (this.rel + HALF) / this.sp); } get sp() { return SPEED[+G.hard]; }
-  get on() { return this.lit && !this.lure; } get solo() { return !!(this.snag || this.dead); } get dim() { return false; }
-  width() { return NARROW[Math.min(3, Math.floor(this.stay))]; }
-  // 影子从外沿往石头那头缩
-  shade() { const f = this.width(); for (const q of this.stops) { const mine = this.x > q.a0 - 6 && this.x < q.b0 + 3; q.w = damp(q.w ?? 1, mine ? f : 1, 3, 1 / 60); q.a = q.b0 - (q.b0 - Math.max(q.a0, q.b0 - 24)) * q.w; if (q.a0 < 0 && q.w > .98) q.a = q.a0; } }
-  sweep(gd) {
-    if (!this.going || this.dead || this.snag) return; this.shade();
-    if (this.lure) { this.rel = damp(this.rel, 1.5 * Math.sin(G.now * .7), 2.2, gd); this.stare += gd; this.stay = Math.min(TIRED, 1 + 3 * this.stare / STARE); if (this.stare > STARE) this.caught(); return; }
-    if (this.turning) { this.turn_ += gd / BACK; this.rel = lerp(STOP, START, sm(0, 1, this.turn_)); if (this.turn_ >= 1) { this.turning = 0; this.rel = START; this.pinged = 0; } return; }
-    const was = this.rel; this.rel -= gd * this.sp; if (!this.pinged && this.rel < HALF + 14) { this.pinged = 1; A.ping(1.6); }
-    if (was > -HALF && this.rel <= -HALF) { this.rounds = (this.rounds || 0) + 1; const moved = this.x - this.x0; this.x0 = this.x; if (moved > NEARER) this.stay = 0; else this.stay++; if (this.stay >= TIRED) { this.caught(); return; } if (this.stay === 1 && this.x > 5) this.shout('它又近了，影子变窄了。', 'alert', () => !G.sim.on); else if (this.stay === 2) this.shout('再不走，它就照进来了！', 'panic', () => !G.sim.on); else if (this.stay === 3) this.shout('影子没了，快走！', 'panic', () => !G.sim.on); }
-    if (this.rel <= STOP) { this.turning = 1; this.turn_ = 0; }
-  }
-  caught() { if (this.lost) return; this.lost = 1; this.hk.visible = true; this.hk.position.copy(this.box.top); this.lose('box', '黑艇贴上来，把箱子拖走了', '它一轮比一轮近。灯一扫过去，就赶到下一块石头。'); }
-  // ---- 谁在响：桨在转、扳手在转、焊割枪在烧，敲一下是一下 ----
-  noisy(f) { const k = [].concat(f.need())[0]; return k === IW || k === TO; }
-  mute(f) { if (this.solo) return f !== this.hf && f !== this.cf; return this.lit && !this.lure && !f.quiet && this.noisy(f); }
-  noise(gd) {
-    const f = grip.t, k = G.hud.tool, act = f && G.held === f && (k === IW || k === TO) && !f.quiet, d = act ? Math.abs(f.p - this.p_) : 0; this.p_ = f ? f.p : 0; this.loud = Math.max(0, this.loud - gd * 5); if (act && (d > 1e-5 && d < .4 && f.s.m !== 'tap' || G.weld === f)) this.loud = 1; this.prop = G.sim.push > .42; const hit = G.kick > this.kick + .3 && k === IW && f && !f.quiet; this.kick = G.kick;
-    if (!this.lit) { this.heat = Math.max(0, this.heat - gd / CALM); return; } const loud = this.loud > .2 || this.prop; this.heat = clamp(this.heat + (loud ? gd / HEAR[+G.hard] : -gd / CALM) + (hit ? KNOCK : 0)); const n = this.heat > .66 ? 2 : this.heat > .33 ? 1 : 0; if (n > (this.hn || 0)) { A.tn(n > 1 ? 880 : 620, .16, .22, 'square', 0, 0, 0, 1); G.hud.buzz(n > 1 ? [20, 30, 20] : 14); } this.hn = n;
-    if (this.heat >= 1) this.fire();
-  }
-  tip(bit) { const f = bit || G.cur; if (!f || f.done || !this.lit || this.lure || f.quiet) return null; const tool = bit ? G.hud.tool : [].concat(f.need())[0]; if (tool !== IW && tool !== TO) return null; return { key: 'hush' + this.rounds + '/' + tool, tool, quietTool: true, text: '灯照着，先停手' }; }
+    this.routeTo(2,103,'找出响声');
+    this.rattle=G.add(new Clatter(this));
+    this.shout('哪块板在响？拿探针找。','alert',()=>this.rattle.blind);
+    yield* this.wait(this.rattle);
+    const bearing=G.add(new Bearing());
+    bearing.steps.unshift({k:LN,m:'paint',v:.67,h:'往返喷凉轴承'});bearing.label='轴承发烫';
+    bearing.left=i=>{bearing.label=i===0?'抽出旧油':'打入新油';};
+    bearing.on=()=>{
+      if(!bearing.st)return;
+      const b=G.bits.bear;
+      if(bearing.st===1)b.dirt=1-bearing.p;
+      else b.dry=1-bearing.p;
+    };
+    const fan=repair(this,CREW,'风扇刮壳','焊切 抓拔 抓装',{pos:P(CREW,.53,.63,.67),model:'wheel',fx:e=>{e.motor*=.86;},
+      hints:['沿线切开轴套','向右拉出旧套','把新轴套送进圈']});
+    yield* this.wait(bearing,fan);yield* this.advance();
 
-  // ---- 放钩、拖箱子、割缆、挪到旧锚上 ----
-  fire() { if (G.cur) G.go('all'); this.snag = { t: 0, st: 'fly' }; A.alarm(); A.whoosh(); this.hk.visible = true; }
-  get lens() { return this.rover.o.position.clone().add(V(-.72, .24, .30)); } get belly() { return this.rover.o.position.clone().add(V(-.10, -.40, .20)); } along(k) { return this.hk.position.clone().add(V(0, .24, 0)).lerp(this.belly, k); }
-  land() {
-    const g = this.snag; if (G.cur) G.go('all'); G.jolt(10); A.bang(2); A.clink(); G.fx.spark(this.box.top, 20, 3); g.st = 'drag'; g.t = 0; if (!this.lure) { this.hooks++; this.unlock(); if (G.over) return; this.shout('钩住箱子了，割断缆绳！', 'panic', () => this.snag && G.hud.grip.t !== this.cf); G.hud.flash(TO, 'ask'); }
-    else { g.hang = 1; const h = this.hf = G.add(new Hang(this)); h.label = '钩子咬住箱子'; h.t = 1; this.shout('别割，把钩子挪到旧锚上！', 'panic', () => this.snag && G.hud.grip.t !== h); G.hud.flash(GR, 'ask'); h.gone = () => { if (G.state !== 'play' || G.over) return; this.hf = null; if (this.cf) this.cf.done = this.cf.dead = true; this.cf = null; g.st = 'hung'; g.t = 0; this.hk.position.copy(this.anchor.eye()); A.seat(); }; }
-    const c = this.cf = G.add(new Cut(this)); c.t = 1; if (g.hang) { c.pri = 10; c.keep = 1; } c.gone = () => { if (G.state !== 'play' || G.over) return; this.cf = null; g.st = 'cut'; g.t = 0; A.clink(); G.fx.spark(this.box.top, 24, 4); if (this.hf) this.hf.done = this.hf.dead = true; this.hf = null; if (!g.hang) { this.shout('割断了！灯照着，别弄响。', 'alert'); return; } this.wrong++; if (this.wrong > 1) this.unlock(); else { this.flare = 2.4; this.shout('它还会再抛。看见那只旧锚没有？', 'alert'); } };
-  }
-  unlock() { this.box.pop(3 - this.locks); this.locks--; this.box.sag = 3 - this.locks; G.note('崩掉一只锁扣', this.box.top, 0); if (this.locks <= 0) { this.lost = 1; this.lose('box', '锁扣全断，箱子被抢走了', '灯照着的时候别推进、别拧、别焊。冻、夹、吸不出声。'); } }
-  tow(gd) {
-    const g = this.snag, H = +G.hard; if (!g || this.dead) return; if (!(g.st === 'drag' && G.sim.still > 0)) g.t += gd; /* 打了应急针，它也拖不动 */ const T = this.box.top;
-    if (g.st === 'fly') { const k = clamp(g.t / .55), a = this.belly; this.hk.position.lerpVectors(a, T, k * k); this.hk.rotation.z = (1 - k) * 5; if (k >= 1) this.land(); }
-    else if (g.st === 'drag') { this.box.x = Math.min(1, g.t / DRAG[H]) * .8; this.box.pull = 1; if (g.hang) { this.x = damp(this.x, ANCH, 2.6, gd); } if (Math.random() < gd * 5) G.fx.spark(this.box.o.position.clone().add(V(rnd(-.3, .3), -.25, .2)), 3, 1.4, [5, 3, 1]); if (!g.hold) this.hk.position.copy(this.box.top); if (g.t > DRAG[H] - 2.6 && !g.cry) { g.cry = 1; this.shout(g.hang ? '快，挂到锚上！' : '箱子要没了，快割！', 'panic', () => this.snag === g && g.st === 'drag'); } if (g.t >= DRAG[H]) { this.lost = 1; this.lose('box', '箱子被抢走了', '钩子咬住以后还有几秒，马上拿焊割枪割断缆绳。'); } }
-    else if (g.st === 'cut') { this.hk.position.y -= gd * (1 + g.t * 5); this.hk.rotation.z += gd * 4; if (g.t > .9) { this.hk.visible = false; this.snag = null; this.heat = 0; this.stay = this.lure ? 1 : 0; this.stare = 0; this.x0 = this.x; if (!this.lure) { this.turning = 1; this.turn_ = 0; this.rel = STOP; } } }
-    if (g.st !== 'drag') this.box.x = damp(this.box.x, 0, 4, gd);
-  }
+    this.routeTo(3,159,'穿过窄缝');
+    if(this.route.plate==='rivet'){
+      const mud=this.mud=repair(this,CREW,'窗上全是泥','气吸',{model:'panel',pos:P(CREW,.32,.43,.69),hints:['往右下拉，吸泥']});
+      const split=G.add(new Crack(GAS,true));split.q0=.067;
+      this.shout('它卷了咱们一窗泥！','panic',()=>!mud.done);
+      yield* this.wait(mud,split);this.close=.25;
+    }else this.shout('这块石头小，船头还露在外边。','alert');
+    const net=G.add(new Net(this));
+    yield* this.wait(net);
+    const guard=repair(this,PUMP,'泵罩歪了','焊烤 扳敲',{model:'rail',fx:e=>{e.pump*=.56;}});
+    const nose=repair(this,CREW,'船头又漏了','冻 焊焊 气打',{model:'panel',pos:P(CREW,1.01,.09,.61),
+      fx(e){e.leak[CREW]+=.013*(this.st?.23:1);},hints:['来回喷，冻住漏口','沿线焊住','往左上推，补胶']});
+    yield* this.wait(guard,nose);yield* this.advance();
 
-  // ---- 每帧 ----
-  place(dt) {
-    const x = this.x; LEE.forEach(([, b], i) => { const o = this.rocks[i]; o.position.x = 4.6 + (b - x) * M; o.visible = Math.abs(o.position.x) < 22; }); this.bed.step(x); const a = (ANCH - x) * M; this.anchor.position.set(EYE.x + a, EYE.y, EYE.z); this.sill.position.x = 8 + a; this.anchor.visible = this.sill.visible = a < 14; this.flare = Math.max(0, (this.flare || 0) - dt); const h = sm(0, .4, this.flare); this.rust.emissive.setRGB(lerp(.013, .9, h), lerp(.004, .62, h), lerp(.001, .30, h));
-    if (this.dead) { if (this.fx_ != null) { this.rover.o.position.x -= (x - this.fx_) * M; this.fx_ = x; this.hk.position.copy(this.anchor.eye()); } return; }
-    const n = clamp(this.lost ? TIRED : this.stay + (this.snag ? 1.2 : 0), 0, TIRED), i = Math.min(3, Math.floor(this.lvl = damp(this.lvl, n, 1.6, dt))), p = FAR[i].clone().lerp(FAR[i + 1], this.lvl - i), t = G.now, q = this.snag?.st === 'drag' ? 1 : 0; this.roverp.lerp(p, 1 - Math.exp(-3 * dt)); const o = this.rover.o; o.position.copy(this.roverp).add(V(Math.sin(t * .5) * .10 + q * (.16 + .05 * Math.sin(t * 23)), Math.sin(t * .8) * .09 + q * .10, 0)); o.rotation.z = Math.sin(t * .6) * .05 - q * .16 + (this.nod || 0);
-  }
-  show(dt) {
-    const L = this.lamp, us = !!(this.over_us && this.going), lit = this.lit, h = this.heat, c = this.snag ? CRIM : h < .5 ? mix(WHITE, AMBER, h * 2) : mix(AMBER, CRIM, h * 2 - 1); this.c = c; L.c.set(...c); this.b = damp(this.b, this.dead ? 0 : lit || this.snag ? 1 : 0, lit ? 7 : 4, dt);
-    const seen = !this.dead && (this.going || this.glance) && !(this.turning && this.turn_ < .8), X = this.snag ? 4.2 : clamp(this.rel * M, -9, 13), hid = this.under() && !this.snag && !this.lure; this.tx = damp(this.tx ?? 13, this.turning ? 13 : X, 9, dt); this.ty = damp(this.ty ?? 0, hid ? 3.6 : 0, 4, dt); this.tz = damp(this.tz ?? 0, hid ? -4 : .2, 4, dt); L.to.set(this.tx, 0, .4); L.r = 5.2; L.k = this.b > .1 ? (this.b - .1) * 2.8 : 0;
-    this.k_ = damp(this.k_ || 0, this.dead ? 0 : seen ? .30 + .65 * sm(26, 9, Math.abs(this.rel)) : .06, 6, dt); this.spot.aim(this.lens, this.aimp || V(this.tx * .92, this.ty - (hid ? 0 : .4 * sm(4, 12, Math.abs(this.tx))), this.tz), 1.9, this.k_); this.rover.lamp.material.color.setRGB(...c.map(v => v * v * (1 + 5 * Math.max(this.b, this.k_))));
-    if (G.cur) { const w = G.w, q = G.scr(G.cur.a()).x; this.nx = damp(this.nx ?? w * 1.3, lit || this.b > .2 ? q + clamp(this.lure ? 0 : this.rel / HALF, -1, 1) * w * .16 : this.rel > 0 ? w * 1.4 : -w * .5, 7, dt); } else this.nx = this.lit ? G.w * .5 : G.w * 1.3; /* 推近时光斑在屏幕哪里 */
-    this.rover.step(dt); this.box.step(dt); if (this.hk.visible && !(this.snag && this.snag.st === 'cut')) this.wire.span(this.hk.position.clone().add(V(0, .24, 0)), this.belly); else this.wire.visible = false; G.sim.hush = !this.dead && this.going && !!this.under() && !G.sim.on && us;
-  }
-  step(gd, dt) {
-    const s = G.sim; if (this.going) this.T += gd; this.gear = this.snag ? .25 : 1; this.cap = this.dead ? 1e9 : ANCH; super.step(gd, dt); this.sweep(gd); this.noise(gd); this.tow(gd); if (G.over) return; this.peak = Math.max(this.peak, s.danger); if (this.lit && !this.lure) { if ((this.shone += gd) > .4 && !this.shot_) { this.shot_ = 1; this.seen_n++; } } else this.shone = this.shot_ = 0; /* 被灯照着船几回，擦个边不算 */ this.place(dt); this.show(dt);
-    this.goal = this.dead ? '冲出海沟' : this.snag ? this.snag.hang ? '把钩子挪到旧锚上' : '割断抢箱的缆绳' : '甩掉黑艇'; this.gauge = { v: Math.ceil(this.gap), name: '离沟口', unit: '米', bar: clamp(1 - this.heat), low: this.heat > .5 || !!this.snag }; this.progress = clamp(this.x / OUT); this.instruction = G.hard ? '' : this.dead && !this.cine && !G.sim.on ? '推进，出沟' : ''; this.words(gd); for (const k of [IW, TO]) if (this.on) G.hud.tools[k].classList.remove('ask');
-  }
-  words(gd) {
-    if (this.lit && !this.lure && this.heat > .35 && !this.cried) { this.cried = 1; this.shout(this.prop ? '灯照着，停桨！' : '它听见了，停手！', 'panic', () => this.lit && (this.prop || this.loud > .05)); } else if (this.heat < .1) this.cried = 0;
-    if (!this.lure && !this.snag) this.teach(gd);
-  }
+    this.routeTo(4,206,'灭火藏光');
+    const cell=G.add(new Cell());this.shout('火光漏出去了！先灭火！','panic',()=>!cell.st);
+    yield* this.wait(cell);
+    const fuse=G.add(new Fuse());fuse.label='保险烧了';
+    // 已经抽走了黑烟，接线盒还在渗水，抽干后再接新保险。
+    yield* this.wait(fuse);
+    this.electric=repair(this,ELEC,'断线打火','焊切 抓拖 焊焊',{model:'cable',pos:P(ELEC,.39,.05,.79),fx:e=>{e.motor*=.74;}});
+    if(this.route.plate==='clamp'){
+      const patch=repair(this,GAS,'夹片磨穿了','抓拔 抓装 扳拧',{model:'panel',pos:P(GAS,.06,.04,.63),fx:e=>{e.leak[GAS]+=.034;}});
+      this.deck.temp=false;this.shout('那片夹子撑不住了！','alert',()=>!patch.done);
+      yield* this.wait(this.electric,patch);
+    }else yield* this.wait(this.electric);
+    yield* this.advance();
 
-  *run() {
-    const s = G.sim, H = G.hard; s.lv[MOTOR] = .12; this.cine = true; const old = this.old; yield .35; A.clink(); this.glance = 1; this.rel = 34; G.tween(this, 'rel', -34, old ? .7 : 1.7); if (old) yield .9; else { yield .7; this.shout('来找箱子的。', 'alert'); yield 1.2; } this.glance = 0; this.seen(); this.going = 1; this.rel = FIRST; s.flips = 0;
-    const a = G.add(new Flange(MOTOR, false, { q0: H ? .040 : .036, cause: '壳子上的旧伤', steps: [{ k: IW, m: 'turn', n: 2.6, h: '顺时针画圈' }] })); A.burst(); yield .5; if (!old) this.shout('灯一会儿扫回来。先冲到石头后面，还是先拧？', 'alert', () => !s.on && !a.done && G.hud.grip.t !== a);
-    // 它贴得近，尾流把船推到岩壁上，气舱裂了：灯下能冻，灯走了再焊
-    yield () => this.x > 48 || this.T > 34 && !this.snag; A.groan(1.2); yield .3; G.jolt(13); A.bang(2); A.buckle(); const c = G.add(new Crack(GAS, false)); c.q0 = H ? .080 : .066; yield () => c.done || this.lit; if (!c.done && !c.st) this.shout('冻住没声，焊就响了。', 'alert', () => this.lit && !c.done && !c.st);
-    // 缆绳碎头卷进主泵：冻和夹没声，敲最响
-    yield () => this.x > 90; const r = G.add(new Rope()); this.shout('泵里卷了绳子！', 'alert', toFix(r)); const f = G.add(new Flange(MOTOR, true, { q0: .030, cause: '壳子上的旧伤' })); f.later = () => this.x < 100;
-    // 沟口前没有石头，灯停住不走。它试着抛了一钩，从旧锚边上掠过去
-    yield () => this.x > LAST && !this.snag; this.lure = 1; this.stare = 0; this.heat = 0; this.heard = 0; yield* this.stray(); this.shout('没地方躲了。那就让它听！推进！', 'panic', () => !this.snag && !s.on);
-    let t = 0; yield d => { if (!this.snag) t += d; else t = 0; if (t > 6) { t = 0; this.shout('推进，把钩子引下来！', 'panic', () => !this.snag && !s.on); } return this.snag?.st === 'hung'; };
-    yield* this.flip(); this.shout('走，出沟！', 'joy', () => this.x < OUT); yield () => this.x >= OUT - 1; G.cancel(); this.cine = true; this.shout('箱子还在。', 'joy'); yield 1.3; G.win();
+    this.routeTo(5,236,'甩开黑艇');
+    this.launch();yield ()=>!this.snag&&clear();
+    this.goal='放桶或关阀';
+    // 两个真实目标。先动应答器就原地放，先修气阀就把它留给出口。
+    const beacon=repair(this,GAS,'现在放诱饵','扳松 抓拔',{pos:BIN,model:'bolt',pri:.12,quiet:1});
+    const valve=repair(this,GAS,'先关气阀','扳拧',{pos:P(GAS,-.58,.1,.66),model:'pipe',pri:.11,fx(e){e.leak[GAS]+=.04*(1-.77*this.p);}});
+    // 两个作业点同时开放。时间零点就能选，不让从左到右的排序替人决定。
+    beacon.t=valve.t=1;
+    beacon.beacon=true;valve.saveBeacon=true;
+    this.choice=true;
+    this.shout('先关阀，就能留到锚边再放。','calm',()=>this.choice);
+    yield ()=>beacon.p>.03||beacon.st||valve.p>.03||valve.done;
+    const early=!!(beacon.p>.03||beacon.st);
+    this.route.beacon=early?'early':'late';this.choice=false;this.log(early?'send-now':'keep');
+    this.goal=early?'给桶接电':'带桶去锚边';
+    if(early){
+      valve.label='关紧气阀';
+      yield* this.wait(beacon);
+      const flat=repair(this,GAS,'应答器没电','焊焊 气打',{model:'cable',pos:BIN,quiet:1,hints:['焊好电线','给桶打气']});
+      yield* this.wait(flat);
+    }else{
+      beacon.dead=beacon.done=true;beacon.release();
+      yield* this.wait(valve);
+    }
+    const seam=repair(this,GAS,'铁桶漏气','扳敲 焊焊',{model:'panel',pos:BIN,hints:['敲平桶口','沿裂缝焊牢']});
+    yield* this.wait(seam);
+    if(early){yield* this.release(false);yield* this.wait(valve);}
+    this.goal='扶正船头';
+    const foam=G.add(new Foam());
+    this.shout('一头沉下去了，查浮力块！','alert',()=>foam.blind);
+    yield* this.wait(foam);yield* this.advance();
+    this.routeTo(6,ANCHOR,'找旧船锚');
+    const hiss=G.add(new Flange(GAS,true,{q0:.049,label:'气管冒泡'}));
+    const cable=repair(this,PUMP,'收缆轮卡了','焊烤 扳拧',{model:'wheel',fx:e=>{e.motor*=.72;}});
+    yield* this.wait(hiss,cable);
+    if(early){
+      // 应答器离船后拖缆没有配重，浪一推，箱架又被拖歪。
+      const rack=repair(this,CREW,'箱架被扯歪','冻 抓拖 扳拧',{model:'rail',pos:BOX.clone().add(V(-.03,-.22,.31)),hints:['冻住发烫的接头','拖回滑轨','顺时针锁紧']});
+      this.box.jig=.78;this.shout('桶漂远了，托架在晃！','alert',()=>!rack.done);
+      yield* this.wait(rack);this.box.jig=0;
+    }else{
+      const wet=repair(this,GAS,'应答器进水','气吸 焊焊',{model:'pump',pos:BIN});
+      this.shout('桶底进水了，赶紧抽！','alert',()=>!wet.st&&!wet.done);
+      yield* this.wait(wet);
+    }
+    yield* this.advance();
+    this.x=ANCHOR;
+    if(!early){
+      const install=repair(this,GAS,'把桶挂锚边','抓装 气打',{model:'rail',pos:this.anchor.eye().add(V(-.48,.16,.06)),quiet:1});
+      yield* this.wait(install);
+      yield* this.release(true);
+    }else this.shout('出口没石头，灯快扫回来了！','alert');
+    this.goal='把锚眼打开';
+    const rust=repair(this,GAS,'锚眼锈死了','焊烤 扳敲',{model:'bolt',pos:this.anchor.eye().add(V(0,0,.07))});
+    this.flare=3;yield* this.wait(rust);
+    this.goal='拉紧锚链';
+    const winch=this.winch=repair(this,PUMP,'绞盘不转','焊烤 气打 扳拧',{model:'wheel',pos:this.anchor.position.clone().add(V(-.72,.33,.34)),
+      hints:['按住，烤松锈块','往左上推，给油','顺时针收紧锚链']});
+    yield* this.wait(winch);
+    this.goal='反挂旧锚';this.launch(true);
+    yield ()=>this.answered&&clear();
+    yield* this.flip();
+    this.shout('走，咱们回家！','joy');
+    this.goal='带证据出沟';this.cine=this.bye=false;this.going=true;this.cap=OUT;
+    yield ()=>this.x>=OUT-.4;
+    this.cine=true;this.bye=true;this.knock(this.deck.pods.map(q=>()=>q.o.localToWorld(V(0,.32,.16))));
+    yield 1.8;G.win();
   }
-  // 它试着抛一钩：擦过旧锚，灯头跟着一偏
-  *stray() { const a = this.belly, e = this.anchor.eye(), k = this.hk; k.visible = true; this.stray_ = 1; A.whoosh(); let t = 0; yield d => { t += d; const u = clamp(t / .5), v = clamp((t - .6) / .7); k.position.lerpVectors(this.belly, this.anchor.eye().add(V(.25, .1, .1)), u * u); if (v > 0) k.position.lerpVectors(this.anchor.eye().add(V(.25, .1, .1)), this.belly, v); if (u >= 1 && !this.hitt) { this.hitt = 1; A.clink(); this.flare = 2.6; G.fx.spark(this.anchor.eye(), 14, 2.4); } this.nod = -.35 * Math.sin(Math.PI * clamp(t / 1.3)); this.aimp = t < 1.3 ? this.anchor.eye() : null; return t > 1.35 || !!this.snag; }; this.nod = 0; this.aimp = null; if (!this.snag) k.visible = false; this.stray_ = 0; }
-  // 黑艇倒车，缆绳绷直，自己把自己拽翻
-  *flip() {
-    const o = this.rover.o, p0 = o.position.clone(); this.dead = false; G.cancel(); for (const f of G.faults) if (!f.done) f.done = f.dead = true; G.fog.clear(); G.go('all', .4); A.groan(1.4); this.dead = true; this.cine = true; this.b = 1; this.heat = 0; let t = 0, hit = 0, snap = 0; const S = this;
-    yield d => {
-      t += d; const eye = S.anchor.eye(); if (t < .9) { const k = t / .9; o.position.set(p0.x + .5 * Math.sin(k * Math.PI * .5) + rnd(-.03, .03), p0.y + .42 * k, p0.z); o.rotation.z = -.35 * k + rnd(-.02, .02); if (Math.random() < d * 30) G.fx.bubbles(o.position.clone().add(V(.9, 0, .3)), 3, 2, 1); return false; }
-      if (!snap) { snap = 1; S.slow = .35; A.buckle(); A.bang(1); G.shake = 14; G.flash = .2; G.fx.spark(eye, 24, 3); } const k = clamp((t - .9) / .85), q = k * k; o.position.set(lerp(p0.x + .5, 7.15, q), lerp(p0.y + .42, -1.55, q), lerp(p0.z, 1.0, q)); o.rotation.z = -.35 + 2.75 * sm(0, 1, k);
-      if (k >= 1 && !hit) { hit = 1; S.slow = 1; A.bang(0); G.jolt(12); G.flash = .45; G.fx.shards(S.lens, 30); G.fx.spark(o.position.clone().add(V(-.3, -.3, .5)), 40, 4); G.fx.bubbles(o.position, 24, 5, 1); S.rover.lamp.visible = false; S.snag = null; S.hk.position.copy(eye); } return hit && t > 2.2;
-    }; this.fx_ = this.x; this.cine = false;
+  *flip(){
+    this.log('answer');this.cine=this.bye=this.dead=true;this.going=false;
+    G.hud.pops.length=0;G.go('all',.51);this.heat=0;
+    const o=this.rover.o,start=o.position.clone(),yaw=o.rotation.y,eye=this.anchor.eye();
+    this.rollAim=this.deck.aim.clone();
+    const saved=this.rollAim.clone();let jolted=false;
+    A.groan(1.3);
+    yield dt=>{
+      const t=this.fallT+=dt;
+      const pull=sm(0,.78,t),turn=sm(.63,2.42,t),descent=sm(1.36,4.11,t);
+      o.position.set(start.x+.46*pull-1.48*turn+.53*descent,start.y+.48*pull-2.93*descent,start.z+.27*turn-.53*descent);
+      o.rotation.set(-.42*turn-.38*Math.sin(Math.PI*turn),yaw*(1-turn),-.16-.32*pull+3.71*turn);
+      this.hk.position.copy(eye);
+      // 探照灯向艇首照，翻转时与艇首同向扫过。绳断后灯头垂下，光束不穿过艇身。
+      const angle=o.rotation.z-Math.PI+.99-2.46*sm(2.12,3.44,t);
+      const aim=this.lens.add(V(Math.cos(angle)*6.32,Math.sin(angle)*6.32,.49));
+      this.rollAim.lerpVectors(saved,aim,sm(.12,.66,t));
+      if(t>.76&&!jolted){
+        jolted=true;G.flash=.28;G.jolt(10);A.buckle();A.bang(2);G.hud.buzz([28,42,64]);
+        G.fx.spark(eye,22,2.8);
+      }
+      if(t<2.9&&Math.random()<dt*21)G.fx.bubbles(o.position,3,2,1);
+      if(t>2.63&&this.snag){
+        this.snag=null;this.hk.visible=false;A.clink();G.fx.shards(this.lens,16);
+      }
+      return t>=4.14;
+    };
+    this.after=o.position.clone();this.log('capsized');
   }
-  over_(dt) { if (this.lost) { const a = this.belly; this.box.p0.y = lerp(this.box.p0.y, a.y, Math.min(1, dt * 1.6)); this.box.p0.x = lerp(this.box.p0.x, a.x - 1, Math.min(1, dt * 1.6)); this.hk.visible = true; this.hk.position.copy(this.box.top); } this.place(dt); this.show(dt); }
-  closing(dt, gd) { this.v = damp(this.v, 5, 1, gd); this.x += this.v * gd; G.fx.v.sx = this.x * M; this.place(dt); this.show(dt); return false; }
-  // 评分看被灯照到几回：照到一回还能拿 S；掉锁扣扣得更多，快慢不算
-  mark() { const n = this.locks, k = this.seen_n; return { v: clamp([0, .35, .68, 1][n] - .15 * k), note: `${k ? `被灯照到 ${k} 次` : '没被灯照到'}，${n > 2 ? '箱扣一只没掉' : `箱扣还剩 ${n} 只`}`, miss: n > 2 ? '灯来之前停进石影里' : '灯照着时别推进、别拧、别焊' }; }
-  // 推近修东西时，船外那道真光柱在画面外头。这里补一道：灯在右边沿，光柱连着光斑从右往左扫过来，罩住手上这处，再从左边出去。
-  // 主要靠把光外面压暗来显形，光里面只亮一点点，手上这处一直看得清
-  // 先画在八分之一大小的小画布上再放大，边自然就虚了，像真的光，也省
-  beam(p, k) {
-    const g = p.g, w = G.w, h = G.h, c = css(this.c || WHITE), R = Math.min(h * .40, w * .22), sx = w + 6, sy = h * .37, x = this.nx, y = G.scr(G.cur.a()).y, d = Math.hypot(x - sx, y - sy), u = Math.atan2(y - sy, x - sx), m = this.mask ||= document.createElement('canvas'), z = 1 / 8, mw = Math.ceil(w * z), mh = Math.ceil(h * z); if (m.width !== mw || m.height !== mh) { m.width = mw; m.height = mh; }
-    const o = m.getContext('2d'), rgb = a => `rgba(${c},${a.toFixed(3)})`, cone = r => { o.beginPath(); if (d <= r + 6) { o.arc(x, y, r, 0, 7); return; } const e = Math.asin(r / d), l = Math.sqrt(d * d - r * r); o.moveTo(sx, sy); o.lineTo(sx + Math.cos(u + e) * l, sy + Math.sin(u + e) * l); o.arc(x, y, r, u + Math.PI / 2 + e, u - Math.PI / 2 - e, true); o.closePath(); };
-    o.setTransform(z, 0, 0, z, 0, 0); o.globalCompositeOperation = 'source-over'; o.clearRect(0, 0, w, h); o.fillStyle = `rgba(3,9,14,${this.lit ? .58 : .32})`; o.fillRect(0, 0, w, h);
-    o.globalCompositeOperation = 'destination-out'; for (const [r, a] of [[1.16, .30], [1.06, .45], [.96, .65], [.86, 1]]) { cone(R * r); o.fillStyle = `rgba(0,0,0,${a})`; o.fill(); }
-    o.globalCompositeOperation = 'source-over'; const far = d > R + 6, f = far ? o.createLinearGradient(sx, sy, x, y) : o.createRadialGradient(x, y, 0, x, y, R); for (const [t, a] of far ? [[0, .42], [.30, .22], [.70, .09], [1, .03]] : [[0, .03], [1, .08]]) f.addColorStop(t, rgb(a)); o.fillStyle = f; for (const r of [1.10, .98, .84]) { cone(R * r); o.fill(); }
-    g.save(); g.globalAlpha = k; g.imageSmoothingEnabled = true; g.drawImage(m, 0, 0, mw / z, mh / z); const q = g.createRadialGradient(sx, sy, 0, sx, sy, h * .24); for (const [t, a] of [[0, 1], [.12, .95], [.24, .46], [.55, .13], [1, 0]]) q.addColorStop(t, rgb(a)); g.fillStyle = q; g.fillRect(sx - h * .24, sy - h * .24, h * .48, h * .48); g.restore(); // 灯头：一团光，不描边
+  over_(dt){
+    if(this.lost){
+      this.hk.visible=true;
+      this.box.p0.lerp(this.belly,1-Math.exp(-dt*1.5));this.hk.position.copy(this.box.top);
+    }
+    this.deck.step(this,dt);
   }
-  // 灯照着：屏幕四边亮起来，颜色跟着光柱走。推近的时候光柱另画，四边只管“快被听见了”
-  paint(p) {
-    super.paint(p); const g = p.g, w = G.w, h = G.h, k = this.dead ? 0 : this.b, c = css(this.c || WHITE), near = G.cur && !this.snag ? G.near : 0; if (near > .3 && !this.dead && k > .12 && this.nx > -w * .3) this.beam(p, clamp((k - .10) * 2.2) * near);
-    if (k > .15) { const a = ((near ? 0 : .22) + (near ? .60 : .34) * Math.max(this.heat, this.snag ? .8 + .2 * Math.sin(G.now * 12) : 0)) * k, d = Math.min(w, h) * (.16 + .10 * this.heat); for (const q of [[0, 0, d, 0], [w, 0, w - d, 0], [0, 0, 0, d], [0, h, 0, h - d]]) { const G_ = g.createLinearGradient(...q); G_.addColorStop(0, `rgba(${c},${a})`); G_.addColorStop(1, `rgba(${c},0)`); g.fillStyle = G_; g.fillRect(0, 0, w, h); } }
-    const q = this.snag; if (q && q.st === 'drag' && !(G.cur && G.near > .5 && !q.hold)) { const b = G.scr(this.box.o.position), e = clamp(q.t / DRAG[+G.hard]); p.arc(b.x, b.y, 36, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - e)); p.ink(5, '#ff4b2b'); }
-    if (q && q.hang && q.st === 'drag' && this.hf && !(G.cur === this.cf)) { const e = G.scr(this.anchor.eye()), r = (G.cur ? 34 : 20) + 4 * Math.sin(G.now * 7); p.arc(e.x, e.y, r); p.ink(5, '#ffe14d'); }
+  closing(dt){this.deck.step(this,dt);return false;}
+  mark(){
+    const misses=Math.max(0,this.hooks-2-this.reties)+this.reties;
+    return {v:clamp(1-Math.max(0,misses)*.2-this.counted*.09),
+      note:'样本箱保住了，剩'+this.locks+'只箱扣',miss:this.reties?'挂稳就敲响船壳':'灯照着时先停桨'};
   }
-  camera(Q) { const w = G.w; return { at: [.55, .02], x: w * .50 + Q.s * .12, y: Q.y, s: Q.s * .95 }; }
-
-  // ---- 右上角：石头和影子、灯锥、黑艇、旧锚、沟口 ----
-  shelter(g, a, b, q) {
-    const y = 26, rx = this.px(q.b0) + 1; g.fillStyle = 'rgba(6,12,20,.62)'; g.beginPath(); g.moveTo(a, MH - 7); g.lineTo(a + 3, y + 4); g.lineTo(rx + 4, y); g.lineTo(rx + 4, MH - 7); g.closePath(); g.fill(); g.strokeStyle = LINE_; g.globalAlpha = .75; g.lineWidth = 3; g.beginPath(); if (b - a > 1.5) { g.moveTo(Math.max(a, 1), MH - 10); g.lineTo(b, MH - 10); g.stroke(); } g.globalAlpha = 1;
-    g.beginPath(); g.moveTo(rx - 1, MH - 6); g.lineTo(rx + 1, y + 6); g.lineTo(rx + 5, y - 2); g.lineTo(rx + 11, y + 3); g.lineTo(rx + 14, y + 16); g.lineTo(rx + 17, MH - 6); g.closePath(); g.fillStyle = '#93a7a3'; g.fill();
+  camera(Q){
+    // 玩家修理时一律用公共机位。放桶、收锚和翻艇三段只在交接完成后推近。
+    const d=this.diversion,g=this.snag,fall=this.fallT||0;
+    const close=sm(13,2,this.anchorX-this.x);
+    const reveal=d?sm(.08,.68,d.t)*(1-sm(2.1,2.76,d.t)):0;
+    const taut=!this.dead&&g?.st==='hung'?sm(0,.29,g.t)*(1-sm(.78,1.07,g.t)):0;
+    const tumble=this.dead?sm(.04,.68,fall)*(1-sm(3.22,4.14,fall)):0;
+    const k=Math.max(reveal,taut,tumble);
+    // 翻到竖直时为艇尾留出一整段高度。大灯朝下后跟着艇身下沉，锚仍在画中。
+    const atX=tumble?6.8-.41*sm(.82,2.65,fall):reveal&&!d.late?6.62:5.30;
+    const atY=tumble?.82-1.27*sm(1.54,3.51,fall):.24;
+    const scale=Math.min(G.h*(tumble?.157+.037*sm(1.54,2.41,fall):.163),G.w/(reveal&&!d.late?13.2:10.84));
+    return {at:[lerp(.64+close*.82,atX,k),lerp(.01,atY,k)],x:lerp(G.w*.473,G.w*.5,k),
+      y:lerp(Q.y,G.h*.5,k),s:lerp(Q.s*(.936+.032*close),scale,k)};
   }
-  far_(g, px) {
-    if (this.dead) { this.gate(g, px); return; } const n = this.lvl, X = Math.min(MW - 14, px(this.x + lerp(78, 30, n / TIRED))), Y = lerp(9, 17, n / TIRED), L = this.lure || this.snag ? px(this.x + (this.snag ? 4 : this.rel)) : px(this.x + this.rel), wd = HALF * (MW - 34) / this.ahead, hot = this.lit ? this.heat : 0, col = this.snag ? '255,80,50' : hot > .3 ? '255,180,60' : '255,250,225', a = this.turning ? .10 : this.lit ? .55 : .34;
-    if (this.going) { const under = this.under() && this.over_us && !this.lure; g.save(); g.beginPath(); g.rect(0, 0, MW, MH); g.clip(); const gr = g.createLinearGradient(0, Y, 0, MH); gr.addColorStop(0, `rgba(${col},${a + .2})`); gr.addColorStop(1, `rgba(${col},${a * .7})`); g.fillStyle = gr; g.beginPath(); g.moveTo(X - 4, Y); g.lineTo(L - wd, MH - 8); g.lineTo(L + wd, MH - 8); g.lineTo(X - 2, Y + 4); g.closePath(); if (!under) g.fill(); else { g.globalAlpha = .55; g.fill(); g.globalAlpha = 1; } g.strokeStyle = `rgba(${col},.95)`; g.lineWidth = 2; g.setLineDash(this.turning ? [2, 3] : []); g.beginPath(); g.moveTo(L - wd, MH - 8); g.lineTo(L + wd, MH - 8); g.stroke(); g.setLineDash([]);
-      if (!this.turning && !this.lure && !this.snag && this.rel > HALF) { g.lineWidth = 2.4; for (let i = 0; i < 2; i++) { const x = L - wd - 5 - i * 6; g.beginPath(); g.moveTo(x + 4, MH - 16); g.lineTo(x, MH - 12); g.lineTo(x + 4, MH - 8); g.stroke(); } } g.restore(); }
-    g.fillStyle = '#0b0d0e'; g.strokeStyle = STOP_; g.lineWidth = 1.6; g.beginPath(); g.roundRect(X - 9, Y - 5, 18, 9, 4); g.fill(); g.stroke(); g.fillStyle = '#fff6d8'; g.beginPath(); g.arc(X - 8, Y + 1, 2.6, 0, 7); g.fill(); this.gate(g, px);
-  }
-  gate(g, px) { const a = px(ANCH) + 9; if (a < MW + 6) { g.strokeStyle = this.flare > 0 || this.snag?.hang ? '#ffe14d' : '#c98a52'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(a, 47); g.lineTo(a, 62); g.moveTo(a - 5, 50); g.lineTo(a + 5, 50); g.moveTo(a - 6, 57); g.quadraticCurveTo(a, 67, a + 6, 57); g.stroke(); } const x = px(OUT); if (x < MW + 4) { g.fillStyle = 'rgba(125,240,196,.35)'; g.fillRect(x, 12, MW - x + 4, MH - 20); label(g, '沟口', Math.min(MW - 16, x + 14), 20, LINE_); } }
-  bar(g, px) { if (this.lure && !this.dead) return; super.bar(g, px); }
+  paint(p){signals(p,this);}
+  mini(g){sonar(g,this);}
 }

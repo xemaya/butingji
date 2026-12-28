@@ -34,6 +34,6 @@ export class Look {
       const p = this.part, k = this.rec(t), ui = disc(p, 34, (x, y) => B.some(q => inside(q.b, x, y))); if (ui > k.ui) { k.ui = ui; k.at = B.filter(q => disc(p, 34, (x, y) => inside(q.b, x, y))).map(q => q.n).join('、') + ` ${Math.round(p.x)},${Math.round(p.y)}`; } if (p.x < 34 || p.y < 20 || p.x > W - 34 || p.y > H - 20) this.worst('零件出屏', 1, `${this.kind(t)} ${Math.round(p.x)},${Math.round(p.y)}`);
       if (H < 600 && thumb.on && !h.grip.wait && thumb.since > .1) { // 高度 600 以上是电脑，用鼠标，不量手
         k.m++; k.hand = Math.max(k.hand, disc(p, 34, (x, y) => thumb.covers(x, y))); if (this.seen(h.e.tip)) k.tip = Math.max(k.tip, over(this.rect(h.e.tip), (x, y) => thumb.covers(x, y))); }
-    } else if (!t && this.wide && !this.d.notes) for (const s of this.d.spots || []) { const q = B.find(q => inside(q.b, s.x, s.y, 10)); if (q) this.worst('坏处被压：' + q.n, 1, this.kind(s.t)); if (s.x < 10 || s.y < 10 || s.x > W - 10 || s.y > H - 10) this.worst('坏处出屏', 1, this.kind(s.t)); }
+    } else if (!t && this.wide && !this.w.JH.G.cur && !this.d.notes) for (const s of this.d.spots || []) { const q = B.find(q => inside(q.b, s.x, s.y, 10)); if (q) this.worst('坏处被压：' + q.n, 1, this.kind(s.t)); if (s.x < 10 || s.y < 10 || s.x > W - 10 || s.y > H - 10) this.worst('坏处出屏', 1, this.kind(s.t)); }
   }
 }

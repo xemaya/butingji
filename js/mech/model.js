@@ -68,6 +68,13 @@ export class Mech {
     const pane = [], rim = []; for (const s of [-1, 1]) { for (const x of [-.86, -.60, .60, .86]) { pane.push(box(.23, .27, .04, .02).translate(x, .13, s * .742)); rim.push(box(.30, .34, .04, .02).translate(x, .13, s * .734)); } pane.push(box(.24, .24, .04, .02).translate(0, .16, s * .768)); rim.push(box(.31, .31, .05, .02).translate(0, .16, s * .756)); }
     this.windows = this.put(pod, pane, P.window, false); this.put(pod, rim, P.black); this.put(pod, [-1, 1].flatMap(s => [box(.46, .98, .05, .03).translate(0, -.04, s * .725)]), P.orange); this.put(pod, [-1, 1].flatMap(s => [box(.39, .90, .06, .025).translate(0, -.04, s * .732)]), P.pod); this.put(pod, [-1, 1].flatMap(s => [at(new THREE.TorusGeometry(.065, .014, 7, 18), 0, -.16, s * .775), at(cyl(.012, .13, 6), 0, -.16, s * .775, 0, 0, TAU / 4), ...[-.30, .24].map(y => box(.05, .10, .05, .01).translate(-.20, y, s * .755))]), P.steel);
     for (const s of [-1, 1]) for (const [t, x, w] of [['RESCUE', -.70, .50], ['12人舱', .70, .46]]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, w * .375), text(t, '#f6efe0', 118)); q.position.set(s * x, -.40, s * .757); q.rotation.y = s < 0 ? TAU / 2 : 0; pod.add(q); }
+    // 门两边各六盏座位灯。危桥上和上岸后可以数到同一排人。
+    const lights = [];
+    for (const face of [-1, 1]) for (const side of [-1, 1]) {
+      lights.push(...Array.from({length: 6}, (_, i) => box(.071, .055, .021, .01)
+        .translate((.49 + i * .098) * side, -.134, .768 * face)));
+    }
+    this.put(pod, lights, new THREE.MeshBasicMaterial({color: new THREE.Color(.30, 2.15, 1.02)}), false);
     // 机尾：动力箱、散热栅、排气管、警灯、绞盘
     this.put(B, [...Array.from({ length: 7 }, (_, i) => box(.03, .34, 1.1, .01).translate(-2.19, 3.36, 0).translate(0, 0, 0)), ...Array.from({ length: 6 }, (_, i) => box(.05, .30, .06, .01).translate(-2.18, 3.36, -.45 + i * .18)), ...[-.56, .56].flatMap(z => [at(cyl(.10, .92, 18), -1.84, 3.98, z), at(cyl(.125, .34, 18), -1.84, 3.92, z)]), box(.5, .26, .9, .05).translate(-1.5, 2.08, 0), drum(.20, .82, 2.16, 2.22, 0), ...[-.44, .44].map(z => box(.44, .34, .06, .02).translate(2.12, 2.26, z))], P.dark);
     this.put(B, [at(cyl(.09, .09, 16), 1.30, 4.02, 0)], P.dark); this.beacon = this.put(B, [at(cyl(.075, .13, 16), 1.30, 4.12, 0)], P.amber, false);
@@ -108,7 +115,7 @@ export class Mech {
     for (const k of LEG) { const L = this.legs[k], s = L.sz, f = L.sx; for (const z of [-.13, .13]) this.ram(L, 'body', [f * (HIP[0] - .62), 2.24, s * (HIP[1] - .02) + z], 'thigh', [0, .92, z], .62, .075); for (const e of [1, -1]) this.ram(L, 'thigh', [-f * .34, .42, s * e * .30], 'shin', [-f * .36, .66, s * e * .30], .74, .088);
       L.pipe = new THREE.Mesh(new THREE.BufferGeometry(), P.rubber); L.pipe.castShadow = true; L.pipe.frustumCulled = false; this.root.add(L.pipe); }
   }
-  // 三只锁销和渡鸦的遥控锁。销子拔出来以后，孔里是空的黑洞
+  // 三只锁销和渡鸦的限重锁。销子拔出来以后，孔里是空的黑洞
   pins(P) {
     this.pin = {}; const red = new THREE.MeshStandardMaterial({ color: 0xb01f14, metalness: .5, roughness: .4, emissive: 0x300300 });
     for (const k in PIN) { const [seg, p, own = 'rf'] = PIN[k], o = grp(), m = red.clone(), q = mesh(mg([drum(.105, .30, 0, 0, -.06, 20), drum(.155, .07, 0, 0, .09, 6), at(new THREE.TorusGeometry(.11, .026, 8, 22), 0, 0, .19)]), m); o.add(q); const hub = grp(); hub.position.set(...p); hub.add(mesh(mg([drum(.20, .07, 0, 0, -.03, 26), ...bolts(.163, 6, .015, .02)]), P.steel), mesh(drum(.118, .02, 0, 0, .012, 22), P.black, false), o); this.legs[own][seg].add(hub); this.pin[k] = { hub, o, m, out: false }; o.visible = false; hub.visible = false; }

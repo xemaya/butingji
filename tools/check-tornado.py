@@ -60,6 +60,7 @@ RUN="""async a=>{
   const {Player}=await import('/tools/test/play.js');
   const {G,UI}=JH,h=G.hud;
   const p=new Player(window,{side:a.side,slow:a.slow});
+  const log=(await import('/tools/test/service-log.js')).observeService(G);
   const extra=[];
   if(a.doubleTap && a.id==='engine' && h.currentScene?.id===4) {
     const step=p.step.bind(p);
@@ -126,11 +127,12 @@ RUN="""async a=>{
   const start=performance.now();
   const way=a.strategy==='normal'?'rule':a.strategy;
   const opts=a.id==='v8'?{kind:a.strategy,pit:a.pit}
-    :a.id==='mech'?{style:way}
+    :a.id==='mech'?{style:way,think:a.think}
+    :a.id==='fan'?{policy:way==='rule'?'normal':way,think:a.think}
     :a.id==='engine'?{way,think:a.think}
     :a.id==='sub'?{think:a.think,plan:way==='rule'?'mix':way}
     :['rocket','fusion'].includes(a.id)?{way,lag:a.think}:{};
-  if(a.id==='tbm'&&way!=='rule')p.policy=way;
+  if(a.id==='tbm'){if(way!=='rule')p.policy=way;p.think=a.think;}
   let result,scene;
   try{
     if(a.idle){
@@ -147,14 +149,14 @@ RUN="""async a=>{
       else result=await p.game(420);
     }
     scene=G.raceId||h.currentScene?.id||null;
-    return {extra,win:result.win,end:result.end,time:result.time,rank:result.rank||'',delta:result.delta,
+    return {extra,service:log.finish(),drops:G.rule?.drop?.struck,win:result.win,end:result.end,time:result.time,rank:result.rank||'',delta:result.delta,
       race:G.raceId?{dives:result.dives,lost:result.lost,lines:result.lines,coast:result.coast,pitTime:result.tow,
-        low:G.sim.minimum,gaps:result.gaps,boils:result.boils,feat:result.feat}:undefined,
+        low:G.sim.minimum,gaps:result.gaps,boils:result.boils,feat:result.feat,marks:result.cur,lock:result.lock,entry:result.why,open:result.open}:undefined,
       screen:scene,stops:G.raceId?G.sim.visits:G.ep?.stops,tow:G.sim.release&&G.sim.towIn?G.sim.release.d-G.sim.towIn.d:undefined,clock:+p.time.toFixed(1),note:result.note||G.why||'',taps:p.taps,elapsed:Math.round(performance.now()-start),
       active:G.faults?.filter(f=>!f.done).map(f=>f.label),objective:h.reading?.objective,
       overlaps:Object.keys(p.look.bad||{}),log:(Array.isArray(p.log)?p.log:p.log?.events)?.slice(-5)};
   }finally{
-    p.free(true);
+    log.restore();p.free(true);
     JH.frame(1/60,true);
   }
 }"""
@@ -180,7 +182,7 @@ def run(b,m,n):
             home.wait_for_function('HOME.s.live?.ready')
             if opt.hard:
                 home.locator('[data-action=level]').tap()
-                home.locator('[data-action=confirmHard]').tap()
+                assert home.locator('.desk-level').get_attribute('aria-checked')=='true'
             home.locator(f'[data-action=stage-{n}]').tap()
             home.locator('.desk-play').tap()
             stage=next(f for f in p.frames if f'/{m}.html' in f.url)

@@ -1,3 +1,7 @@
+import * as stage1 from './engine1.js';
+import * as stage2 from './engine2.js';
+import * as stage3 from './engine3.js';
+import * as stage4 from './engine4.js';
 // 星形发动机四场，教给 play.js 的那只手。只在本地用，不发布
 //   import { drive } from './engine.js';   drive(player, { way, think }); await player.game(540);
 // 右手照旧由 play.js 修东西；左手是另一根手指，只管「爬升 / 滑翔」，右手正拖着也照按。两只手都发真的触摸事件，不改游戏状态
@@ -66,5 +70,7 @@ export function drive(p, { way = 'rule', think = 0 } = {}) {
   p.fix = async s => { const t = s.t, h = p.hud; if (!p.look.t && t.quiet) { const k = p.need(t); if (h.tool !== k) { await p.sec(.4 * p.slow); await p.tool(k); } if (t.want && !h.got) { if (h.pt) await p.grab(); if (!h.got) return false; } await p.until(() => h.host.ready(), 2); if (t.done || t.shut) return false; const q = G().scr(t.a()); await p.tap(q.x + 4, q.y - 4); await p.sec(.35); if (!p.look.t) return false; } return base.fix(s); };
   p.work = async t => { if (think && seen.get(t) !== t.st) { seen.set(t, t.st); await p.sec(think * (.7 + Math.random() * .6)); if (p.look.t !== t || t.done) return; } return base.work(t); };
   p.tool = async k => { if (think) await p.sec(think * .6); return base.tool(k); };
+  const setup=[null,stage1,stage2,stage3,stage4][id()]?.setup;
+  if(setup)setup(p,{PLAN,PICK,FILM,h,G,E,base,way,think,quiet,pause,L});
   return p;
 }

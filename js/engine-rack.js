@@ -22,13 +22,23 @@ export class Rack {
   hide() { this.k = 0; this.g.visible = false; for (const s of this.slots) s.on = false; }
 }
 
-// 断了一截的桨。平时桨转成一片虚影，看不出少了什么；铁链打中的那一下时间放慢，露出两片长的、一片短的，短的那头是毛口
+// 断了一截的桨。平时桨转成一片虚影，看不出少了什么；冰块砸中的那一下时间放慢，露出两片长的、一片短的，短的那头是毛口
 export class Stub {
   constructor(scene) {
     const g = this.g = new THREE.Group(), dark = this.m = [new THREE.MeshStandardMaterial({ color: 0x1b2322, metalness: .5, roughness: .45, transparent: true }), new THREE.MeshStandardMaterial({ color: 0xe0a92c, metalness: .2, roughness: .5, transparent: true }), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.1, 1.5), transparent: true })], ext = (s, d) => new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false });
     const blade = (r, torn) => { const s = new THREE.Shape(); s.moveTo(1, -.30); s.quadraticCurveTo(4, -.66, r, -.46); if (torn) for (const [x, y] of [[.36, -.30], [-.20, -.12], [.52, .06], [-.10, .22], [.22, .40]]) s.lineTo(r + x, y); else s.quadraticCurveTo(r + .42, 0, r, .46); s.quadraticCurveTo(4, .60, 1, .30); return s; };
     for (let i = 0; i < 3; i++) { const o = grp(new THREE.Mesh(ext(blade(i ? 8.3 : 5.5, !i), .10), dark[0])); if (i) { const t = new THREE.Shape(); t.moveTo(7.5, -.49); t.lineTo(7.9, -.47); t.lineTo(7.9, .47); t.lineTo(7.5, .49); o.add(new THREE.Mesh(ext(t, .13), dark[1])); } else { const L = [[5.5, -.46], [5.86, -.30], [5.3, -.12], [6.02, .06], [5.4, .22], [5.72, .40], [5.5, .46]]; o.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(L.map(p => V(p[0], p[1], .10)), false, 'catmullrom', 0), 60, .030, 5), dark[2])); } o.rotation.z = i * TAU / 3; g.add(o); }
+    this.full=g.children[1].clone();this.full.rotation.z=0;g.add(this.full);
     g.traverse(o => { o.userData.keep = 1; o.frustumCulled = false; }); g.position.z = -3.6; g.visible = false; scene.add(g);
   }
-  step(k, ang) { this.g.visible = k > .02; if (!this.g.visible) return; this.g.rotation.z = -ang; for (const m of this.m) m.opacity = k; }
+  step(k, ang, cuts=0, pitch=0, whole=false) {
+    this.g.visible=k>.02;if(!this.g.visible)return;
+    this.g.rotation.z=-ang;this.full.visible=whole;this.g.children[0].visible=!whole;
+    this.g.children.forEach((blade,i)=>{
+      if(!i)return;
+      const scale=cuts>=i?.66:1;
+      blade.scale.x=scale;blade.rotation.x=pitch*.42;
+    });
+    for(const m of this.m)m.opacity=k;
+  }
 }

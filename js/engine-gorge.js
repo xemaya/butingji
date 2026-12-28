@@ -36,10 +36,24 @@ class Flag {
     h.setAttribute('position', this.L); h.setAttribute('color', new T.Float32BufferAttribute(col, 3)); this.wire = new T.LineBasicMaterial({ vertexColors: true }); const lines = new T.LineSegments(h, this.wire); lines.frustumCulled = false;
     // 绑在竹竿上的结：缠两圈，打一个扣
     this.knot = new T.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1, color: 0xb0a098, roughness: .96 }); const tie = new T.Group(), ring = new T.TorusGeometry(.092, .024, 8, 24).scale(1, 1, 1.5); for (const y of [-.032, .034]) { const o = new T.Mesh(ring, this.knot); o.rotation.x = TAU / 4; o.position.y = y; tie.add(o); } const lump = new T.Mesh(new T.SphereGeometry(.058, 14, 10).scale(1, .9, .8), this.knot); lump.position.set(-.06, 0, .085); tie.add(lump); tie.position.copy(ROOT); tie.rotation.z = Math.atan2(ROOT.y, ROOT.x); this.tie = tie;
-    for (const o of [m, lines, tie]) { o.userData.keep = 1; root.add(o); } tie.traverse(o => { o.userData.keep = 1; }); this.parts = [m, lines]; this.t = 0; this.k = 1; this.pt = Array.from({ length: NU + 1 }, () => V()); this.wd = this.pt.map(() => V()); this.nm = this.pt.map(() => V()); this.sh = [];
+    for (const o of [m, lines, tie]) { o.userData.keep = 1; root.add(o); } tie.traverse(o => { o.userData.keep = 1; }); this.parts = [m, lines];
+    this.guide=new T.Group();root.add(this.guide);this.guide.add(m,lines,tie);
+    this.t = 0; this.k = 1; this.pt = Array.from({ length: NU + 1 }, () => V()); this.wd = this.pt.map(() => V()); this.nm = this.pt.map(() => V()); this.sh = [];
   }
   // 推近修东西的时候，布离镜头太近：按画面里的大小缩小，还会碰到左上角的字、提示和左下的键就收起来
   fit(dt, up) {
+    // 近看检修座时保留同一根真飘带，好让手上正焊着也能判断风向。
+    const guide=this.guide;
+    if((G.cur&&G.cur.task!=='flag'||G.close)&&!G.over&&G.state==='play'){
+      const D=Math.max(.72,G.dist*.64);
+      const s=Math.min(G.h*.21,G.w*.093)*2*Math.tan(Math.PI/10)*D/(LONG*G.h);
+      const screen=G.wld(G.w*(G.hud.left?.339:.737),G.h*.49,D);
+      guide.quaternion.copy(G.cam.quaternion);
+      guide.scale.setScalar(s);
+      guide.position.copy(screen).sub(ROOT.clone().multiplyScalar(s).applyQuaternion(guide.quaternion));
+      this.k=1;return 1;
+    }
+    guide.position.set(0,0,0);guide.quaternion.identity();guide.scale.setScalar(1);
     const near = sm(.15, .75, G.near || 0); let s = 1, show = 1; if (near > 0 && G.hud) {
       const a = G.scr(ROOT), e = G.scr(V(ROOT.x - Math.cos(up) * LONG * .86, ROOT.y + Math.sin(up) * LONG, ROOT.z)), px = Math.hypot(e.x - a.x, e.y - a.y) || 1, S = G.hud.box.solid, m = S[0], key = S[5]; s = lerp(1, Math.min(1, G.w * .11 / px), near); const w = px * s * .12 + (this.k < .5 ? 14 : 8), x = Math.min(a.x, a.x + (e.x - a.x) * s) - w, y = Math.min(a.y, a.y + (e.y - a.y) * s) - w;
       const X = Math.max(a.x, a.x + (e.x - a.x) * s) + w, Y = Math.max(a.y, a.y + (e.y - a.y) * s) + w; if (x < Math.max(m.r, G.w * .44) && y < Math.max(m.b + 54, 106) || key && x < key.r + (G.h >= 480 ? 80 : 60) && X > key.l && y < key.b && Y > key.t) show = 0;
@@ -49,7 +63,7 @@ class Flag {
   step(dt, w) {
     const t = this.t += dt, a0 = clamp(w / 5, -1.15, 1.15) * 1.15, k = this.fit(dt, a0), P = this.pt, W = this.wd, N = this.nm, on = k > .04; for (const o of this.parts) o.visible = on; this.tie.visible = on; if (!on) return; this.tie.scale.setScalar(this.k); // 布缩小了，结还得箍得住竹竿
     // 中线：越往梢上甩得越开，风大就绷直些；布面一路拧着，亮面暗面交替露出来
-    const calm = 1.25 - Math.abs(a0) * .45; for (let i = 0; i <= NU; i++) { const u = i / NU, r = LONG * u * k, a = a0 + (Math.sin(t * 7.4 - u * 6.2) * .20 + Math.sin(t * 11.3 - u * 10.5 + 1) * .09) * u * calm; P[i].set(ROOT.x - .07 - Math.cos(a) * r * .9, ROOT.y + Math.sin(a) * r, ROOT.z + .10 + .14 * sm(0, .3, u) * k - r * .12 + Math.sin(t * 8.1 - u * 8.4) * .20 * u * k * calm); }
+    const calm = 1.25 - Math.abs(a0) * .45; for (let i = 0; i <= NU; i++) { const u = i / NU, r = LONG * u * k * (1-.63*(this.tangle||0)), a = a0 * (1-(this.tangle||0)) + 4.7*u*(this.tangle||0) + (Math.sin(t * 7.4 - u * 6.2) * .20 + Math.sin(t * 11.3 - u * 10.5 + 1) * .09) * u * calm; P[i].set(ROOT.x - .07 - Math.cos(a) * r * .9, ROOT.y + Math.sin(a) * r, ROOT.z + .10 + .14 * sm(0, .3, u) * k - r * .12 + Math.sin(t * 8.1 - u * 8.4) * .20 * u * k * calm); }
     const T0 = V(), Z = V(0, 0, 1); for (let i = 0; i <= NU; i++) {
       const u = i / NU; T0.copy(P[Math.min(NU, i + 1)]).sub(P[Math.max(0, i - 1)]).normalize(); W[i].crossVectors(T0, Z).normalize(); N[i].crossVectors(W[i], T0).normalize(); const f = (.62 * Math.sin(t * 5.2 - u * 7.6) + .34 * Math.sin(t * 9.1 - u * 13 + 2)) * sm(0, .3, u), c = Math.cos(f), d = Math.sin(f), wx = W[i].clone(); W[i].multiplyScalar(c).addScaledVector(N[i], d); N[i].multiplyScalar(c).addScaledVector(wx, -d);
       this.sh[i] = clamp(.40 + .62 * (N[i].y * -.55 + Math.abs(N[i].z) * .72 + N[i].x * .25) + .22 * Math.sin(t * 8.1 - u * 8.4 + .9), .16, 1.12); // 褶子朝下、背光的那面压暗

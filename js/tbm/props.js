@@ -211,7 +211,7 @@ export class Props{
       const q=this.swing;this.leaf.rotation.y=-2.0*q*q*(3-2*q);
       this.bars.forEach(o=>{if(q>0)o.visible=false;});
       // 先滚出一卷图，再亮起两盏头灯
-      if(q>.02){
+      if(q>.02&&!game.law?.crewLamps){
         this.gave+=dt;const g=this.gave,k=sm(0,.8,g-.35),z=sm(.8,2,g);
         this.roll.visible=g>.35;this.roll.position.set(4.72-.75*k,-1.1-.42*k*k,.9+1.35*k);this.roll.rotation.set(9*k,.5,.12);
         this.lamps.forEach((o,i)=>{const on=clamp((g-1.3-i*.35)*3);o.visible=on>0;o.position.set(4.95+i*.55,.42-i*.12,.62+.25*z);o.userData.l.intensity=2.6*on;o.userData.halo.material.opacity=.34*on;});

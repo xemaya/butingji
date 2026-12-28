@@ -47,7 +47,7 @@ export const UI = {
     hud.frame(dt, {
       main: q.v ?? G.sim.left, record:q.record, recordMeter:'高度', recordUnit:'米',  rateLabel:'', instruction:G.ep?.instruction, reminder:G.ep?.reminder, stageGoal:G.ep?.film?G.goal:undefined, measure: q.name, unit: q.unit, objective: G.goal || undefined, progress: G.progress ?? undefined, mile: G.mile, rate: 0, bar: q.bar ?? 0, low: !!q.low, drop: !!q.drop, mini: g => this.mini(g), spots,
       act: G.over || G.shy ? null : { v: s.heat, line: null, on: s.up, advice: '', ...G.act }, // 头像那一圈是发动机多烫
-      part: k && !G.over && !dark ? { icon: this.parts[k.k], name: NAME[k.k], t: k.t, held: !!G.got } : null, // 小机器人手里拿着的新零件；夹走以后 held 为真
+      part: k && !G.over && !dark ? { icon: k.t?.partIcon || this.parts[k.k], name: k.t?.partName || NAME[k.k], t: k.t, held: !!G.got } : null, // 小机器人手里拿着的新零件；夹走以后 held 为真
       cards: (G.noCards ? [] : G.open_()).map(x => ({ text: x.label, w: Math.max(1e-6, G.gain(x)), t: x })), tip:liveTip, shots: G.ep?.film ? [] : shots.pips(),
       fog: G.fog.look(see), hunt: sc && sc.x.on ? sc.x.look : null, aid, // fog、hunt、aid 界面不用，自动测试看它们
       draw: p => {

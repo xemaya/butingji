@@ -101,9 +101,14 @@ function spin(g,w,h){
   for(let i=0;i<(mad?4:2);i++){const b=a+i*TAU/(mad?4:2);g.beginPath();g.arc(q.x,q.y,r,b,b+.35+.5*clamp(v-.5));g.lineWidth=mad?5:3.5;g.strokeStyle=c;g.stroke();}
   g.restore();
   if(!mad&&!dull)return;
-  // 字放在弧的上、左、下三处里不压工具栏的那一处
-  const at=[[q.x-r*.5,q.y-r-12],[q.x-r-44,q.y],[q.x-r*.5,q.y+r+13]];
-  const [x,y]=at.find(([x,y])=>y>76&&y<h-92)||at[1];
+  // 提示随刀盘走，给故障圈、举件和工具栏让路。
+  const marks=G.openMarks||[];
+  const at=[[q.x-r*.5,q.y-r-12],[q.x-r-64,q.y],[q.x-r*.5,q.y+r+13],[q.x+r+62,q.y],
+    [q.x-r-67,q.y-42],[q.x-r-67,q.y+42],[w*.4,h*.42],[w*.44,h*.56]];
+  const point=at.find(([x,y])=>x>=65&&x<=w-65&&y>76&&y<h-89&&
+    marks.every(m=>Math.abs(x-m.x)>m.r+59||Math.abs(y-m.y)>m.r+15));
+  if(!point)return;
+  const [x,y]=point;
   word(g,mad?"空转，不出土":"发沉，滚石头",clamp(x,66,w-66),y,16,c);
 }
 export function overlay(pen){

@@ -14,7 +14,7 @@ export const W = 112, H = 66, MX = 33, MY = 33, RW = 28.5, R0 = 16; // 小图：
 const warmC = '#ffcf6b', coldC = '#8fdcff';
 export const home = link('fusion', { start(hard, best) { UI.best = best || 0; UI.go(hard); }, show: () => G.show.start(), stop: () => G.show.stop(), mute: v => G.hud.setMute(v) });
 export const UI = {
-  best: 0, told: store.get('fusion.told', {}), tell(k) { this.told[k] = 1; if (!window.JH_BOT) store.set('fusion.told', this.told); }, parts: {},
+  best: 0, told: store.get('fusion.told.winter', {}), tell(k) { this.told[k] = 1; if (!window.JH_BOT) store.set('fusion.told.winter', this.told); }, parts: {},
   init(icons, parts) {
     this.parts = parts || {}; if (home.inside) G.host.next = () => { const hard = G.hard; G.menu(); home.send('next', { hard }); };
     G.hud = new Hud({ app: document.getElementById('app'), cv: document.getElementById('gl'), grip, tools: TOOLS.map((t, i) => ({ name: t.name, icon: icons[i] })), unit: '片', mini: [W, H], host: G.host, parts: GR, partner: { name: '叶宁', flip: ['送电', '稳环'], face: NING } }); A.mute = G.hud.mute; // 键上写按下去会怎样：[现在在稳环时写的, 现在在送电时写的]
@@ -30,7 +30,7 @@ export const UI = {
   face(m) { const i = G.hud.log.story?.querySelector('img'); if (i) i.src = faceOf(m); }, // 结算页的头像走公用表，只有平静的一张，这里按输赢换
   // 只在按了就能改变局面的时候说，一次只说一样；不危险就不闪另一档
   advice() {
-    const s = G.sim; if (s.tight && s.heat > HOT && !G.E.ready) return { t: `还能稳 ${Math.max(1, Math.ceil(s.fuse))} 秒`, want: 1 }; const own = G.E.adv(); if (own) return own; if (s.live < .5) return null; const L = G.open_();
+    const s = G.sim; if (s.tight && s.heat > HOT && s.fuse<12 && !G.E.ready) return { t: `还能稳 ${Math.max(1, Math.ceil(s.fuse))} 秒`, want: 1 }; const own = G.E.adv(); if (own) return own; if (s.live < .5) return null; const L = G.open_();
     if (s.tight) return G.idleT > 1.4 ? { t: '灯停着', want: G.idleT > 2.6 } : null;
     if (s.safe > 0 || s.heat > .9) return null; if (G.pushy) return { t: '光太近', want: 1 }; if (L.length && s.gap < 4) return { t: '快碰墙', want: 1 }; return null;
   },
@@ -41,7 +41,7 @@ export const UI = {
     if (bit && G.hud.box) this.ghost(bit); const spots = bit ? [] : L.map(f => { const a = G.scr(f.a()); return { t: f, x: a.x, y: a.y, r: G.cur ? marks.R(a, f) : 20, top: f === top }; });
     G.hud.frame(dt, { main: s.left, measure: '待送电', unit: '片', record:100 - Math.round(100*s.heat), recordMeter:'散热余量', recordUnit:'%', objective: E.goal, progress: E.progress, rate: s.tight ? 0 : 1, rateLabel: s.left && s.live > .5 ? s.tight ? '停着' : '正在亮' : '', bar: cur ? cur.v : 1, low: false, drop: false, mini: g => E.mini ? E.mini(g, this) : this.mini(g), ...(E.top ? E.top() : {}),
       act: { v: s.heat, line: s.tight ? HOT : null, on: s.tight, advice: adv ? adv.t : '', want: !!(adv && adv.want), returnCue: true, ...(E.act ? E.act() : {}) },
-      cards: G.open_().filter(f => E.shown(f) || f.blind).map(f => ({ text: f.label, w: f.haste || 1, t: f })), spots, part: o && this.parts[o.k] ? { ...this.parts[o.k], t: o.t, held: !!G.got } : null, hunt: E.hunt ? E.hunt() : null, tip: tip(bit), draw: p => { this.lines(p); this.tags(p, dt); E.draw(p); if (!G.leave) draw(p, bit); } });
+      cards: G.open_().filter(f => E.shown(f) || f.blind).map(f => ({ text: f.label, w: f.haste || 1, t: f })), spots, part: o && this.parts[o.k] ? { ...this.parts[o.k], t: o.t, held: !!G.got } : null, hunt: E.channel?.x?.on ? E.channel.x.look : E.hunt?.(), tip: tip(bit), draw: p => { this.lines(p); this.tags(p, dt); E.draw(p); if(E.channel?.x?.on)E.channel.x.draw(p); if (!G.leave) draw(p, bit); } });
   },
   // 示范用的手指画在工具跟前，不放到屏幕另一头去
   ghost(f) { const t = G.hud.box.thumb, a = G.scr(f.a()), b = G.hud.box; if (!this.th0) this.th0 = { ...t }; t.x = clamp(a.x + 6, 90, b.W - 90); t.y = clamp(a.y + 74, 110, b.H - 92); t.r = Math.min(t.r, 34); },

@@ -7,7 +7,9 @@ import { G } from './game.js';
 import { L } from './layout.js';
 import { IW } from './tools.js';
 import { Ram, Gate, Oil, Plate, Clay, Clip, Core, parked } from './faults.js';
-import { put, man, crew, tick, Rule } from './beats.js';
+import {repair,inspect} from './work.js';
+import {Breach} from './e4-light.js';
+import { put, crew, lu, Rule } from './beats.js';
 import { tag, W, H } from './dial.js';
 
 // 最后一环的硬壳。停稳了敲三下，透出三道光
@@ -17,15 +19,27 @@ class Shell extends parked(Fault){
 }
 export class Law extends Rule{
   constructor(G,s){
-    super(G,s);s.goal=24;s.span=s.hard?106:120;s.limit=23;this.A=[6.5,4];this.S=[7,4.2];this.mode='calm';this.lie=null;this.lag=[];this.hush=0;
+    super(G,s);s.goal=44;s.span=s.hard?238:290;s.limit=6;this.A=[7,3.4];this.S=[16,9];
+    this.mode='calm'; this.lie='mid'; this.rise=Math.random()<.5;
+    this.field=new Breach(G.works);
+    this.job='堵住后门';this.heed=true;this.drain=0;
+    this.s.real=this.rise?.69:.31;this.s.gauge=.50;
   }
   // 机器往右让一点，喊话别盖住机尾的出土口
   shot(){if(this.s.hold)return;return {at:V(.1,-.05,.13),n:V(.7,.14,1),d:Math.max(12.15,19.1*G.h/G.w),x:G.w*.56,y:G.h*.447};}
-  scene(dt){const s=this.s;s.real+=(.72-s.real)*Math.min(1,dt*.7);s.gauge=s.real;}
+  scene(dt){
+    const s=this.s;s.real=damp(s.real,this.rise?.77:.23,3,dt);s.gauge=.5;
+    this.drain=clamp(this.drain+dt*.25);
+  }
+  onFrame(dt,g){this.field.frame(this,g,dt);}
+  winShot(g){return this.field.eye(this,g);}
+
   step(dt){
     const s=this.s,push=!s.halted&&s.gear>.1,m=this.mode;
-    s.feed=G.faults.some(f=>f.slow&&!f.done)?.74:1;
-    this.spare(dt,[{key:'a',at:L.Ram,label:'先顶实撑板',why:"趁稳当，先把撑板顶实。",steps:[{k:IW,m:'turn',n:1.2,h:'顺时针画圈，顶实'}]}],m==='calm'&&push&&!s.hold&&s.pos<21.5);
+    const busy=G.faults.filter(f=>!f.done&&!f.dead&&!f.prep);
+    s.feed=1-Math.min(.52,busy.reduce((v,f)=>v+(f.slow?.32:.105),0));
+    this.drain=clamp(this.drain+dt*(this.drained?-.28:this.sealed?-.08:.037));
+    this.danger=m==='high'||m==='low';
     let v=s.real;
     if(m==='high'){
       // 泥出不去：越推越高，停下慢慢落，停久了又嫌低
@@ -34,25 +48,46 @@ export class Law extends Rule{
       // 前头土松：推着顶得住，停下就往下陷
       if(this.drop>0){this.drop-=dt;v+=((this.firm?.2:.17)-v)*Math.min(1,dt*2.4);}
       else v+=push?(.235-v)*Math.min(1,dt*.8):-.075*dt;
+    }else if(m==='gold'){
+      // 岩壁一开，压力随切削量连续变化。随时能修阀，最后紧固须有稳定的正推力。
+      v+=dt*(push?.057:-.076);
     }else v+=(.5-v)*Math.min(1,dt*(push?.75:.4));
     s.real=clamp(v,.03,.97);
-    this.lag.push(s.real);
+
     let to=s.real+.012*Math.sin(G.now*9);
-    if(this.lie==='red')to=.90+.02*Math.sin(G.now*17);
+    if(this.lie==='red')to=this.rise?.14:.90+.02*Math.sin(G.now*17);
     if(this.lie==='mid')to=.5;
     if(this.lie==='early')to=Math.max(.80,s.real);
     s.gauge=damp(s.gauge,to,this.lie==='mid'?9:5,dt);
     const d=s.real-.5;
-    if(Math.abs(d)>.29)s.press(dt,s.hard?3.6:4.6,d>0?'high':'low');else s.ease(dt,3);
-    if(s.hold&&!this.open&&push&&s.pos>22.99)s.press(dt,7,'shell');
+    if(s.hold&&!this.shellCracked&&push)s.press(dt,7,'shell');
+    else if(m==='low'&&!push&&this.brace&&!this.brace.done){
+      // 泥土下沉时，油缸卸了力，松脱的梁只能靠两端的钢筋吊着。
+      s.press(dt,s.hard?2.8:3.6,'low');
+    }else if(Math.abs(d)>.29)s.press(dt,s.hard?3.6:4.6,d>0?'high':'low');
+    else s.ease(dt,3);
+
+    if(s.hold&&this.shellCracked&&!this.open&&m==='gold'){
+      this.good=push&&s.real>=.30&&s.real<=.71;
+      this.held=this.good?Math.min(2,this.held+dt):Math.max(0,this.held-dt*1.7);
+    }
   }
   cracked(why,n){if(n<3)G.yell(why==='shell'?'硬顶顶不动！管片裂了！':why==='high'?'泥都冒到街上了！路裂了！':'路陷下去了！头顶要塌！','panic');}
   balked(f){if(f instanceof Shell)this.once('shell','顶着敲不动，先停下。');}
   get objective(){
-    const s=this.s,f=G.faults.find(f=>!f.done);
-    if(s.hold)return this.open?'前头透光了':'敲开最后一层';
-    if(f instanceof Core)return '表管里有东西';if(f instanceof Clip)return '查查表管';
-    return '带他们上去';
+    const s=this.s;
+    if(this.open)return s.halted?'推进，钻出隧道':'冲出去！';
+    if(this.mode==='gold'){
+      if(s.real>.71)return '停推，降到绿格';
+      if(s.halted||s.real<.30)return '推进，托住刀盘';
+      return '稳在绿格，拧紧刀盘';
+    }
+    return this.job;
+  }
+  get instruction(){
+    if(this.mode==='gold')return this.good&&this.held>.44?'趁压力稳住，顺时针拧':'让表针回到绿格里';
+    if(this.lie==='red'&&!this.first)return this.rise?'路灯往上抬，先停推卸压':'路灯下沉，边推边修顶梁';
+    if(this.lie==='red'&&this.first==='brace')return '拿探针扫上面那排';
   }
   mini(g){
     const s=this.s,d=clamp((s.real-.5)/.4,-1,1),t=G.now;
@@ -74,51 +109,136 @@ export class Law extends Rule{
     const cx=89,cy=37,r=23,a=v=>Math.PI*(1+clamp(v));
     g.fillStyle='#e9e2c8';g.beginPath();g.arc(cx,cy,r+3,Math.PI,0);g.lineTo(cx+r+3,cy+7);g.lineTo(cx-r-3,cy+7);g.fill();
     g.lineWidth=6;for(const [p,q,c] of [[0,.21,'#e8893a'],[.21,.79,'#4b9a78'],[.79,1,'#e04a2c']]){g.beginPath();g.arc(cx,cy,r-3,a(p),a(q));g.strokeStyle=c;g.stroke();}
+    if(this.mode==='gold'){
+      g.lineWidth=9;g.strokeStyle='#ffc34c';g.beginPath();g.arc(cx,cy,r-3,a(.30),a(.71));g.stroke();
+      g.lineWidth=4;g.strokeStyle='#4ca679';g.beginPath();g.arc(cx,cy,r-3,a(.32),a(.69));g.stroke();
+    }
     const q=a(s.gauge);g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+Math.cos(q)*(r-1),cy+Math.sin(q)*(r-1));g.lineWidth=3.4;g.lineCap='round';g.strokeStyle='#1c1410';g.stroke();g.beginPath();g.arc(cx,cy,4,0,7);g.fillStyle='#1c1410';g.fill();
     tag(g,'低',cx-17,cy+15,12,'#e9e2c8','#fff0');tag(g,'高',cx+17,cy+15,12,'#e9e2c8','#fff0');
   }
   stat(){return {real:+this.s.real.toFixed(2),mode:this.mode,lie:this.lie};}
-  deeds(){return [[!G.sim.shocks,'路面一道不裂'],[this.heed,'表修好后先报险，信它一回，赶在冒泥前压住']];}
+  deeds(){return [[!G.sim.shocks,'护好地面，别让路裂开'],[this.heed,'路面拱起先停推拔夹子，下沉先修顶梁']];}
   high(slowly){this.firm=this.spend();this.mode='high';this.slowly=slowly;}
   low(){this.firm=this.spend();this.mode='low';this.drop=1.6;A.rock();}
   calm(){this.mode='calm';}
 }
-export const intro=[
-  man('出口还有二十四环。人坐稳了，水可没停。'),
-  man('路灯杆往上拱了，表针也偏高。','alert'),
-];
-export const ending=[
-  {name:'广播',face:'assets/crew/radio.svg',text:'……地下没有人员被困。重复，地下没有人员被困。',mood:'calm'},
-  crew('那我是谁？','joy'),
-];
-export function* mission(law){
-  const s=G.sim,at=p=>function*(){while(s.pos<p||!law.rested||s.gear<.9)yield tick();},done=function*(f){while(!f.done)yield tick();};
-  // 一、表是准的：冒泥，停推，把积泥抽掉
-  law.high(.07);law.once('one','冒泥，表也高。停推抽泥！');
-  yield* done(put(Gate));law.calm();A.seat();
-  // 二、表还是准的：掉土，推着才顶得住
-  yield* at(4)();law.low();law.once('two','头顶掉土，表也偏低。别停，推着顶住！');
-  yield .5;yield* done(put(Ram));law.calm();A.seat();
-  const job=function*(p,F){while(s.pos<p)yield tick();put(F).slow=1;};
-  yield* job(6.7,Plate);
-  // 三、针冲红，头顶却在掉土
-  while(G.faults.some(f=>!f.done)&&s.pos<10.5)yield tick();yield* at(8.6)();law.lie='red';A.snap?.();law.low();
-  G.yell('表冲到红格了！可头顶怎么在掉土？','panic');yield .5;
-  yield* done(put(Clip));law.lie=null;law.calm();A.seat();G.yell('有人在表管上夹了东西！这下表准了。','joy');
-  // 四、修好的表比地面早三秒报信
-  yield* at(12.6)();law.lie='early';law.high(.085);law.wait=3;law.once('early','表先跳了，地面还没动静。');
-  yield .3;const c=put(Clay);law.heed=law.early=true;while(!c.done){if(s.real>.62)law.heed=false;if(law.wait<=0&&law.lie)law.lie=null;yield tick();}
-  law.early=false;law.lie=null;law.calm();A.seat();
-  yield* job(14.7,Oil);
-  // 五、针停在正中，脚下冒泥
-  while(G.faults.some(f=>!f.done)&&s.pos<18.5)yield tick();yield* at(16.4)();law.lie='mid';law.high(.05);A.rock();yield 1.6;
-  G.yell('表稳稳当当的……脚下怎么在冒泥？','panic');yield .4;
-  yield* done(put(Core));law.lie=null;law.calm();A.seat();G.yell('又一只夹子！两回都是同一伙人！','alert');
-  yield* job(20.2,Ram);
-  // 六、最后一层硬壳。敲裂以后不再提示，等玩家自己推
-  while(s.pos<22.99)yield tick();
-  A.rock();s.hold={held:0,need:3};G.yell('撞上硬壳了！停下，敲开它！','alert');
-  yield* done(put(Shell));law.open=true;s.limit=99;G.mute();A.quiet?.();
-  while(s.pos<s.goal-.002)yield tick();
-  G.go(.69);A.rock();yield 1.2;G.win();
+export const intro=[lu('这表坏了！抓紧了，我带你们冲出去！','alert')];
+export const ending=[{name:'广播',face:'assets/crew/radio.svg',text:'……地下没有人员被困。'},crew('那我是谁？','joy')];
+
+// 水从车尾灌进来。剩下的路由真实推进决定，手上能干的活沿途出现。
+class Clamp extends parked(Clip){}
+const done=f=>()=>f.done;
+export function* mission(l){
+  const s=l.s;
+  const ring=n=>()=>s.pos>=n-.001;
+  const doAt=(id,label,ops,opts)=>repair(V(...L[id]).add(V(0,0,.24)),label,ops,opts);
+  const seal=doAt('Plate','后门胶条脱开','抓拖 扳拧',{art:'hose'});
+  const bilge=doAt('Oil','水淹排水泵','气吸 气打',{model:'pump',hints:['拉出泵里的水','推到底，打足气']});
+  l.job='堵门，抽干积水';
+  yield ()=>seal.done||bilge.done;
+  l.sealed=seal.done;l.drained=bilge.done;
+  l.job=seal.done?'把水抽出去':'按回胶条，堵住后门';
+  yield ()=>seal.done&&bilge.done;
+  l.drained=l.sealed=true;
+  l.job='让排水泵转起来';
+  yield done(doAt('Joint','泵线断了','抓装 焊焊',{art:'coupler'}));
+  l.job='看路面，表针卡住了';
+  yield ring(6);
+
+  // 夹子夹在感压管上。停下能拔，但若路面在下沉，得先把顶梁撑起来。
+  l.lie='red';l.rise?l.high(.045):l.low();
+  const brace=l.brace=doAt('Head','顶梁松脱','抓拖 扳拧',{model:'rail',slow:true});
+  const clip=put(Clamp);
+  l.job='看路灯，找出假读数';
+  G.yell(l.rise?'泥往外冒了，别再推了！':'路面往下沉！顶住，别松！','panic');
+  yield ()=>clip.done||brace.done;
+  l.first=clip.done?'clip':'brace';l.heed=clip.done===l.rise;
+  if(!l.rise&&brace.done||l.rise&&clip.done)l.calm();
+  G.mute();
+  if(clip.done){l.lie='';if(!l.rise)G.yell('撑起来！梁还没固定！','panic');}
+  l.job=clip.done&&!l.rise?'推进，撑住顶梁':clip.done?'拧紧顶梁':'停稳，拔掉表管夹子';
+  yield ()=>clip.done&&brace.done;
+  l.calm();l.lie='';s.limit=13;l.brace=null;
+  G.yell('指针动了！咱们还有路走。','joy');
+  l.job='排掉顶梁里的空气';
+  yield done(doAt('Ram','顶梁泄压','扳松 气吸 扳拧',{model:'pump'}));
+  yield ring(9);
+  l.job='顶住管片';
+  yield done(put(Plate));
+  yield done(doAt('Clay','管片在渗水','气打 焊焊',{model:'pipe'}));
+  if(s.restore())G.yell('补住了，这段路能撑住。');
+  yield ring(13);
+
+  // 真表给出预警，排土口堵塞时再硬推会把路面顶裂。
+  l.high(.044);l.job='停推，把泥抽走';
+  yield done(put(Gate));l.calm();
+  l.job='打碎螺旋机里的泥';
+  yield done(put(Clay));s.limit=23;
+  l.job='给主轴换油';
+  yield done(put(Oil));
+  yield ring(16);
+  G.yell('泵在转，水怎么还在涨？','alert');l.job='找排水管的漏点';
+  const line=inspect(V(-.9,.67,2.24),{kind:'leak',label:'排水管漏了',hint:'拿探针扫排水管。',hint2:'找冒泡的那根。'});
+  yield done(line);
+  l.job='把漏水的管子接好';
+  yield done(repair(line.pos,'水管脱节','抓拖 扳拧',{art:'hose'}));
+  yield ring(19);
+  l.low();l.job='推进，撑起头顶的土';
+  yield done(doAt('Joint','上撑杆弯了','扳松 抓拔 抓装 扳拧',{model:'rail'}));l.calm();
+  yield ring(23);
+  s.jam=true;A.rock();G.yell('钢索缠上来了，快停刀！','panic');
+  l.job='停推，割断钢索';
+  const cable=put(Core);cable.label='钢索藏在护盖下';
+  yield done(cable);
+  l.job='停稳，把断头拉出来';
+  yield done(doAt('Head','钢索缠住刀轴','扳松 抓拔',{park:true,art:'chain'}));
+  s.jam=false;s.limit=34;
+  l.job='换刀轴上的坏齿';
+  yield done(doAt('Pit','刀齿打断了','抓装 扳敲',{park:true,model:'wheel'}));
+  l.job='把传动轮推回去';
+  yield done(doAt('Oil','传动轮跳槽','抓拖 扳拧',{model:'wheel'}));
+  yield ring(26);
+  l.job='抽走倒灌的水';
+  yield done(doAt('Gate','回水阀卡住','气吸 抓拔 气打',{art:'stone'}));
+  yield ring(29);
+  G.yell('他们俩都在后头，那道门不能再开了！','alert');
+  l.job='堵住后门的裂缝';
+  yield done(doAt('Plate','门框撕裂','焊焊 冻',{model:'panel'}));
+  yield ring(31);
+  l.high(.05);l.job='停推，打开泄压阀';
+  yield done(doAt('Ram','泄压阀锈死','焊烤 扳松',{park:true,model:'pump'}));
+  l.calm();l.job='换一根油管';
+  yield done(doAt('Joint','油管烧透了','抓拔 抓装',{art:'hose'}));
+  yield ring(34);
+  G.yell('看见光了！就隔着这面墙！','joy');
+  l.job='停推，割开钢筋';
+  yield done(doAt('Head','横着一根钢筋','焊切 抓拔',{art:'scrap',park:true}));
+  s.limit=43;
+  l.job='打开照明';
+  yield done(doAt('Clay','照明线松了','抓拖 扳拧',{art:'light'}));
+  yield ring(37);
+  l.job='给刀盘降温';
+  yield done(doAt('Pit','刀盘烧红了','冻 扳敲',{model:'wheel'}));
+  yield ring(40);
+  l.job='顶住最后一块管片';
+  yield done(put(Plate));
+  yield ring(43);
+  s.hold={held:0,need:3};l.job='停推，敲开硬壳';
+  yield done(put(Shell));
+  l.shellCracked=true;l.mode='gold';l.held=0;l.good=false;
+  G.yell('就差一点了，别让刀盘晃！','alert');
+  const last=doAt('Head','最后一颗螺栓','扳拧',{model:'bolt'});
+  Object.defineProperty(last,'barred',{get:()=>l.good&&l.held>=.44?'':'稳住推力'});
+  for(const k of ['down','move','stroke']){
+    const run=last[k].bind(last);
+    last[k]=(...a)=>{
+      if(!last.barred)return run(...a);
+      if(k==='down')G.note(l.objective,last.hole(),1);
+      return false;
+    };
+  }
+  yield done(last);
+  l.calm();l.open=true;s.limit=s.goal;
+  yield ring(s.goal);
+  s.safe=true;l.won=G.now;G.win();G.end=7.8;
 }

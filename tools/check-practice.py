@@ -31,6 +31,8 @@ with sync_playwright() as pw:
         p.goto(args.base+'/index.html?phone',wait_until='domcontentloaded')
         p.evaluate('data=>{for(const [k,v] of Object.entries(data))localStorage.setItem("butingji."+k,JSON.stringify(v))}',sample)
         p.reload(wait_until='domcontentloaded')
+        p.wait_for_function("frames[0]?.HOME")
+        p.evaluate('frames[0].HOME.skipIntro()')
         p.wait_for_function('frames[0]?.HOME?.s?.live?.ready&&!frames[0].document.getElementById("boot-desk")')
         desk=p.frames[1]
         def snap(name):

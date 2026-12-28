@@ -61,7 +61,7 @@ export class Governor extends Fault {
   get onTime(){return (this.beats?Math.min(this.phase,1-this.phase):this.phase)<this.window;}
   get prompt(){return this.pedal?'先减速':'先加速';}
   hint(){return [this.s.k,(this.needsPedal?this.prompt+'，':'')+this.s.h];}
-  fx(e){e.pow *= [.72,.82][this.st]??1;}
+  fx(e){e.pow *= [.84,.91][this.st]??1;}
   born(){
     const v=this.v=lockBox();
     v.group.position.copy(this.pos);

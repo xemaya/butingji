@@ -13,7 +13,7 @@ export class Machine {
     const b = this.b, k = s.k, q = 1 - Math.exp(-dt * 7), idle = Math.sin(now * 1.7) * .012, W = s.phase === 'walk' ? Math.sin((s.walkQ || 0) * Math.PI * 6) : s.phase === 'off' ? Math.sin(s.pt * 9) : 0, sink = (s.feetY || 0);
     // 撑住：机身往抬脚的对角压过去；热了以后越抖越厉害
     const [dx, dz] = SIDE[s.lead], lame = s.gone ? 1 : 0;
-    const jit = s.over > .6 && k > .5 ? (s.over - .6) * .05 : 0, T = { x: -.40 * k * dx + .10 * lame + W * .03, y: sink - .06 * k - s.dip * .62 + idle + W * .025 - s.over * .10, z: -.34 * k * dz - .10 * lame - W * .07, roll: (-.050 * k - s.over * .018) * dz - .02 * lame + (s.pod || 0) * .012 + W * .012, pitch: (.042 * k + s.over * .010) * dx - .025 * lame + (s.phase === 'stuck' && s.pt < .5 ? -.09 : 0) + (s.jam || s.phase === 'sunk' ? .11 : 0) };
+    const jit = s.over > .6 && k > .5 ? (s.over - .6) * .05 : 0, T = { x: -.40 * k * dx + .10 * lame + W * .03, y: sink - (s.kneel||0)*.54 - .06 * k - s.dip * .62 + idle + W * .025 - s.over * .10, z: -.34 * k * dz - .10 * lame - W * .07, roll: (-.050 * k - s.over * .018) * dz - .02 * lame + (s.pod || 0) * .012 + W * .012, pitch: (.042 * k + s.over * .010) * dx - .025 * lame + (s.phase === 'stuck' && s.pt < .5 ? -.09 : 0) + (s.jam || s.phase === 'sunk' ? .11 : 0) };
     for (const a in b) b[a] = this.fresh ? T[a] : lerp(b[a], T[a], q); this.fresh = 0;
     const feet = {}, m = s.mark; for (const n of LEG) { const f = s.feet[n]; feet[n] = { x: f.x, y: f.y, z: f.z, tilt: f.tilt }; if (f.y < .3 && f.y >= 0) feet[n].y += this.world.height(f.x + s.travel) * clamp(1 - f.y / .3); }
     let hy = 0; for (const n of LEG) if (n !== s.lead && s.feet[n].y < .05) hy += feet[n].y; s.feetY = lerp(s.feetY || 0, hy / 3, q);

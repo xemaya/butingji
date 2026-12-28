@@ -1,3 +1,8 @@
+import * as e1 from './ep1.js';
+import * as e2 from './ep2.js';
+import * as e3 from './ep3.js';
+import * as e4 from './ep4.js';
+const stages=[null,e1,e2,e3,e4];
 // 比赛没有预定的终局。赛道事故与次生损伤由 incidents.js 给出，比赛中的决定留给玩家。
 import { S as A } from './audio.js';
 import { raceSfx } from './race-sfx.js';
@@ -11,24 +16,20 @@ import { Governor } from './governor.js';
 import { gaugeCard, tapeCard, nameCard, paperCard } from './evidence.js';
 import { Oil, Timing } from './special.js';
 
-const PHOTO = 'assets/v8/photo.webp';
 const TYPES = { Clamp, Core, Mud, Fan, Belt, Lead, Spring, Header, Bearing, Grease, Duct, Refill, Oil, Governor, Guard, Lube, Rap, Knock, Loose };
-const OPEN = [
-  [{ who:'mate', text:'你爸的旧车检单，压在钥匙底下。上面写着八号车违规。', mood:'calm', img:PHOTO },
-   { who:'mate', text:'等等，第三缸不亮。线口切得真齐，还有一线紫漆。', mood:'alert' },
-   { who:'partner', text:'爸，这根线让人剪了。', mood:'alert' }],
-  [{ who:'mate', text:'右弯，油压晃了一下，没事。', mood:'calm', img:()=>gaugeCard('right') },
-   { who:'mate', text:'左弯，油压砸到底了！单子上油泵写的却是合格。', mood:'alert', img:()=>gaugeCard('left') },
-   { who:'partner', text:'爸，你那年就是在这个弯出去的？', mood:'alert', img:()=>gaugeCard('left') }],
-  [{ who:'mate', text:'渡鸦把咱们的维修区贴了封条！', mood:'alert', img:()=>tapeCard() },
-   { who:'mate', text:'小野，往右看。我跟你一块儿跑！', mood:'calm', on:()=>{G.sim.tease=true;} },
-   { who:'partner', text:'缸里一直在敲，准是有根气门弯了。先撑住！', mood:'alert', on:()=>{G.sim.tease=false;} }],
-  [{ who:'mate', text:'快看大屏！他们把你爸的名字划掉了。', mood:'alert', img:()=>nameCard(false) },
-   { who:'mate', text:'封签和车检单都夹在车窗边了。上面是同一个 K。', mood:'calm', img:()=>paperCard() },
-   { who:'partner', text:'话筒只给第一名。够了。', mood:'alert' }],
+const OPEN=[
+  [{who:'partner',text:'爸，当年的仇，我来报！',mood:'alert',img:()=>nameCard(false)},
+   {who:'mate',text:'第三缸不响！发车前还有谁碰过这根线？',mood:'alert'}],
+  [{who:'partner',text:'爸，那年你没开错。这个弯我替你过！',mood:'alert',img:()=>gaugeCard('left')},
+   {who:'mate',text:'看这段旧录像。右弯没事，一进左弯，油压就掉到底了。',img:()=>gaugeCard('right')}],
+  [{who:'partner',text:'想让我退赛？我就在赛道上修！',mood:'alert',img:()=>tapeCard()},
+   {name:'爸爸',face:'assets/crew/radio.svg',text:'看右边，爸开了辆维修车来。挂上我就能拆缸盖。',on:()=>{G.sim.tease=true;}}],
+  [{who:'partner',text:'爸，看好了！我去把冠军抢回来！',mood:'alert',img:()=>nameCard(false)},
+   {name:'爸爸',face:'assets/crew/radio.svg',text:'两辆都是当年的原车。赢了，他们就得当众验车。',img:()=>paperCard()}]
 ];
 
 export function grid() {
+  G.event={};G.onRoad=stages[G.raceId];
   G.pending = []; G.cleanCheck=0; G.arcCue=false; G.tensionCue=false;
   G.guarded=false; G.damage = new Consequences(G.raceId); G.coolingWarned = false;
   G.grid = 2.55;
@@ -44,7 +45,8 @@ export function grid() {
     near=G.add(new Lead(0,1,'cut'));
     near.raceEntry={at:0,fault:'Lead',reason:'三缸的线让人剪了'};G.raceLog.push(near.raceEntry);
   }
-  const key = 'race4Grid' + G.raceId;
+  G.onRoad.setup?.(G);
+  const key = 'evac.race.grid.' + G.raceId;
   if (!G.ui.told[key]) {
     G.hud.call(OPEN[G.raceId-1].map(l=>typeof l.img==='function'?{...l,img:l.img()}:l).map((l,i)=>i===1&&near?{...l,on:()=>G.aim(near)}:l), () => {
       G.sim.tease=false;
@@ -67,6 +69,7 @@ export function launch(dt) {
 
 const nameOf = f => f.constructor.name;
 function create(type, arg, how) {
+  const custom=G.onRoad?.make?.(G,type,arg,how);if(custom)return custom;
   if (type === 'Lead') return new Lead(arg >= 4 ? 1 : 0, arg % 4, how?.omen ? 'nick' : how);
   return new TYPES[type](arg);
 }
@@ -83,6 +86,7 @@ function ripen() {
 export function dispatch(dt) {
   const s = G.sim;
   ripen();
+  G.onRoad?.step?.(G,dt);
   if (s.ev==='grit' && !G.pending.some(p=>p.type==='Mud')) G.pending.push({type:'Mud',reason:'碎胶把水箱塞住了！换条线，吸掉它。'});
   if (G.later>0 && (G.later-=dt)<=0) { G.found=null; G.go('all',.5); }
   if (s.stopped) {
@@ -112,7 +116,8 @@ export function dispatch(dt) {
   const full = open.length >= (G.hard ? 3 : 2);
   for (const [i, p] of G.pending.entries()) {
     // 水箱是第一场的胜负手。前面的活没干完，它照样会裂。
-    if (full && !(G.raceId===1 && p.type==='Core')) continue;
+    if(full && !(G.raceId===1&&p.type==='Core') && !(G.raceId===4&&
+        (p.type==='Governor'||p.type==='Loose')&&open.length<4))continue;
     if (!p.how && open.some(x=>x.constructor.name===p.type)) continue;
     if (p.type==='Governor' && (G.e.stuck || G.scan || open.some(x=>x.constructor.name==='Grease')))continue;
     const nearOil=G.raceId===2?[]:['Duct','Belt','Clamp','Header'];
@@ -139,7 +144,7 @@ export function dispatch(dt) {
       G.cleanCheck=0;
       if(G.cue==='八个缸都点着了')G.cueUntil=0;
     }
-    G.add(f);
+    G.add(f);G.onRoad?.spawn?.(G,f,p);
     const entry={at:Math.round(s.distance), fault:p.type, reason:p.reason};
     G.raceLog.push(entry);
     f.raceEntry=entry;
@@ -166,7 +171,7 @@ export function raceFeedback(previous, dt) {
     }
   }
   if (s.oilRisk && !G.dryWarned && !G.e.oilLeak && G.sayT>1.8 && !G.cur) {
-    G.say(G.doses?'油不够了！左弯前减速，或用加号补油。':'没针了，左弯前记得减速。','alert'); G.dryWarned=true;
+    G.say('机油不够了，左弯前减速！','alert'); G.dryWarned=true;
   }
   if (G.holdingOil && !s.oilRisk && s.still>0) G.say('机油补够了！','joy');
   G.holdingOil=s.oilRisk;
@@ -209,110 +214,7 @@ export function raceFeedback(previous, dt) {
   if (G.ignition > 0) G.ignition = Math.max(0, G.ignition - dt);
 }
 
-const drop = f => { if (!f || f.done) return; if (G.cur === f) G.free(); f.off2 = true; f.clear?.(); f.gone?.(); f.done = f.dead = true; };
-const named = n => G.open_().find(f => nameOf(f) === n);
-// 前两圈各有一次机会。约不约、修几样，都由玩家定。
-function* pitStop(s) {
-  while (s.lap < 2 && !(s.valve && s.chain)) {
-    yield () => s.zone || s.lap >= 2;
-    if (s.lap >= 2) break;
-    const lap = s.lap;
-    G.hud.flashHook = 1; A.click(1);
-    G.yell(s.valve ? '链条送到了！要不要再挂一回拖车？' : s.chainHere ? '链条也到了，这回能一起换。点拖钩，再减速！' :
-      '拖车在右边！点拖钩约它，再减速。链条还没到。');
-    yield () => s.stopped || s.lap > lap;
-    if (!s.stopped) {
-      if (!G.cur) G.yell(lap ? s.valve ? '链条没换，张紧臂得你盯着。' : '没有拖车了，这圈只能带伤硬撑。' : '那就下圈再说，到时候链条也到了。');
-      continue;
-    }
-    yield* service(s);
-  }
-}
-function* service(s) {
-  G.hush = true; let quit = false;
-  // 盖子没松之前随时能走
-  const leave = () => G.hud.once('点火走', () => { quit = true; raceSfx(A, 'ignite'); });
-  G.tired = 0; G.service = '挂上了'; leave(); drop(named('Rap'));
-  if (!s.valve) {
-    const kn = named('Knock');
-    if (kn) {
-      G.service = '查缸'; G.yell('挂上了！先拿探针找那根歪气门。');
-      if (!G.hard) G.hud.flash(XR, 'ask');
-      yield () => kn.done || quit;
-      if (!quit) { yield .3; G.go('all', .4); G.found = null; }
-    } else G.yell('挂上了！弯气门找到了，直接拆盖。');
-    for (const n of ['Lead', 'Grease']) while (!quit && named(n)) { G.say('盖子上的活先收拾完，再拆盖。'); yield () => !named(n) || quit; }
-    if (!quit) {
-      G.service = '拆盖'; const nuts = [G.add(new Nut(0)), G.add(new Nut(1))];
-      yield () => quit || nuts.some(f => f.p > .04 || f.done);
-      if (quit) nuts.forEach(drop);
-      else {
-        G.hud.once(); G.hud.oneT = -1; G.lid = true;
-        yield () => nuts.every(f => f.done);
-        yield .1; G.tween(G.m, 'open', 1, .35); G.headOpen = true; A.creak();
-        yield .3; G.service = '取气门'; const v = G.add(new Valve()); G.go('head', .45);
-        yield .3; G.say('沿线切开，再夹出断杆。'); yield () => v.done && !G.rv;
-        G.calm = true;
-        const p = G.body.p, seat = G.body.seat(), pin = BK(0, .1, 1.1, 1.3);
-        let w = 0; yield d => { w += d / .22; p.fresh = w >= 1 ? 'in' : seat.clone().addScaledVector(pin, 1 - sm(0, .9, w)); return w >= 1; };
-        A.seat(); yield .12;
-        G.headOpen = false; G.tween(G.m, 'open', 0, .26); G.go('all', .6); A.creak(); yield .2;
-        p.miss = false; p.fresh = null;
-        for (const i of [0, 1]) { G.tween(G.m, 'nut' + i, 0, .16); G.spin -= 2; }
-        A.clink(); yield .2; G.calm = false; G.tween(G.m, 'lever', 0, .2);
-        s.valve = true; G.lid = false;
-      }
-    }
-  }
-  if (!quit && s.valve && !s.chain && s.chainHere) {
-    G.service = '校正时'; const timing = G.add(new Timing(G.hard ? -4 : 3)); leave();
-    G.say('新链条装上了。对准记号敲紧，也能现在就走。');
-    yield () => timing.done || quit;
-    if (timing.done) s.chain = true; else drop(timing);
-  }
-  if (!quit) {
-    G.service = '点火'; let key = false;
-    G.hud.once('点火', () => { key = true; raceSfx(A, 'ignite'); });
-    G.yell(s.chain ? '两样都换好了，点火！' : '气门换好了，点火脱钩！'); yield () => key;
-  }
-  G.ignition = 1.4; G.service = '启动'; yield .5;
-  G.service = ''; G.hush = false; s.restart(); G.shake = 14; G.flash = .28;
-  G.yell(!s.valve ? '先走了！气门还弯着，悠着点。' : !s.chain ? '走！链条还是旧的，张紧臂一抖就减速。' : s.d < 0 ? '八缸齐了，追上十七号！' : '脱钩了，甩开他！', 'joy');
-}
-
-export function* mission() {
-  const s = G.sim;
-  if (G.raceId === 1) {
-    // 落后时看得见前车扬起碎石，领先时是自己压上破路肩。
-    yield () => s.distance>1500;
-    if(!G.cur && !G.hud.grip.t)G.yell(s.d<0?'十七号扬起一片碎石，护着点水箱！':'前面路肩碎了，水箱要挨石子！');
-    yield () => s.distance>GRAVEL.a;
-    if(!G.cur && !G.hud.grip.t)G.yell('又到那段碎石了。减速过去，别卷进风扇！');
-    yield () => s.lap===1 && s.s>2380;
-    if(!G.cur && !G.hud.grip.t)G.yell(s.d<0?'最后一弯，出弯就追上他！':'最后一弯，出弯咱们冲过去！');
-  }
-  if (G.raceId === 2) {
-    const oil=()=>G.faults.find(f=>nameOf(f)==='Oil');
-    yield () => s.corner.left && s.phase==='approach';
-    if(oil()?.blind)G.yell('左弯来了，盯着油底壳！快进看得清，慢进少磨轴承。');
-    yield () => !oil()?.blind;
-    yield () => !oil() || oil().done || s.distance>s.total-560;
-    if(!oil() || oil().done)G.yell('挡片拧死了。左弯不用让，踩到底过去！','joy');
-    yield () => s.lap===2 && s.s>2380;
-    if(!G.cur && !G.hud.grip.t)G.yell(s.d<0?'最后一弯，出弯就追上他！':'最后一弯，出弯咱们冲过去！');
-  }
-  if (s.race.pit) yield* pitStop(s);
-  if (G.raceId === 4) {
-    const quiet = () => !G.cur && !G.hud.grip.t && !G.hud.calling;
-    for (const lap of [1, 4]) {
-      yield () => s.smoking || Math.floor(s.other / s.road.lap) > lap;
-      if (s.smoking && Math.abs(s.d) < 90 && quiet()) G.yell(s.d < 0 ? '十七号胎冒烟了！水温不高就换线，切内线！' : '十七号胎冒烟了！水温不高就换线，甩开他！', 'alert');
-      yield () => !s.smoking;
-      if (lap === 1) {
-        yield () => G.lockOff || s.lap >= 4;
-        if (!G.lockOff && G.open_().some(f => nameOf(f) === 'Governor')) G.yell('锁还没拆完，最后一圈还来得及！');
-      }
-    }
-  }
-  // 不等待修完。只由冲线、损毁裁定，剩余故障跟着车过线。
+// 跑过终点就结算，不等路上的坏处全部修完。
+export function* mission(){
+  yield* stages[G.raceId].run(G.sim);
 }

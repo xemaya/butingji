@@ -53,7 +53,7 @@ export const UI={
   },
   frame(dt){
     if(G.over){G.hud.frame(dt,{});return;}
-    const s=G.sim,r=G.rule,bit=grip.t,off=G.scene||r.hold,top=off?null:G.first();
+    const s=G.sim,r=G.rule,bit=grip.t,off=G.scene||r.hold||r.busyHands,top=off?null:G.first();
     this.blue.hidden=r.blue==null;if(r.blue!=null)this.blue.style.setProperty('--blue',r.blue);
     const F=G.faults.filter(f=>!f.blind&&!f.done&&!r.dim(f)&&(!G.cur||G.cur===f));
     const rest=r.rest&&!r.rest.done&&(G.cur===r.rest||!G.cur&&G.tool===LN&&!G.scan)?r.rest:null;if(rest)F.push(rest);
@@ -71,6 +71,7 @@ export const UI={
       main:s.km<=.02?0:Math.max(1,s.km),bar:s.progress,objective:'高度',progressLabel:'剩',progress:s.ratio,
       record:s.v,recordMeter:'高度',recordUnit:'%',low:s.v<25&&!off,mini:g=>chart(g,G),
       act:{v:s.heat,line:s.line,on:s.ease,advice:'',cost:off?'':r.cost||''},
+      ...r.readings?.(s),
       cards,spots,tip:off?null:tip(bit),shots:shots.pips(),aid,hunt:scan&&scan.x.on?scan.x.look:null,
       draw:p=>{
         if(scan?.x.on)scan.x.draw(p);

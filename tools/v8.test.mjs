@@ -22,7 +22,11 @@ test('每场路面事件按赛程排列，所有事故可在终点前发生',()=
     assert.deepEqual(list,list.slice().sort((a,b)=>a-b));
     const c=new Consequences(id),s=new Sim(false,id);
     s.thr=0;s.distance=s.total-1;s.lap=laps-1;
-    assert.equal(c.due(s,blank(),tick).length,list.length);
+    const active=c.due(s,blank(),tick);
+    // 所有静态赛道事件都按顺序派出。不进站还会另有车损，不能把支线数算进路书。
+    assert.deepEqual(active.slice(0,list.length).map(([type])=>type),ROAD[id].map(([,type])=>type));
+    if(id===3)assert.ok(active.slice(list.length).some(([type])=>type==='PushBack'));
+    else assert.equal(active.length,list.length);
     assert.deepEqual(c.due(s,blank(),tick),[]);
   }
 });
@@ -429,7 +433,7 @@ test('未预约拖车的减速不挂钩，下一圈仍可预约',()=>{
 });
 test('决赛短道两侧的加速、跟车积热条件一致，超越要让出一条行车线',()=>{
   const a=new Sim(false,4),b=new Sim(false,4);
-  assert.equal(a.total,7500);
+  assert.equal(a.total,10500);
   for(const [s,d]of [[a,-14],[b,14]]){
     Object.assign(s,{s:84,distance:84,other:84-d,d,line:0,rline:0,t:5,speed:53,rivalSpeed:53});
     s.lanes(.3);

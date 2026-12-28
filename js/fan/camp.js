@@ -1,4 +1,5 @@
 // 诱敌成功后切到驾驶舱视角。营地围绕救援帐篷和航道灯布置，只占原有结算镜头的时长。
+import {convoy} from './e4-descent.js';
 import {THREE as T,at,cyl,mg,mesh,tube,V,sm} from '../kit.js';
 let horizon;
 export function loadHorizon(){
@@ -17,7 +18,8 @@ function snowline(){
     fragmentShader:`varying vec3 look;uniform sampler2D basin;
       void main(){
         vec3 d=normalize(look);
-        vec2 uv=vec2(.656+atan(-d.x,-d.z)*.31,.196+asin(clamp(d.y,-1.,1.))*2.24);
+        float az=atan(-d.x,-d.z);
+        vec2 uv=vec2(.656+.322*sin(az*2.),.196+asin(clamp(d.y,-1.,1.))*2.24);
         vec3 peak=texture2D(basin,clamp(uv,.005,.995)).rgb;
         float haze=1.-smoothstep(.005,.14,d.y);
         peak=mix(peak,vec3(.081,.183,.341),smoothstep(.9,1.38,uv.y));
@@ -158,16 +160,17 @@ export function camp(){
       }`
   }));
   scene.add(beacons);
+  const traffic=convoy(scene);
   const lens=makeLens(scene,cam,{floor,uniforms:u}),target=V();
   const render=(r,G)=>{
-    const t=G.finishTime,k=sm(.13,2.9,t);
+    const t=G.state==='win'?G.finishTime:G.rule.drop?.timer||0,k=sm(.13,2.9,t);
     u.time.value=t;
     u.lights.value=(t-.71)*.88;
     u.px.value=r.domElement.height;
     cam.aspect=G.w/G.h;
     cam.position.set(1.38-2.37*k,5.98-3.23*k,31.5-16.7*k);
     cam.lookAt(target.set(-.1,.36,-12));
-    cam.updateProjectionMatrix();cam.updateMatrixWorld();
+    traffic(G,cam);cam.updateProjectionMatrix();cam.updateMatrixWorld();
     lens.render(r,t);
   };
   render.dispose=()=>{

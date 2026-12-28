@@ -95,7 +95,13 @@ function frame(dt, draw = true) {
   if (G.state === 'menu') G.show.title();
   G.body.frame(G, d); G.ep.frame(d); lights(d);
   if (G.state === 'menu' || film) G.show.grade();
-  hand(dt); paint(); UI.frame(d); if (G.state === 'play' && !G.over && !film && G.hud.on) G.ep.draw(G.hud.pen); // 场次自己的画盖在圈的上面
+  hand(dt);
+  const shot = G.ep.approach || G.ep.night || G.ep.backdrop;
+  if (shot) G.show.stage.frame(G, shot.sky);
+  paint();
+  if (shot) G.show.stage.hide(G);
+  UI.frame(d);
+  if (G.state === 'play' && !G.over && !film && !G.ep.approach && !G.ep.night && G.hud.on) G.ep.draw(G.hud.pen); // 场次自己的画盖在圈的上面
 }
 function paint() { G.fx.flush(); G.fog.draw(); r.info.reset(); post.c.render(); }
 function tick(now) {

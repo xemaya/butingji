@@ -50,7 +50,7 @@ export const G = {
     let look, n, d, x = this.w / 2, y = this.h / 2, m = 1; const id = [this.w, this.h, this.hud && this.hud.box.id].join(); if (this.sid !== id) { this.sid = id; this.fits_ = {}; }
     if (v === 'menu') { const T = this.ui.title(), a = this.tt * .24; d = T.d; look = V(...T.look); n = this.face(Math.sin(a) * T.az, Math.sin(a * .7) * T.el); x = T.x; y = T.y; }
     else if (v === 'all') { const Q0 = this.ui.put('all'), Q = this.E && this.state !== 'menu' ? this.E.camera(Q0) : Q0; d = this.h / 2 / TN / Q.s; look = V(Q.at[0], Q.at[1], .1); n = V(.05, .06, 1); x = Q.x; y = Q.y; }
-    else { const s = this.fits_[v] ||= this.fit(v); ({ look, d } = s); n = FRONT.clone(); x = s.ox; y = s.oy; m = .3; }
+    else { const s = this.E?.probeFit?.(v) || (this.fits_[v] ||= this.fit(v)); ({ look, d } = s); n = FRONT.clone(); x = s.ox; y = s.oy; m = .3; }
     n.normalize(); n.applyAxisAngle(UP, this.az * m); n.applyAxisAngle(V(1, 0, 0), this.el * m); const pos = look.clone().addScaledVector(n, d); return { pos, q: aim(pos, look), d, x, y };
   },
   go(v, dur = .7) { if (v === this.view && this.ct >= 1 && !this.cur) return; if (v === this.view && this.cur) dur = .35; this.mark(); this.view = v; this.cd = dur; this.az = this.el = 0; this.cancel(); if (this.state === 'play' && dur > .4) A.whoosh(); },
@@ -65,6 +65,7 @@ export const G = {
   say(s, m = 'calm', who, ok) { this.sayT = 0; this.plea = ok ? { s, ok } : null; this.hud.say(s, m, who); A.radio(); if (m === 'panic') A.low(); }, yell(s, m = 'alert', ok) { this.say(s, m, 'partner', ok); }, // say 是小机器人，yell 是船里的老周
   // 叫人做一件事的话带着 ok，一个函数：这话眼下还算不算数。照做了、局面变了，气泡当场收掉
   heed(force) { const p = this.plea, H = this.hud; if (!p || !force && p.ok()) return; this.plea = null; if ((H.pals ? H.e.say : H.e.line).textContent === p.s) H.sayT = 0; },
+  later(seconds,done) { this.tween({t:0},'t',1,seconds,done); },
   tween(o, k, to, t, f) { this.tweens = this.tweens.filter(w => w.o !== o || w.k !== k); this.tweens.push({ o, k, a: o[k], b: to, t: 0, d: t, f }); },
   add(f) { this.faults.push(f); f.born && f.born(); return f; },
   open_() { return this.faults.filter(f => !f.done); },
@@ -112,7 +113,7 @@ export const G = {
     let b = null, bd = 1e9; const lim = grip.t ? 40 : this.hud.REACH; for (const f of shots.open(this.tool) && this.port ? [...this.faults, shots.aid] : this.faults) { if (f.done || f.blind || this.E?.later(f) || (this.E?.solo && this.E.mute(f)) || f.view !== this.view) continue; const s = this.scr(f.a()); let d = far(f, x, y); if (d > Math.max(lim, size(f) * s.k + 24)) continue; d -= fits(f) ? 14 : 0; if (d < bd) { bd = d; b = f; } }
     if (!b && !this.cur && this.view === 'all') b = this.faults.find(f => { if (f.done || f.blind || f.keep || this.E?.later(f) || (this.E?.solo && this.E.mute(f)) || !(f.k >= 0)) return false; const c = COMPS[f.k], q = this.scr(V(c.c[0], c.c[1], .3)); return D2(q, x, y) < c.r * q.k; }) || null; return b;
   },
-  gather(skip) { const e = blank(); for (const f of this.faults) if (!f.done && f !== skip && f.fx) f.fx(e); e.rise = this.rise; if (this.black) e.black = true; return e; },
+  gather(skip) { const e = blank(); for (const f of this.faults) if (!f.done && f !== skip && f.fx) f.fx(e,f); e.rise = this.rise; if (this.black) e.black = true; return e; },
 
   step(dt) {
     const H = this.hud, play = this.state === 'play', talk = H.calling, ice = play && !talk && H.frozen; this.now += dt; const sl = this.slow = ice ? .05 : this.rv ? .3 : this.E?.slow || 1, gd = dt * sl, m = this.m, s = this.sim; this.sayT += dt; this.fire = lit(); this.flash *= Math.exp(-dt * 5.5);
@@ -133,7 +134,10 @@ export const G = {
     for (const f of this.faults.slice()) f.upd(shots.lag(f, gd)); this.faults = this.faults.filter(f => !f.dead); // 针打下去的五秒，坏处都停在原地
     const e = this.e = this.gather(), pw = s.power;
     // 破水后任务已完成。只保留浪花和机械臂的表演，不再消耗上浮电池。
-    if(!this.E.afloat)s.step(gd,e);
+    if(!this.E.afloat){
+      if(this.E.stepSim)this.E.stepSim(gd,e);
+      else s.step(gd,e);
+    }
     shots.step(gd);
     this.E.step(s.still > 0 ? 0 : gd, gd); if (this.state !== 'play' || this.over) return;
     if (pw && !s.power) { e.black || A.blackout(); this.flash = .25; } if (!pw && s.power) A.lamp(true); { const q = s.hush; this.dark = damp(this.dark, !s.power ? 1 : q ? .45 : 0, s.power && !q ? 4 : 9, dt); }

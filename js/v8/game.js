@@ -20,7 +20,7 @@ const hyp = Math.hypot, FOV = 36, TN = Math.tan(FOV / 2 * Math.PI / 180), LOW = 
 export const D2 = (a, x, y) => hyp(x - a.x, y - a.y);
 export const quick = () => (1 + .3 * clamp((.80 - G.sim.rpm) / .25)); // 转速低的时候手上的活好干
 
-const REPAIRED = [1.028, 1.10]; // 第三场修好后比原来更有劲：只换气门、两样都换
+const REPAIRED = [1.02, 1.13]; // 第三场修好后比原来更有劲：只换气门、两样都换
 export const G = {
   state: 'menu', now: 0, tt: 0, faults: [], view: 'menu', ct: 1, az: 0, el: 0, sim: new Sim(false), e: blank(), hard: false,
   flash: 0, shake: 0, rv: null, calm: false, tweens: [], sayT: 9, slow: 1, spray: 0, got: null, tip: null, vp: { x: 0, y: 0 }, cur: null, held: null, weld: null, fl: 1, bk: null, w: 1, h: 1, mr: 1,
@@ -147,7 +147,12 @@ export const G = {
     }
     // 第三场的旧伤：弯气门少出力，敲得厉害时更少；气门换了、链条还是旧的，也差一点
     const s = this.sim;
-    if (s?.race.pit && !s.stopped) e.pow *= !s.valve ? s.quiet > 0 ? .915 : .83 : REPAIRED[s.chain ? 1 : 0];
+    if (s?.race.pit && !s.stopped) e.pow *= !s.valve ? s.quiet > 0 ? .97 : .88 : REPAIRED[s.chain ? 1 : 0];
+    if(s?.race){
+      e.pow*=s.race.base;
+      if(s.race.id===2)e.pow*=1-.06*Math.floor(s.wear);
+      if(this.state==='play')this.onRoad?.affect?.(this,e,skip);
+    }
     return e; },
 
   step(dt) {
@@ -159,11 +164,11 @@ export const G = {
       if (this.state === 'win') {
         this.wt += dt; this.az = Math.sin(this.wt * .25) * .25;
         this.proof?.step(dt);
-        if (this.wt > 1.9 && !this.shown) {
+        if (this.wt > (this.hud.log.reduced?1.9:3.28) && !this.shown) {
           this.shown = 1;
           if (this.raceId<4) this.proof=evidence(this,()=>{this.proof=null;this.ui.result(this.res);});
-          else if ( !this.ui.told.liveAppeal) {
-            onAir(H,()=>{this.ui.tell('liveAppeal');this.ui.result(this.res);});
+          else if ( !this.ui.told.photoFinish) {
+            onAir(H,()=>{this.ui.tell('photoFinish');this.ui.result(this.res);});
           } else this.ui.result(this.res);
         }
       }
@@ -249,7 +254,7 @@ export const G = {
     const feat = won && FEATS[s.race.id].done(s, this), rank = won ? podium(s.race, delta, feat) : '';
     const far = won && delta >= s.race.medals[2];
     const last = this.open_().find(f => f.fx);
-    const reason = s.seized ? '左弯断油，轴承三格全磨穿了' : s.broken ? '水烧开三回，发动机撑不住了' : s.stopped ? s.d>0 ? '挂着拖车过线，不算赢' : '还没重新点火，十七号就到终点了' :
+    const reason = this.raceId===4&&this.open_().some(f=>f.warning&&f.constructor.name==='Mud')?'碎胶堵住进风口，八号车丢了速度':s.piston ? '气门敲穿了活塞' : s.seized ? '左弯断油，轴承三格全磨穿了' : s.broken ? '水烧开三回，发动机撑不住了' : s.stopped ? s.d>0 ? '挂着拖车过线，不算赢' : '还没重新点火，十七号就到终点了' :
       s.d === 0 ? '两辆车一起压线了，再来一场' : s.boils ? '水温太高，断油时丢了车速' : last ? last.label + '，渡鸦先到终点' : '渡鸦先到终点';
     const worst=s.losses.lost>=8 ? '最亏的一段：'+s.losses.why+'，丢了 '+Math.round(s.losses.lost)+' 米' : '';
     const highlight = far ? (feat ? FEATS[s.race.id].yes : '拿 S 还差一手：'+FEATS[s.race.id].how) : !won && !s.broken && worst ? worst : s.seized ? '左弯先减速，再找挡片。磨掉的格子能修回来' : s.broken ? '水温快到红线时，入弯提前减速' : !won && s.boils ? '过热断油 '+s.boils+' 次，下次进弯就减速' :
@@ -306,6 +311,11 @@ export const G = {
     close(f) { G.aim(f); }, // 只推近，不咬
     bite(f) { G.aim(f); /* 手里夹的是别处要的零件，先还回去 */ if (f.want && G.got !== f.want) { G.got = null; return; } G.bite(f); }, loose(stay) { if (!stay) { G.go(G.view); return; } grip.free(); G.held = G.weld = null; G.relay = false; }, take: takePart, give: givePart,
     home() { if (G.dark) return; if (G.close) return; if (G.view === 'head') { G.go(G.cur ? 'head' : 'all'); } else if (G.cur) G.go('all'); }, see(f) { if (G.dark) return; if (f.blind) { if (G.tool === XR) G.go(f.view); else { A.click(.6); G.hud.flash(XR, 'ask'); } return; } if (G.hud.canInspect(f)) G.aim(f); },
+    secondary(x,y) {
+      if(!G.cur?.finishLead)return false;
+      const b=lineKey(G);
+      return !!b && Math.hypot(x-b.x,y-b.y-8)<b.r+16 && G.host.at(x,y);
+    },
     at(x, y) {
       const hk=hookKey(G);
       if (hk && Math.hypot(x-hk.x,y-hk.y-6)<hk.r+12) { G.book(); return true; }
@@ -329,7 +339,7 @@ export const G = {
   // ---- 铜圈夹出来以后，飞到镜头前转一圈，看清刻的是什么 ----
   reveal() { this.sealed = true; const n = this.body.p.ring; this.rv = { t: 0, p: n.position.clone(), q: n.quaternion.clone(), k: 0 }; this.go(this.view, .8); A.ringOut(); },
   show_(dt) {
-    const r = this.rv, n = this.body.p.ring, c = this.cam, D = 1.3; n.visible = true; r.t += dt; this.hud.pops = []; if (r.t > 1.5 && !r.said) { r.said = 1; this.hud.call([{ who: 'mate', text: '缸里怎么会有车检封签？', mood: 'alert' }, { who: 'mate', text: '上面刻了个 K。你爸的车检单上也有！', mood: 'alert' }, { who: 'partner', text: '把它收好，别让渡鸦拿回去！', mood: 'panic' }], () => { r.end = r.t; }); }
+    const r = this.rv, n = this.body.p.ring, c = this.cam, D = 1.3; n.visible = true; r.t += dt; this.hud.pops = []; if (r.t > 1.5 && !r.said) { r.said = 1; this.hud.call([{ who: 'mate', text: '缸底下压着块铜牌！', mood: 'alert' }, { who: 'mate', text: '上面刻着 L62。咱家车的机号。', mood: 'alert' }, { who: 'partner', text: '爸，拿出当年的车检单！', mood: 'panic' }], () => { r.end = r.t; }); }
     const a = sm(0, 1, clamp(r.t / 1.1)), z = r.end ? sm(0, 1, clamp((r.t - r.end) / .45)) : 0, p = this.wld(this.w / 2, this.h * lerp(.39, -.6, z), D), q = c.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.16 + Math.sin(r.t * .9) * .10, (1 - a) * -TAU - .17 + .09 * Math.sin(r.t * 1.25), 0))); n.position.lerpVectors(r.p, p, a); n.quaternion.slerpQuaternions(r.q, q, a); n.scale.setScalar(lerp(1, 2 * D * TN * .315 / .15, a));
     if (z >= 1) { n.visible = false; n.scale.setScalar(1); this.rv = null; }
   },

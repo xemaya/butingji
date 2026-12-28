@@ -36,6 +36,7 @@ export class Sim {
   spool(dt){
     const r=this.rule,to=r.spin?.()??(this.ease?.60:.96-.10*this.lift);
     this.rpm+=(cap(to-.4*Math.min(1,this.surge),.04,1.2)-this.rpm)*(1-Math.exp(-dt*2.7));
+    r?.spool?.(dt);
     this.core+=(cap(to*1.45-.3*Math.min(1,this.surge),.08,1.79)-this.core)*(1-Math.exp(-dt*1.6));
   }
   // still：应急针打进去的五秒，高度不掉，也不往前赶路

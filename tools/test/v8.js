@@ -1,8 +1,17 @@
+import * as p1 from './v81.js';
+import * as p2 from './v82.js';
+import * as p3 from './v83.js';
+import * as p4 from './v84.js';
+const pilots=[null,p1,p2,p3,p4];
 // 第三章的模拟玩家。拇指发真实的触摸事件，自己决定何时收油，照画面上的圈和提示修车。它不是真人。
 // 在页面里：const { drive } = await import('/tools/test/v8.js'); await drive(new Player(window), { kind:'normal' })
 // kind  normal 正常  slow 慢手  wrong 先拿错工具、点空处、乱按  idle 完全不动  shift 只换档不修
 //       straight 水箱一裂就收油，整条直道焊  fast 熟手
-export async function drive(p, { kind='normal', pit='1', shot=null, every=0 }={}) {
+export async function drive(p,opts={}){
+  const driver=pilots[p.w.JH.G.raceId]?.drive;
+  return driver?driver(p,opts,base):base(p,opts);
+}
+async function base(p, { kind='normal', pit='1', shot=null, every=0 }={}) {
   const {G,UI}=p.w.JH, h=p.hud, s=()=>G.sim;
   const pedal=kind!=='idle', repair=!['idle','shift'].includes(kind);
   const log=[], wrong=new Set(); let gap=0,gaps=[],lazy=0,mark=0,watch=0,still=0,longest=0,run=0,from=0,where='',said='',cue='',next=0,start=0;
@@ -14,7 +23,7 @@ export async function drive(p, { kind='normal', pit='1', shot=null, every=0 }={}
     const stones=q.race.id===1 && q.distance>4200 && q.distance<4318 && kind!=='fast';
     const look=oilTurn()&&!shift.q; const lock=G.open_().find(f=>f.constructor.name==='Governor');
     // 拆锁：进弯收着油拔销，出弯给油敲；直道上不为它减速
-    if(lock && repair && q.T<.86){ if(lock.st===1)return !!q.slow!==false; if(!lock.st && (bend||q.phase==='approach'))return !q.slow; }
+    if(lock && !p.waitLock?.() && repair && q.T<.86){ if(lock.st===1)return !!q.slow!==false; if(!lock.st && (bend||q.phase==='approach'))return !q.slow; }
     const want=q.hook ? true : look&&kind==='fast' ? q.T>.84 : stones ? true : c && kind==='straight' ? true : bend && (q.T>.48 || c) ? true : q.slow ? bend || q.T>.74 : q.T>.86;
     return want!==q.slow;
   };
@@ -47,6 +56,7 @@ export async function drive(p, { kind='normal', pit='1', shot=null, every=0 }={}
   const {lineKey,hookKey}=await p.w.eval("import('/js/v8/dash.js')");
   const lane=()=>{ if(kind==='idle'||kind==='noline')return null; const k=lineKey(G), q=s(); if(!k||!k.ready||!p.clear(k))return null;
     if(q.dive) return q.T<.74&&k; // 冒烟重刹，切内线
+    if(kind==='outside'||kind==='safe'&&q.d< -20)return k.same&&q.d<0&&k;
     if(q.d<0) return k.same ? (q.d>-10||q.T>.8)&&k : q.d<-13&&q.T<.62&&q.bend<.2&&k; return k.same&&q.d>8&&k; };
   let chip=0, mark375=0; const cur=[]; // 每 375 米记一次车距
   const step=p.step.bind(p);
@@ -78,6 +88,11 @@ export async function drive(p, { kind='normal', pit='1', shot=null, every=0 }={}
     // hurt：末圈起不修；hurt4：4500 米后只拆限速锁
     if(!repair||(kind==='hurt'&&s().distance>=6000)||(kind==='hurt4'&&s().distance>=4500&&!G.open_().some(f=>f.constructor.name==='Governor'))){if(p.look.t)await p.blank();await p.sec(.2);continue;}
     if(G.grid>0){await p.step(6);continue;}
+    if(G.scan?.constructor.name==='Duct'&&!p.look.t){
+      if(h.tool!==4||G.view==='all'){await p.sec(.4*p.slow);await p.tool(4);await p.sec(.54);}
+      if(p.look.d.hunt)await p.hunt();else await p.step(5);
+      continue;
+    }
     if(oilTurn() && !p.look.t){ if(h.tool!==4){await p.sec(.3*p.slow);await p.tool(4);await p.sec(.3);} if(p.look.d.hunt)await p.hunt(); else await p.step(3); continue; }
     if(G.scan && h.tool===4 && !p.look.t && !p.spot() && G.view!=='all'){await p.blank();continue;}
     if(s().race.id===3 && G.scan && !p.look.t && !s().hook){ // 找弯气门：熟手路上就找，别人进了站再找；手上有别的坏处先修

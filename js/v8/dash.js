@@ -103,7 +103,7 @@ export function dashboard(g,G) {
     seal?Math.min(1,G.damage.seal/4.2):arc?s.arc:tight?s.strain:oil?s.oil:water?s.coolant:s.T;
   const meter=danger?'水温高':hot?'过热':pressure?(s.waterJet?'正在喷':'可以焊'):
     seal?'要爆管':
-    arc?'烧邻缸':dirty?(s.grit>.6?'快塞住':'吸碎胶'):s.tow>.4?'借风热':tight?'带绷紧':oil?(pct<.55?'油压低':'油压稳'):water?(pct<.72?'水不足':'水量足'):'水温';
+    arc?'烧邻缸':dirty?(s.grit>.6?'快塞住':'吸碎胶'):s.tow>.4?'借风热':tight?'带绷紧':oil?(pct<.55?'油压低':'油压稳'):water?(pct<.72?'水不足':pct<.95?'可补水':'水量足'):'水温';
   const risk=unusual||dirty?pct>.6:oil?pct<.45:water?pct<.72:pct>.8;
   const col=risk?red:oil?amber:mint;
   if (worn) { // 轴承还剩几格。磨掉一格暗一格，三格全暗就停转
@@ -177,6 +177,7 @@ export function plan(G) {
   let q=no;
   const gravel=s.race.id===1 && s.distance>GRAVEL.a && s.distance<GRAVEL.b;
   if(s.hook)return s.slow?no:P(true,'减速挂钩','减速，让拖车挂上');
+  if(G.cur?.name3==='Match'&&!G.cur.st)return !s.slow&&s.bend<.26?P(true,'对记号','减速，对齐链轮的记号'):no;
   if(!s.slow){
     if(gravel && s.distance>GRAVEL.b-130)q=P(true,'前面碎石','前面是碎石，减速过去');
     else if(G.cur && G.cur===core)q=P(true,'减速止水','减速，水停了再焊');
@@ -210,7 +211,7 @@ export function instruction(G) {
 // 换线的键：画在右下角空着的路面上，字写按下去会怎样。只在看全景、两车够近时出来。
 export function lineKey(G) {
   const s=G.sim;
-  if(G.state!=='play' || G.over || G.grid>0 || G.view!=='all' || G.cur || G.dark || G.scan&&G.close || G.hud.calling || !s.near)return null;
+  if(G.state!=='play' || G.over || G.grid>0 || G.view!=='all' || (G.cur&&!G.cur.finishLead) || G.dark || G.scan&&G.close || G.hud.calling || !s.near)return null;
   const same=s.line===s.rline, r=G.h<330?27:32;
   const dive=s.dive, cool=s.T<COOL;
   const text=dive ? cool ? '切内线' : '先降温' : s.d<0 ? same ? '换线超他' : '贴尾借风' : same ? '换线甩开' : '挡住他';

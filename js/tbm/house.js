@@ -1,175 +1,260 @@
-// 第二场：柱子中间的空当里停下修，柱子底下别停。来不及修完，就一只手推进，一只手扶楼。
-import { V, clamp, damp } from '../kit.js';
-import { Fault, Weld, WELD, CHILL, marks } from '../chain.js';
-import { S as A } from './audio.js';
-import { G } from './game.js';
-import { grip, PUMP } from './bite.js';
-import { L } from './layout.js';
-import { PU, GR } from './tools.js';
-import { Hidden, Ram, Oil, Plate, pull, turn } from './faults.js';
-import { put, man, tick, Rule } from './beats.js';
-import { strip, tag, W } from './dial.js';
+// 04-2 危楼救援。空当里卸压修顶缸，或带着伤推进，用平衡泵撑过柱脚。
+import {V,clamp,damp} from '../kit.js';
+import {G} from './game.js';
+import {S as A} from './audio.js';
+import {L} from './layout.js';
+import {Rule,man,lu} from './beats.js';
+import {Prep} from './faults.js';
+import {PU} from './tools.js';
+import {strip,tag,W} from './dial.js';
+import {Balance} from './e2-pump.js';
+import {worklist,site,build,damaged,release} from './e2-jobs.js';
+import {room,animateRoom,answerShot} from './e2-room.js';
 
-const spot=side=>V(...(side<0?L.JackL:L.JackR)),who=side=>side<0?'左顶缸':'右顶缸';
-const unload={k:PU,m:'pump',dir:1,oil:'old',h:'向右下拉，把重量卸过去'};
-// 顶缸正扛着楼。空当里停稳，先卸力，再修
-const jack=B=>class extends B{
-  get barred(){return !G.sim.halted?'先停推':G.law.under?'柱子压着，修不动':null;}
-  refuse(){
-    if(!this.barred)return false;
-    if(!(this.no2>0)){this.no2=1.1;G.note(this.barred,this.hole(),1);A.slip();G.hud.buzz([14,40,14]);G.law.balked(this);}
-    return true;
-  }
-  down(x,y){return this.refuse()?false:super.down(x,y);}
-  move(x,y){if(!this.refuse())super.move(x,y);}
-  stroke(k,d){if(!this.refuse())super.stroke(k,d);}
-  hold(...a){if(!this.refuse())super.hold(...a);}
-  part(){return G.body.props.jacks[this.side>0?1:0].nut;}
-  upd(dt){
-    if(this.no2>0)this.no2-=dt;super.upd(dt);if(this.done)return;
-    this.label=who(this.side)+(this.st?this.act||this.name:this.name);
-    this.part().material.emissive.setRGB(.61+.25*Math.sin(G.now*7),.072,.009);
-  }
-  gone(){super.gone?.();const n=this.part();n.material.emissive.setRGB(0,0,0);n.visible=true;n.position.copy(spot(this.side));n.rotation.z=0;}
-};
-const make=(side,name,steps,o)=>({side,name,label:who(side)+name,load:1,pos:spot(side),steps:[unload,...steps],...o});
-class JackNut extends jack(Fault){constructor(side){super(make(side,'松了',[turn(1.7)]));}}
-class JackPin extends jack(Fault){
-  constructor(side){
-    super(make(side,'销子断了',[pull,{k:GR,m:'fit',want:'clamp',h:'把新销子推回圈里'}],{act:'换销子'}));this.off=V(-.62*side,-.05,.14);
-  }
-  left(i){if(i===1)this.part().visible=false;}
-  put(p){const a=this.part();a.visible=!!p||this.st<2;a.position.copy(p||this.hole());}
-}
-class JackCrack extends jack(Weld){
-  constructor(side){
-    const p=spot(side),P=[[-.46,.13],[-.27,-.08],[-.08,.07],[.14,-.07],[.42,.11]];
-    super({...make(side,'壳裂了',[WELD,CHILL]),secs:G.hard?7:10},P.map(([x,y])=>p.clone().add(V(x,y,.03))),1,.022);
-  }
-  born(){this.split();}
-  a(){return this.st===this.ws?this.at(this.i):this.mid();}
-}
-// 左边漏油：渡鸦夹了只遥控盒在放油
-class Box extends Hidden{
-  constructor(){super({side:-1,inside:'clip',label:'左顶缸漏油',load:1,hint:'油在往外漏。拿探针照油路。',hint2:'对准黑盒，别松手。',steps:[{...pull,h:'向右拉，拽掉黑盒'}]});}
-  left(i){if(i===0){this.label='油管上有只黑盒';G.law.once('box','有人夹了只黑盒，在放咱们的油！');}}
-  put(p){G.body.moveInside(G.body.coin,p||this.hole());}
-}
-// 平衡泵。拉顶右边，推顶左边，手往哪头去就往哪头顶，松手自己回中
-class Balance extends Fault{
-  constructor(){
-    super({label:'扶楼：平衡泵',load:0,pos:V(...L.Bal),special:1,steps:[{k:PU,m:'pull',h:'哪边低，就顶哪边',way:PUMP}]});this.k=0;this.top=9;
-  }
-  get lean(){return G.sim.tilt;}
-  down(){this.touched=1;this.hd=true;A.grab();return true;}
-  move(x,y){
-    const h=G.scr(this.hole()),d=(x-h.x)*Math.cos(PUMP)+(y-h.y)*Math.sin(PUMP),k=clamp(d/88,-1,1);
-    if(Math.abs(k-this.k)>.02&&Math.abs(k-(this.last||0))>.25){this.last=k;A.suck?.(Math.abs(k));G.hud.buzz(8);}
-    this.k=k;this.idle=0;
-  }
-  up(){this.hd=false;}
-  upd(dt){this.t+=dt;if(!this.hd){this.k=damp(this.k,0,12,dt);if(grip.t===this)grip.dx=grip.dy=0;}if(this.done)this.dead=true;}
-  quit(){this.done=true;}
-  // 楼、窗和两只顶缸都要看得见
-  view3(){return G.fit({l:G.w*.18,r:G.w*.90,t:G.h*.10,b:G.hud.box.solid[3].t-2},V(-1.6,2.55,.4),4.2,1.55,V(.12,.05,1));}
-  draw(){
-    const p=G.hud.pen,g=p.g,s=G.scr(this.hole()),c=Math.cos(PUMP),n=Math.sin(PUMP),l=92,lean=this.lean;
-    const need=Math.abs(lean)>.12?Math.sign(lean):0;
-    g.save();g.lineCap='round';
-    g.beginPath();g.moveTo(s.x-c*l,s.y-n*l);g.lineTo(s.x+c*l,s.y+n*l);g.lineWidth=11;g.strokeStyle='rgba(8,20,22,.85)';g.stroke();g.lineWidth=5;g.strokeStyle='#d8d3bd';g.stroke();
-    for(const k of [-1,1]){
-      const x=s.x+k*c*(l+17),y=s.y+k*n*(l+17),on=need===k&&!G.hard;
-      g.beginPath();g.roundRect(x-15,y-13,30,26,5);g.fillStyle=on?'#ff8a3c':'#23393b';g.fill();g.lineWidth=2;g.strokeStyle='#efe7cc';g.stroke();
-      tag(g,k<0?'左':'右',x,y,16,on?'#231005':'#efe7cc','#fff0');
-    }
-    const x=s.x+this.k*c*l,y=s.y+this.k*n*l;g.beginPath();g.arc(x,y,13,0,7);g.fillStyle='#ffc93f';g.fill();g.lineWidth=3;g.strokeStyle='#1a1205';g.stroke();
-    g.restore();
-  }
-}
-
+const pillars=()=>[
+  {from:4.6,a:7,b:10.5,edge:13.85,parts:[['loose',-1],['pad',-1]],say:'左边的垫板滑了！停推修，还是扶着过？'},
+  {from:14,a:17,b:21,edge:25.5,parts:[['split',1],['leak',-1]],say:'右边开裂，左边漏油！先救哪头？'},
+  {from:25.6,a:29,b:35,edge:37.1,parts:[['fall',-1],['pin',1]],say:'三楼的杯子在滑！这根柱子可真宽。'},
+];
+const alive=f=>!f.done&&!f.dead;
 export class Law extends Rule{
-  constructor(G,s){
-    super(G,s);s.goal=18;s.span=s.hard?95:110;
-    this.pillars=[{a:4,b:6},{a:9,b:11},{a:14,b:17}];this.flip=1;this.flipT=1.2;this.A=[4.5,2.5];this.S=[6,3.5];this.carried=0;this.passed=0;
+  constructor(g,s){
+    super(g,s);
+    s.goal=s.limit=38;s.span=s.hard?258:300;
+    this.pillars=pillars();
+    this.passed=this.carried=this.bore=this.slide=this.velocity=this.sit=0;
+    this.jobs={};this.tasks=worklist.map(a=>a.slice());
+    this.A=[6,3];this.S=[10,6];this.won=0;
+    this.room=room(g);
   }
-  shot(){return {at:V(-1.0,1.62,.13),n:V(.5,.10,1),d:Math.max(12.15,19.1*G.h/G.w)*1.2,x:G.w*.5,y:G.h*.447};}
-  // 来电时灯晃一下，左顶缸往下一沉
-  scene(dt){const s=this.s;s.sick[0]=1;s.tilt+=(-.34-.1*Math.sin(G.now*2.2)-s.tilt)*Math.min(1,dt*2);s.swing=.7;}
-  get under(){return this.pillars.some(p=>this.s.pos>=p.a&&this.s.pos<p.b);}
-  get next(){return this.pillars.find(p=>this.s.pos<p.b);}
-  get hurts(){return G.faults.filter(f=>f.side&&!f.done);}
+  shot(){
+    if(G.hud.calling)return G.fit({l:G.w*.13,r:G.w*.87,t:G.h*.04,b:G.h*.67},V(-3.54,4.24,1.96),4.68,1.62,V(.12,.05,1));
+    return {at:V(-1.32,1.75,.32),n:V(.32,.079,1),d:Math.max(16.45,23*G.h/G.w),x:G.w*.523,y:G.h*.40};
+  }
+  scene(dt){
+    const s=this.s;
+    s.sick[0]=1;s.tilt=damp(s.tilt,-.51-.17*Math.sin(G.now*3),2.6,dt);s.swing=.74;
+  }
+  onFrame(dt,g){animateRoom(this,g);}
+  winShot(g){return answerShot(g,this);}
+  get next(){return this.pillars[this.passed];}
+  get under(){const p=this.next;return !!p&&this.s.pos>=p.a&&this.s.pos<p.b;}
+  get hurts(){return this.next?.jacks?.filter(alive)||[];}
+  get working(){return G.faults.filter(alive);}
+  get stopJob(){return this.working.find(f=>f.park);}
+  get near(){return !!this.next&&this.next.a-this.s.pos<=1.12;}
+  // 损伤不能隔着柱子修。只暂时撤下工位，出柱后按离手前的进度继续。
+  carry(p){
+    const f=this.hurts;
+    if(!f.length||this.bal)return;
+    if(f.includes(G.cur)){
+      G.free();G.cur=null;G.leave=0;G.go(.32);
+    }
+    G.faults=G.faults.filter(q=>!f.includes(q));
+    p.waiting=f;
+    this.bal=G.add(new Balance());
+    G.yell('用气压枪，往低的那边滑！','alert');
+  }
+  resume(p,passed){
+    if(!this.bal)return;
+    // 只给真正持续托过重量的那一下计分，点一下圈或没扶住都不算。
+    if(passed&&G.cur===this.bal&&p.lifted>(p.b-p.a)*.7&&p.before===this.s.shocks){
+      this.bal.next(Math.max(Math.abs(p.min),Math.abs(p.max))<.32?4:3);
+    }else this.bal.quit();
+    if(G.cur===this.bal){G.free();G.cur=null;G.leave=0;G.go(.48);}
+    this.bal=null;
+    for(const f of p.waiting){
+      if(passed){
+        release(f,p);
+        f.edge=p.edge;
+      }
+      G.faults.push(f);
+    }
+    p.waiting=null;
+  }
+  approach(){
+    const s=this.s,p=this.next;
+    if(!p)return;
+    if(!p.jacks&&s.pos>=p.from){
+      p.jacks=p.parts.map(([k,side])=>damaged(k,side));
+      G.yell(p.say,'alert');A.creak();G.hud.buzz([19,42,26]);
+    }
+    if(!p.jacks)return;
+    if(!this.hurts.length&&!p.entered&&!p.prime&&s.pos<p.a-.28){
+      p.prime=G.add(new Prep({at:L.Bal,key:'return'+this.passed,label:'给顶缸打油',
+        steps:[{k:PU,m:'pump',oil:'new',dir:-1,h:'把卸出的油推回去'}]}));
+      G.yell('能走了！打回卸出的油，顶缸就有力了。','calm');
+    }
+    if(!this.under&&s.halted&&s.gear<.05&&s.pos<p.a)this.resume(p,false);
+    else if(this.near&&(!s.halted||this.under))this.carry(p);
+    if(this.under&&!p.entered){
+      p.entered=true;p.before=s.shocks;p.wounded=this.hurts.length;
+      p.min=1;p.max=-1;p.lifted=0;p.leftTime=0;p.stress=0;
+      p.charged=!!p.prime?.done;
+      if(p.prime&&!p.prime.done){
+        p.prime.leave();if(G.cur===p.prime){G.free();G.cur=null;G.go(.31);}
+      }
+      A.rock();G.hud.buzz(36);
+      if(!this.bal)G.yell('柱脚压下来了！别停！');
+    }
+    if(s.pos>=p.b){
+      if(this.bal){
+        this.bore++;
+        this.resume(p,true);
+        if(p.before===s.shocks&&p.lifted>1)this.carried++;
+        G.yell(p.leftTime>(p.b-p.a)*1.08&&this.passed===0?'垫板顶回去了，快拧紧！':'钻出来了！趁没压着，把油缸修好。','joy');
+      }else G.yell(this.passed<2?'过去了！前面还有柱子。':'最宽的那根也过了！','joy');
+      A.seat();p.after=s.shocks;
+      this.passed++;
+    }
+  }
+  work(){
+    const s=this.s,open=this.working;
+    s.limit=s.goal;
+    for(const f of open)if(f.edge!=null)s.limit=Math.min(s.limit,f.edge);
+    for(const [at,edge,key] of this.tasks)if(!this.jobs[key]&&s.pos>=at)s.limit=Math.min(s.limit,edge);
+    if(this.bal||open.length>=2||this.hurts.length)return;
+    const row=this.tasks.find(([at,,key,,dep])=>{
+      if(this.jobs[key]||s.pos<at||dep&&!this.jobs[dep]?.done)return false;
+      if(open.length&&(key==='scan'||key==='level'||open.some(f=>f.blind||f.park)))return false;
+      const a=site(key,this);
+      return open.every(f=>{
+        const b=f.mid?f.mid():f.pos;
+        return Math.hypot((a.x-b.x)*.95-(a.z-b.z)*.30,a.y-b.y)>2.52;
+      });
+    });
+    if(!row)return;
+    const [,edge,key,say]=row;
+    const f=this.jobs[key]=build(key,this);
+    f.task=key;f.edge=edge;
+    if(key==='level')f.park=true;
+    if(say&&(f.park||!G.cur&&G.hud.sayT<=0))G.yell(say,'alert');
+  }
+  load(dt){
+    const s=this.s,p=this.next,under=this.under,hurts=this.hurts;
+    const l=hurts.filter(f=>f.side<0).length,r=hurts.length-l;
+    s.sick[0]=+!!l;s.sick[1]=+!!r;
+    s.load=damp(s.load,+under,6,dt);
+    s.swing=(under?.97:.27)*(hurts.length?1:.26)*(s.halted?.35:1);
+    const push=this.bal?.k||0;
+    if(under){
+      // 压力沿柱脚从一只顶缸移向另一只。只救好一头时，楼总是向没修好的一头沉。
+      const x=(s.pos-p.a)/(p.b-p.a);
+      let tilt=0;
+      if(hurts.length===1)tilt=hurts[0].side*.268;
+      else if(hurts.length===2){
+        tilt=l===2?-.384:this.passed===1?.491*Math.tanh(10*(.49-x)):-.53*Math.cos(2.72*Math.PI*x);
+      }
+      const load=tilt*(s.hard?1.14:1)+.074*Math.sin(3.1*this.t);
+      s.tilt+=dt*(load-push*.99-(hurts.length?.061:1.2)*s.tilt);
+      p.min=Math.min(s.tilt,p.min);p.max=Math.max(s.tilt,p.max);
+      if(Math.abs(push)>.09&&Math.sign(push)===Math.sign(load)){
+        p.lifted+=dt;
+        if(push<0)p.leftTime+=dt;
+      }
+      const off=Math.abs(s.tilt);
+      // 高压持续压着同一边会留下裂缝。正在往回扶时不再挤压那道缝。
+      const easing=push*s.tilt>0&&Math.abs(push)>.69;
+      p.stress=clamp(p.stress+dt*(easing?-1.28:Math.max(0,off-.122)*1.89-(off<.086?.12:0)));
+      if(!hurts.length&&!p.charged)s.drag=.68;
+      if(s.gear<.16){
+        this.sit+=dt/(s.hard?3.22:3.95);
+        if(s.haltTime>.5)this.once('sit','别停！楼往下坐了，快推进！','panic');
+      }else this.sit=Math.max(0,this.sit-dt*.98);
+      if(this.sit>=1){s.crack('sit');this.sit=0;p.stress=0;s.tilt*=.33;}
+      else if(off>=1||p.stress>=1){s.crack('tilt');s.tilt*=.33;p.stress=0;}
+      s.strain=Math.max(this.sit,p.stress,Math.abs(s.tilt)*.93);
+      if(this.t>(this.shed||0)){
+        const x=s.tilt>0?1.04:-4.24;
+        G.fx.smoke(V(x,3.05,2),2,.14,{c:[.31,.29,.24],vx:-.45,vy:-.53,s0:.04,s1:.23,life:.58,a:.55});
+        this.shed=this.t+.17;
+      }
+    }else{
+      this.sit=Math.max(0,this.sit-dt*.8);
+      s.tilt=damp(s.tilt,(r-l)*.118-push*.21,2.45,dt);
+      s.ease(dt,.94);
+    }
+    s.sag=damp(s.sag,.22*s.cracks+this.sit*.83,4,dt);
+    // 瓷杯有惯性。楼扶回正位才停住，反向发力能把滑到桌沿的杯子救回来。
+    this.velocity+=dt*(s.tilt*1.42-this.velocity*1.7);
+    this.slide=clamp(this.slide+dt*this.velocity,-.34,.44);
+    if(this.slide===-.34||this.slide===.44)this.velocity*=.2;
+  }
   step(dt){
-    const s=this.s,under=this.under,H=this.hurts,near=this.next&&this.next.a-s.pos<.7&&s.pos<this.next.b;
-    s.sick[0]=+H.some(f=>f.side<0);s.sick[1]=+H.some(f=>f.side>0);
-    s.feed=G.faults.some(f=>f.slow&&!f.done)?.74:1;
-    this.spare(dt,[{key:'a',at:L.Bal,label:'先给顶缸打压',why:'先给顶缸打足压，过柱子稳当。',steps:[{k:PU,m:'pump',dir:-1,oil:'new',h:'向左上推，打足压'}]}],!s.halted&&!H.length&&!under&&this.next&&this.next.a-s.pos<2.4);
-    s.load=damp(s.load,under?1:0,5,dt);s.swing=(under?.9:.25)*(H.length?1:.35)*(s.halted?.4:1);
-    // 有伤，又到了柱子跟前，才轮得到平衡泵
-    if(H.length&&near&&!this.bal){this.bal=put(new Balance());this.once('bal','哪边窗框低，就用气压枪把哪边顶起来！');}
-    if(this.bal&&(!near&&!under||!H.length)){this.bal.quit();this.bal=null;}
-    const k=this.bal?this.bal.k:0;
-    if(under&&H.length){
-      const sum=H.reduce((a,f)=>a+f.side,0);let dir=Math.sign(sum);
-      if(H.length>1||!dir){if((this.flipT-=dt)<=0){this.flip*=-1;this.flipT=2.1+Math.random()*1.1;}if(H.length>1)dir=this.flip;}
-      const rate=[0,.235,1.3][H.length]||1.8;
-      const push=rate*(s.hard?1.25:1)*(s.halted?.5:1)*(this.firm?.6:1);
-      s.tilt+=(dir*push+.10*Math.sin(this.t*2.3)-k*.95)*dt;
-    }else s.tilt+=((s.sick[1]-s.sick[0])*.22-s.tilt)*Math.min(1,dt*1.6)-k*.5*dt;
-    if(Math.abs(s.tilt)>=1){s.crack('tilt');s.tilt*=.42;}
-    s.tilt=clamp(s.tilt,-1,1);
-    // 柱子底下停着，楼往下坐
-    if(under&&s.gear<.12)s.press(dt,(s.hard?3.2:4)*(this.firm?1.3:1),'sit');
-    else s.ease(dt,under?3:2);
-    s.sag=damp(s.sag,under&&s.halted?s.strain*1.5+.3:s.cracks*.25,4,dt);
-    if(under&&!this.was){A.creak();this.firm=this.spend();this.hit=s.shocks;this.bear=1;}
-    if(under&&!H.length)this.bear=0;
-    if(!under&&this.was){A.seat();this.passed++;if(this.bear&&s.shocks===this.hit)this.carried++;}
-    this.was=under;
-    if(under&&s.halted&&s.haltTime>.5)this.once('sit','别停！咱们正顶在柱子底下，快推过去！','panic');
+    this.approach();
+    this.work();
+    const s=this.s;
+    s.feed=this.bal?1:this.working.some(f=>!f.prep&&!f.unloaded&&!f.side)?.76:1;
+    // 两头刚卸过压，泵油还没送回之前推进缸使不上全力。
+    const oil=this.next?.prime;
+    s.drag=oil&&!oil.done?.61+.39*oil.p:1;
+    this.load(dt);
+    if(G.hud.sayT>0&&G.hud.pals){
+      const text=G.hud.e.say.textContent;
+      if((G.scanning&&text.includes('探针'))||(!s.halted&&text.includes('快推进'))||
+         (this.jobs.level?.done&&text.includes('停下'))||
+         (s.halted&&this.hurts.length&&text.includes('停推修')))G.mute();
+    }
+    if(this.jobs.repairWall?.done&&!s.healed&&s.restore()){
+      G.yell('裂缝合上了！','joy');A.seat();
+    }
   }
-  turned(on){if(on&&this.under)G.foul();}
-  cracked(why,n){if(n<3)G.yell(why==='sit'?'楼往下坐了！快推出去！':n>1?'墙又裂了！再歪就倒了！':'窗户灭了一扇！楼歪了！','panic');}
-  deeds(){return [[!G.sim.shocks,'墙上一道不裂'],[this.carried,'敢带一处伤，用平衡泵扶过一根柱子']];}
+  turned(on){if(on&&this.under){G.foul();G.yell('柱子正压着！快推进！','panic');}}
+  balked(){if(!this.under)this.once('stop','先点停推，等刀盘停稳。');}
+  cracked(why,n){
+    if(n>=3)return;
+    if(!this.s.healed&&!this.tasks.some(q=>q[2]==='repairWall')){
+      const pos=this.next?.b??this.s.pos;
+      this.tasks.unshift([pos,this.next?.edge??37.9,'repairWall','墙裂了，赶紧打浆补好！']);
+    }
+    G.yell(why==='sit'?'楼压下来了，快推进！':this.s.tilt<0?'左墙裂了，快往左托！':'右墙裂了，快往右托！','panic');
+  }
+  deeds(){return [[!G.sim.shocks,'把楼扶稳，一道都别裂']];}
   get objective(){
-    const H=this.hurts;
-    return this.under?H.length?'扶着楼过去':'别停，推过柱子':H.length?H.some(f=>f.st)?'修好顶缸':'趁空当修顶缸':this.passed>2?'推出楼底':'从楼底下过去';
+    if(this.under)return this.bal?'扶稳，别停':'推进过柱';
+    if(this.stopJob?.task==='level')return '锁住四缸';
+    if(this.stopJob)return '探空心管片';
+    if(this.bal)return '准备扶楼';
+    if(this.hurts.length)return this.s.halted?'卸压修顶缸':'修缸或扶楼';
+    return this.passed>=3?'推出楼底':'撑住楼脚';
+  }
+  get instruction(){
+    if(this.under&&this.s.halted)return '快推进，楼在下沉';
+    if(this.bal)return G.cur===this.bal?'往低的那边滑':'气压枪点平衡泵';
+    if(this.stopJob&&!this.s.halted)return '点停推';
+    if(this.hurts.length&&!this.s.halted)return '停推修，或推进扶楼';
+    if(this.s.halted&&!this.hurts.length&&!this.stopJob)return '点推进';
+    return '';
   }
   mini(g){
     const s=this.s,X=strip(g,s,{behind:2.1,span:8.3}),x0=X(s.pos);
-    // 楼板跟着歪，三块粗的是柱子，中间是空当
-    g.save();g.translate(W/2,12);g.rotate(s.tilt*.10);g.fillStyle='#59645f';g.fillRect(-W,-20,W*2,23);
+    g.save();g.translate(W/2,12);g.rotate(s.tilt*.14);g.fillStyle='#59645f';g.fillRect(-W,-20,W*2,23);
     for(let i=0;i<9;i++){g.fillStyle=i===5?'#fff3b4':i%3===1?'#2a3536':'#d9a95a';g.fillRect(-52+i*12.5,-8,6,6);}
     g.restore();
     g.fillStyle='#2b241d';g.fillRect(0,40,W,20);
     for(const p of this.pillars){
       const a=X(p.a),b=X(p.b);if(b<0||a>W)continue;
-      const on=s.pos>=p.a&&s.pos<p.b;g.fillStyle=on?'#ff8b45':'#c2b28c';g.fillRect(a,13,b-a,27);g.fillStyle='rgba(0,0,0,.25)';for(let x=a+5;x<b-3;x+=8)g.fillRect(x,16,2,21);
+      const on=s.pos>=p.a&&s.pos<p.b;g.fillStyle=on?'#ff8b45':'#c2b28c';g.fillRect(a,13,b-a,27);
+      g.fillStyle='rgba(0,0,0,.25)';for(let x=a+5;x<b-3;x+=8)g.fillRect(x,16,2,21);
       if(b-a>16&&(a+b)/2>8&&(a+b)/2<110)tag(g,'柱',(a+b)/2,26,13,'#1f170b','#fff0');
     }
     g.fillStyle='#ffc93f';g.beginPath();g.roundRect(x0-24,43,26,12,4);g.fill();
     X.head(41,57);
   }
-  stat(){return {passed:this.passed};}
+  stat(){return {passed:this.passed,carried:this.carried};}
 }
 export const intro=[
-  man('渡鸦说，上头这栋楼早搬空了。'),
-  man('没人？那三楼的灯，谁开的？','alert'),
+  lu('我看见你了！这栋楼我来撑！','alert'),
+  man('渡鸦还说搬空了。三楼那束手电，一直在晃！','alert'),
 ];
 export const ending=[
-  man('楼没倒！三楼那盏灯不晃了。','joy'),
-  man('等等……你听，脚底下有人在敲。三下。','alert'),
+  man('三楼朝咱们闪了两下！','joy'),
+  lu('楼稳了。走，接那两个工友。','joy'),
 ];
 export function* mission(law){
   const s=G.sim;
-  put(new JackNut(-1));if(!G.hard)G.yell('左顶缸松了。趁还没到柱子，停下修？','alert');
-  // 顶缸的伤要停下修。机身上的活边推边修，没修好就走得慢，在柱子底下待得更久
-  const plan=[[3,()=>job(Ram)],[6.5,()=>{A.rock();put(new JackCrack(1));put(Box);G.yell('右边壳裂了，左边在漏油！先修哪个？','panic');}],
-    [9.7,()=>job(Oil)],[12.7,()=>{A.snap?.();A.rock();put(new JackPin(1));G.yell('销子断了！前头是最长的一根柱子！','panic');}],[15.4,()=>job(Plate)]];
-  const job=F=>{if(G.faults.length<2)put(F).slow=1;};
-  while(s.pos<s.goal-.002){
-    if(plan.length&&s.pos>=plan[0][0])plan.shift()[1]();
-    yield tick();
-  }
-  s.swing=0;G.go(.8);A.seat();yield .6;for(let i=0;i<3;i++){A.rap(.7);G.hud.buzz(18);yield .42;}
-  G.win();
+  yield ()=>law.jobs.level?.done&&s.pos>=s.goal-.002;
+  s.safe=true;s.swing=0;s.tilt=0;
+  law.won=G.now;A.seat();G.win();
+  G.end=3.18;
 }

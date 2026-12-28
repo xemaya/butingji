@@ -140,9 +140,9 @@ export class Rap extends Fault {
 }
 // 冲刺时点火线被锁盒震松。压着它，八缸都响，机器更热；撒手就少一缸。压多久由玩家定，过线为止。
 export class Loose extends Fault {
-  constructor() { super({ label: '7缸线震松了', cause: '锁盒把线震松了', pos: BK(0, L.near[3], ...L.coil), steps: [{ k: GR, m: 'hold', v: .02, h: '压住不放，保住八缸' }] }); }
+  constructor() { super({ finishLead:true, label: '八号缸断火', cause: '最后一弯，点火线震松了', pos: BK(1, L.far[3], ...L.coil), steps: [{ k: GR, m: 'hold', v: .02, h: '压住不放，保住八缸' }] }); }
   get pressed() { return host.grip.t === this && !!host.grip.touch; }
-  fx(e) { if (this.pressed) e.hot *= 1.22; else { e.dead += 1; e.shorted = true; } } cyl() { return 3; } get key() { return 'lead3'; }
+  fx(e) { if (this.pressed) e.hot *= 1.08; else { e.dead += 1; e.shorted = true; } } cyl() { return 7; } get key() { return 'lead7'; }
   born() { G.body.n[this.key].userData.burn = .5; } gone() { const n = G.body.n[this.key]; n.userData.burn = 0; n.position.copy(n.userData.p0); }
   upd(dt) { super.upd(dt); const n = G.body.n[this.key], k = this.pressed ? 0 : 1; n.userData.burn = .5 * k; n.position.copy(n.userData.p0); n.position.y += k * (.05 + .02 * Math.sin(G.now * 40)); this.p = Math.min(this.p, .9); }
 }

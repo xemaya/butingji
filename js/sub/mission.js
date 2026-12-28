@@ -1,4 +1,4 @@
-// 第二章四场短篇，《沉默的证人》。每场独立开局，挑哪一场问 ../episode.js
+// 第二章《沉船里的证人》。每场独立开局，挑哪一场问 ../episode.js
 import { episode } from '../episode.js';
 import { Knock } from './ep1.js';
 import { Press } from './ep2.js';

@@ -9,7 +9,12 @@ export const TN = Math.tan(18 * Math.PI / 180), PUMP = .42;
 export const size = f => f && f.size || .17;
 // 近景：从环心上方往外看。磁靴在上半边，光在下半边，中间那道缝看得清
 export function close(f) {
-  const B = G.hud.box.bite, L = f.look && f.look(); if (L) return G.fit(B, L.at, L.w * (G.h < 320 ? .92 : 1), L.h, L.n); // 别的坏处自己说从哪看
+  const B=G.hud.box.bite;
+  if(f.aimSpec){
+    const q=f.aimSpec;
+    return G.fit(B,f.look||f.hole(),q.r||.80,q.height||.58,q.d||V(0,.32,1));
+  }
+  const L = f.look && f.look(); if (L) return G.fit(B, L.at, L.w * (G.h < 320 ? .92 : 1), L.h, L.n); // 别的坏处自己说从哪看
   const a = f.fr.a, wide = G.h < 320 ? 1.36 : 1.52;
   return G.fit(B, polar(a, 3.60, .16).addScaledVector(f.fr.t, .16 * f.side), wide, .80, V(-Math.cos(a) * .78, .66, Math.sin(a) * .78));
 }

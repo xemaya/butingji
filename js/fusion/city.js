@@ -11,6 +11,62 @@ export const lotOf = (x, z) => { const d = Math.max(1, -z), t = Math.atan2(x, d)
 // 渡鸦的标：和别章同一只黑鸟的侧影
 export const CROW = 'M3 25 C9 15 18 11 29 11 C35 3 50 2 58 11 C64 19 74 23 85 30 C98 38 109 48 124 63 L110 60 L118 71 L101 64 L105 73 L89 66 C84 68 80 69 76 69 L78 82 L87 86 L69 86 L74 83 L71 70 L64 70 L63 82 L70 86 L53 86 L59 83 L58 69 C45 65 36 54 34 43 L28 42 L32 37 L26 35 L29 31 L10 34 L25 27 C17 25 10 25 3 25 Z';
 const crow = k => { const s = new THREE.Shape(), T = CROW.match(/[MCLZ]|-?[\d.]+/g); let i = 0, c = ''; const n = () => +T[i++] * k, y = () => -T[i++] * k; while (i < T.length) { if (/[A-Z]/.test(T[i])) c = T[i++]; if (c === 'Z') break; if (c === 'M') s.moveTo(n(), y()); else if (c === 'L') s.lineTo(n(), y()); else s.bezierCurveTo(n(), y(), n(), y(), n(), y()); } return s; };
+// 雪只落在窗外。每片屋顶的白汽跟该区送电进度走，失电时跟着熄掉。
+function winter(root) {
+  const flake = new Float32Array(5200 * 3);
+  for (let i = 0; i < flake.length; i += 3) {
+    flake[i] = ((i * .7548777) % 1) * 136 - 68;
+    flake[i + 1] = ((i * .5698403) % 1) * 45;
+    flake[i + 2] = -16 - ((i * .61803398) % 1) * 91;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(flake, 3));
+  root.add(new THREE.Points(geo, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uT: U.uT },
+    vertexShader: `uniform float uT; varying float fade;
+      void main(){
+        vec3 p=position;
+        float speed=2.6+1.2*fract(p.z*.39);
+        p.y=mod(p.y-speed*uT,45.)-16.;
+        p.x+=1.8*sin(uT*1.4+p.z)+p.y*.49;
+        vec4 v=modelViewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*v;
+        gl_PointSize=clamp(68./max(.1,-v.z),1.,4.);
+        fade=.72*(1.-smoothstep(8.,45.,-v.z))*smoothstep(.2,3.,-v.z);
+      }`,
+    fragmentShader: `varying float fade; void main(){
+      gl_FragColor=vec4(.80,.91,1.,fade*(1.-smoothstep(.13,.52,length(gl_PointCoord-.5))));
+    }`
+  })));
+  // 供暖管线沿江分布，整条街的白汽用同一批点绘制。
+  const puffs = [], ids = [], heat=new Float32Array(8);
+  for (const [x,y,z] of [[-33,-7,-37], [-17,-8,-39], [-9,-5,-46], [11,-4,-45],
+    [18,-8,-38], [33,-6,-39], [-4.5,-6.7,-75], [7,-6,-70]]) {
+    for (let i = 0; i < 22; i++) {
+      puffs.push(x,y,z);ids.push(lotOf(x,z),i/22);
+    }
+  }
+  const clouds = new THREE.BufferGeometry();
+  clouds.setAttribute('position',new THREE.Float32BufferAttribute(puffs,3));
+  clouds.setAttribute('idPhase',new THREE.Float32BufferAttribute(ids,2));
+  root.add(new THREE.Points(clouds, new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{uD:{value:heat},uT:U.uT},
+    vertexShader: `uniform float uD[8],uT;attribute vec2 idPhase;varying float haze;
+      void main(){
+        float f=fract(idPhase.y+uT*.22+position.x);
+        vec3 p=position+vec3(-f*f*4.+.22*sin(idPhase.y*58.+uT)*f,f*4.7,0.);
+        vec4 v=modelViewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*v;
+        gl_PointSize=clamp((220.+855.*f)/max(.1,-v.z),1.,52.);
+        haze=smoothstep(.8,1.,uD[int(idPhase.x)])*(1.-f)*.37;
+      }`,
+    fragmentShader: `varying float haze;void main(){
+      gl_FragColor=vec4(.77,.82,.89,haze*(1.-smoothstep(.03,.5,length(gl_PointCoord-.5))));
+    }`
+  })));
+  return heat;
+}
+
 export class City {
   constructor(K) {
     const root = this.root = new THREE.Group(), n = 1250, g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, .5, 0);
@@ -61,11 +117,16 @@ void main(){vec3 r=normalize(d);float y=r.y+.09;vec2 q=r.xz/max(y+.10,.06);float
     const t = TOWER, tm = this.tower = new THREE.ShaderMaterial({ uniforms: { ...U, uK: { value: 1 } }, vertexShader: 'varying vec3 p,n;varying float d;void main(){p=(modelMatrix*vec4(position,1.)).xyz;n=normal;vec4 v=modelViewMatrix*vec4(position,1.);d=-v.z;gl_Position=projectionMatrix*v;}', fragmentShader: `varying vec3 p,n;varying float d;uniform float uK,uCity;${H}void main(){vec3 c=vec3(.010,.012,.018)*(1.+n.y);float y=(p.y+15.)/28.;if(abs(n.y)<.5){vec2 q=vec2(abs(n.x)>.5?p.z:p.x,p.y+15.)/vec2(.42,.62),i=floor(q),f=fract(q);float w=step(.10,f.x)*step(f.x,.90)*step(.26,f.y)*step(f.y,.78),on=step((i.y+.5)*.62/28.,uK);c+=mix(vec3(1.35,.42,.28),vec3(1.3,1.0,.85),step(.62,h2(i)))*w*on*(.12+.95*pow(h2(i+3.),2.));c+=vec3(1.7,.10,.06)*on*step(.90,fract(q.y/7.));c+=vec3(.9,.08,.05)*on*smoothstep(.96,1.,abs(fract(p.x*.1923)-.5)*2.)*.5;}c=mix(c,vec3(.02,.042,.074)*mix(.35,1.,uCity),smoothstep(24.,170.,d)*.35);gl_FragColor=vec4(c,1.);}` });
     root.add(new THREE.Mesh(mg([B(5.2, 19, 5.2, t.x, t.y, t.z), B(4.0, 25, 4.0, t.x, t.y, t.z), B(2.6, 28, 2.6, t.x, t.y, t.z)]), tm));
     this.bird = glow(new THREE.ShapeGeometry(crow(.032), 8).translate(t.x - 2.05, t.y + 23.6, t.z + 2.12), [5.2, .34, .18]); { const p = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 4.2), new THREE.MeshBasicMaterial({ color: 0x060304 })); p.position.set(t.x, t.y + 22.2, t.z + 2.06); root.add(p); };
-    this.rk = 1;
+    this.heating=winter(root); this.rk = 1;
   }
   // rk：渡鸦大楼还亮着几成
   frame(dt, s) {
-    const D = U.uD.value, set = (m, k) => { const c = m.userData.c, v = .03 + k; m.material.color.setRGB(c[0] * v, c[1] * v, c[2] * v); }; this.kH.value = Math.min(1, s.lotK ? s.lotK(5) : D[5]); this.kP.value = Math.min(1, D[1]); set(this.cross, Math.max(.22, Math.min(1.5, this.kH.value * 1.1))); const op = this.kH.value > .9 ? 1 : 0; set(this.gate, op); set(this.sign, op || .3); this.pool.material.uniforms.k.value = op; set(this.bea, .5 + .5 * Math.sin(U.uT.value * 9)); set(this.pump, D[1]);
+    const D = U.uD.value;
+    for(let i=0;i<8;i++){
+      const h=s.heating?.[i]??D[i];
+      this.heating[i]+=(Math.min(1,h)-this.heating[i])*(1-Math.exp(-dt*4));
+    }
+    const set = (m, k) => { const c = m.userData.c, v = .03 + k; m.material.color.setRGB(c[0] * v, c[1] * v, c[2] * v); }; this.kH.value = Math.min(1, s.lotK ? s.lotK(5) : D[5]); this.kP.value = Math.min(1, D[1]); set(this.cross, Math.max(.22, Math.min(1.5, this.kH.value * 1.1))); const op = this.kH.value > .9 ? 1 : 0; set(this.gate, op); set(this.sign, op || .3); this.pool.material.uniforms.k.value = op; set(this.bea, .5 + .5 * Math.sin(U.uT.value * 9)); set(this.pump, D[1]);
     this.tower.uniforms.uK.value = this.rk; set(this.bird, clamp((this.rk - .72) * 4));
   }
 }

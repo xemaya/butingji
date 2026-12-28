@@ -1,4 +1,4 @@
-// 江对岸老城的一栋旧楼，正脸朝着桥。九楼那扇窗是全章最后一个镜头
+// 江对岸老城的一栋旧楼，正脸朝着桥。看完九楼那扇窗，再拉回江两岸
 // 只画窗：窗帘、窗台上一盆花，里面一盏灯。不画人
 import { THREE, V, at, cyl, mg, clamp } from '../kit.js';
 import { chip } from './body.js';
@@ -23,7 +23,17 @@ void main(){vec2 q=vec2(abs(n.x)>.5?p.z:p.x,p.y);float y=p.y+15.,g=s(q*vec2(3.,.
     const w = this.win = new THREE.ShaderMaterial({ uniforms: { k: { value: 0 }, uT: U.uT }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 u;uniform float k,uT;void main(){vec2 p=u;float sw=.012*sin(uT*.9+p.y*3.),op=mix(.03,.27,smoothstep(.1,1.,k))+sw*(1.-p.y);float x=abs(p.x-.5),cl=smoothstep(op,op+.012,x-.03*sin(p.y*5.)*(1.-p.y)),fold=.5+.5*sin((x-op)*88.+2.*sin(p.y*4.));
 vec3 room=mix(vec3(.52,.27,.10),vec3(1.05,.64,.27),smoothstep(.0,.9,p.y));vec2 l=p-vec2(.56,.70);float shade=smoothstep(.115,.105,abs(l.x)/(1.-l.y*2.2))*step(-.055,l.y)*step(l.y,.06);room+=vec3(2.6,1.65,.72)*exp(-dot(l,l)*26.)*.8;room=mix(room,vec3(3.6,2.5,1.25),shade);room+=vec3(.0)*x;float cord=step(abs(l.x),.004)*step(.06,l.y);room*=1.-.7*cord;
 float shelf=step(p.y,.30)*step(.28,p.y)*step(p.x,.44),bk=step(.30,p.y)*step(p.y,.30+.06+.05*step(.5,fract(p.x*17.)))*step(p.x,.42)*step(.30,p.x);room=mix(room,vec3(.20,.09,.035),max(shelf,bk*.8));
-vec3 cloth=mix(vec3(.62,.25,.12),vec3(1.35,.70,.34),fold)*(.42+.75*exp(-pow(p.y-.66,2.)*5.)*exp(-pow(x-.22,2.)*14.)+.16);vec3 c=mix(room,cloth,cl);float e=smoothstep(.0,.25,k);c=mix(vec3(.016,.022,.032)+vec3(.018)*cl*fold,c,e);gl_FragColor=vec4(c,1.);}` });
+vec3 cloth=mix(vec3(.62,.25,.12),vec3(1.35,.70,.34),fold)*(.42+.75*exp(-pow(p.y-.66,2.)*5.)*exp(-pow(x-.22,2.)*14.)+.16);vec3 c=mix(room,cloth,cl);float e=smoothstep(.0,.25,k);c=mix(vec3(.016,.022,.032)+vec3(.018)*cl*fold,c,e);
+// 沿窗框结的霜从玻璃中央慢慢退到四角，雨丝顺着窗往下走。
+vec2 edge=abs(p-.5)*2.;
+float rim=pow(max(edge.x,edge.y),1.6);
+float seed=fract(sin(dot(floor(p*113.),vec2(41.37,73.7)))*773.13);
+float vein=.5+.5*cos(86.*(p.y+p.x*.53)+2.*sin(p.y*26.));
+float ice=(.52+.36*rim+.18*vein+.09*seed)*(1.-smoothstep(.2+.34*rim, .56+.42*rim,k));
+float water=.5+.5*sin(57.*p.x+2.6*sin(31.*p.x+2.*p.y));
+c=mix(c,vec3(.39,.63,.76)*(.85+.27*seed),min(.89,ice));
+c+=vec3(.19,.28,.35)*pow(water,18.)*sin(3.14*k)*(.5+.5*cos(19.*p.y+uT*3.));
+gl_FragColor=vec4(c,1.);}` });
     const T = add(new THREE.PlaneGeometry(.46, .45), w); T.position.set(WIN.x, WIN.y, FRONT + .010);
     // 窗台上的花盆，叶子被屋里的灯照亮一条边
     this.pot = new THREE.MeshBasicMaterial({ color: 0x0a0a0a }); this.leaf = new THREE.MeshBasicMaterial({ color: 0x050a06, side: THREE.DoubleSide }); add(at(cyl(.045, .07, 18), WIN.x + .13, WIN.y - .215, FRONT + .075), this.pot); const lf = []; for (let i = 0; i < 11; i++) { const g2 = new THREE.PlaneGeometry(.028, .115, 1, 4), p = g2.attributes.position; for (let j = 0; j < p.count; j++) { const v = p.getY(j) / .115 + .5; p.setX(j, p.getX(j) * Math.sin(Math.PI * (.12 + v * .86))); p.setZ(j, v * v * .045); p.setY(j, v * .115); } g2.computeVertexNormals(); lf.push(g2.rotateY(i * 2.4).translate(WIN.x + .13, WIN.y - .19 + (i % 3) * .008, FRONT + .075)); } add(mg(lf), this.leaf);

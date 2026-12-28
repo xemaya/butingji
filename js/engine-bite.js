@@ -9,6 +9,7 @@ const kind = f => f.cameraKind || f.constructor.name, UP = V(0, 1, 0);
 export const buzz = v => G.hud.buzz(v), cr = (x, y, z) => { const a = -G.e.ang; return V(x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z); };
 // r 推近后上下左右各要看清多远，p 零件半径，s 工具大小（都是世界单位）
 const T = {
+  Joint: { r: .85, p: .16, s: .39 },
   Union: { r: .66, p: .12, s: .42 }, Wet: { r: .82, p: .22, s: .50 }, Plug: { r: .78, p: .17, s: .46 }, Fire: { r: 1.05, p: .40, s: .60 }, Seam: { r: .20, p: .06, s: .50 }, Flood: { r: .4, p: .15, s: .56 }, Valve: { r: .70, p: .15, s: .44 },
   Pull: { r: .78, p: .17, s: .46 }, Fit: { r: .78, p: .17, s: .46 },
   Well: { r: .4, p: .15, s: .56 }, Soak: { r: .82, p: .22, s: .50 }, Leak: { r: .66, p: .12, s: .42 }, Case: { r: .20, p: .06, s: .46 }, Flange: { r: .62, p: .12, s: .42 },

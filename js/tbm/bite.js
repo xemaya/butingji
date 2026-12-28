@@ -16,6 +16,7 @@ const TN=Math.tan(18*Math.PI/180);
 export const size=f=>row(f)[1];
 export const PUMP=.42;
 export function close(f){
+  if(f.aimSpec)return G.fit(G.hud.box.bite,f.look||f.hole(),f.aimSpec.r||.80,.59,f.aimSpec.d||V(.06,.088,1));
   const h=f.mid?f.mid():f.hole();
   const r=row(f)[0];
   const v=G.fit(G.hud.box.bite,h,r,r*.85,f.aid?V(1,.08,.31):V(0,.08,1));

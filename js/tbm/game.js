@@ -1,4 +1,5 @@
-import { V, TAU, clamp, lerp, sm } from '../kit.js';
+import {scope} from '../inspection.js';
+import { THREE, V, TAU, clamp, lerp, sm } from '../kit.js';
 import { why } from '../hud.js';
 import { episode } from '../episode.js';
 import { wire, begin, fits, far, shots, offer, takePart, givePart, lit } from '../chain.js';
@@ -17,7 +18,7 @@ export const G={
   // 真正的死因。输了就说这一句
   get why(){
     const s=this.sim;
-    if(s.cracks<3)return '积水先到了，隧道淹了';
+    if(s.cracks<3)return s.water>=s.goal?'积水淹没了出口':'水已经没过机身，走不动了';
     return {void:'前面是空的还在推，路面塌了',sit:'停在柱子底下太久，楼塌了',tilt:'楼没扶稳，歪倒了',
       wall:'推得太近，舱壁被顶裂了',mud:'积泥没抽掉，舱壁被挤裂了',
       high:'脚下一直冒泥，路面拱裂了',low:'头顶一直掉土，路面塌了',shell:'硬壳没敲开，刀盘顶坏了'}[s.cause]||'地面塌了';
@@ -52,12 +53,15 @@ export const G={
       return {at:V(-.58,-.13,.19),n:V(1.08+.038*Math.sin(this.now*.3),.18,1),
         d:Math.max(11.87,17.4*this.h/this.w),x:this.w*x,y:this.h*.478};
     }
+    if(this.state==='win'&&this.law?.winShot)return this.law.winShot(this);
     if(this.state==='win'&&this.ep===2)return {at:V(-1.3,1.7,.13),n:V(.35,.10,1),d:Math.max(15.5,24*this.h/this.w),x:this.w*.5,y:this.h*.5};
     if(this.state==='win'&&this.ep===3)return this.fit({l:this.w*.1,r:this.w*.9,t:this.h*.06,b:this.h*.94},V(4.6,-.1,.2),4.2,2.1,V(.3,.12,1));
     if(this.state==='win'||this.sim.progress>=1&&this.ep===4){
       return {at:V(2.33,.13,0),n:V(1.03,.15,1),d:Math.max(9.21,15.5*this.h/this.w),x:this.w*.47,y:this.h*.46};
     }
     if(this.cur)return this.cur.view3?.()||close(this.cur);
+    const q=scope(this,this.inspection)||this.law?.specialShot?.(this);
+    if(q)return q;
     const own=!this.scanning&&this.law?.shot();if(own)return own;
     if(this.scanning){
       const top=this.hud.box.solid[1].b+4,bot=this.hud.box.solid[3].t-9;
@@ -97,16 +101,25 @@ export const G={
     Object.assign(this,{hard:!!hard,paused:false,sim:new Sim(hard,this.ep),faults:[],cur:null,reveal:null,found:false,got:null,
       spin:0,kick:0,ang:null,leave:0,fl:1,bk:null,warn:false,miss:0,combo:0,maxC:0,fouls:0,score:0,tally:[0,0,0,0,0],
       end:0,time:0,res:null,wait:null,used:0,lastFix:-100,lastTool:-1,linkCount:0,qs:[],dust:0,fire:false,beat:0,grind:0,shake:0});
+    if(this.works){
+      this.works.removeFromParent();
+      this.works.traverse(o=>{
+        o.geometry?.dispose();for(const m of [].concat(o.material||[]))if(!m.userData.keep)m.dispose();
+      });
+    }
+    this.works=new THREE.Group();this.body.root.parent.add(this.works);
+    this.inspection={G:this,root:this.works};this.cleanup=[];
     this.law=rule(this.ep,this,this.sim);this.run=mission(this.ep,this.law);this.law.scene(0);
   },
   start(hard){
     this.reset(hard);this.hud.start(hard);this.state='play';this.go(1.2);
-    const key='call'+this.ep;
+    const key='tunnel.open.'+this.ep;
     if(!this.ui.told[key])this.hud.call(intro(this.ep),()=>this.ui.tell(key));
   },
   menu(){this.reset();this.hud.stop();this.state='menu';this.go(.84);},
+  later(t,fn){this.cleanup.push({t,fn});},
   add(f){
-    this.faults.push(f);if(f.born)f.born();
+    f.load??=.6;this.faults.push(f);if(f.born)f.born();
     if(f.x&&this.tool===XR)this.go(.4);
     A.radio();return f;
   },
@@ -235,6 +248,7 @@ export const G={
     if(!grip.t&&exposed.length&&exposed.every(f=>F.of(f)>=.60))F.thick(this.first());
   },
   step(dt){
+    this.cleanup=this.cleanup.filter(c=>{c.t-=dt;if(c.t>0)return true;c.fn();return false;});
     const s=this.sim,m=this.turn;
     this.now+=dt;this.fire=lit();
     this.turn+=dt*this.pace()*(this.state==='lost'?.05:1);
@@ -274,7 +288,7 @@ export const G={
     }
     this.body.show(this,dt);this.omen(dt);
     shots.step(dt);this.mist(dt,ds);
-    if(s.cracks>=3||s.water>=s.goal&&!s.safe){this.finish('lost');A.fail();return;}
+    if(s.cracks>=3||!s.safe&&(s.water>=s.goal||s.lead<=-1)){this.finish('lost');A.fail();return;}
     this.loops();
   },
   host:{

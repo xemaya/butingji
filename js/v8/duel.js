@@ -237,8 +237,14 @@ export class Duel {
     if(s!==this.sim){this.sim=s;this.active=false;this.until=0;this.last=-30;this.block=0;this.kind='';this.seen=0;}
     if(G.state==='win' || G.over){
       const e=G.state==='win'?G.wt:G.ot;
-      this.active=this.kind==='sprint' && !s.broken && e<1.6 && s.finished;
-      if(this.active)this.view.position(G,this.angle,s.t-this.since+e,s.speed*e);
+      // 松线和最后一次换线都由玩家完成。压线后再切外景，车距由终点那一刻决定。
+      const won=G.state==='win';
+      this.active=!!this.view && !G.hud.log.reduced && !s.broken && s.finished &&
+        (won ? e<3.28 : this.kind==='sprint' && e<1.6);
+      if(this.active){
+        const t=this.kind==='sprint' ? s.t-this.since : 0;
+        this.view.position(G,this.angle||s.d||1,t+e,s.speed*e*(won?.26:1));
+      }
       return this.active;
     }
     if(!this.eligible(G)){

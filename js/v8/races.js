@@ -1,10 +1,10 @@
 import {capped} from './feats.js';
 // 第三章。两车都按自己的里程前进，过线差以米计。
 export const RACES = [
-  {id:1,title:'重返赛道',laps:2,brief:'八号车回来了。刚过车检，第三缸就不响了。',goal:'赶在十七号前冲线。收油止喷水，再焊水箱。',ending:'“爸，你看这口子。钳子剪的，还沾着紫漆。”',heat:1.07,pace:0.755,hardPace:.765,medals:[10, 75, 140],hardMedals:[8, 60, 120]},
-  {id:2,title:'死亡左弯',laps:3,brief:'右弯好好的，一往左拐油压就往下掉。爸，你那年就是在这儿出去的？',goal:'用探针找出滑动的挡片，抢先越过终点。',ending:'螺丝孔被锉长了。小野抹开油，凹槽里还留着车检台的紫漆。',heat:1.04,pace:0.875,hardPace:0.89,medals:[10, 80, 150],hardMedals:[8, 60, 120]},
-  {id:3,title:'移动维修站',laps:3,brief:'渡鸦把维修区封了。别急，弯后有辆拖车，咱们边跑边修。',goal:'点拖钩约车，再减速挂上。点火脱钩，自己冲过终点。',ending:'旧封签底下刻着一个 K。“爸，你把那张单子翻过来。”',heat:1.08,pace:0.77,hardPace:0.775,medals:[10, 90, 170],hardMedals:[8, 60, 145],pit:true},
-  {id:4,title:'最后五圈',laps:5,brief:'只有冠军能上直播。爸，把那张车检单攥紧了，等我回来。',goal:'解除限速锁，赢过十七号，替父亲翻案。',ending:'父亲的名字重新亮在大屏上。电台里传来他的声音。“下一场，让我开。”',heat:1.09,pace:0.79,hardPace:0.82,medals:[10, 60, 95],hardMedals:[4, 10, 24]},
+  {id:1,title:'八号车归来',laps:4,base:.973,brief:'大屏上，爸爸的名字被划掉了。发车灯一灭，八号车却只咳了两声。',goal:'追上十七号，抢先冲线。',ending:'八号车抢先冲过终点。点火线断口上，还沾着车检台的紫漆。',heat:1.07,pace:0.755,hardPace:.765,medals:[10, 75, 140],hardMedals:[8, 60, 120]},
+  {id:2,title:'未公开事故',laps:4,base:1.016,brief:'一段没公开的录像里，爸爸的车一进左弯就断油。今天，同一个弯，油压又掉到了底。',goal:'找出左弯断油的原因，赢过十七号。',ending:'最后一个左弯，八号车没再断油。小野一脚油门，甩开了十七号。',heat:1.04,pace:0.875,hardPace:0.89,medals:[10, 80, 150],hardMedals:[8, 60, 120]},
+  {id:3,title:'赛道急修',laps:4,base:1.02,brief:'车里咣咣直响，自己的维修区却被贴了封条。十七号还在加速。',goal:'边跑边修，靠自己的动力率先冲线。',ending:'八号车率先冲线。耳机里，爸爸的嗓子都喊哑了。',heat:1.08,pace:0.77,hardPace:0.775,medals:[10, 90, 170],hardMedals:[8, 60, 145],pit:true},
+  {id:4,title:'冠军争夺战',laps:7,base:1.038,brief:'决赛最后一圈，十七号死守内道。八号车突然少了一缸。',goal:'赢下决赛，把冠军抢回来。',ending:'冠军回来了。爸爸笑了一声。“下一场，让我开。”',heat:1.09,pace:0.79,hardPace:0.82,medals:[10, 60, 95],hardMedals:[4, 10, 24]},
 ];
 export function raceById(id, hard=false) {
   const r=RACES.find(q=>q.id===Number(id))||RACES[0];
@@ -25,6 +25,11 @@ export function recordsFor(store,hard){
   const out={};
   for(const {id} of RACES){
     const race=raceById(id,hard), row=saves?.[id], d=row?.delta;
+    if(row?.laps && row.laps!==race.laps && valid(d) && d>0){
+      // 旧四场的完赛保留。不同圈数的米数不参加新的纪录比较。
+      out[id]={legacy:true,rank:/^[SABC]$/.test(row.rank)?row.rank:'A'};
+      continue;
+    }
     if(valid(d) && d>0){
       out[id]={delta:d,rank:podium(race,d),finished:true};
       continue;
@@ -45,7 +50,8 @@ export function registerFinish(store, hard, race, delta) {
   const previous=prior?.delta??null,first=!prior?.rank;
   const best=valid(delta)&&(!prior?.legacy||delta>0)&&(previous===null||delta>previous);
   if(best){
-    records[race.id]={delta,rank:podium(race,delta),finished:true};
+    const item={delta,rank:podium(race,delta),finished:true};
+    records[race.id]=capped(store,hard,{[race.id]:item})[race.id];
     store.set(key(hard),{...store.get(key(hard),null),[race.id]:{...records[race.id],laps:race.laps}});
     if(first&&delta>0&&!recordsFor(store,!hard)[race.id]?.rank)
       store.set('notes.new',{id:'v8',n:race.id,edition:3});

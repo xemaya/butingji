@@ -60,6 +60,8 @@ def new(browser):
     p.on('console',lambda m:errors.append(m.text[:430]) if m.type=='error' else None)
     p.set_default_timeout(25000)
     p.goto(base+'/index.html?phone',wait_until='domcontentloaded')
+    p.wait_for_function("frames[0]?.HOME")
+    p.evaluate('frames[0].HOME.skipIntro()')
     p.wait_for_function('frames[0]?.HOME?.s.live?.ready&&!frames[0].document.getElementById("boot-desk")')
     return c,p,p.frames[1]
 def select(p,home,id):
@@ -69,8 +71,7 @@ def select(p,home,id):
     home.wait_for_function('(i)=>HOME.s.cur===i&&HOME.s.live?.ready',arg=ix)
     if opt.hard:
         home.locator('[data-action=level]').tap()
-        if home.locator('[data-action=confirmHard]').is_visible():
-            home.locator('[data-action=confirmHard]').tap()
+        assert home.locator('.desk-level').get_attribute('aria-checked')=='true'
     assert home.locator('.desk-stages button').count()==4
     bounds=[]
     for n in range(1,5):
@@ -108,16 +109,17 @@ def board(p,home,id):
           const {Player}=await import('/tools/test/play.js');
           const {G}=JH,h=G.hud;
           const player=new Player(window,{side:a.side,slow:a.slow,raceCrew:false});
+          const meter=(await import('/tools/test/service-log.js')).observeService(G);
           player.cornering=!!a.cornering;
           if(player.helm && a.single)player.helm.single=true;
           const m=await import('/tools/test/'+a.ext+'.js');
           const result=await m.drive(player,a.v?{kind:a.slow>1?'slow':'normal'}:{});
           const game=result?.race?{...result.race,win:result.race.won,end:result.race.result,time:result.race.t}:await player.game(540);
-          const out={...game,screen:JH.UI?.screen||G.state,summary:h.log.run.summary(),
+          const out={...game,screen:JH.UI?.screen||G.state,summary:h.log.run.summary(),service:meter.finish(),
             issues:player.look.bad,active:G.faults?.filter(f=>!f.done).map(f=>f.label),objective:h.reading?.objective,
             prompts:[h.e.mate.innerText,h.e.pal?.innerText,h.e.tip.innerText].join(' '),
             shifts:player.dualTaps,overlaps:player.overlaps};
-          player.free(true);JH.frame(1/60,true);
+          meter.restore();player.free(true);JH.frame(1/60,true);
           return out;
         }""",dict(side=-1 if opt.left else 1,slow=opt.slow,v=v,single=opt.single,cornering=opt.cornering,ext=ext))
         print(id,n,result['win'],result['rank'],result['time'],result['summary']['total'],result.get('delta'),str(result['issues'])[:140],result.get('note','')[:48],flush=True)
@@ -139,6 +141,8 @@ def board(p,home,id):
     if not opt.campaign or id==opt.ids[-1]:
         home.wait_for_function('HOME.s.state==="title"')
         p.reload(wait_until='domcontentloaded')
+        p.wait_for_function("frames[0]?.HOME")
+        p.evaluate('frames[0].HOME.skipIntro()')
         p.wait_for_function('frames[0]?.HOME?.s.live?.ready&&!frames[0].document.getElementById("boot-desk")')
         home=p.frames[1];home.locator('[data-action=case]').tap()
         take(p,'journal-'+id)
@@ -269,6 +273,8 @@ def archive(p,home):
     # Isolated save fixtures exercise migration and presentation, never counted as gameplay.
     def reload():
         p.reload(wait_until='domcontentloaded')
+        p.wait_for_function("frames[0]?.HOME")
+        p.evaluate('frames[0].HOME.skipIntro()')
         p.wait_for_function('frames[0]?.HOME?.s.live?.ready&&!frames[0].document.getElementById("boot-desk")')
         return p.frames[1]
     p.evaluate("""ids=>{
@@ -305,7 +311,7 @@ def archive(p,home):
     }""")
     home=reload()
     assert home.locator('#desk').get_attribute('data-current')=='fusion'
-    assert home.locator('.desk-level').get_attribute('aria-pressed')=='true'
+    assert home.locator('.desk-level').get_attribute('aria-checked')=='true'
     assert home.locator('.desk-stages [aria-pressed=true]').get_attribute('data-action')=='stage-2'
     home.locator('[data-action=case]').tap()
     home.locator('[data-action=previous]').tap()
@@ -362,9 +368,11 @@ with sync_playwright() as pw:
             raise
         finally:
             page.goto('about:blank',wait_until='commit');ctx.close()
+    page=ctx=None
     for id in ([] if opt.archive else opt.ids):
         try:
             if not opt.campaign or id==opt.ids[0]:
+                page=ctx=None
                 ctx,page,home=new(b)
                 select(page,home,id)
             board(page,home,id)
@@ -376,8 +384,8 @@ with sync_playwright() as pw:
         finally:
             dump()
             # Close each page while its event loop is still alive. Playwright owns the browser.
-            if not opt.campaign:
+            if not opt.campaign and page is not None:
                 page.goto('about:blank',wait_until='commit');ctx.close()
-    if opt.campaign:
+    if opt.campaign and page is not None:
         page.goto('about:blank',wait_until='commit');ctx.close()
 if errors:raise SystemExit(1)

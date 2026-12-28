@@ -1,24 +1,24 @@
-// 四场各自独立。规则、仪表和流程都在自己的文件里，这里只负责派活和台词。
-import { Ice, thaw } from './ep1.js';
-import { Wake, wind } from './ep2.js';
-import { Relight, relight } from './ep3.js';
-import { Chase, decoy } from './ep4.js';
-const R='渡鸦调度';
-// open：接手前那几秒的话 [第几秒, 谁, 说什么]，lead 是开场多长，again 是重来时从第几秒接着演（话跳过，征兆还在）
-// close：赢了以后画面上的话
+// 同一趟空投。先让人看见后舱，再切到翼下。跳过和重试不改变物理状态。
+import {Ice,thaw} from './ep1.js';
+import {Wake,wind} from './ep2.js';
+import {Relight,relight} from './ep3.js';
+import {Chase,decoy} from './ep4.js';
+import {sceneOf} from '../stories.js';
+
 const plans=[
-  {Rule:Ice,run:thaw,lead:5.2,again:3.6,
-    open:[[.3,R,'救援机，你们全机结冰，立即改降！'],[2.5,'林姐','后舱坐稳。让我试一下。']],
-    close:[[.5,R,'你们必须降落！重复，必须……'],[2.4,'林姐','扇叶转得好好的。我们直飞。']]},
-  {Rule:Wake,run:wind,lead:5.6,again:2.6,
-    open:[[3.0,'林姐','影子先到。风在后头。']],
-    close:[[.7,'林姐','谢了啊，还送我们一程。']]},
-  {Rule:Relight,run:relight,lead:6.0,again:3.2,
-    open:[[1.6,'林姐','熄火了。'],[3.2,'林姐','再往下压一点。让风带着它转。']],
-    close:[[.6,'后舱','灯亮了！'],[2.2,'林姐','听见没？它又响了。']]},
-  {Rule:Chase,run:decoy,lead:4.8,again:2.8,
-    open:[[1.0,'林姐','它们跟着咱们的尾焰。先把火收小点。']],
-    close:[[.7,'营地','看见你们了，灯都打开了。'],[2.5,'林姐','后舱的各位，到了。']]},
+  {Rule:Ice,run:thaw,lead:5.7,again:3.76,
+    close:[[.42,'后舱','两辆车都在！'],[3.04,'林姐','过了冰云。咱们接着飞。']]},
+  {Rule:Wake,run:wind,lead:6.1,again:3.05,
+    close:[[.52,'林姐','过去了！刚才机肚子差点蹭着雪。']]},
+  {Rule:Relight,run:relight,lead:6,again:3.8,
+    close:[[.4,'后舱','灯又亮了！'],[3.15,'林姐','听听，还是这声音好听。']]},
+  {Rule:Chase,run:decoy,lead:5.75,again:3.35,
+    close:[[.38,'林姐','看那两对车灯。'],[3.7,'营地','接到了！他们正往帐篷这边开。']]},
 ];
-export const plan=ep=>plans[ep-1]||plans[0];
+export const plan=n=>{
+  const p=plans[n-1]||plans[0],first=sceneOf('fan',n)?.opening;
+  return {...p,open:[[.18,'林姐',first||'坐稳了！'],[
+    [3.11,3.05,3.3,3.09][n-1]||3,'后舱',
+    ['机翼上全是冰！','它又压过来了！','林姐，怎么没声了？','雪崩把跑道埋了，得空投！'][n-1]||''] ]};
+};
 export const mission=ep=>plan(ep).run();

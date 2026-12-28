@@ -70,7 +70,7 @@ export function gaugeCard(side){
 export function nameCard(lit){
   const c=document.createElement('canvas');c.width=720;c.height=400;const g=c.getContext('2d');
   g.fillStyle='#070b12';g.fillRect(0,0,720,400);g.strokeStyle='#39434f';g.lineWidth=14;g.strokeRect(7,7,706,386);
-  g.textAlign='left';g.font='900 34px "PingFang SC",sans-serif';g.fillStyle='#8fa3b3';g.fillText('三年前的决赛',44,72);
+  g.textAlign='left';g.font='900 34px "PingFang SC",sans-serif';g.fillStyle='#8fa3b3';g.fillText(lit?'三年前的决赛 · 改判':'三年前的决赛',44,72);
   const row=(y,n,t,col)=>{g.fillStyle=col;g.font='900 62px "PingFang SC",sans-serif';g.fillText(n,44,y);g.font='900 50px "PingFang SC",sans-serif';g.fillText(t,164,y-3);};
   row(190,'08','小野的父亲',lit?'#ffe08a':'#6d747b');row(320,'17','渡鸦车队',lit?'#6d747b':'#ff8b66');
   if(lit){g.fillStyle='#77e3cf';g.fillText('第一',560,187);}
@@ -78,16 +78,29 @@ export function nameCard(lit){
   for(let y=0;y<400;y+=5){g.fillStyle='rgba(0,0,0,.20)';g.fillRect(0,y,720,2);}
   return c.toDataURL('image/jpeg',.88);
 }
-// 夹在车窗边的旧封签和车检单
-export function paperCard(lock){
-  const c=document.createElement('canvas');c.width=720;c.height=400;const g=c.getContext('2d');
-  g.fillStyle='#1b272b';g.fillRect(0,0,720,400);
-  const sheet=(x,y,w,h,r,f)=>{g.save();g.translate(x,y);g.rotate(r);g.fillStyle='#e6dabb';g.fillRect(-w/2,-h/2,w,h);f();g.restore();};
-  g.textAlign='center';
-  if(lock){g.save();g.translate(205,300);g.rotate(.05);g.fillStyle='#8d989b';g.fillRect(-140,-68,280,136);g.fillStyle='#523066';g.fillRect(-128,-57,256,114);g.fillStyle='#ffaa31';for(const x of [-108,108])for(const y of [-38,38]){g.beginPath();g.arc(x,y,9,0,7);g.fill();}g.fillStyle='#e8dcff';g.font='900 84px Arial';g.fillText('K',0,30);g.restore();}
-  sheet(205,lock?115:205,330,150,-.06,()=>{g.strokeStyle='#5a1f9e';g.lineWidth=9;g.strokeRect(-155,-65,310,130);g.fillStyle='#5a1f9e';g.font='900 46px "PingFang SC",sans-serif';g.fillText('渡鸦车检',-38,17);g.font='900 74px Arial';g.fillText('K',112,27);});
-  sheet(530,205,270,320,.05,()=>{g.fillStyle='#2a2620';g.font='900 30px "PingFang SC",sans-serif';g.fillText('车检单  08',0,-112);g.fillRect(-115,-96,230,3);g.font='700 26px "PingFang SC",sans-serif';g.fillText(lock?'背面编号  08-17':'结果  违规',0,-46);g.fillStyle='#5a1f9e';g.font='900 120px Arial';g.fillText('K',0,92);});
-  return c.toDataURL('image/jpeg',.88);
+// 单子上的编号和八号车对不上，最后一场再开盖看十七号车。
+export function paperCard(){
+  const c=document.createElement('canvas');c.width=720;c.height=400;
+  const g=c.getContext('2d');
+  g.fillStyle='#17232a';g.fillRect(0,0,720,400);
+  g.textAlign='center';g.textBaseline='middle';
+  g.save();g.translate(186,202);g.rotate(-.068);
+  g.fillStyle='#ece0bd';g.fillRect(-151,-161,302,322);
+  g.fillStyle='#272e30';g.font='bold 33px sans-serif';g.fillText('三年前的违规单',0,-110);
+  g.fillRect(-123,-75,246,4);
+  g.font='900 46px sans-serif';g.fillText('08 号车',0,-23);
+  g.fillStyle='#922b21';g.font='900 68px monospace';g.fillText('R51',0,67);
+  g.strokeStyle='#922b21';g.lineWidth=5;g.strokeRect(-99,24,198,83);
+  g.restore();
+  g.fillStyle='#a7b8bb';g.font='bold 32px sans-serif';g.fillText('八号车原厂机号',522,99);
+  const grad=g.createLinearGradient(396,166,621,263);
+  grad.addColorStop(0,'#88969a');grad.addColorStop(.54,'#e5ebde');grad.addColorStop(1,'#909f9e');
+  g.fillStyle=grad;g.fillRect(373,150,310,130);
+  g.fillStyle='#273137';g.font='900 86px monospace';g.fillText('L62',525,226);
+  for(const x of [391,665])for(const y of [170,261]){
+    g.beginPath();g.arc(x,y,7,0,2*Math.PI);g.fill();
+  }
+  return c.toDataURL('image/jpeg',.94);
 }
 // 贴了封条的维修区
 export function tapeCard(){
@@ -98,7 +111,7 @@ export function tapeCard(){
   for(const [a,y] of [[.30,-10],[-.30,10]]){g.save();g.translate(360,215+y);g.rotate(a);g.fillStyle='#5a1f9e';g.fillRect(-420,-31,840,62);g.fillStyle='#e8dcff';g.font='900 32px "PingFang SC",sans-serif';for(let i=-2;i<3;i++)g.fillText('渡鸦  封',i*170,12);g.restore();}
   return c.toDataURL('image/jpeg',.86);
 }
-// 旧封签包着的铜圈。封签揭开，底下刻着一个 K
+// 八号车的旧封签。玩家亲手揭开，露出原厂机号。
 function sealed(G){
   const g=new THREE.Group(), tex=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;};
   // 和缸里夹出来的是同一只铜圈
@@ -113,11 +126,11 @@ function sealed(G){
 }
 const SETS={
   3:{make:sealed,size:.95,peel:true,lines:[
-    {who:'mate',text:'封签底下刻着个 K，是渡鸦车检台的记号！',mood:'alert'},
-    {who:'partner',text:'爸，你把那张单子翻过来。',mood:'alert'}]},
+    {who:'mate',text:'看清了，八号车的机号是 L62。',mood:'alert'},
+    {who:'partner',text:'爸，你那张违规单上，怎么写着 R51？',mood:'alert',img:paperCard}]},
   2:{make:bracket,size:1,lines:[
-    {who:'mate',text:'挡片的螺丝孔让人锉长了。一进左弯，它就滑去堵油泵。',mood:'alert'},
-    {who:'partner',text:'槽里还是那层紫漆。爸，那年不是你开错了。',mood:'alert'}]},
+    {who:'mate',text:'有人把这个孔锉长了！一拐弯，铁片就堵住油路。',mood:'alert'},
+    {who:'partner',text:'同样的紫漆。爸，他们那年也动过你的车。',mood:'alert'}]},
   1:{make:cutters,lines:[
     {who:'partner',text:'爸，你看，断口这么齐，还沾着紫漆。',mood:'alert'},
     {who:'mate',text:'车检台那把剪线钳，钳口正好缺了一块紫漆。',mood:'alert'}]},
@@ -141,14 +154,14 @@ export function evidence(G,done){
     },
     end(){lamp.removeFromParent();veil.removeFromParent();veil.geometry.dispose();veil.material.dispose();o.removeFromParent();const keep=new Set();o.traverse(q=>{if(q.userData.shared)q.traverse(k=>keep.add(k));});o.traverse(q=>{if(keep.has(q))return;q.geometry?.dispose();q.material?.dispose?.();});}};
   show.step(0);
-  const talk=()=>G.hud.call(e.lines,()=>{show.end();done();});
+  const talk=()=>G.hud.call(e.lines.map(l=>typeof l.img==='function'?{...l,img:l.img()}:l),()=>{show.end();done();});
   if(!e.peel){talk();return show;}
   if(G.sealed){o.peel(1);talk();return show;}
   // 没进站就赢了：回场以后亲手揭，不计时
   o.peel(0);let at=null,p=0,end=show.end;
   const pad=document.createElement('div');pad.id='peel';
   pad.style.cssText='position:fixed;inset:0;z-index:60;touch-action:none;display:flex;align-items:flex-end;justify-content:center;padding-bottom:22px;font:900 19px "PingFang SC",sans-serif;color:#fff4d8;text-shadow:0 2px 5px #000';
-  pad.textContent='气门上缠着旧封签。按住，往左揭开';
+  pad.textContent='往左揭开旧封签，看看八号车的机号';
   pad.onpointerdown=q=>{at=q.clientX;try{pad.setPointerCapture(q.pointerId);}catch{}A.grab();};
   pad.onpointermove=q=>{if(at===null)return;const d=(at-q.clientX)/Math.max(150,innerWidth*.26);at=q.clientX;
     p=clamp(p+d);o.peel(p);if(p>=1){pad.remove();G.sealed=true;A.ringOut?.();G.hud.buzz([20,40,30]);talk();}};

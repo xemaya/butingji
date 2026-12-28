@@ -6,6 +6,7 @@ import { episode } from '../episode.js';
 import { wire, begin, fits, far, shots, offer, takePart, givePart, Seams } from '../chain.js';
 import { S as A } from './audio.js';
 import { aim } from '../xray.js';
+import {scope} from './service.js';
 import { Sim, HOT, NEAR } from './sim.js';
 import { U } from './glsl.js';
 import { Ep1 } from './ep1.js';
@@ -25,8 +26,20 @@ export const G = {
   wide() { const s = this.hud.box.solid, low = this.h < 330; return this.fit({ l: this.w * .10, r: this.w * .90, t: s[1].b + (low ? 24 : 4), b: s[3].t + (low ? 30 : 4) }, V(0, .02, -.18), 4.9, low ? 1.90 : 2.12, V(.02 * Math.sin(this.now * .21), low ? .47 : .50, 1)); },
   shot() {
     const T = this.wide(); if (this.state === 'menu') return { ...T, n: V(.22 * Math.sin(this.now * .12), .44, 1) };
+    // 同一机位看停电和复电。只在故事来电时切镜，倒计时和磁靴都等玩家回来。
+    if(this.hud.calling&&this.E?.blackout){
+      const at=V(10.6,-4,-84),n=V(-12,4,43);
+      this.ct=1;
+      return {at,n,d:n.length(),x:this.w*.50,y:this.h*.44};
+    }
+    if (this.hud.calling && this.E?.skyline) {
+      const at = V(0,-8,-58), n = V(0,13,43);
+      this.ct = 1;
+      return { at, n, d: n.length(), x: this.w / 2, y: this.h * .44 };
+    }
     if (this.state === 'win') { const E = this.E, t = E.look ? E.lookT = (E.lookT || 0) + this.dt_ : 0; let s; if (E.look) { const q = E.glance(t); s = { at: q.l, n: q.p.clone().sub(q.l), d: q.p.distanceTo(q.l) }; } else s = E.film(this.ot); return { ...s, x: this.w / 2, y: this.h / 2 }; } // 赢了：顺着电走
     if (this.state === 'lost') return { ...T, d: T.d * 1.16, y: T.y + this.h * .06 };
+    const lens=scope(this);if(lens)return lens;
     return this.cur ? close(this.cur) : this.E && this.E.view ? this.E.view(T) : T;
   },
   go(sec) { this.from = this.now_; this.ct = 0; this.cd = sec; },
@@ -37,7 +50,7 @@ export const G = {
   },
   // ---- 一局 ----
   reset(hard = false) {
-    this.free(); this.hud.cancel(); this.E && this.E.dispose(); this.body.reset(); this.city.rk = 1; aim(null); this.fx.a.length = 0; A.quiet(); shots.start(V(), 0); this.seams ||= new Seams(this.body.root); this.seams.clear(); U.uSw.value = 1; U.uS.value.set(0, 0, .3, 0); U.uP.value = 1; for (const u of U.uB.value) u.set(0, 0, .4, 0);
+    this.cleanups=[];this.free(); this.hud.cancel(); this.E && this.E.dispose(); this.body.reset(); this.city.rk = 1; aim(null); this.fx.a.length = 0; A.quiet(); shots.start(V(), 0); this.seams ||= new Seams(this.body.root); this.seams.clear(); U.uSw.value = 1; U.uS.value.set(0, 0, .3, 0); U.uP.value = 1; for (const u of U.uB.value) u.set(0, 0, .4, 0);
     Object.assign(this, { hard: !!hard, paused: false, sim: new Sim(hard), faults: [], cur: null, got: null, spin: 0, kick: 0, ang: null, leave: 0, fl: 1, bk: null, shake: 0, kickCam: 0, miss: 0, combo: 0, maxC: 0, tally: [0, 0, 0, 0, 0], end: 0, time: 0, res: null, wait: null, run: null, qs: [], score: 0, warn: 0, cooling: 0, gift: 0, why: '', zap: 0, ot: 0, pushy: 0, idleT: 0, log: [] });
     this.no = episode('fusion'); const s = this.sim; this.E = new EPS[this.no - 1](this); this.run = this.E.flow(); s.show.set(new Float32Array(8)); for (const o of s.lots) s.show[o.id] = o.on ? 1 : o.v * .9; s.onLit = o => this.lit(o); s.onGraze = (a, o) => this.graze(a, o); s.paint(1);
   },
@@ -45,6 +58,7 @@ export const G = {
     // 先看夜景和来电。不要在开场推镜时露出上一场留下的数字。
     this.hud.root.classList.add('grid-opening'); },
   menu() { this.reset(); this.hud.stop(); this.state = 'menu'; this.go(.8); },
+  later(t,fn){this.cleanups.push({t,fn});},
   add(f) { this.faults.push(f); f.born && f.born(); A.low(); return f; },
   say(t, m) { if (!this.hud.les && !this.hud.calling) this.hud.say(t, m); }, note(t, at, q = 1) { this.hud.note(() => this.scr(at), t, q); },
   // 一片亮了、灭了：声音，和窗那边冒一下字
@@ -56,7 +70,7 @@ export const G = {
   },
   win() {
     const s = this.sim; s.set(false); this.finish('win'); const hits = s.hits - this.gift, g = [0, .35, .65, .88, 1], W = this.qs.reduce((a, p) => a + p[1], 0) || 1, q = this.qs.reduce((a, [k, w]) => a + g[k] * w, 0) / W, E = this.E, v = q * .56 + (E.grade ? E.grade() : clamp((s.low - .5) / 6)) * .24 + clamp((1.02 - s.peak) / .30) * .20 - .10 * hits, cuts = [.90, .76, .58];
-    const note = why(this.qs, v, .56, cuts, E.brag ? E.brag() : hits ? '擦了一次墙' : `离墙最近 ${Math.max(1, Math.round(s.low))} 厘米`, s.peak > .9 ? '线圈烫了就送电' : '早一点稳环'); A.win(); this.score += Math.round(6000 * clamp(v) + clamp(s.low/10)*600 + (hits ? 0 : 500)); this.res = { rank: v >= cuts[0] ? 'S' : v >= cuts[1] ? 'A' : v >= cuts[2] ? 'B' : 'C', score: this.score, note, v };
+    const note = why(this.qs, v, .56, cuts, E.brag ? E.brag() : hits ? '擦了一次墙' : `离墙最近 ${Math.max(1, Math.round(s.low))} 厘米`, E.hintGrade?.() || (s.peak > .9 ? '线圈烫了就送电' : '早一点稳环')); A.win(); this.score += Math.round(6000 * clamp(v) + clamp(s.low/10)*600 + (hits ? 0 : 500)); this.res = { rank: v >= cuts[0] ? 'S' : v >= cuts[1] ? 'A' : v >= cuts[2] ? 'B' : 'C', score: this.score, note, v };
   },
   finish(how) { this.free(); this.cur = null; this.go(how === 'win' ? 1.2 : 1.1); this.state = how; this.end = how === 'win' ? this.E.filmT : 3.2; this.ot = 0; A.quiet(); this.hud.over(); },
   lose(why) { if (this.over) return; const s = this.sim; this.log.push([+this.time.toFixed(1), why]); s.dead ||= why; this.why = why; A.burst(); A.fail(); for (let i = 0; i < 5; i++) A.dark(i); this.hud.buzz([80, 40, 140]); this.kickCam = 3; if (why === 'wall') this.fx.spark(polar(s.at, 3.8, .05), 60, 5, [3, 5, 8]); if (why === 'coil') for (let i = 0; i < 16; i += 2) this.fx.fire(polar((i + .5) / 16 * Math.PI * 2, 4.2, .5), 5, 1.4); this.finish('lost'); },
@@ -77,6 +91,7 @@ export const G = {
   },
   // ---- 每步 ----
   step(dt) {
+    this.cleanups=this.cleanups?.filter(c=>{c.t-=dt;if(c.t>0)return true;c.fn();return false;})||[];
     const s = this.sim, E = this.E; this.now += dt; this.shake = damp(this.shake, 0, 14, dt); this.kickCam = damp(this.kickCam, 0, 5, dt); this.pushy = Math.max(0, (this.pushy || 0) - dt); this.camera(dt); this.seams && this.seams.step(dt);
     if (this.over) { this.ot += dt; if (this.state === 'win') { s.heat = damp(s.heat, .05, 1, dt); s.b.forEach(q => q.off = 0); } if (this.state !== 'menu') { s.step(dt * .9); E.after(this.ot, dt); } s.paint(dt); if (this.end > 0 && (this.end -= dt) <= 0) this.ui.result(); return; }
     if (this.hud.calling || this.hud.frozen) { s.glow(dt); s.paint(dt); this.loops(); return; }
@@ -87,7 +102,7 @@ export const G = {
     E.step(dt); for (const f of this.faults) f.upd(dt); const f = this.held; if (f && !f.done && grip.touch) f.hold(dt, this.vp.x, this.vp.y, dt); this.faults = this.faults.filter(f => !f.dead);
     if (this.over) return; s.step(dt); if (this.over) return; E.tidy(); s.paint(dt); this.loops(); this.sparks(dt); if (s.dead) { this.lose(s.dead); return; }
     // 只在刚过线的那一下提醒，不一直喊
-    const near = s.gap < 4 && s.live > .5 ? 1 : 0, hot = s.heat > HOT ? 1 : 0; if (near && !this.nearOn) { A.low(); this.hud.buzz([20, 50, 20]); } if (hot && !this.hotOn) { A.alarm(); this.hud.buzz([20, 50, 20]); if (s.tight && !E.ready) E.yell(`线圈再过${['一', '一', '两', '三', '四'][clamp(Math.round(s.fuse), 1, 4)]}秒就烧断，快送电！`, 'panic', () => !s.tight); } this.nearOn = near; this.hotOn = hot;
+    const near = s.gap < 4 && s.live > .5 ? 1 : 0, hot = s.heat > HOT ? 1 : 0; if (near && !this.nearOn) { A.low(); this.hud.buzz([20, 50, 20]); } if (hot && !this.hotOn) { A.alarm(); this.hud.buzz([20, 50, 20]); if (s.tight && !E.ready) E.yell('线圈都红了，快送电！', 'panic', () => !s.tight); } this.nearOn = near; this.hotOn = hot;
     this.idleT = s.tight && !this.open_().length && s.left ? this.idleT + dt : 0;
   },
   sparks(dt) {

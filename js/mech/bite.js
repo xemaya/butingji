@@ -8,6 +8,7 @@ const T = { Pin: [1.18, .21, .50], Seized: [1.16, .21, .48], Remote: [1.12, .24,
 const row = f => T[f.constructor.name] || T.Shot, TN = Math.tan(18 * Math.PI / 180);
 export const size = f => row(f)[1], PUMP = .42;
 export function close(f) {
+  if(f.aimSpec)return G.fit(G.hud.box.bite,f.look||f.hole(),f.aimSpec.r||.80,.61,f.aimSpec.d||new THREE.Vector3(.08,.08,1));
   const h = f.scan ? f.wide() : f.mid ? f.mid() : f.hole(), r = row(f)[0], v = G.fit(G.hud.box.bite, h, r, r * .84, f.flat ? new THREE.Vector3(.02, 1.0, .8) : f.sideways ? new THREE.Vector3(.35, .16, 1) : undefined);
   if (f.L) v.d = Math.max(v.d, G.h / (2 * TN * (G.w * .237 / .9))); return v;
 }

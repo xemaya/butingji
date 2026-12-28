@@ -57,7 +57,7 @@ async function boot() {
   UI.init(gearIcons(r,tools,scene.environment));
   tools.forEach(t=>{t.visible=false;scene.add(t);});
   hand=new Hand({tools,table:TOOLS,cam:G.cam});
-  probe=new Probe(r,tools,hand,{show:(k,on,f)=>G.body.window(on,f)});
+  probe=new Probe(r,tools,hand,{show:(k,on,f)=>G.body.window(on&&!f?.panelCheck,f)});
   G.ui=UI;G.show=new Show(G,()=>home.send('showend'),{r,scene,lamps,hand,tools});fit();G.menu();
   feel(G,A,{table:TOOLS,way:spin,hot:heat,nth:()=>grip.t?.hit||1});
   if (home.full != null) UI.go(!!home.full); window.JH = { G, UI, A, r, frame, grip, scene, tools, probe }; frame(1 / 60); el('boot').classList.add('ok'); requestAnimationFrame(tick); home.send('load', { p: 1 }); home.send('ready'); loadGear.sharpen();
@@ -91,7 +91,7 @@ function hold(dt){
 }
 
 function frame(dt, draw = true) { // 测试用它手动走一帧；draw 为假只算不画
-  if(runway&&G.state!=='win'){runway.dispose();runway=null;}
+  if(runway&&(G.ep!==4||G.state==='menu'||G.state==='lost')){runway.dispose();runway=null;}
   if(G.ep===4&&G.state==='play'&&!G.airfieldReady){G.airfieldReady=true;loadHorizon();}
   if(G.state==='menu'){
     if(!G.show.entered)probe.step(0,[],false);
@@ -103,13 +103,21 @@ function frame(dt, draw = true) { // 测试用它手动走一帧；draw 为假�
   }
   G.show.leave();
   if(!G.paused)G.step(dt);
+  // 尾门外的伞必须露出伞绳和履带，避免工具栏挡住落地。
+  G.hud.root.classList.toggle('chute-view',G.state==='play'&&!!G.rule?.drop?.eject);
   if(!draw)return;
-  if(G.state==='win'&&G.ep===4&&G.finishTime>.18){
+  if(G.ep!==4&&G.freight?.opening(G.paused?0:dt)){
+    const exposure=r.toneMappingExposure;
+    r.toneMappingExposure=exposure*(.018+.982*G.freight.power);
+    r.render(scene,G.freight.cam);
+    r.toneMappingExposure=exposure;UI.frame(dt);return;
+  }
+  if(G.ep===4&&(G.state==='win'||G.rule.drop?.eject&&G.rule.drop.timer>=1.77)){
     runway??=camp();
     runway(r,G);UI.frame(dt);return;
   }
   const d=G.paused?0:dt;
-  G.body.frame(G,d);hold(d);G.fog.draw();G.fx.step(d);G.fx.flush();
+  G.body.frame(G,d);G.rule.onFrame?.(d);hold(d);G.fog.draw();G.fx.step(d);G.fx.flush();
   r.render(scene,G.cam);UI.frame(d);cue.frame(G);
 }
 function tick(now){

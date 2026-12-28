@@ -103,7 +103,7 @@ export class Flight {
     this.rest?.upd(dt);
     const free=!this.G.faults.some(f=>!f.done)&&!this.dash;
     this.idleT=free?this.idleT+dt:0;
-    if(this.idleT>1.1&&this.rest&&!this.tips.rest){this.tips.rest=1;this.G.yell('手空着？液氮枪可以给轴承降降温。');}
+    if(!this.lure&&!this.drop&&!this.busyHands&&this.idleT>1.1&&this.rest&&!this.tips.rest){this.tips.rest=1;this.G.yell('手空着？液氮枪可以给轴承降降温。');}
   }
   spool(dt){
     this.pitch+=(this.tilt()-this.pitch)*(1-Math.exp(-dt*3));this.shake=Math.max(0,this.shake-dt*1.8);

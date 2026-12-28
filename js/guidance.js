@@ -1,14 +1,13 @@
 // 目标取自机器实际阶段或航程。进度独立于主仪表，修得慢也不会提前填满。
 export const GUIDE = {
-  engine: { meter:'距离', goal:'把药送过山谷。', controls:'爬升会升温，滑翔会掉高度。右上虚线是现在收油能滑到的地方。', route:'飞向山谷' },
+  engine: { meter:'距离',goal:'带着药箱飞过雪山，停在诊所门口。',controls:'爬升攒高度，滑翔让发动机凉下来。虚线是现在收油会滑到哪。',route:'飞越雪山' },
   sub: { meter:'距离', goal:'把两个人和证据带回水面。', controls:'推进能追上目标，悬停更稳。看绿线够不够到下一处。', route:'沿海沟前进' },
-  v8: { meter:'领先', goal:'四场各自计时。就算被超，也能追回来。', controls:'过弯减速降温，出弯加速。白点是小野，红点是十七号。图下两列是双方时速。', steps:['控制水温','拧紧卡箍','稳住引擎','清掉泥沙','恢复水泵','寻找暗漏','接回四缸','最后一圈'] },
-  tbm: {meter:'还差',goal:'赶在积水前面，把救援线打通。',controls:'推进能甩开积水，停推时方便动手修。水还在涨。',route:'打通隧道'},
-  fan: {meter:'离营地',goal:'带着高度翻过雪山，把救援队送到营地。',
-  controls:'加速升温，也能爬高。减速降温，也会下沉。看着右上的山脊和风墙来换。',route:'飞往营地'},
-  mech: { meter: '离石墩', goal: '背着救生舱过桥，一个都不扔。', controls: '点撑住抬腿，另外三条腿会更吃力。看准落脚点再迈步。', route: '走过断桥' },
-  fusion: { meter:'待送电', goal:'让医院、车站和老城重新亮起来。', controls:'送电给街区供电。光环靠墙时切到稳环，看准空隙再修。', route:'点亮全城' },
-  rocket: { meter:'航程', goal:'把中继送上轨道，让山里的求救声传出来。', controls:'点火飞得更远。关火才能修机内、听电台。', route:'进入轨道' },
+  v8: { meter:'车距', goal:'抢在十七号前面冲线。', controls:'直道加速，弯里松油门，留出时间修理。白点是八号，红点是十七号。', route:'赢回冠军', steps:['抢到内线','盯住车距','留足冷却液','抢先冲线','盯住车距','准备超车','最后一圈'] },
+  tbm: { meter:'还差', goal:'把两个工友从隧道里带出来。', controls:'推进才能甩开积水。停推好修，水还在往前走。', route:'打通救援通道' },
+  fan: { meter:'高度', goal:'甩掉追兵，把两辆救援车投到营地。', controls:'加速能爬高，发动机会变烫。减速降温会掉高度，别碰山脊。', route:'空投救援车' },
+  mech: { meter:'离石墩', goal:'把困在毒烟里的十二个人背过断桥。', controls:'撑住，机甲抬起一只脚。看准绿脚印再迈步，腿发烫就落脚。', route:'火海上的断桥' },
+  fusion: { meter:'待送电', goal:'给医院供电，带起八个区的供暖泵。', controls:'送电时，街区亮起来。稳环让光退开，也会烫热线圈。', route:'恢复全城供暖' },
+  rocket: { meter:'航程', goal:'把载着六个人的空间站推回安全轨道。', controls:'点火靠近，关火稳住船身。两钩锁紧，再带着空间站一起点火。', route:'重返安全轨道' },
 };
 
 export const GESTURES = [
@@ -25,8 +24,8 @@ export function objective(id,d) {
   if(!item)return null;
   const step=Number.isInteger(d.mile) ? Math.max(1,Math.min(d.mile,item.steps?.length||1)) : 1;
   const fraction=Number.isFinite(d.progress) ? Math.min(1,Math.max(0,d.progress)) : 0;
-  if((id==='v8' || d.objective) && Number.isFinite(d.progress)) return {name:d.objective||item.steps[step-1],at:Math.floor(fraction*100),length:100};
-  if(item.steps) return {name:d.objective||item.steps[step-1], at:step, length:item.steps.length};
+  if((id==='v8' || d.objective) && Number.isFinite(d.progress)) return {name:d.objective||item.steps?.[step-1]||item.route,at:Math.floor(fraction*100),length:100};
+  if(item.steps) return {name:d.objective||item.steps?.[step-1]||item.route, at:step, length:item.steps.length};
   return {name:d.objective||item.route, at:Math.floor(fraction*100+.00001), length:100};
 }
 

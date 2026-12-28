@@ -1,33 +1,31 @@
-// 镜头对准上一场从气缸里取出的实物和旧车检单。字幕仍走原有的跳过、暂停和重试路径。
+// 赛会当众把违规单上的机号和两台发动机的原厂钢印摆在一起。
+// 车号标在漆面，机号压在带铆钉的钢板上。仅在拿到冠军后插播，沿用来电的跳过和重试。
+import {nameCard} from './evidence.js';
+
+function plate(no,serial){
+  return `<div class="rp-car"><span>${no} 号车</span><b>${serial}</b></div>`;
+}
 export function appealCard(){
-  const panel=document.createElement('figure');
-  panel.className='appeal-live';
-  panel.setAttribute('aria-label','颁奖台直播。八号车的旧车检单和缸里的封签都刻着 K。');
-  panel.innerHTML=`<div class="appeal-camera"><div class="appeal-slip">
-    <div class="appeal-letterhead"><span>渡鸦车检</span><strong>08</strong></div>
-    <div class="appeal-ruled">赛前封签<i>K</i></div>
-    <div class="appeal-ruled">检查结果<i>合格</i></div>
-  </div>
-  <div class="appeal-ring"><img alt="刻着 K 的铜圈" src="assets/v8/ring-k.webp"></div>
-  <div class="appeal-caption"><span>直播</span> 八号车申诉席</div>
-  <div class="appeal-stamp">撤销处罚</div></div>`;
-  return panel;
+  const el=document.createElement('figure');
+  el.className='appeal-live';
+  el.setAttribute('aria-label','原车复检。旧违规单写着 R51，八号车的机号是 L62，十七号车的机号是 R51。');
+  el.innerHTML=`<div class="rp-live"><i></i> 直播　原车复检</div>
+    <div class="rp-slip"><small>三年前的违规单</small><strong>08 号车</strong>
+    <div><span>机号</span> <b>R51</b></div></div>
+    <div class="rp-grid">${plate('08','L62')}${plate('17','R51')}</div>
+    <div class="rp-seal">改判</div>`;
+  return el;
 }
 
-import { nameCard, paperCard } from './evidence.js';
 export function onAir(h,done){
-  const view=appealCard();
-  // 整幅换上另一张图；不给图就收回去
-  const put=(src,alt)=>{view.querySelector('.appeal-over')?.remove();if(!src)return;const m=document.createElement('img');m.className='appeal-over';m.alt=alt;m.src=src;
-    m.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#070b12;border:0;border-radius:0;transform:none;max-width:none;z-index:9';view.querySelector('.appeal-camera').append(m);};
-  const take=n=>()=>{view.dataset.take=String(n);};
+  const el=appealCard(),camera=n=>()=>{el.dataset.take=n;};
+  const restored=nameCard(true);
   h.call([
-    {who:'partner',text:'爸，镜头转过来了。把你那张车检单摊开。',mood:'alert',on:take(1)},
-    {who:'partner',text:'缸里的封签、今天的锁盒、单子背面，全是同一个 K。',mood:'calm',on:()=>{view.dataset.take='2';put(paperCard(true),'封签、锁盒和车检单背面都有 K');}},
-    {name:'赛会裁判',face:'assets/crew/radio.svg',text:'八号车的处罚撤销。三年前那一场，成绩照算！',on:()=>{put();view.dataset.take='3';}},
-    {who:'mate',text:'小野，看大屏！你爸的名字亮了！',mood:'joy',on:()=>{view.dataset.take='4';put(nameCard(true),'大屏上父亲的名字重新亮起');}},
-    {name:'父亲',face:'assets/crew/radio.svg',text:'下一场，让我开。',on:take(4)},
+    {who:'partner',text:'爸，镜头来了！把当年的违规单举起来。',mood:'alert',on:camera(1)},
+    {who:'partner',text:'单子上写着 R51。咱们的车，明明是 L62。',on:camera(2)},
+    {name:'裁判',face:'assets/crew/radio.svg',text:'R51 在十七号车上！当年违规的是十七号。',on:camera(3)},
+    {name:'裁判',face:'assets/crew/radio.svg',text:'八号车，三年前的冠军还给你们！',img:restored,on:camera(4)},
+    {name:'爸爸',face:'assets/crew/radio.svg',text:'下一场，让我开。',img:restored,on:camera(4)}
   ],done);
-  h.insert=view;
-  h.box2.append(view);
+  h.insert=el; h.box2.append(el);
 }

@@ -5,7 +5,7 @@
 // 每场自己的险情在 void.js house.js gate.js liar.js，这里只管算账。
 import { clamp } from '../kit.js';
 export const PACE=.385; // 全力推进一秒几环，约 2.6 秒一环
-export const HEAD=4;   // 开场水头落在后面几环
+export const HEAD=8;   // 开场水头落在后面几环
 export class Sim{
   constructor(hard=false,ep=1){
     Object.assign(this,{hard:!!hard,ep,pos:0,goal:20,limit:99,water:-HEAD,span:120,halted:false,gear:1,
@@ -34,6 +34,10 @@ export class Sim{
   // 压力攒着，松了会慢慢退
   press(dt,secs,why){if((this.strain+=dt/secs)>=1)this.crack(why);}
   ease(dt,secs=2.5){this.strain=Math.max(0,this.strain-dt/secs);}
+  restore(){
+    if(this.healed||this.cracks<=0)return false;
+    this.cracks--;this.healed=1;return true;
+  }
   step(dt){
     this.elapsed+=dt;this.sinceTap+=dt;if(this.halted)this.haltTime+=dt;
     this.gear=clamp(this.gear+(this.halted?-dt/.3:dt/1));
