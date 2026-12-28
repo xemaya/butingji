@@ -306,7 +306,7 @@ export function* mission() {
     const quiet = () => !G.cur && !G.hud.grip.t && !G.hud.calling;
     for (const lap of [1, 4]) {
       yield () => s.smoking || Math.floor(s.other / s.road.lap) > lap;
-      if (s.smoking && Math.abs(s.d) < 90 && quiet()) G.yell(s.d < 0 ? '十七号胎冒烟了，它要重刹！从旁边过去。' : '十七号胎冒烟了，趁它重刹甩开！', 'alert');
+      if (s.smoking && Math.abs(s.d) < 90 && quiet()) G.yell(s.d < 0 ? '十七号胎冒烟了！水温不高就换线，切内线！' : '十七号胎冒烟了！水温不高就换线，甩开他！', 'alert');
       yield () => !s.smoking;
       if (lap === 1) {
         yield () => G.lockOff || s.lap >= 4;

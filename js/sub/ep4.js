@@ -7,16 +7,16 @@ import { ELEC, GAS, MOTOR, PUMP, CREW, TUNE } from './sim.js';
 import { G, COMPS, CORE, NAME, P, wall } from './game.js';
 import { Core, Keep, Loose, Cut, Grab } from './faults.js';
 import { Fault } from '../chain.js';
-import { IW, XR, GR, TO, PU } from './tools.js';
+import { IW, XR, GR, TO, LN, PU } from './tools.js';
 import { backMark, sign, toFix } from './story.js';
 import { Voyage, MW, MH, LINE_, STOP_, ROCK_, WARN_, label } from './road.js';
-import { Crate, Surface, cable, hook } from './sea.js';
+import { Crate, Surface, VentPipe, cable, hook } from './sea.js';
 
 const DEEP = 400, SINK = [7, 1.6], PRE = .45;                 // 离压扁还有几米；悬停、推进时每秒往下沉几米；取钢球这段耗电打几折
 const OUT = [100, 45, 225, 300], ALT = [false, true, false, true]; // 每个舱的水往哪边喷（度）；用哪个接头
 const LAMP = [.62, .20, .80, .40, 0];                          // 电量剩几成时哪个舱的灯灭，从船尾往前
 const ONE = 545, TWO = 370, HOOK = 235, LASTK = 130, LIGHT = 45;  // 离水面几米：泵舱先鼓、两舱一起鼓、追钩挂上来、推进舱再鼓、水开始变亮
-const PULL = .46, WEAK = .55, HOT = .70;                       // 抽一次气，载人球退几成；推进着抽，打几折；鼓到几成叫人
+const PULL = .75, WEAK = .55, HOT = .70;                       // 抽一次气，载人球退几成；推进着抽，打几折；鼓到几成叫人
 const ARM = V(6.10, -1.52, .72), hot = v => `rgb(255,${Math.round(lerp(225, 60, clamp(v)))},${Math.round(lerp(77, 40, clamp(v)))})`;
 const lerpc = h => { const k = clamp(1 - h / 520); return `rgb(${Math.round(lerp(14, 70, k * k))},${Math.round(lerp(44, 168, k))},${Math.round(lerp(58, 184, k))})`; };
 const RIM = OUT.map((o, k) => { const a = o * Math.PI / 180, c = L.comps[k], r = c.r + .04; return { p: V(c.c[0] + Math.cos(a) * r, c.c[1] + Math.sin(a) * r, .64), n: V(Math.cos(a), Math.sin(a), .06) }; });
@@ -25,14 +25,25 @@ const RIM = OUT.map((o, k) => { const a = o * Math.PI / 180, c = L.comps[k], r =
 class Puff extends Fault {
   constructor(e) { super({ k: CREW, label: '载人球鼓了', cause: '外面压力掉得快', w: 1, pos: P(CREW, -.86, -.66, wall(CREW, -.86, -.66) + .16), steps: [{ k: PU, m: 'pump', dir: 1, oil: 'new', h: '往回拉，抽气' }] }); this.e = e; } fx() { }
   get pri() { return 20 + 60 * G.sim.up.gas[CREW]; } get keep() { return G.sim.up.gas[CREW] < .5; } // 还不急就不催，照样点得中
-  on(d) { const g = G.sim.up.gas; if (d > 0) g[CREW] = Math.max(0, g[CREW] - PULL * d * (1 - WEAK * G.sim.push)); } gone() { if (G.state === 'play' && !G.over) this.e.puff = null; }
+  on(d) { const g = G.sim.up.gas; if (d > 0) g[CREW] = Math.max(0, g[CREW] - PULL * d * (1 - WEAK * G.sim.push)); } gone() { if (G.state === 'play' && !G.over) { this.e.puff = null; this.e.puffed = 1; } }
+}
+// 末段推进舱：接头撞歪了拧不动，拿液氮把里头的气冻小。船不会变轻，可是一下就好，推着也能干
+class Chill extends Fault {
+  constructor(k) { super({ k, label: NAME[k] + '也鼓了', cause: '接头撞歪，拧不动', w: 1.2, pos: P(k, .34, -.10, wall(k, .34, -.10) + .16), steps: [{ k: LN, m: 'paint', v: .62, h: '涂满，把气冻小' }] }); this.g0 = 0; } fx() { }
+  get pri() { return 30 + 60 * G.sim.up.gas[this.k]; } on() { const g = G.sim.up.gas; this.g0 ||= g[this.k]; g[this.k] = Math.min(g[this.k], this.g0 * (1 - .9 * this.p)); } gone() { if (G.state !== 'play' || G.over || G.sim.up.broken[this.k]) return; const u = G.sim.up; u.gas[this.k] = .04; u.slow[this.k] = .3; A.ice(); G.fx.smoke(this.hole(), 10, .3, { s0: .3, s1: 1.4, a: .35, vy: .3 }); }
+}
+// 第二回再鼓，换个一劳永逸的办法：抓钳把泄气管拖过来扣上，以后它自己往外放。推进时水流冲着管子，扣不上，得停稳
+class Tap extends Fault {
+  constructor(e) { super({ k: -1, label: '载人球又鼓了', cause: '没接泄气管', w: 1.2, pos: e.pipe.rest.clone(), steps: [{ k: GR, m: 'pull', d: 100, way: .36, get h() { return G.sim.push > .35 ? '悬停，才扣得上' : '往右拖，扣上泄气管'; } }] }); this.e = e; } fx() { }
+  get pri() { return 20 + 60 * G.sim.up.gas[CREW]; } get keep() { return G.sim.up.gas[CREW] < .5; } get free() { return G.sim.push < .35; }
+  put(p) { this.e.pipe.put(p); } gone() { if (G.state !== 'play' || G.over) return; this.e.puff = null; this.e.pipe.put(null, true); G.sim.up.vent = 1; A.release(); A.clink(); this.e.shout('它自己在放气了，放心推！', 'joy'); }
 }
 
 export class Rise extends Voyage {
   constructor() {
     super({ id: 'e4', goal: '查主阀' }); const s = G.sim; s.hang = true; s.d = DEEP; this.creak = 4; this.drownHelp = '';
     Object.assign(this, { bat: 1, arm: 0, lift_: 0, view_: 0, out: 0, pops: 0, present: 0, release: 0, raised: false, frame_: 0, holes: [null, null, null, null], duo: 0, stay_: 0 });
-    this.box = new Crate(this.root, ARM, false); this.sky = new Surface(this.root); this.cable = cable(this.root); this.claw = hook(this.root);
+    this.box = new Crate(this.root, ARM, false); this.sky = new Surface(this.root); this.pipe = new VentPipe(this.root); this.gauge = { v: DEEP, name: '离压扁', unit: '米', bar: 1, low: false }; this.cable = cable(this.root); this.claw = hook(this.root);
   }
   get up() { return G.sim.up; } get afloat() { return this.out > 0; } get meter() { return { record: Math.round(100 * this.power_), recordMeter: '电量剩', recordUnit: '%' }; }
   get power_() { return this.up ? this.up.bat : this.bat; }
@@ -59,7 +70,7 @@ export class Rise extends Voyage {
   reveal() { this.shout('有人往阀里塞了颗钢球！', 'alert'); }
 
   // ---- 哪个舱鼓、鼓得多快；拧松了，气把水从口子里顶出去 ----
-  bulge(k, gas, slow) { const u = this.up; if (u.broken[k]) return null; u.gas[k] = Math.max(u.gas[k], gas); u.slow[k] = slow; A.groan(1.1); G.jolt(5); const f = this.holes[k] = G.add(new Loose(k, ALT[k], { label: NAME[k] + '鼓了', cause: '气顶住了玻璃' })); Object.defineProperty(f, 'pri', { get: () => 30 + 60 * u.gas[k] }); f.t = 1; f.gone = () => { if (G.state !== 'play' || G.over || u.broken[k]) return; this.tell('loose'); const q = G.add(new Keep(k, ALT[k], { q0: .07, cause: '拧松的接头' })); q.later = () => true; A.burst(); if (!this.said) { this.said = 1; this.shout('气把水顶出去，船轻了！', 'joy'); } }; return f; }
+  bulge(k, gas, slow, cold) { const u = this.up; if (u.broken[k]) return null; u.gas[k] = Math.max(u.gas[k], gas); u.slow[k] = slow; A.groan(1.1); G.jolt(5); if (cold) { const f = this.holes[k] = G.add(new Chill(k)); f.t = 1; return f; } const f = this.holes[k] = G.add(new Loose(k, ALT[k], { label: NAME[k] + '鼓了', cause: '气顶住了玻璃' })); Object.defineProperty(f, 'pri', { get: () => 30 + 60 * u.gas[k] }); f.t = 1; f.gone = () => { if (G.state !== 'play' || G.over || u.broken[k]) return; this.tell('loose'); const q = G.add(new Keep(k, ALT[k], { q0: .07, cause: '拧松的接头' })); q.later = () => true; A.burst(); if (!this.said) { this.said = 1; this.shout('气把水顶出去，船轻了！', 'joy'); } }; return f; }
   burst(k) { const c = COMPS[k], p = V(c.c[0], c.c[1], .5), f = this.holes[k]; if (f && !f.done) f.done = f.dead = true; if (G.cur && G.cur.k === k) G.go('all'); G.jolt(14); G.flash = .4; A.bang(1); A.flood(); G.fx.implode(p, c.ri * .7, 40); G.fx.shards(p, 40); this.pops++; this.shout(NAME[k] + '崩了，已经封死。船沉了些！', 'panic'); }
   get tie() { return this.duo === 1 && [ELEC, GAS].every(k => { const f = this.holes[k]; return f && !f.done; }) && !this.vent; } // 两舱一起鼓：先拧哪边，看黄弧
   get vent() { return !!this.up && !this.out && this.up.gas[CREW] >= HOT; }
@@ -78,10 +89,10 @@ export class Rise extends Voyage {
   step(gd, dt) {
     const s = G.sim, u = this.up; this.tilt = this.out ? this.tilt : damp(this.tilt, .035 * s.push, 3, gd); this.rest(dt); if (!u) { this.sinking(gd); return; } if (this.out) { this.float(dt); const q = this.raised ? 1 : this.present; this.gauge = { v: Math.round(100 * q), name: '样本箱举高', unit: '%', bar: q, low: false }; return; }
     if (u.pop >= 0) this.burst(u.pop); this.line_(gd); this.frame_ = damp(this.frame_, 0, 4, dt); this.sky.step(dt, u.h - .6, sm(110, 25, u.h), false); const b = u.gas[CREW], H = G.hud;
-    if (!this.puff && b > .14 && u.h > 0) { this.puff = G.add(new Puff(this)); this.puff.t = 1; }
+    if (!this.puff && b > .35 && !u.vent && u.h > 0) { this.puff = G.add(this.puffed ? new Tap(this) : new Puff(this)); this.puff.t = 1; } this.pipe.o.visible = !!this.puffed; if (u.vent && Math.random() < gd * (3 + 26 * s.push)) G.fx.bubbles(this.pipe.port.clone().add(V(.1, .12, .1)), 1, 3, 2);
     for (let k = 0; k < 5; k++) if (u.gas[k] > .55 && Math.random() < gd * 5 * u.gas[k]) { A.crackle(); const c = COMPS[k], a = rnd(TAU); G.fx.shards(V(c.c[0] + Math.cos(a) * c.ri * .9, c.c[1] + Math.sin(a) * c.ri * .9, .5), 2); }
-    this.gauge = { v: Math.ceil(u.bat * 100), name: '电量', unit: '%', bar: u.bat, low: u.bat < .2 }; this.progress = .34 + .58 * clamp(1 - u.h / u.start); this.goal = this.cut && !this.cut.done ? '割断拖缆' : `离水面 ${Math.ceil(u.h)} 米`; this.instruction = '';
-    if (b > HOT && !this.hot_) { this.hot_ = 1; this.shout(s.on ? '我这球要裂了！停下，抽气！' : '我这球要裂了，抽气！', 'panic', () => this.vent && H.grip.t !== this.puff); H.flash(PU, 'ask'); } else if (b < .45) this.hot_ = 0;
+    this.gauge = { v: Math.ceil(u.bat * 100), name: '电量', unit: '%', bar: u.bat, low: u.bat < .2 }; this.progress = .34 + .58 * clamp(1 - u.h / u.start); this.goal = this.cut && !this.cut.done ? '割断拖缆' : `离水面 ${Math.ceil(u.h)} 米`; const idle = !s.on && !this.cine && !G.cur && !H.grip.t && !G.shown_().some(f => !f.keep); this.idle_ = idle ? (this.idle_ || 0) + gd : 0; this.instruction = this.idle_ > 1.5 ? '推进，往上走' : '';
+    if (b > HOT && !this.hot_) { this.hot_ = 1; const how = this.puffed ? '接泄气管' : '抽气'; this.shout(s.on ? `我这球要裂了！停下，${how}！` : `我这球要裂了，${how}！`, 'panic', () => this.vent && H.grip.t !== this.puff); H.flash(this.puffed ? GR : PU, 'ask'); } else if (b < .45) this.hot_ = 0;
     if (u.bat < .2 && !this.low_) { this.low_ = 1; H.buzz([28, 30, 28]); A.low(); if (!this.vent) this.shout('电不多了，直接冲！', 'alert', () => !this.vent && !s.on); }
     if (s.push > .3) for (let i = Math.floor(gd * 34 * s.push + Math.random()); i--;) G.fx.wake(V(-5.15, -.05, .25), s.push); if (!this.cine) this.hint(gd);
   }
@@ -100,14 +111,14 @@ export class Rise extends Voyage {
     return { at: [lerp(Q.at[0], T.at[0], k), lerp(Q.at[1], T.at[1], k)], x: lerp(Q.x, T.x, k), y: lerp(Q.y, T.y, k), s: 1 / lerp(1 / Q.s, 1 / T.s, k) };
   }
   judge() {
-    const u = this.up; if (this.out || !u) return false;
-    if (u.gas[CREW] >= 1) { const c = COMPS[CREW]; G.boat.implode(CREW); G.fx.implode(V(c.c[0], c.c[1], .3), c.ri, 60); A.crush(); G.shake = 24; return this.lose('ball', '载人球胀裂了', '推进时载人球一直鼓。黄弧走到一半多，就停下来，用气压枪抽气。'); }
+    const u = this.up; if (!u && G.sim.d <= 0) return this.lose('crush', '船被压扁了', '船一直在沉，推进能顶住一会儿。趁这会儿照主阀，冻小钢球，夹走。'); if (this.out || !u) return false;
+    if (u.gas[CREW] >= 1) { const c = COMPS[CREW]; G.boat.implode(CREW); G.fx.implode(V(c.c[0], c.c[1], .3), c.ri, 60); A.crush(); G.shake = 24; return this.lose('ball', '载人球胀裂了', '推进时载人球一直鼓。黄弧走到一半多就停下来：头一回抽气，再鼓就接上泄气管。'); }
     if (u.bat <= 0) return this.lose('bat', this.cut && !this.cut.done ? '没割开拖缆，电耗光了' : '电耗光了，没能浮上去', '停着也耗电。抽完气马上推进，少停几次。'); return false;
   }
   mark() { const b = this.up.bat, n = Math.round(b * 100); return { v: clamp(.45 + b * 1.6 - .3 * this.pops), note: this.pops ? `${this.pops} 个舱崩了，还剩 ${n}% 电` : `五个舱都没崩，还剩 ${n}% 电`, miss: this.pops ? '两舱一起鼓时，黄弧长的那边先拧' : '抽完气马上推进，少停几次' }; }
 
   *run() {
-    const s = G.sim; [.20, .14, .24, .20].forEach((v, k) => s.lv[k] = v); this.cine = true; yield .5; G.say('渡鸦电台：“救援艇沉没。我们深表哀悼。”', 'calm'); yield 1.9; this.shout('我还喘着气呢。', 'alert'); yield 1.0; this.cine = false;
+    const s = G.sim; [.20, .14, .24, .20].forEach((v, k) => s.lv[k] = v); this.cine = true; yield .5; if (!this.old) { G.say('渡鸦电台：“救援艇沉没。我们深表哀悼。”', 'calm'); yield 1.9; this.shout('我还喘着气呢。', 'alert'); yield 1.0; } this.seen();
     // 一、船在往下沉，推也推不上去。照出哪只阀芯推到半途弹回来，冻小里面的钢球，夹走
     const c = this.core = G.add(new Core()); A.alarm(); yield .9; if (!this.stuck_) this.shout('船推不上去，照照主阀！', 'panic', () => !c.st && G.tool !== XR); yield () => c.done && !G.rv;
     // 二、压载铁掉下去，船往上走。水还压在四个舱里
@@ -117,7 +128,7 @@ export class Rise extends Voyage {
     const [a, b] = Math.random() < .5 ? [ELEC, GAS] : [GAS, ELEC], F = [this.bulge(a, .42, 1), this.bulge(b, .30, .72)]; this.duo = 1; this.shout('两边都鼓了，先拧黄弧长的！', 'panic', () => F.every(f => !f.done) && !G.hud.grip.t); yield () => F.every(f => f.done); this.duo = 2;
     yield () => u.h < HOOK && !G.cur; this.snag(); yield () => this.cut.done;
     // 四、最后一段：电多就停一次把气抽足，电少就边升边救
-    yield () => u.h < LASTK; const m = this.bulge(MOTOR, .40, 1.1); if (m) this.shout('推进舱也鼓了！', 'panic', toFix(m)); yield () => u.h < LIGHT; if (!this.vent && !G.cur) this.shout('看见亮了，冲！', 'joy', () => !this.vent && u.h > 1); yield () => u.h <= .5; yield* this.breach();
+    yield () => u.h < LASTK; const m = u.vent || u.gas[CREW] < .45 ? this.bulge(MOTOR, .40, 1.1, true) : null; /* 载人球还悬着，就不再添一处 */ if (m) this.shout('快冻住推进舱！', 'panic', toFix(m)); yield () => u.h < LIGHT; if (!this.vent && !G.cur) this.shout('看见亮了，冲！', 'joy', () => !this.vent && u.h > 1); yield () => u.h <= .5; yield* this.breach();
   }
   // 破水。不再扣电，也没有人催：把箱子举起来，让镜头拍到
   *breach() {

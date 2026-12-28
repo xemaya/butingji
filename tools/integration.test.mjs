@@ -18,7 +18,8 @@ test('故事、同一套工具、八个离线入口和纪念章逐个对应',()=
     const page=fs.readFileSync(m.page,'utf8');
     assert.doesNotMatch(page,/https?:\/\/(cdn|fonts)[.]/);
     const entry=m.id==='engine'?'js/main.js':'js/'+m.id+'/main.js';
-    const sources=fs.readFileSync(entry,'utf8')+fs.readFileSync(entry.replace('main.js','tools.js'),'utf8');
+    const tools=entry.replace('main.js','tools.js');
+    const sources=fs.readFileSync(entry,'utf8')+(fs.existsSync(tools)?fs.readFileSync(tools,'utf8'):'');
     assert.match(sources,/gear[.]js/);
     assert.match(sources,/buildGear/);
   }

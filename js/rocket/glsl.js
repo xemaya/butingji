@@ -6,7 +6,7 @@ export const f = v => { const s = String(+(+v).toFixed(4)), q = /[.e]/.test(s) ?
 const v3 = a => `vec3(${a.map(f).join(',')})`;
 export const RI = L.hull.r - L.hull.t;
 export const U = { uFilm: { value: V() }, uCi: { value: new THREE.Vector2(.045, .5) },
-  uT: { value: V(.2, .28, .18) }, uI: { value: V() }, uSe: { value: L.seams.map(([x, y]) => V(x, y, 0)) }, uF: { value: 1 }, uL: { value: 0 }, uSh: { value: 0 }, uLw: { value: 1 }, uW, t: { value: 0 }, uLv: { value: 1 }, uSl: { value: V() }, // uSl：液面的左右倾、前后倾、水花
+  uT: { value: V(.2, .28, .18) }, uI: { value: V() }, uSe: { value: L.seams.map(([x, y]) => V(x, y, 0)) }, uF: { value: 1 }, uL: { value: 0 }, uSh: { value: 0 }, uLw: { value: 1 }, uW, t: { value: 0 }, uLv: { value: 1 }, uSl: { value: V() }, uSb: { value: new THREE.Vector4(0, 0, 0, 0) }, // uSl：液面的左右倾、前后倾、水花。uSb：第三场油成一整团，左右两头在哪、起多大的浪、开没开
   uCam: { value: V(0, 0, 9) }, uAr: { value: new THREE.Vector4(0, 0, 0, 0) }, uAc: { value: new THREE.Color(.62, .86, 1) }, uKy: { value: 1 }, // uKy：棚灯开几成，演示开头和关机以后才会暗
   uWv: { value: new THREE.Vector4(0, 0, 0, 0) }, // 震动现在在哪：x y，抖多大
   uFl: { value: 0 }, uHd: { value: new THREE.Vector4(-999, -900, -999, -900) }, uPx: { value: new THREE.Vector2(1, 1) },
@@ -15,7 +15,7 @@ export const U = { uFilm: { value: V() }, uCi: { value: new THREE.Vector2(.045, 
 export const DIM = 'uniform vec4 uHd;uniform vec2 uPx;float dimk(){vec2 q=vec2(gl_FragCoord.x*uPx.x,uPx.y-gl_FragCoord.y*uPx.x);vec2 d=max(vec2(uHd.x-q.x,uHd.z-q.y),max(q-uHd.yw,0.));return 1.-.80*(1.-smoothstep(0.,26.,length(max(d,0.))));}';
 export const NOISE = `float h1(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}float n1(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<3;i++){s+=a*n1(p);p=mat2(.8,.6,-.6,.8)*p*2.07+vec2(5.3,1.7);a*=.5;}return s*1.143;}`;
 export const COMMON = `
-uniform vec3 uT,uI,uSe[3],uCam,uAc,uSl,uFilm;uniform vec4 uAr;uniform vec4 uW;uniform float uF,uL,uSh,uLw,uFl,uLv,uKy,t;
+uniform vec3 uT,uI,uSe[3],uCam,uAc,uSl,uFilm;uniform vec4 uAr,uSb;uniform vec4 uW;uniform float uF,uL,uSh,uLw,uFl,uLv,uKy,t;
 #define XC if(all(lessThan(abs(gl_FragCoord.xy-uW.xy),uW.zw)))discard; // X光屏盖住的那一块不画
 #define ss smoothstep
 const vec3 LC=vec3(1.,.82,.60),KC=vec3(.95,.97,1.),FC=vec3(1.,.74,.48),VA[3]=vec3[3](${L.valves.map(v3).join(',')});

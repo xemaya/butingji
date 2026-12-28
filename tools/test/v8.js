@@ -45,12 +45,13 @@ export async function drive(p, { kind='normal', pit='1', shot=null, every=0 }={}
   p.flip=()=>h.les?flip():p.step(1);
   // 走线：后面够凉就贴上去借风，快顶到车尾就换线；领先时被借风就换开
   const {lineKey,hookKey}=await p.w.eval("import('/js/v8/dash.js')");
-  const lane=()=>{ if(kind==='idle')return null; const k=lineKey(G), q=s(); if(!k||!k.ready||!p.clear(k))return null;
+  const lane=()=>{ if(kind==='idle'||kind==='noline')return null; const k=lineKey(G), q=s(); if(!k||!k.ready||!p.clear(k))return null;
+    if(q.dive) return q.T<.74&&k; // 冒烟重刹，切内线
     if(q.d<0) return k.same ? (q.d>-10||q.T>.8)&&k : q.d<-13&&q.T<.62&&q.bend<.2&&k; return k.same&&q.d>8&&k; };
-  let chip=0;
+  let chip=0, mark375=0; const cur=[]; // 每 375 米记一次车距
   const step=p.step.bind(p);
   p.step=async(n=1)=>{ for(let i=0;i<n;i++){
-    await step(1);
+    await step(1); if(s().distance>=mark375&&G.state==='play'){cur.push([mark375,Math.round(s().d)]);mark375+=375;}
     if(G.state==='play' && !G.over && !h.calling && !(G.grid>0)){
       const idle=!G.open_().length && !h.one && !G.scan;
       // 没事做：场上没有坏处也没有隐患，也没按过键。按一下键或来一件活就断开重算。
@@ -74,7 +75,8 @@ export async function drive(p, { kind='normal', pit='1', shot=null, every=0 }={}
     { const k=lane(); if(k && !p.look.t){await p.sec((kind==='fast'?.15:.4)*p.slow);const q=lane();if(q){await p.tap(q.x,q.y);log.push([s().t.toFixed(1),'换线',q.text,'差'+s().d.toFixed(1)]);}continue;} }
     if(want() && p.look.t && !s().hook){await p.blank();continue;} // 先松手去约拖车
     if(want() && !p.look.t){const k=hookKey(G);if(k&&p.clear(k)){await p.sec(.5*p.slow);const q=hookKey(G);if(q&&!s().hook){await p.tap(q.x,q.y);log.push([s().t.toFixed(1),'约拖车',s().hook,'差'+s().d.toFixed(0)]);}continue;} if(G.view!=='all'&&!G.cur)await p.blank();}
-    if(!repair){await p.sec(.2);continue;}
+    // hurt：末圈起不修；hurt4：4500 米后只拆限速锁
+    if(!repair||(kind==='hurt'&&s().distance>=6000)||(kind==='hurt4'&&s().distance>=4500&&!G.open_().some(f=>f.constructor.name==='Governor'))){if(p.look.t)await p.blank();await p.sec(.2);continue;}
     if(G.grid>0){await p.step(6);continue;}
     if(oilTurn() && !p.look.t){ if(h.tool!==4){await p.sec(.3*p.slow);await p.tool(4);await p.sec(.3);} if(p.look.d.hunt)await p.hunt(); else await p.step(3); continue; }
     if(G.scan && h.tool===4 && !p.look.t && !p.spot() && G.view!=='all'){await p.blank();continue;}
@@ -101,8 +103,9 @@ export async function drive(p, { kind='normal', pit='1', shot=null, every=0 }={}
     await p.sec(.1);
   }
   q0=s();
-  const race={won:G.res?.won,delta:G.res?.delta,rank:G.res?.rank,t:+q0.t.toFixed(1),boils:q0.boils,broken:q0.broken,coolant:+q0.coolant.toFixed(2),slows:q0.slows,pits:q0.visits,tow:+q0.pitTime.toFixed(1),feat:!!G.res?.feat,ripe:G.ripe,coast:+q0.coastTime.toFixed(1),found:Math.round(G.foundAt||0),lock:Math.round(G.lockOff||0),fixed:(q0.valve?'气门':'')+(q0.chain?'链条':''),wear:+q0.wear.toFixed(2),why:G.res?.highlight||G.res?.reason,
+  const race={won:G.res?.won,delta:G.res?.delta,rank:G.res?.rank,t:+q0.t.toFixed(1),boils:q0.boils,broken:q0.broken,coolant:+q0.coolant.toFixed(2),slows:q0.slows,pits:q0.visits,dives:q0.gaps,tow:+q0.pitTime.toFixed(1),feat:!!G.res?.feat,ripe:G.ripe,coast:+q0.coastTime.toFixed(1),found:Math.round(G.foundAt||0),lock:Math.round(G.lockOff||0),fixed:(q0.valve?'气门':'')+(q0.chain?'链条':''),wear:+q0.wear.toFixed(2),why:G.res?.highlight||G.res?.reason,
     lost:q0.losses.why?q0.losses.why+' '+Math.round(q0.losses.lost)+'米':'',gaps:(gap>1&&gaps.push([+gap.toFixed(1),+(q0.t-gap).toFixed(0)]),gaps.sort((a,b)=>b[0]-a[0]).slice(0,5).map(g=>g[0]+'@'+g[1]).join(' ')),lazy:+lazy.toFixed(1),chip:+chip.toFixed(1),lines:q0.lines,still:+still.toFixed(1),longest:+longest.toFixed(1),where,taps:p.taps};
+  race.cur=cur;race.open=G.open_().map(f=>f.label).join('、');
   if(shot)await shot('finish');
   for(let i=0;i<900 && UI.screen!=='result';i++){ { const pad=p.w.document.getElementById('peel'); if(pad){ await p.sec(1); if(shot)await shot('peel'); const x=h.W*.7,y=h.H*.5; p.thumb.down(x,y); for(let j=0;j<60&&pad.isConnected;j++){p.thumb.move(x-j*6,y);await p.step();if(shot&&j===22)await shot('peeling');} p.thumb.up(); race.peel=!pad.isConnected; continue; } } if(shot && i===70)await shot('line'); if(h.calling){await p.sec(1.2);if(shot)await shot('proof'+i);await p.tap(h.W*.5,h.H*.5);}else await p.step(); }
   race.result=UI.screen==='result';

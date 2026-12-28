@@ -6,10 +6,10 @@ export const CHAPTERS = {
   tbm: {code:'04',title:'空白地层',name:'陆禾',face:'lu',meter:'领先积水',role:'盾构机司机',hook:'渡鸦说楼里早没人了。陆禾抬头一看，三楼有盏灯在晃。地下还传来了敲击声。',proof:'工友抱着原图走出隧道。陆禾抬头看了一眼，三楼那盏灯稳稳地亮着。',hint:'空转就停，刀盘发沉就接着往前钻。积水还在追。'},
   fan: {code:'05',title:'穿过封锁',name:'林姐',face:'lin',meter:'高度',role:'救援机驾驶员',hook:'救援队就坐在后舱。渡鸦说飞机冻住了，非要林姐去他们的货场迫降。',proof:'追兵撞在了一起。林姐把救援队送到了雪原，跑道尽头就是营地。',hint:'加速让冰化开，快到红线就减速。'},
   mech: { code: '06', title: '最后一步', name: '石叔', face: 'shi', meter: '主缆承力', role: '机甲驾驶员', hook: '山火烧断了下山的路。渡鸦要石叔扔下救生舱，不然就锁死机甲的腿。', proof: '机甲踏上对岸，桥在身后塌了。救生舱的窗户，一扇都没黑。', hint: '腿压着的时候，锁销拔不动。' },
-  clock: {code:'07',title:'不灭的灯塔',name:'阿澈',face:'che',meter:'距礁石',role:'引航员',hook:'渡鸦要船队改去废港，说灯塔慢了。阿澈举起旧航海钟，等下一次闪光。',proof:'船队进了港。阿澈摊开港图，铅封上的十七号正好是渡鸦的泊位。',hint:'看航道打舵。等两个圈合拢再敲钟。'},
-  rocket: {code:'08',title:'最后的频段',name:'唐工',face:'tang',meter:'燃料',role:'航天总工程师',hook:'渡鸦掐断了山里的电台。唐工找到一枚旧火箭，想把最后一段求救信号送出去。',proof:'六副担架，从东边进村。接到消息的救援队已经翻过了山口。',hint:'先加压找漏点，泄压后动手修。'},
+  fusion: {code:'07',title:'不落的太阳',name:'叶宁',face:'ning',meter:'供电',role:'夜班值守员',hook:'渡鸦掐断了外线，逼市里签下独家供电合同。叶宁第一次独自守夜。九楼那扇窗，还亮着吗？',proof:'黑缆已经剪断，八片街区的灯全亮了。老城九楼那扇窗也亮着。',hint:'光快贴墙就稳环，退回去再送电。'},
+  rocket: {code:'08',title:'最后的频段',name:'唐工',face:'tang',meter:'航程',role:'航天总工程师',hook:'渡鸦掐断了山里的电台。唐工找到一枚旧火箭，想把最后一段求救信号送出去。',proof:'松岭村，六副担架，从东边进。接到消息的救援队已经翻过了山口。',hint:'点火看漏在哪，关火再去修。'},
 };
-const FACES = {lan:'engine/lan-calm',zhou:'sub/zhou-calm',ye:'v8/ye-calm',lin:'crew/lin-calm',shi:'crew/shi-calm',lu:'crew/lu-calm',che:'crew/che-calm',tang:'crew/tang-calm'};
+const FACES = {lan:'engine/lan-calm',zhou:'sub/zhou-calm',ye:'v8/ye-calm',lin:'crew/lin-calm',shi:'crew/shi-calm',lu:'crew/lu-calm',ning:'crew/ning-calm',tang:'crew/tang-calm'};
 export const portrait=c=>'assets/'+FACES[c.face]+'.webp';
 export const relic=id=>CHAPTERS[id] ? 'assets/crew/badge-'+id+'.svg' : '';
 export const pad = n => String(n).padStart(2, '0');

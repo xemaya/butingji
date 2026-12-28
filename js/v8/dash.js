@@ -1,6 +1,6 @@
 // 赛道与仪表共用真实距离。路线压成小图时只改变投影，两个车标分别取各自经过的米数。
 import L from './layout.js';
-import { LAP, CORNERS, PIT, SHORT, SHORT_CORNERS , RESERVE } from './sim.js';
+import { LAP, CORNERS, PIT, SHORT, SHORT_CORNERS , RESERVE, COOL } from './sim.js';
 import { GRAVEL } from './incidents.js';
 export const MW = 126, MH = 78;
 const pts = L.map.map(([x,y])=>[x * 95 + 8, 4 + y * 46]);
@@ -78,6 +78,11 @@ export function dashboard(g,G) {
     const [x,y]=trackPosition(s.other,m);g.strokeStyle='#ff673c';g.lineWidth=1.2;
     g.beginPath();g.arc(x,y-(close?3.5:0),6.5+1.5*Math.cos(s.t*7),0,Math.PI*2);g.stroke();
   }
+  if (s.smoking) { // 冒烟：红点后面拖三团白烟
+    for(let i=0;i<3;i++){const [x,y]=trackPosition(s.other-(24+i*26)-10*Math.sin(s.t*8),m);
+      g.globalAlpha=.85-.22*i;g.fillStyle='#f3f1e6';g.beginPath();g.arc(x,y-(close?3.5:0),4+i*1.3,0,Math.PI*2);g.fill();}
+    g.globalAlpha=1;
+  }
   dot(s.other,red,close?-3.5:0);
   dot(s.distance,white,close?3.5:0);
   const arc = s.arc>.16;
@@ -98,7 +103,7 @@ export function dashboard(g,G) {
     seal?Math.min(1,G.damage.seal/4.2):arc?s.arc:tight?s.strain:oil?s.oil:water?s.coolant:s.T;
   const meter=danger?'水温高':hot?'过热':pressure?(s.waterJet?'正在喷':'可以焊'):
     seal?'要爆管':
-    arc?'烧邻缸':dirty?(s.grit>.6?'快塞住':'吸碎胶'):s.tow>.4?'借风变热':tight?'带绷紧':oil?(pct<.55?'油压低':'油压稳'):water?(pct<.72?'水不足':'水量足'):'水温';
+    arc?'烧邻缸':dirty?(s.grit>.6?'快塞住':'吸碎胶'):s.tow>.4?'借风热':tight?'带绷紧':oil?(pct<.55?'油压低':'油压稳'):water?(pct<.72?'水不足':'水量足'):'水温';
   const risk=unusual||dirty?pct>.6:oil?pct<.45:water?pct<.72:pct>.8;
   const col=risk?red:oil?amber:mint;
   if (worn) { // 轴承还剩几格。磨掉一格暗一格，三格全暗就停转
@@ -207,8 +212,9 @@ export function lineKey(G) {
   const s=G.sim;
   if(G.state!=='play' || G.over || G.grid>0 || G.view!=='all' || G.cur || G.dark || G.scan&&G.close || G.hud.calling || !s.near)return null;
   const same=s.line===s.rline, r=G.h<330?27:32;
-  const text=s.d<0 ? same ? '换线超他' : '贴尾借风' : same ? '换线甩开' : '挡住他';
-  return {x:G.w-r-26,y:G.h-r-(G.h<330?34:44),r,text,ready:s.roomy&&s.t-s.lineAt>=.9,same};
+  const dive=s.dive, cool=s.T<COOL;
+  const text=dive ? cool ? '切内线' : '先降温' : s.d<0 ? same ? '换线超他' : '贴尾借风' : same ? '换线甩开' : '挡住他';
+  return {x:G.w-r-26,y:G.h-r-(G.h<330?34:44),r,text,ready:s.roomy&&s.t-s.lineAt>=.9,same,dive:dive&&cool};
 }
 // 拖钩：接驳区里才出现。点一下约，再点一下取消。小图也能点。
 export function hookKey(G) {
@@ -235,7 +241,7 @@ function drawLine(g,G) {
   const s=G.sim,{x,y,r}=k, hot=s.tow>.4&&s.T>.72 || s.blocked;
   g.save();g.globalAlpha=k.ready?1:.45;
   g.fillStyle='rgba(8,16,18,.88)';g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();
-  g.lineWidth=2.5;g.strokeStyle=hot?red:s.rtow>.3?amber:mint;g.stroke();
+  g.lineWidth=k.dive?3.5+2*Math.sin(G.now*9):2.5;g.strokeStyle=k.dive?'#ffd362':hot?red:s.rtow>.3?amber:mint;g.stroke();
   // 两条线和两辆车，上面是前进方向
   g.strokeStyle='#5c6b6b';g.lineWidth=1.5;g.setLineDash([4,4]);g.beginPath();g.moveTo(x,y-r+7);g.lineTo(x,y+r-7);g.stroke();g.setLineDash([]);
   const car=(line,dy,c)=>{g.fillStyle=c;g.beginPath();g.roundRect(x+(line?1:-1)*r*.38-4.5,y+dy-7,9,14,3);g.fill();};

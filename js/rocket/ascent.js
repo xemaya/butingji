@@ -7,7 +7,7 @@ import { rad } from './wall.js';
 const vertex=`varying vec2 st;
 void main(){st=uv;gl_Position=vec4(position.xy,.999997,1.);}`;
 const sky=`varying vec2 st;
-uniform float air, elev, time, aspect, drift;
+uniform float air, elev, time, aspect, drift, valley, convoy;
 uniform vec2 sun;
 ${NOISE}
 void main(){
@@ -40,6 +40,20 @@ void main(){
    vec2 g=vec2(p.x*123.,y*97.);
    float lamps=(1.-smoothstep(.018,.31,length(fract(g)-.5)))*step(.865,h1(floor(g)));
    c+=step(y,base)*lamps*vec3(1.4,.66,.19);
+   // 山那边的一盏灯，和山路上朝塔架开来的一串车灯
+   float gone=.21*elev;
+   if(valley>.001){
+     vec2 l=(st-vec2(.205,.088-gone))*vec2(aspect,1.);float r=length(l);
+     c+=valley*vec3(3.4,2.1,.95)*(exp(-r*190.)*3.+.16*exp(-r*26.)+.5*exp(-abs(l.y)*420.)*exp(-abs(l.x)*34.));
+   }
+   if(convoy>.001)for(int i=0;i<6;i++){
+     float u=convoy-.05*float(i);if(u<0.||u>1.)continue;
+     vec2 l=(st-vec2(1.02-.30*u,.092+.016*sin(u*15.)-.018*u-gone))*vec2(aspect,1.);
+     float blink=i==0?.5+.5*sin(time*7.):0.;
+     float r=length(l);
+     c+=vec3(3.2,2.7,2.)*exp(-r*230.)*2.+vec3(.5,.42,.3)*exp(-r*46.)*.5;
+     c+=blink*vec3(4.,.16,.05)*exp(-length(l-vec2(0.,.012))*230.)*2.;
+   }
    c=mix(deep,c,air);
  }
  float glow=exp(-d*6.)+.1*exp(-d*1.7);
@@ -355,7 +369,7 @@ export class Ascent{
     const u=this.u={
       time:{value:0},air:{value:0},elev:{value:0},aspect:{value:2},
       drift:{value:0},day:{value:.54},sun:{value:new T.Vector2(.17,.63)},
-      thrust:{value:0},front:{value:18},smoke:{value:0},crossing:{value:0},
+      thrust:{value:0},front:{value:18},smoke:{value:0},crossing:{value:0},valley:{value:0},convoy:{value:0},
     };
     this.earth=world(root,u);
     this.cover=fairing(root);this.rocket=exhaust(root,u);
@@ -385,6 +399,8 @@ export class Ascent{
     if(s?.sunPos)u.sun.value.set(...s.sunPos);
     else if(film)u.sun.value.set(-.21,.79);
     else u.sun.value.set(.598+.031*Math.sin(t*.083),.316+.02*Math.cos(t*.153));
+    const far=film&&!G.show.active&&G.ep?.far||null; // 这一场在远处要亮的灯
+    u.valley.value=far?far.lamp*(.86+.14*Math.sin(t*9.)):0;u.convoy.value=far?far.convoy:0;
     const earth=this.earth;
     earth.visible=film?s.horizon!=null:true;
     if(earth.visible){

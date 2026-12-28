@@ -13,11 +13,11 @@ const NAME = { tube: '冷却管', patch: '钢板' }, FACE = 'assets/crew/tang-',
 export const home = link('rocket', { start(hard, best) { const h = hard ? 'h' : 'n', o = UI.best[h]; if (best > (o ? o.score : 0)) UI.best[h] = { score: best }; UI.go(hard); }, show: () => G.show.start(), stop: () => G.show.stop(), mute: v => G.hud.setMute(v) }); // 主界面发来的消息
 
 export const UI = {
-  best: scores('rocket.best'), told: store.get('rocket.told', {}), pt: null, // told：来电 open、降温省油 gas、点工具 fix、递零件 part……教过的就不再教
+  best: scores('rocket.best'), told: store.get('rocket.told', {}), pt: null, // told：来电 open、点火关火 key、递零件 part……教过的就不再教
   tell(k) { this.told[k] = 1; if (!window.JH_BOT) store.set('rocket.told', this.told); },
   init(ic, parts) {
     this.parts = parts; this.app = el('app'); if (home.inside) G.host.next = () => { G.menu(true); this.st('menu'); this.hush(); home.send('next', { hard: G.hard0 }); };
-    const hud = this.hud = G.hud = new Hud({ app: this.app, cv: el('gl'), grip, tools: TOOLS.map((t, i) => ({ name: t.name, icon: ic[i] })), unit: '', mini: [MW, MH], host: G.host, parts: GR, partner: { name: '唐工', flip: ['省油', '降温'], face: { calm: FACE + 'calm.webp', alert: FACE + 'alert.webp', panic: FACE + 'panic.webp', joy: FACE + 'joy.webp' } } }); feel(G, A, { table: TOOLS, way: spin, hot: heat }); // 每件工具按下、干活、做完、失手的声音和震动，用公用的
+    const hud = this.hud = G.hud = new Hud({ app: this.app, cv: el('gl'), grip, tools: TOOLS.map((t, i) => ({ name: t.name, icon: ic[i] })), unit: '', mini: [MW, MH], host: G.host, parts: GR, partner: { name: '唐工', flip: ['关火', '点火'], face: { calm: FACE + 'calm.webp', alert: FACE + 'alert.webp', panic: FACE + 'panic.webp', joy: FACE + 'joy.webp' } } }); feel(G, A, { table: TOOLS, way: spin, hot: heat }); // 每件工具按下、干活、做完、失手的声音和震动，用公用的
     A.mute = hud.mute; for (const t of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, () => { if (G.state === 'menu' && !G.show.active) return; if (!A.on || A.x.state !== 'running') A.start(); }, { capture: true, passive: true }); // 直接进来时还没碰过屏幕，声音等第一次触碰再响
   },
   st(s) { this.app.dataset.s = s; }, lost(on) { this.app.classList.toggle('lost', on); },
@@ -38,7 +38,7 @@ export const UI = {
     const k = G.offer, sc = G.scan, aid = shots.look(!dark && !G.over && G.view === 'all' && !s.off); // 白汽盖住的坏处不画圈，照样点得中
     const m = G.gauge; // 场次给的：左上角 gauge、目标 goal、进度 progress、键的数据 act、小图 mini 整张换掉、miniMark 在原图上加画。没有就照旧
     this.hud.frame(dt, {
-      record:m?.v ?? s.fuel, recordMeter:m?.name==='封塔前'?'封塔倒计时':m?.name ?? '燃料', recordUnit:m?.unit ?? '吨', progress:G.progress ?? s.v, objective:G.goal ?? (s.off?'点火升空':s.lean?'解除偏航':s.drive>.25?'冲刺入轨':undefined), measure:m ? m.name : s.off?'坠毁前':'燃料', ...(m ? { main: m.v, unit: m.unit, rate: 0, bar: m.bar, low: m.low } : s.off ? { main: Math.ceil(s.left), unit: '秒', rate: 0, bar: s.left / 30, low: s.left < 8 } : { main: s.fuel, unit:'吨', rate: -s.use, bar: s.fuel / F0, low: s.fuel < 45 }), drop: !m && !!s.cool, mini: g => { if (G.mini) G.mini(g); else { this.mini(g); G.miniMark?.(g); } }, spots,
+      record:m?.v ?? s.fuel, recordMeter:m?.name ?? '燃料', recordUnit:m?.unit ?? '吨', progress:G.progress ?? s.v, objective:G.goal ?? (s.off?'点火升空':s.lean?'解除偏航':s.drive>.25?'冲刺入轨':undefined), measure:m ? m.name : s.off?'坠毁前':'燃料', ...(m ? { main: m.v, unit: m.unit, rate: 0, bar: m.bar, low: m.low } : s.off ? { main: Math.ceil(s.left), unit: '秒', rate: 0, bar: s.left / 30, low: s.left < 8 } : { main: s.fuel, unit:'吨', rate: -s.use, bar: s.fuel / F0, low: s.fuel < 45 }), drop: !m && !!s.cool, mini: g => { if (G.mini) G.mini(g); else { this.mini(g); G.miniMark?.(g); } }, spots,
       act: G.over || G.shy && !this.hud.les || s.off || s.lean ? null : { v: Math.min(1, s.hot), line: RED, on: !!s.cool, stuck: s.stuck ? '降温没反应！' : '', ...G.act }, // 头像那一圈是三段里最红的那段
       part: k && !G.over && !dark ? { icon: this.parts[k.k], name: NAME[k.k], t: k.t, held: !!G.got } : null, // 小机器人手里拿着的新零件；夹走以后 held 为真
       cards: G.open_().map(x => ({ text: x.label, w: G.gain(x), t: x })), tip: tip(bit), shots: shots.pips(), fog: G.fog.look(see), hunt: sc && sc.x.on ? sc.x.look : null, aid, // fog、hunt、aid 界面不用，自动测试看它们

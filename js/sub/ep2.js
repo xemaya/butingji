@@ -101,8 +101,8 @@ export class Press extends Voyage {
   }
 
   *run() {
-    const s = G.sim, H = G.hard; s.lv[MOTOR] = .10; this.cine = true; yield .5; this.shout('他们说，只在夜里排。管子就在前面。', 'alert'); yield 1.7; this.cine = false; this.going = 1; const c = this.c1 = G.add(new Crack(MOTOR, false, .4)); c.q0 = H ? .042 : .037; s.flips = 0;
-    yield .7; this.shout('绿水要冲过来了。先冲到管墩后头，还是先焊？', 'alert', () => !s.on && !c.done && G.hud.grip.t !== c);
+    const s = G.sim, H = G.hard; s.lv[MOTOR] = .10; this.cine = true; const old = this.old; yield .5; if (!old) { this.shout('他们说，只在夜里排。管子就在前面。', 'alert'); yield 1.7; } this.seen(); this.going = 1; const c = this.c1 = G.add(new Crack(MOTOR, false, .4)); c.q0 = H ? .042 : .037; s.flips = 0;
+    yield .7; if (!old) this.shout('绿水要冲过来了。先冲到管墩后头，还是先焊？', 'alert', () => !s.on && !c.done && G.hud.grip.t !== c);
     yield () => this.x > 52 || this.T > 30; const f = G.add(new Flange(ELEC, true, { q0: .036, cause: '冲来的铁件砸的' })); A.bang(1); A.burst(); G.jolt(6);
     yield () => this.x > 88; if (!this.phase) G.add(new Mud()); yield () => this.phase;
     // 到了管口：压低船头，两管水，一块漆

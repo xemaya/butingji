@@ -84,7 +84,7 @@ export class Lead extends Fault { // 点火线烧断：拔掉旧的，接过新�
     if (Math.random() < dt * 5) { G.fx.spark(this.hole().add(V(0, .06, .06)), 5, 2, [2, 4, 7]); A.nz(.02, 5200, 3, .12); } if (!this.st && Math.random() < dt * 5) G.fx.smoke(this.hole().add(V(0, .12, .05)), 1, .04, { s0: .04, s1: .22, life: .7, a: .35, vx: .8, vz: .1, w: 0 }); }
 }
 export class Spring extends Fault { // 油门弹簧掉了：接过新的挂上。没挂上之前加速减速键按不动
-  constructor() { super({ label: '油门卡死', cause: '油门弹簧掉了', pos: xy(L.spring), off: V(-.339, .327, -.259), steps: [{ k: GR, m: 'fit', want: 'spring', h: '拖回去挂上' }] }); } fx(e) { e.stuck = true; } born() { this.put(null); } gone() { const n = G.body.n.spring; n.visible = true; n.position.copy(n.userData.p0); } put(p) { const n = G.body.n.spring; n.visible = !!p; if (p) n.position.copy(p); }
+  constructor() { super({ label: '油门卡死', cause: '收不了油，进弯会往外冲', pos: xy(L.spring), off: V(-.339, .327, -.259), steps: [{ k: GR, m: 'fit', want: 'spring', h: '拖回去挂上' }] }); } fx(e) { e.stuck = true; } born() { this.put(null); } gone() { const n = G.body.n.spring; n.visible = true; n.position.copy(n.userData.p0); } put(p) { const n = G.body.n.spring; n.visible = !!p; if (p) n.position.copy(p); }
 }
 const HARD = 3; // 不烧硬拧要慢几倍
 export class Header extends Hot { // 排气管松了，螺栓锈死。烧红了趁热拧，很快就开；凉了要重烧。不烧也能硬拧，慢三倍，最多算合格

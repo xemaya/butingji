@@ -58,9 +58,6 @@ export class Pane extends Leak { // 观察窗边上的三个压块：拧完一�
 }
 
 // ================= 四场短篇自己的坏处 =================
-export class Rent extends Rift { // 压载铁砸裂的口子：留着排水。真要焊也焊得上
-  constructor(k, alt) { super(k, alt); this.keep = 1; this.q0 = .10; this.cause = '压载铁砸的'; }
-}
 const BACK = '逆时针画圈';
 export class Keep extends Flange { // 留着别堵的漏口：不闪、不催。手快拧上了，再反着拧开（Loose）
   constructor(k, alt, o) { super(k, alt, { keep: 1, cause: '留着压船头', steps: [{ k: IW, m: 'turn', n: 1.6, h: TURN }], ...o }); }
@@ -68,10 +65,6 @@ export class Keep extends Flange { // 留着别堵的漏口：不闪、不催。
 export class Loose extends Fault { // 拧紧的要反着拧松，放水进来
   constructor(k, alt, o) { const f = new Flange(k, alt); super({ k, alt, back: 1, label: `${NAME[k]}要放水`, cause: '接头拧死了', w: 1, pos: f.pos, dir: f.dir, key: f.key, steps: [{ k: IW, m: 'turn', dir: -1, n: 1.3, h: BACK }], ...o }); }
   fx() { } part() { return G.boat.n[this.key]; } upd(dt) { super.upd(dt); if (this.p > .1 && Math.random() < dt * 20 * this.p) G.fx.steam(this.hole(), 1, { s1: .3, a: .3 }); }
-}
-export class Wheel extends Leak { // 撞歪的舱门：手轮拧动了门才开得了，门缝一直在进水
-  constructor(k, pos, node, o) { super(k, { q0: .14, label: '舱门卡住了', cause: '船被撞歪了', w: 1.4, pos, dir: V(-.6, .1, .75).normalize(), steps: [{ k: IW, m: 'turn', n: 3, h: TURN }], ...o }); this.node = node; }
-  flow() { return this.q0 * (1 - this.p * .8); } part() { return this.node; } jet() { return { p: this.hole().add(V(.10, -.16, .02)), n: this.dir, q: this.flow() / .06 }; }
 }
 export class Rack extends Fault { // 倒下来的架子压着人：气压枪往前推顶起来，抓钳拖开
   constructor(k, pos, node) { super({ k, label: '架子压住人了', cause: '撞倒的架子', w: 1.6, pos, steps: [{ ...PUSH, oil: 'air', h: '往前推，顶起来' }, { k: GR, m: 'pull', d: 100, way: 0, h: '往右拖开' }] }); this.node = node; this.n0 = node.position.clone(); this.r0 = node.rotation.z; } // 公用手势会写 p0，原位另起名字

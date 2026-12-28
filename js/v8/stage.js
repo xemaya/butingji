@@ -90,6 +90,13 @@ c=mix(c,vec3(.008,.012,.018),smoothstep(26.,60.,abs(w.x)));gl_FragColor=vec4(c*e
     R.visible=(play||show) && !s.tease && !o.inBay && !xr && (show||!s.stopped||Math.abs(s.distance-s.pitAt)>130) && x<24 && x>-48;
     if(R.visible){
       C.rotate(show?m.road:s.other);C.light(lit*(o.lamp??1));
+      // 重刹前后轮先冒白烟，往车后飘
+      if(play && s.smoking && !G.paused){
+        this.puff=(this.puff||0)+dt*26;
+        while(this.puff>1){this.puff--;const w=Math.random()<.5?.86:3.34;
+          const at=R.localToWorld(new THREE.Vector3(w,.12,1.05));
+          G.fx.smoke(at,1,.85,{s0:.5,s1:2.6,life:1.1,a:.55,vx:7+Math.random()*3,vy:.9,vz:.5,w:0});}
+      }
       this.lamp.forEach(q=>{q.scale.setScalar(.76);q.material.color.setScalar(.62*lit*(o.lamp??1));});
     }
   }

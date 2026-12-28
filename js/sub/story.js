@@ -4,12 +4,15 @@ import { THREE } from '../kit.js';
 import { S as A } from './audio.js';
 import { G } from './game.js';
 
+const SEEN = new Set(); // 哪几场的开场白已经听过
 export class Story {
   constructor(o) {
     Object.assign(this, { goal: o.goal, progress: 0, gauge: null, fail: '', help: '', tilt: 0, instruction: '', cine: false, root: new THREE.Group() }, o.set); this.id = o.id; G.boat.root.add(this.root); // cine：正在演，左手的键先灰着
   }
-  // 开场：结算页和提示里的标题、目标用这里写的（公用的 stories.js 还是旧字）
+  // 场内如需按具体开局替换简报，只改本局副本。
   open() { const q = this.scene, c = G.hud.currentScene; if (q && c) G.hud.currentScene = { ...c, ...q }; }
+  // 输了再来：听过的开场白不再说，直接到第一个决定；敲击、灯、漏水这些征兆照旧
+  get old() { return SEEN.has(this.id); } seen() { SEEN.add(this.id); this.cine = false; }
   get meter() { return { record: 0 }; }
   // 三下敲击：听得见，也看得见。每响一下，敲的那处亮一下，推开一圈水纹。at 一个函数，给出敲在哪（世界坐标）
   knock(at, v = 1) { A.taps(v); this.kn = { t: G.now, at: [].concat(at) }; }

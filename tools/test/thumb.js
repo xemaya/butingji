@@ -12,3 +12,11 @@ export class Thumb {
     g.fillStyle = 'rgba(214,160,128,.92)'; g.beginPath(); g.moveTo(-24, 0); g.bezierCurveTo(-24, -34, 24, -34, 24, 0); g.bezierCurveTo(27, 60, 33, 110, 36, 190); g.lineTo(60, 900); g.lineTo(-60, 900); g.lineTo(-36, 190); g.bezierCurveTo(-33, 110, -27, 60, -24, 0); g.fill();
   }
 }
+
+// realTouch(p, send) 把手指换成浏览器收到的真触摸：send(类型, [[x, y]]) 返回一个等它送到的 Promise，由 cdp 那边接
+export function realTouch(p, send) {
+  const T = p.thumb, h = p.hud, step = p.step.bind(p); let q = Promise.resolve(); const go = (type, pts) => { q = q.then(() => send(type, pts)); };
+  T.down = (x, y) => { Object.assign(T, { x, y, on: true, since: 0 }); go('touchStart', [[x, y]]); }; T.move = (x, y) => { T.x = x; T.y = y; go('touchMove', [[x, y]]); }; T.up = () => { if (!T.on) return; T.on = false; go('touchEnd', []); };
+  p.step = async (n = 1) => { for (let i = 0; i < n; i++) { await q; await step(1); } };
+  p.tap = async (x, y) => { p.taps++; const was = h.held; T.down(x, y); await p.step(4); const mid = h.held; T.up(); await p.step(2); return mid !== was || h.held !== mid; }; return p;
+}

@@ -18,7 +18,7 @@ export const TUNE = {
   choke: .38, calm: .08, slip: .94, // 刚停下马上又推，桨在自己搅的水里空转：每回加几成，每秒退几成，全空转时起桨慢几成
   // 往上浮：start 从多深开始；push、idle 推进时、悬停时每秒升几米；wet 四个舱里每多一舱水慢几成；ball、swell 推进时载人球、鼓起来的舱每秒涨几成；
   // bat 推进、悬停每秒耗几成电；jolt 每次起桨多耗几成；tow 被拖缆挂住剩几成劲；heavy 破了的舱算几舱水；hard 严苛多几成
-  up: { start: 600, push: 17.5, idle: 1.2, wet: .20, ball: .058, swell: .105, bat: [.0108, .0078], jolt: .008, tow: .72, heavy: 1.5, hard: 1.12 },
+  up: { start: 600, push: 17.5, idle: 1.2, wet: .20, ball: .046, vent: .30, swell: .105, bat: [.0108, .0078], jolt: .008, tow: .72, heavy: 1.5, hard: 1.12 },
 };
 // 每帧由没修好的故障填一遍
 export const blank = () => ({ leak: [0, 0, 0, 0, 0], fuse: false, black: false, motor: 1, pump: 1, can: false, thin: false, fire: 0, heavy: 0, seep: 0, sea: false, rise: false });
@@ -51,11 +51,12 @@ export class Sim {
     for (let k = 0; k < NC; k++) { lv[k] = clamp(lv[k]); this.net[k] += ((lv[k] - was[k]) / dt - this.net[k]) * Math.min(1, dt * 2.5); }
   }
   // ---- 往上浮。推进升得快，外面压力掉得快，封死的舱和载人球就鼓；悬停不再鼓，电照样耗 ----
-  lift(bat = 1) { this.up = { h: TUNE.up.start, start: TUNE.up.start, bat, gas: [0, 0, 0, 0, 0], broken: [0, 0, 0, 0], slow: [0, 0, 0, 0], drag: 0, pop: -1 }; this.vs = 0; }
+  lift(bat = 1) { this.up = { h: TUNE.up.start, start: TUNE.up.start, bat, gas: [0, 0, 0, 0, 0], broken: [0, 0, 0, 0], slow: [0, 0, 0, 0], drag: 0, pop: -1, vent: 0 }; this.vs = 0; }
   get weight() { const u = this.up; return this.lv.slice(0, 4).reduce((a, v, k) => a + (u.broken[k] ? TUNE.up.heavy : v), 0); }
   get rise() { const U = TUNE.up, u = this.up; return U.push * Math.max(.25, 1 - U.wet * this.weight) * (1 - U.tow * u.drag); } // 现在的船况，推进能升多快
   // 照现在的样子一直推，还能升多少米：哪块玻璃先走满，或者电先耗光
-  climb() { const U = TUNE.up, u = this.up, H = this.hard ? U.hard : 1; let t = u.bat / (U.bat[0] * H); u.gas.forEach((v, k) => { const q = k === CREW ? U.ball : u.broken[k] ? 0 : U.swell * u.slow[k]; if (q) t = Math.min(t, (1 - v) / (q * H)); }); return Math.max(0, t) * this.rise; }
+  get ball() { return TUNE.up.ball * (this.up.vent ? TUNE.up.vent : 1); } // 载人球鼓多快：接上泄气管，它自己往外放
+  climb() { const U = TUNE.up, u = this.up, H = this.hard ? U.hard : 1; let t = u.bat / (U.bat[0] * H); u.gas.forEach((v, k) => { const q = k === CREW ? this.ball : u.broken[k] ? 0 : U.swell * u.slow[k]; if (q) t = Math.min(t, (1 - v) / (q * H)); }); return Math.max(0, t) * this.rise; }
   float(dt, e) {
     const T = TUNE, U = T.up, u = this.up, lv = this.lv, was = lv.slice(), held = this.still > 0, H = this.hard ? U.hard : 1; this.t += dt; this.still = Math.max(0, this.still - dt); this.choke = Math.max(0, this.choke - T.calm * dt); this.ev = null; u.pop = -1; this.power = u.bat > 0; this.motorEff = this.power ? 1 : 0;
     this.push += clamp((this.on ? 1 : 0) - this.push, -T.stop * dt, T.spin * (1 - T.slip * this.choke) * dt); const p = this.push; this.pumpEff = .6 * (1 - p); const to = lerp(U.idle * (1 - u.drag), this.rise, p); this.vs += (to - this.vs) * (1 - Math.exp(-dt * 2.2)); this.flow.fill(0); if (held) return; u.h = Math.max(0, u.h - this.vs * dt);
@@ -64,6 +65,6 @@ export class Sim {
       if (e.leak[k] > .01) { u.gas[k] = Math.max(0, u.gas[k] - dt * 1.6); lv[k] = Math.max(.03, lv[k] - dt * .055); } // 拧松了：气把水从口子里顶出去，船轻了
       else if ((u.gas[k] += U.swell * u.slow[k] * p * H * dt) >= 1) { u.gas[k] = 0; u.broken[k] = 1; u.pop = k; this.ev = 'pop'; }
     }
-    u.gas[CREW] = clamp(u.gas[CREW] + U.ball * p * H * dt); lv[CREW] = Math.max(0, lv[CREW] - .05 * dt); u.bat = Math.max(0, u.bat - lerp(U.bat[1], U.bat[0], p) * H * dt); for (let k = 0; k < NC; k++) this.net[k] += ((lv[k] - was[k]) / dt - this.net[k]) * Math.min(1, dt * 2.5);
+    u.gas[CREW] = clamp(u.gas[CREW] + (this.ball * p * H - (u.vent && u.gas[CREW] > .12 ? .30 : 0)) * dt); lv[CREW] = Math.max(0, lv[CREW] - .05 * dt); u.bat = Math.max(0, u.bat - lerp(U.bat[1], U.bat[0], p) * H * dt); for (let k = 0; k < NC; k++) this.net[k] += ((lv[k] - was[k]) / dt - this.net[k]) * Math.min(1, dt * 2.5);
   }
 }

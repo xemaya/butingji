@@ -1,0 +1,11 @@
+/* 操作界面的样式在 hud.css，这里只管画布和载入时的底色 */
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#05080c;overflow:hidden;overscroll-behavior:none}
+body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;color:#ece8d6;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+#app{position:fixed;inset:0;overflow:hidden;touch-action:none}#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+#boot{position:absolute;inset:0;z-index:9;display:grid;place-content:center;text-align:center;padding:20px;background:#05080c;transition:opacity .4s,visibility 0s .4s}#boot.ok{opacity:0;visibility:hidden;pointer-events:none}
+/* 两处同时坏：两块牌一样重，先救哪边由玩家看缝决定 */
+.hud.h-even .h-cards .top{background:var(--glass)}
+/* 这一场只用一件工具，换工具连修的提示和计数都用不上 */
+.hud .h-tool-caption[data-type=link],.run-data .quality span:nth-child(3){display:none}.h-window:not(.bite) .h-rail::after{opacity:0!important}
+
+.hud.on.grid-opening{visibility:hidden;opacity:0;transition:none}

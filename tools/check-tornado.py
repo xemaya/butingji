@@ -22,7 +22,10 @@ a.add_argument('--moves',action='store_true')
 a.add_argument('--strategy',default='normal')
 a.add_argument('--pit',default='1')
 a.add_argument('--idle',action='store_true')
+a.add_argument('--touch',action='store_true',help='请 Chrome 按真实触点分派单指事件，等待每个触点送达再推进模拟时间')
 opt=a.parse_args()
+if opt.touch and (opt.home or not set(opt.ids)<=set(['fusion','rocket','sub'])):
+    a.error('--touch 当前覆盖 fusion、rocket、sub 独立页面的单指操作')
 w,h=map(int,opt.size.split('x'))
 directory=opt.out
 directory.mkdir(parents=True,exist_ok=True)
@@ -54,6 +57,13 @@ RUN="""async a=>{
   const {Player}=await import('/tools/test/play.js');
   const {G,UI}=JH,h=G.hud;
   const p=new Player(window,{side:a.side,slow:a.slow});
+  if(a.touch){
+    const {realTouch}=await import('/tools/test/thumb.js');
+    realTouch(p,(type,pts)=>new Promise(resolve=>{
+      window.sendMotion={type,pts};
+      window.motionDone=resolve;
+    }));
+  }
   if(a.moves){
     const seen=new Set(),step=p.step.bind(p);
     p.step=async (...args)=>{
@@ -105,6 +115,8 @@ RUN="""async a=>{
     }
     scene=G.raceId||h.currentScene?.id||null;
     return {win:result.win,end:result.end,time:result.time,rank:result.rank||'',delta:result.delta,
+      race:G.raceId?{dives:result.dives,lost:result.lost,lines:result.lines,coast:result.coast,pitTime:result.tow,
+        peak:G.sim.maximum,low:G.sim.minimum,gaps:result.gaps,boils:result.boils,feat:result.feat}:undefined,
       screen:scene,stops:G.raceId?G.sim.visits:undefined,tow:G.sim.release&&G.sim.towIn?G.sim.release.d-G.sim.towIn.d:undefined,clock:+p.time.toFixed(1),note:result.note||G.why||'',taps:p.taps,elapsed:Math.round(performance.now()-start),
       active:G.faults?.filter(f=>!f.done).map(f=>f.label),objective:h.reading?.objective,
       overlaps:Object.keys(p.look.bad||{}),log:(Array.isArray(p.log)?p.log:p.log?.events)?.slice(-5)};
@@ -119,6 +131,7 @@ def run(b,m,n):
     c.route('**/*',serve)
     c.add_init_script('{let n='+str(opt.seed)+';Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);}')
     p=c.new_page()
+    if opt.touch:dev=c.new_cdp_session(p)
     p.set_default_timeout(30000)
     p.on('pageerror',lambda e:issues.append((label,(e.stack or str(e))[:490])))
     p.on('console',lambda e:issues.append((label,e.text[:220])) if e.type=='error' else None)
@@ -143,13 +156,25 @@ def run(b,m,n):
             p.goto(f'http://localhost/{m}.html?phone&{key}={n}#full-{int(opt.hard)}',wait_until='domcontentloaded')
             stage=p.main_frame
         stage.wait_for_function('!!window.JH?.G?.hud?.on')
-        payload=dict(id=m,side=-1 if opt.left else 1,slow=opt.slow,idle=opt.idle,moves=opt.moves,strategy=opt.strategy,pit=opt.pit)
+        payload=dict(id=m,side=-1 if opt.left else 1,slow=opt.slow,idle=opt.idle,moves=opt.moves,touch=opt.touch,strategy=opt.strategy,pit=opt.pit)
         stage.evaluate('''params=>{
           window.takeMove=key=>new Promise(resolve=>{window.moveShot=key;window.resumeMotion=resolve;});
           ('''+RUN+''')(params).then(info=>window.finishCheck=info,err=>window.failedCheck=String(err.stack||err));
         }''',payload)
+        touches=0
         while True:
-            stage.wait_for_function("window.moveShot || window.finishCheck || window.failedCheck",timeout=42000)
+            if opt.touch:
+                item=stage.evaluate('''()=>window.sendMotion || (window.moveShot||window.finishCheck||window.failedCheck ? true:null)''')
+                if not item:
+                    stage.wait_for_function('window.sendMotion||window.moveShot||window.finishCheck||window.failedCheck',timeout=42000)
+                    continue
+                if isinstance(item,dict):
+                    dev.send('Input.dispatchTouchEvent',dict(type=item['type'],touchPoints=[
+                        dict(id=i+1,x=x,y=y,radiusX=1,radiusY=1,force=.7) for i,(x,y) in enumerate(item['pts'])]))
+                    touches+=1
+                    stage.evaluate('()=>{window.sendMotion=null;window.motionDone()}')
+                    continue
+            else:stage.wait_for_function("window.moveShot || window.finishCheck || window.failedCheck",timeout=42000)
             key=stage.evaluate('window.moveShot')
             if not key:break
             p.screenshot(path=directory/(label+'-'+key+'.png'),timeout=5000)
@@ -157,6 +182,9 @@ def run(b,m,n):
         error=stage.evaluate('window.failedCheck')
         if error:raise RuntimeError(error)
         result=stage.evaluate('window.finishCheck')
+        if opt.touch:
+            result['touchEvents']=touches
+            assert touches or opt.idle,'没有触摸事件'
         p.wait_for_timeout(545 if m=='v8' else 180)
         p.screenshot(path=directory/(label+'.png'))
         savekey=('v8.races.3.' if m=='v8' else 'stories.1.'+m+'.')+('h' if opt.hard else 'n')
@@ -166,6 +194,9 @@ def run(b,m,n):
             assert result['end'] and not saved and not result['win'],result
             ctl=stage.locator('[data-act=retry]' if m=='v8' else '.h-page.on .h-re')
             ctl.tap()
+            # Test time is frozen after the result. Let the opening shot finish before checking the controls.
+            if m=="mech":
+                stage.evaluate("()=>{for(let i=0;i<180&&JH.G.pre>0;i++)JH.frame(1/60,false);JH.frame(1/60,true)}")
             stage.wait_for_function('''()=>{
               const h=JH.G.hud;if(!h.on||document.querySelector("#app.lost"))return false;
               const el=h.e.rail,cs=getComputedStyle(el);

@@ -59,30 +59,30 @@ async function flow(id, size, o) { // 从外壳页一路点进去
     const w = await open('../../index.html?phone', size, c => c.frames[0] && c.frames[0].HOME); if (!w) { say('主界面打得开', false, errs[0] || ''); return; } say('主界面打得开', true); const home = w.frames[0], H = home.HOME, el = q => home.document.querySelector(q); let seen = null; pump(home); watch(home);
     const till = (f, ms) => wait(() => { const c = el('iframe')?.contentWindow; if (c && c.document !== seen && c.location.href !== 'about:blank') { seen = c.document; pump(c); watch(c); } return f(c); }, ms); // 机器页一开始载入就接上
     say('开场走完，出主界面', !!(await till(() => !el('#boot-desk'), 12000)) && H.desk.mode === 'home');
-    el('.desk-grid').click();
-    const i = MACHINES.findIndex(m => m.id === id);
-    el('[data-action="pick-'+i+'"]').click();
-    say('点选关，看得到机器', H.s.state==='title' && H.desk.mode==='machine');
-    say('滑得到这一台', !!(await till(() => H.s.cur === i && H.s.aim === i, 8000)), MACHINES[i].name);
-    for (const again of [0, 1]) {
-      await till(() => false, 500); el('#go').click();
-      if (id==='v8'){
-        const board=await till(c=>H.s.state==='play' && c?.document?.querySelector('.pk-choose[data-ready="1"]'),18000);
-        say('看得见四场比赛',board?.querySelectorAll('[data-race]').length===4);
-        board?.querySelector('[data-act=go]').click();
-      }
+    const i=MACHINES.findIndex(m=>m.id===id);
+    H.to(i);
+    say('左右切换到本章',!!(await till(()=>H.s.cur===i&&H.s.live?.ready,22000)),MACHINES[i].name);
+    say('看得见四个场次',home.document.querySelectorAll('.desk-stages button').length===4);
+    for(const again of [0,1]){
+      await till(()=>false,450);
+      el('[data-action=stage-1]').click();el('.desk-play').click();
       const m = await till(c => H.s.state === 'play' && c && c.JH && c.JH.G.hud.on && c); say(again ? '退出以后再进来' : '点开始进得去', !!m); if (!m) return; const p = new Player(m, o);
       if (!again && id==='v8') {
         // 弹层延迟接收触摸，防止最后一敲穿透结算。
-        for(let n=1;n<=5;n++){
-          const race=m.JH.G.raceId, r=await p.game();
-          say('第'+race+'场冲线',r.win,r.delta+' 米');
+        for(let n=1;n<=4;n++){
+          const race=m.JH.G.raceId;
+          const racer=n===1?p:new Player(m,o);
+          const r=(await (await import('./v8.js')).drive(racer)).race;
+          if(n>1)racer.free(true);
+          say('第'+race+'场冲线',r.won,r.delta+' 米');
           const result=await till(c=>c?.document.querySelector('.pk-finish[data-ready="1"]'),6000);
-          if (!r.win || !result){p.free();return;}
-          result.querySelector('[data-act='+(n===5?'exit':'next')+']').click();
+          if (!r.won || !result){p.free();return;}
+          result.querySelector('[data-act='+(n===4?'exit':'next')+']').click();
         }
-      } else if (!again) { const r = await p.game(); say('打完，出结算', r.win, `评级 ${r.rank}，${r.time} 秒`); const E = p.hud.end.querySelectorAll('button'), last = E[0].classList.contains('gone'); say(last ? '有“再来、退出”，没有下一台' : '有“下一台、再来、退出”', [...E].every(b => last && b === E[0] || p.look.seen(b))); E[2].click(); } else { p.hud.pause(true); await p.step(2); p.hud.pz.querySelectorAll('button')[2].click(); } p.free();
-      say(again ? '修到一半退出，回主界面' : '退出，回主界面', !!(await till(() => H.s.state === 'title', 5000))); if (!again) say('评级盖在名字旁边', !!el('.po.on .bd')); await till(() => false, 1200);
+      } else if (!again) {
+        const mod=await import('./'+id+'.js');
+        await mod.drive(p);const r = await p.game(); say('打完，出结算', r.win, `评级 ${r.rank}，${r.time} 秒`); const E = p.hud.end.querySelectorAll('button'), last = E[0].classList.contains('gone'); say(last ? '有“再来、退出”，没有下一台' : '有“下一台、再来、退出”', [...E].every(b => last && b === E[0] || p.look.seen(b))); E[E.length-1].click(); } else { p.hud.pause(true); await p.step(2); p.hud.pz.querySelectorAll('button')[2].click(); } p.free();
+      say(again ? '修到一半退出，回主界面' : '退出，回主界面', !!(await till(() => H.s.state === 'title', 5000))); if (!again) say('场次显示评级', !!el('.desk-stages [data-won="1"] small')?.textContent); await till(() => false, 1200);
     } noErr();
   } finally { for (const k of Object.keys(localStorage)) if(k.startsWith('butingji.') && !(k in keep))localStorage.removeItem(k); for (const k in keep) if(k.startsWith('butingji.'))localStorage.setItem(k, keep[k]); } // 测试打出来的成绩不留下
 }

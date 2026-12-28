@@ -108,8 +108,8 @@ export class Knock extends Voyage {
   }
 
   *run() {
-    const s = G.sim, H = G.hard; s.lv[MOTOR] = .12; this.cine = true; A.quiet?.(); const f1 = G.add(new Flange(MOTOR, false, { q0: H ? .020 : .017, cause: '老接头松了' })); f1.later = () => !this.going;
-    yield .5; this.knock([1.35, 2.75, 1.35].map(x => () => this.wreck.to(V(x, .25, .35)))); this.blink = 1; yield 1.7; this.shout('里头有人。', 'alert'); yield 1.5; this.cine = false; this.going = 1; G.tween(this, 'sweep', 0, 1.2); yield .25; this.shout('够到前面的岩檐。先堵，还是先冲？', 'alert', () => !s.on && G.hud.grip.t !== f1 && !f1.done); s.flips = 0;
+    const s = G.sim, H = G.hard; s.lv[MOTOR] = .12; this.cine = true; const old = this.old; A.quiet?.(); const f1 = G.add(new Flange(MOTOR, false, { q0: H ? .020 : .017, cause: '老接头松了' })); f1.later = () => !this.going;
+    yield old ? .3 : .5; this.knock([1.35, 2.75, 1.35].map(x => () => this.wreck.to(V(x, .25, .35)))); this.blink = 1; yield old ? 1.1 : 1.7; if (!old) { this.shout('里头有人。', 'alert'); yield 1.5; } this.seen(); this.going = 1; G.tween(this, 'sweep', 0, 1.2); yield .25; if (!old) this.shout('够到前面的岩檐。先堵，还是先冲？', 'alert', () => !s.on && G.hud.grip.t !== f1 && !f1.done); s.flips = 0;
     // 走到一半，又一只老接头松了：线当场缩一截，停不停自己看
     yield () => this.x > 36 || this.T > 26; const f2 = G.add(new Flange(PUMP, true, { q0: .030, cause: '老接头松了' })); A.burst(); G.jolt(4);
     const warn = () => { this.shout('坡上在掉石头！', 'panic', () => this.fk < .4 && this.x < PIT[1]); }; yield () => this.phase || this.fk > -4.5 && this.fk < -1 && this.x > 20 && this.x < PIT[1]; if (!this.phase) warn(); yield () => this.phase;

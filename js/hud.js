@@ -230,7 +230,7 @@ export class Hud {
     const up = e => { if (e.pointerId !== this.id) return; this.id = null; const y = this.eye; this.eye = false; const tap = this.p.mv < 10 && this.rest < .35 && e.type === 'pointerup'; this.up(y); if (y && tap) this.sight(); }; addEventListener('pointerup', up); addEventListener('pointercancel', up);
     // 看穿就在右手拇指下面：咬着东西时，从它上面起手也算手上的动作，干脆的一点才算按它
     this.e.eye.addEventListener('pointerdown', e => { e.preventDefault(); if (take(e)) { this.eye = true; if (!this.grip.t) { this.p.done = true; } } }); this.e.eye.addEventListener('click', e => { if (!e.detail) this.sight(); });
-    c.addEventListener('contextmenu', e => e.preventDefault()); this.app.addEventListener('touchmove', e => e.preventDefault(), { passive: false }); for (const t of ['gesturestart', 'dblclick', 'selectstart', 'dragstart']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
+    c.addEventListener('contextmenu', e => e.preventDefault()); this.app.addEventListener('touchmove', e => e.cancelable && e.preventDefault(), { passive: false }); for (const t of ['gesturestart', 'dblclick', 'selectstart', 'dragstart']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
     let wh = 0; c.addEventListener('wheel', e => { const t = performance.now(); if (!this.live() || t - wh < 260) return; wh = t; if (e.deltaY > 0) this.back(); else if (!this.grip.t && this.host.at) this.host.at(...at(e)); }, { passive: true });
     addEventListener('keydown', e => {
       if (!this.on || e.repeat || e.metaKey || e.ctrlKey) return; const c = e.code, k = +e.key; if (c === 'KeyM') this.sound(); else if (c === 'Escape' || c === 'KeyP') this.pause(!this.paused); else if (!this.live()) return;

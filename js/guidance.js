@@ -7,8 +7,8 @@ export const GUIDE = {
   fan: {meter:'离营地',goal:'带着高度翻过雪山，把救援队送到营地。',
   controls:'加速升温，也能爬高。减速降温，也会下沉。看着右上的山脊和风墙来换。',route:'飞往营地'},
   mech: { meter: '离石墩', goal: '背着救生舱过桥，一个都不扔。', controls: '点撑住抬腿，另外三条腿会更吃力。看准落脚点再迈步。', route: '走过断桥' },
-  clock: { meter:'距礁石', goal:'把船留在航道内，修准航海钟。', controls:'船始终向前。轻点左舵或右舵微调，按住持续转向。另一只手修钟。', route:'穿过礁带' },
-  rocket: { meter:'燃料', goal:'让火箭带着灾区的求救信号升空。', controls:'加压查漏，泄压维修。关火发信号，点火升高。', route:'进入轨道' },
+  fusion: { meter:'待送电', goal:'让医院、车站和老城重新亮起来。', controls:'送电给街区供电。光环靠墙时切到稳环，看准空隙再修。', route:'点亮全城' },
+  rocket: { meter:'航程', goal:'把中继送上轨道，让山里的求救声传出来。', controls:'点火飞得更远。关火才能修机内、听电台。', route:'进入轨道' },
 };
 
 export const GESTURES = [
@@ -40,7 +40,6 @@ export function crewAdvice(id, act, held) {
   if (id==='v8' && act.exit && act.v<=.66) return held?'出弯加速':'';
   if (id==='v8' && act.oilTurn) return held?'':'左弯减速';
   if (id==='v8') return held ? act.v<=(act.bend?.37:.49)?'已降温':!act.bend&&act.v<=.66?'直道抢速':'' : high?'水温高':act.bend&&act.v>=.55?'入弯减速':'';
-  if (id==='rocket') return held ? act.v<=.58?'已降温':'' : high?'喷管热':'';
   if (id==='tbm') return act.want ? held ? '压力低':'压力高' : '';
   if (id==='fan') return act.want ? held ? '可加速' : act.index?'降转速':'温度高' : '';
   if (id==='loco') return act.want ? held ? '压力低':act.dump?'过坡顶':'压力高' : '';

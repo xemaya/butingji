@@ -15,6 +15,6 @@ export const MACHINES = [
   { id: 'tbm', name: '盾构机', line: '托住楼脚，挖通隧道救人。', color: '#e2ad43', still: 'assets/cards/tbm-wide.webp', page: 'tbm.html', act: ['推进','停推'] },
   { id: 'fan', name: '涡扇发动机', line: '穿过无人机群，送救援队去营地。', color: '#62bcd4', still: 'assets/cards/fan-wide.webp', page: 'fan.html', act: ['加速','减速'] },
   { id: 'mech', name: '救援机甲', line: '背着十二个人，走过最后一座桥。', color: '#ff8849', still: 'assets/cards/mech-wide.webp', page: 'mech.html', act: ['迈步','撑住','落脚'] },
-  { id: 'clock', name: '航海钟', line: '修准航海钟，带三艘船避开礁石。', color: '#68c2b5', still: 'assets/cards/clock-wide.webp', page: 'clock.html', act: ['左转','右转'] },
-  { id: 'rocket', name: '火箭发动机', line: '冲破封锁，把灾区求救信号发出去。', color: '#8cc4dc', still: 'assets/cards/rocket-wide.webp', page: 'rocket.html', act: ['降温', '省油', '关火'] },
+  { id: 'fusion', name: '核聚变堆', line: '把灯一片片点亮，送到老城九楼。', color: '#8ecbff', still: 'assets/cards/fusion-wide.webp', page: 'fusion.html', act: ['送电','稳环'] },
+  { id: 'rocket', name: '火箭发动机', line: '冲破封锁，把灾区求救信号发出去。', color: '#8cc4dc', still: 'assets/cards/rocket-wide.webp', page: 'rocket.html', act: ['点火','关火'] },
 ];

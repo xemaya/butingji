@@ -12,7 +12,9 @@ export const course = id => id === 4 ? { lap: SHORT, corners: SHORT_CORNERS } : 
 export const PIT = 2530, CHAIN = 92; // 送链条的车几秒赶到
 export const LANES = [4]; // 哪几场能换线、借风。两车一起开关，右下的键和提示也跟着走。要恢复前三场，把场次号加进来就行
 export const RESERVE = 18; // 拖车的储备动力能撑几秒。每次挂上重新算，用完 4 秒内从 52.5 掉到 43.5，tools/v8.test.mjs 核对
-export const CARLEN = 5, TOW = 3; // 车身长，借风能多跑多少（米每秒）
+export const CARLEN = 5, TOW = 4, DRAFT = 60; // 车身长，借风能多跑多少（米每秒），尾流拖多远
+// 十七号冒烟重刹让出内线：水温低于 COOL 时换线切进去，GAP 秒里弯速多 INSIDE、出弯多 PUSH 米每秒
+export const COOL = .74, GAP = 6, INSIDE = .20, PUSH = 5, SMOKE = .94, WIDE = .86; // SMOKE 是它自己慢多少；WIDE 是油门卡死时进弯推头，弯速剩多少
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const mix = (a, b, x) => a + (b - a) * x;
 const ease = x => (x = clamp(x), x * x * (3 - 2 * x));
@@ -50,7 +52,7 @@ export class Sim {
       valve: false, chain: false, hook: false, hookT: 0, visits: 0, quiet: 0, towIn: null, release: null,
       minimum: 0, leadSide: 0, passes: 0, lastPass: 0, lastLapTime: 0, fastest: 0,
       hotSeconds: 0, oilStress: 0, leakLoss: 0, beltStress: 0, fanStress: 0, exhaustStress: 0, limitedFor: 0, missed: 0, arc: 0, strain: 0, rollerSet:false, slackTime:0, pulse: 0,
-      wear:0, film:0, grit:0, rgrit:0, rclean:0, line:1, rline:0, lineAt:-9, rlineAt:-9, tow:0, rtow:0, rheat:0, blocked:false, lines:0, flips:0, flippedAt:-20, losses:{}, spell:null,
+      wear:0, film:0, grit:0, rgrit:0, rclean:0, line:1, rline:0, lineAt:-9, rlineAt:-9, tow:0, rtow:0, rheat:0, gap:0, gaps:0, dived:-1, blocked:false, lines:0, flips:0, flippedAt:-20, losses:{}, spell:null,
     });
   }
   clone() { return Object.assign(Object.create(Sim.prototype), this); }
@@ -143,30 +145,34 @@ export class Sim {
   // ---- 走线 ----
   // 两条线，两辆车同一套规则：同线跟在 4–32 米后面能借风，跑得快一点，也热一点；同线顶到车尾就过不去，得换到旁边那条。
   // 旁边并排有车时换不过去。十七号只看自己前面多远、自己有多热，不看比分。
-  get near() { return this.wide && !this.stopped && !this.finished && this.t>3 && Math.abs(this.d)<36; }
+  get near() { return this.wide && !this.stopped && !this.finished && this.t>3 && Math.abs(this.d)<DRAFT; }
   get wide() { return LANES.includes(this.race.id); }
   get roomy() { return Math.abs(this.d)>CARLEN; }
   swap() {
     if (!this.near || !this.roomy || this.t-this.lineAt<.9) return false;
-    this.line=1-this.line; this.lineAt=this.t; this.lines++; return true;
+    this.line=1-this.line; this.lineAt=this.t; this.lines++;
+    if (this.dive && this.T<COOL) { this.gap=GAP; this.gaps++; this.dived=Math.floor(this.other/this.road.lap); }
+    return true;
   }
   lanes(dt) {
     if (!this.wide) return; // 两车各走各的线，不借风也不堵车
     const open=(1-ease(this.bend*2)), same=this.line===this.rline, d=this.d;
-    const pull=g=>same && !this.stopped && g>CARLEN-.2 && g<32 ? open*Math.min(1,(32-g)/12) : 0;
+    const pull=g=>same && !this.stopped && g>CARLEN-.2 && g<DRAFT ? open*Math.min(1,(DRAFT-g)/25) : 0;
     this.tow+=(pull(-d)-this.tow)*(1-Math.exp(-dt*3)); this.rtow+=(pull(d)-this.rtow)*(1-Math.exp(-dt*3));
     this.rheat=clamp(this.rheat+dt*(this.rtow>.3?this.rtow/7:-1/6),0,1);
     if (this.t<3 || this.t-this.rlineAt<2 || !this.roomy || this.stopped) return;
     const to=l=>{this.rline=l;this.rlineAt=this.t;};
     if (d>0 && same && (d<9 || this.rheat>=1)) to(1-this.line);
-    else if (d>10 && d<30 && this.t-this.rlineAt>5 && !same && this.rheat<.15 && open>.8) to(this.line);
+    else if (d>10 && d<45 && this.t-this.rlineAt>5 && !same && this.rheat<.15 && open>.8) to(this.line);
   }
   // 十七号第二、五圈进右弯前刹得特别狠，胎先冒烟。写在它自己的路书里，跟谁领先无关。
   get smoking() {
     if (this.race.id!==4) return false;
     const lap=Math.floor(this.other/this.road.lap), s=this.other%this.road.lap, c=this.road.corners[1];
-    return (lap===1 || lap===4) && s>c.a-190 && s<c.b;
+    return (lap===1 || lap===4) && s>c.a-280 && s<c.b;
   }
+  // 一次重刹只让出一次内线
+  get dive() { return this.smoking && this.dived!==Math.floor(this.other/this.road.lap); }
   // 贴着前车跑，热气和碎胶会往水箱里钻。两辆车一样，塞满了就得清。
   rubber(dt) {
     if (this.race.id!==4) return;
@@ -274,9 +280,10 @@ export class Sim {
     if (this.finished) return;
     const p = this.pow, lift = 1 - this.thr;
     // 减速可以在弯里整备。直道上一直收油，车速必定低于渡鸦的巡航速度。
-    const top = 73 * (.42 + .58 * p) - lift * 19 - e.drag + TOW * this.tow * (1 - lift);
+    this.gap=this.slow&&!this.bend?0:Math.max(0,this.gap-dt); const cut=this.gap>0?1:0;
+    const top = 73 * (.42 + .58 * p) - lift * 19 - e.drag + TOW * this.tow * (1 - lift) + PUSH*cut*(1-lift);
     // 弯里收油也慢，只是比直道上慢得少。
-    const turn = (1 - .17 * (1 - p)) * (1 - .045 * lift);
+    const turn = (1 - .17 * (1 - p)) * (1 - .045 * lift) * (1+INSIDE*cut) * (e.stuck && this.race.id===4 ? WIDE : 1);
     let target = roadSpeed(this.s, top, turn, this.road);
     if (this.cut > 0) target = 18;
     // 03 渡鸦不停。维修车接驳时只有发动机熄火，车轮与道路仍在动。
@@ -285,7 +292,7 @@ export class Sim {
     const pace = (this.hard ? this.race.hardPace : this.race.pace) + (this.sprint ? .03 : 0);
     // 十七号过左弯固定早收油，右弯照常。
     const cornerPace=this.race.id===4?1.029:this.race.id===1?.99:this.race.id===2?(this.road.corners.find(c=>this.other%this.road.lap<c.b)?.left?.94:1):1.011;
-    const rv=roadSpeed(this.other%this.road.lap,73*pace+TOW*this.rtow-(this.rgrit>=1?3:0),this.smoking?cornerPace*.80:cornerPace,this.road);
+    const rv=roadSpeed(this.other%this.road.lap,73*pace+TOW*this.rtow-(this.rgrit>=1?3:0),this.smoking?cornerPace*SMOKE:cornerPace,this.road);
     let u=advance(this.rivalSpeed,rv,(7.6-.041*this.rivalSpeed)*(this.other<260?1.075:pace),dt);
     const accel=(7.6-.041*this.speed)*p*(1-.45*lift);
     // 收油与断油时车轮得不到正扭矩。即使出弯、温度回落或装回零件，

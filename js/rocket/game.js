@@ -19,6 +19,13 @@ import { XR, PU } from './tools.js';
 // 头像缺图时换成一个剪影：不报错、不露出裂开的图标
 const SHADE = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#2c3b3c"/><circle cx="48" cy="38" r="17" fill="#8fa6a4"/><path d="M14 96c2-24 16-34 34-34s32 10 34 34z" fill="#8fa6a4"/></svg>');
 const faces = h => { for (const i of [h.e.pal.querySelector('img'), h.box2.querySelector('.who img')]) if (i && !i.safe) { i.safe = 1; i.addEventListener('error', () => { if (!i.src.startsWith('data:')) i.src = SHADE; }); if (i.src && i.complete && !i.naturalWidth && !i.src.startsWith('data:')) i.src = SHADE; } };
+const calls = [
+  '',
+  '松岭村的路塌了。快，赶在渡鸦封塔前发射！',
+  '听，上泵响了一声。我刚点火，下泵也跟着响了！',
+  '那盏红灯又追上来了。它把爪子伸出来了！',
+  '山里有人在叫咱们。一点火，声音就没了。',
+];
 const EPS = [Ep, Ep1, Ep2, Ep3, Ep4], hyp = Math.hypot, FOV = 36, TN = Math.tan(FOV / 2 * Math.PI / 180), SHOTS = 2;
 const PR = { Leak: 7, Ice: 5, Seam: 6, Hole: 8.5, Tube: 8.2, Press: 7.5, Pump: 6.5, Clog: 9, Port: 99 }; // 越大越该先修；开了头的先做完
 const nm = f => f.kin || f.constructor.name, look = (p, l) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(p, l, V(0, 1, 0)));
@@ -80,6 +87,9 @@ export const G = {
     Object.assign(this, { state: 'play', hard: !!hard, e: blank(), faults: [], reds: [], count: {}, lk: null, tweens: [], lt: [], flash: 0, shake: 0, slow: 1, got: null, combo: 0, maxC: 0, score: 0, qs: [], tally: [0, 0, 0, 0, 0], time: 0, over: false, paused: false, sayT: 9, held: null, weld: null, cur: null, bk: null, fl: 1, endT: 0, shown: 0, shy: false, hbT: 0, fire: false, kick: 0, why: '', lamp: null });
     this.body.reset(); shots.start(this.body.bits.capAt, SHOTS); this.view = 'menu'; this.ct = 1;
     faces(this.hud); const n = idle ? 0 : episode('rocket'), E = this.ep = new EPS[n](this, n), fly = runner(E.flow()); this.sim = E.s; this.m.flame = E.flame(); this.hud.P.flip = E.keys; this.hud.palText(); this.run = d => fly(d); this.go('all', 1.4);
+    // 先听完这一场的来电，再走倒计时。沿用原有存档时也可以看到新开头。
+    const key = 'relay.open.' + n;
+    if (n && !this.ui.told[key]) this.hud.call([{ text:calls[n], mood:'alert' }], () => this.ui.tell(key));
   },
   menu(ease) { this.start(false, true); this.hud.stop(); this.state = 'menu'; this.run = null; this.tt = 0; if (ease) this.go('menu', 1.1); else { this.view = 'menu'; this.ct = 1; this.camera(0); } A.quiet(); }, // 标题画面。ease 是从修理画面慢慢退过去
 
@@ -94,7 +104,7 @@ export const G = {
   // ---- X光探针：拿起来，镜头自己靠近藏着毛病的那一片；换别的工具就退回去 ----
   get scan() { return this.faults.find(f => f.x && f.blind && !f.done && !f.dead) || null; }, get close() { return this.view !== 'all' && this.view !== 'menu'; },
   pick() { A.sel(); const s = this.scan; if (this.tool === XR) { if (s?.x && s.view != null && !s.done) this.go(s.view); } else if (this.close) this.go('all'); },
-  stroke(f, k, dk) { if (this.held === f && f.stroke) f.stroke(k, dk); }, suck(v) { A.suck(v); },
+  stroke(f, k, dk) { if (this.held === f && f.stroke && !this.stall(f)) f.stroke(k, dk); }, suck(v) { A.suck(v); },
   get doses() { return shots.n; }, get aid() { return shots.aid; },
   grips(dt) {
     this.hud.step(dt); this.kick = Math.max(0, this.kick - dt * 7); { const a = grip.t && grip.mode === 'turn' ? grip.ang : null; if (a != null && this.a0 != null) { let d = a - this.a0; d -= TAU * Math.round(d / TAU); this.spin += d; } this.a0 = a; } if (this.fl < 1 && grip.t) { this.fl = Math.min(1, this.fl + dt / .17); if (this.fl >= 1) this.snap(); } if (this.bk && (this.bk.t += dt) > .42) this.bk = null;
@@ -102,8 +112,14 @@ export const G = {
     if (f.dead && !f.done) { this.go('all'); return; } if (f.done) { grip.free(); this.held = this.weld = null; buzz(24); this.endT = f.aid ? .16 : .42; if (f.aid) shots.again(); return; } // 停一下，看清楚修好了再退回去
     if (grip.t && !this.fits(f)) { grip.free(); this.held = this.weld = null; } // 这一步做完，下一步要换别的工具：镜头不动，等着
   },
-  press(f, x, y) { this.vp = { x, y }; f.idle = 0; f.touched = 1; if (f.down(x, y) === false || f.done) return false; this.held = f; return true; },
-  drag(f, x, y) { this.vp = { x, y }; if (this.held !== f) return; f.move && f.move(x, y); },
+  // 有的活要等火关了、油退了才动得了：工具照样咬着，手照样按着，活停在原处，一到时候自己接着走（什么时候停，每场的 still 说了算）
+  stall(f) {
+    const E = this.ep, m = f.s && f.s.m, no = !f.done && m && m !== 'scan' && E.still && E.still(f); if (no) { f.idle = 0; if (!f.held_) { f.held_ = 1; this.note(E.why ? E.why(f) : '关火接着修', f.a(), 1); } if (m === 'trace') { this.weld = null; this.pin(f); } return true; }
+    if (f.held_) { f.held_ = 0; if (m === 'turn') { const s = this.scr(f.a()); f.ta = Math.atan2(this.vp.y - s.y, this.vp.x - s.x); } if (m === 'trace' && this.held === f) this.weld = f; } return false;
+  },
+  pin(f, n = 0) { if (f.s.m !== 'trace' || grip.t !== f || !grip.v) return; const p = this.scr(f.at(Math.min(f.L.length - 1, f.i + n))), b = grip.base(); grip.dx = p.x - b.x; grip.dy = p.y - b.y; }, // 描线停住的时候，枪口留在焊到的地方，不跟着手跑
+  press(f, x, y) { this.vp = { x, y }; f.idle = 0; f.touched = 1; if (this.stall(f) && f.s.m === 'tap') return false; if (f.down(x, y) === false || f.done) return false; this.held = f; return true; },
+  drag(f, x, y) { this.vp = { x, y }; if (this.held !== f || this.stall(f)) return; f.move && f.move(x, y); },
   lift(f) { const h = this.held === f; this.held = this.weld = null; if (h && f.up) f.up(); },
   drop(sec) { this.held = this.weld = null; if (grip.on) grip.broke(sec || (grip.mode === 'trace' ? .5 : .25)); }, cancel() { this.free(); this.hud.cancel(); }, // drop 是故障自己说“这一下断了”，工具还咬着
   find(x, y) { // 点到哪一处：最近的算，差五十六像素以内都算。这一场另外能点的（空夹座、好接头）也算；拿着气压枪，总加注口也能点
@@ -130,7 +146,7 @@ export const G = {
     for (const f of this.faults.slice()) f.upd(shots.lag(f, gd)); for (const f of E.acts()) f.upd(gd); // 针打下去的五秒，坏处都停在原地
     this.faults = this.faults.filter(f => !f.dead); this.e = this.gather(); E.step(shots.still > 0 ? 0 : gd, gd); E.tidy(); shots.step(gd);
     m.flame = damp(m.flame, E.flame(), 5, dt);
-    this.grips(dt); if (this.held && this.held.hold && grip.touch) this.held.hold(gd, this.vp.x, this.vp.y, dt); this.fogs(gd);
+    this.grips(dt); if (this.held && this.held.hold && grip.touch && !this.stall(this.held)) this.held.hold(gd, this.vp.x, this.vp.y, dt); this.fogs(gd);
     if (E.end) { if (E.end === 'win') this.win(); else { this.why = E.end; this.lose(); } return; }
     this.hints(); this.loops();
   },

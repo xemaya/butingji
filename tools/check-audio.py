@@ -11,7 +11,7 @@ opt=ap.parse_args()
 opt.out.mkdir(parents=True,exist_ok=True)
 issues=[]
 records=[]
-ids='engine sub v8 tbm fan mech clock rocket'.split()
+ids='engine sub v8 tbm fan mech fusion rocket'.split()
 tracks=['torque','depth','redline','torque','redline','torque','depth','redline']
 with sync_playwright() as pw:
     b=pw.chromium.launch(channel='chrome',headless=True,args=['--mute-audio','--enable-unsafe-swiftshader'])

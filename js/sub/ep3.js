@@ -98,8 +98,8 @@ export class Hide extends Voyage {
   }
 
   *run() {
-    const s = G.sim, H = G.hard; s.lv[MOTOR] = .12; this.cine = true; yield .35; A.clink(); this.glance = 1; this.rel = 34; G.tween(this, 'rel', -34, 1.7); yield .7; this.shout('来找箱子的。', 'alert'); yield 1.2; this.glance = 0; this.cine = false; this.going = 1; this.rel = START; s.flips = 0;
-    const a = G.add(new Flange(MOTOR, false, { q0: H ? .040 : .036, cause: '壳子上的旧伤', steps: [{ k: IW, m: 'turn', n: 2.6, h: '顺时针画圈' }] })); A.burst(); yield .5; this.shout('灯一会儿扫回来。先冲到石头后面，还是先拧？', 'alert', () => !s.on && !a.done && G.hud.grip.t !== a);
+    const s = G.sim, H = G.hard; s.lv[MOTOR] = .12; this.cine = true; const old = this.old; yield .35; A.clink(); this.glance = 1; this.rel = 34; G.tween(this, 'rel', -34, old ? .9 : 1.7); if (old) yield .9; else { yield .7; this.shout('来找箱子的。', 'alert'); yield 1.2; } this.glance = 0; this.seen(); this.going = 1; this.rel = START; s.flips = 0;
+    const a = G.add(new Flange(MOTOR, false, { q0: H ? .040 : .036, cause: '壳子上的旧伤', steps: [{ k: IW, m: 'turn', n: 2.6, h: '顺时针画圈' }] })); A.burst(); yield .5; if (!old) this.shout('灯一会儿扫回来。先冲到石头后面，还是先拧？', 'alert', () => !s.on && !a.done && G.hud.grip.t !== a);
     // 它贴得近，尾流把船推到岩壁上，气舱裂了：灯下能冻，灯走了再焊
     yield () => this.x > 48 || this.T > 34 && !this.snag; A.groan(1.2); yield .3; G.jolt(13); A.bang(2); A.buckle(); const c = G.add(new Crack(GAS, false)); c.q0 = H ? .080 : .066; yield () => c.done || this.lit; if (!c.done && !c.st) this.shout('冻住没声，焊就响了。', 'alert', () => this.lit && !c.done && !c.st);
     // 缆绳碎头卷进主泵：冻和夹没声，敲最响

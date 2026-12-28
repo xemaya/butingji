@@ -38,7 +38,7 @@ class Core {
 
 export function mount({ src }) {
   const f = document.createElement('iframe'); f.allow = 'fullscreen; autoplay; vibrate'; f.src = src; f.style.cssText = 'position:fixed;left:0;top:0;border:0;transform-origin:0 0'; document.body.append(f); f.addEventListener('load', () => f.contentWindow.focus()); // 电脑上不用先点一下，键盘就能用
-  for (const t of ['touchmove', 'gesturestart', 'dblclick']) document.addEventListener(t, e => e.preventDefault(), { passive: false }); return window.SHELL = new Core(f);
+  for (const t of ['touchmove', 'gesturestart', 'dblclick']) document.addEventListener(t, e => e.cancelable && e.preventDefault(), { passive: false }); return window.SHELL = new Core(f);
 }
 
 // ---- 游戏页面用的一半 ----

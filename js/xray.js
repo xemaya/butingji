@@ -64,7 +64,14 @@ export class Xray {
     const G = host.G, l = (G.hud.left ? -1 : 1) * this.thumb; if (!host.grip.touch) { this.sd = 0; return l; } if (!this.sd) { const S = this.span, p = G.hud.p, d = k => { const x = p.x - k * (this.w + 38); return S.c ? 0 : S.L ? this.foot(S, { x, y: p.y }).d : Math.abs(x - this.col(p.y, S)); }; this.sd = d(-l) < d(l) - 20 ? -l : l; } return this.sd;
   }
   // 矮屏上，面、弯管子的下沿贴着工具栏，手指放在屏下面会压住屏：旁边够宽就把手指放旁边
-  by(S, T) { const G = host.G, o = this.w + 58; return !!S.side || !!(S.c || S.L && !this.loop) && G.hud.touch && T.z > 1.12 && (this.th > 0 ? T.r + o < G.hud.W : T.l - o > 0); }
+  by(S, T) {
+    const {hud}=host.G, o=this.w+58;
+    if(S.side)return true;
+    if(!hud.touch||!(S.c||S.L&&!this.loop))return false;
+    // 近乎水平的弧没有足够的高度计算压缩比，但按下的指尖仍可能碰到工具栏。
+    const rail=hud.box.solid[3], close=rail && S.L && T.b+this.gap()>rail.t-18;
+    return (T.z>1.12 || !!close) && (this.th>0 ? T.r+o<hud.W : T.l-o>0);
+  }
   // 面、一串点的上下沿，和手指最多能到多低：下沿够不着时，手指走一点屏多走一点
   tall(S) { const g = this.gap(), C = S.L || [S.a, S.b, S.c, { x: S.b.x + S.c.x - S.a.x, y: S.b.y + S.c.y - S.a.y }], Y = C.map(p => p.y), X = C.map(p => p.x), t = Math.min(...Y), b = Math.max(...Y), R = host.G.hud.box.solid[3], low = Math.max(t + g + 40, Math.min(b + g, (R ? R.t : host.G.h) - 12)); return { l: Math.min(...X), r: Math.max(...X), t, b, z: Math.max(1, (b - t) / Math.max(1, low - g - t)) }; }
   // 手指在 p，屏在哪。横着找：屏在手指上面，不被手挡住，自己对准那一排；再往下就跟着手走。竖着找：手指在旁边，屏和手指一样高

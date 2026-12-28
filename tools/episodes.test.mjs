@@ -106,12 +106,12 @@ test('手记按两种难度的胜场解锁，既不剧透，也不从一场捏�
 });
 test('新手记定位最近一次真正解锁，重玩或换难度不会重复亮点',()=>{
   const s=memory();
-  s.set('notes.new',{id:'clock',n:4});
+  s.set('notes.new',{id:'fusion',n:4});
   assert.equal(latestEntry(s.get),null);
-  finishEpisode(s,'clock',false,3,'A',10711);
-  assert.deepEqual(latestEntry(s.get),{id:'clock',n:3});
+  finishEpisode(s,'fusion',false,3,'A',10711);
+  assert.deepEqual(latestEntry(s.get),{id:'fusion',n:3});
   s.set('notes.new',null);
-  finishEpisode(s,'clock',true,3,'S',12050);
+  finishEpisode(s,'fusion',true,3,'S',12050);
   assert.equal(latestEntry(s.get),null);
   registerFinish(s,false,RACES[3],-15);
   assert.equal(latestEntry(s.get),null);

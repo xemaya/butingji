@@ -13,6 +13,8 @@ export async function drive(p, { plan = 'mix', think = 0, real = null } = {}) {
   if (plan === 'bare') { p.spot = () => { const L = (p.look.d.spots || []).filter(s => p.clear(s) && !(s.t.flow && s.t.k >= 0)); return L.find(s => s.top) || L[0]; }; p.card = async () => { await p.sec(.3); }; }
   // 第三场：灯照着的时候，手上那件会响就松手，等灯走了再接着；没声的活照干。画面上看得见：四边亮着、提示写着“先停手”
   if (!['push', 'idle'].includes(plan)) { const loud = t => !!(t && !t.done && G.E?.mute?.(t) && G.E.id === 'e3'), work0 = p.work.bind(p), near0 = p.near.bind(p), spot1 = p.spot.bind(p); p.near = () => near0() || loud(p.look.t); p.work = async t => { if (loud(t)) { await p.sec(.2); return; } return work0(t); }; p.spot = () => { const s = spot1(); return s && loud(s.t) ? undefined : s; }; }
+  // 推进着扣不上的（字条上写着“悬停，才扣得上”），先不去点
+  { const s1 = p.spot.bind(p); p.spot = () => { const s = s1(); return s && s.t.constructor.name === 'Tap' && s.t.free === false ? undefined : s; }; }
   // 左手是另一根手指：右手在修，它照样点
   p.crewStep = (dt = 1 / 60) => {
     if (finger) { if ((finger.left -= dt) > 0) return; finger.t.dispatchEvent(new w.PointerEvent('pointerup', { ...finger.e, buttons: 0 })); finger = null; return; }
@@ -49,7 +51,7 @@ export async function drive(p, { plan = 'mix', think = 0, real = null } = {}) {
     // 看清楚：沉的时候推进顶着；往上走时看黄弧和电量，载人球的弧走过一半多就停下来抽，抽下去接着推
     e4(E, s, on, plan) {
       const u = E.up; if (E.out) return false; if (!u) return true; const b = u.gas[4], arcs = Math.max(...u.gas.slice(0, 4)), low = u.bat < .16, final = u.h < 90 && b + .06 * u.h / 15 < .92;
-      if (final) return true; if (plan === 'fix') return b < .49 && arcs < .3; if (plan === 'rush') return on ? b < .82 && arcs < .9 : b < .42; return on ? b < (low ? .84 : .62) && arcs < .72 : b < .46 && arcs < .72;
+      if (final) return true; if (plan === 'fix') return b < .50 && arcs < .3; if (plan === 'rush') return on ? b < .82 && arcs < .9 : b < .50; return on ? b < (low ? .84 : .62) && arcs < .72 : b < .50 && arcs < .72;
     },
   };
   return p;

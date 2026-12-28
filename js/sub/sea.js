@@ -1,4 +1,4 @@
-// 船外的东西，全用几何体和代码画：渡鸦的黑色遥控艇（没有舷窗，没有人）、救援队的小艇、撞歪的门、倒下的架子、沟沿和排污管
+// 船外的东西，全用几何体和代码画：渡鸦的黑色遥控艇（没有舷窗，没有人）、倒下的架子、沟沿和排污管
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { THREE, V, TAU, clamp, lerp, damp, rnd, mg, at, cyl, cvTex } from '../kit.js';
 import { dawn, surveyVessel } from '../clock/harbour.js';
@@ -27,26 +27,8 @@ export class Rover {
     if (this.t < T) { const k = (this.t / T) ** 1.7; o.x = lerp(X - 7.5, X, k); o.y = h.y + .4 * (1 - k); this.o.rotation.z = -.05 * (1 - k); } else { if (a < T) this.f(); const k = this.t - T; o.x = X - 2.6 * k - 1.6 * k * k; o.y = h.y + .3 * k; this.o.rotation.z = .16 * Math.exp(-k * 2) * Math.sin(k * 9); if (k > 2.4) { this.t = -1; this.o.visible = false; } }
   }
 }
-// ---------- 救援队的小艇：橙色，靠在船尾接口上。撞掉以后翻着沉下去 ----------
-export class Dinghy {
-  constructor(root, p) {
-    const o = this.o = new THREE.Group(), or = std(0xff5a10, .1, .5, { emissive: 0x7a2400, emissiveIntensity: .35 }), wh = std(0xeeeade, .1, .5), dk = std(0x22282c, .4, .5);
-    add(o, mg([at(new THREE.CapsuleGeometry(.42, .60, 5, 16), 0, 0, 0, 0, 0, Math.PI / 2)]), or); add(o, mg([at(new THREE.TorusGeometry(.425, .035, 6, 22), -.12, 0, 0, 0, Math.PI / 2, 0), at(cyl(.24, .34, 18), .62, 0, 0, 0, 0, Math.PI / 2)]), wh); add(o, mg([at(cyl(.05, .5, 8), -.70, 0, 0, 0, 0, Math.PI / 2), at(box(.05, .55, .05, .01), -.86, 0, 0)]), dk);
-    this.win = add(o, new THREE.CircleGeometry(.17, 20), glow(1.6, 1.2, .5)); this.win.position.set(.06, .06, .425); o.position.copy(p); this.p0 = p.clone(); this.t = -1; root.add(o);
-  }
-  tear() { this.t = 0; this.win.material.color.setRGB(.05, .05, .05); }
-  step(dt) { if (this.t < 0) return; this.t += dt; const k = this.t, o = this.o; o.position.set(this.p0.x - .5 * Math.min(1, k * 2) - .1 * k, this.p0.y - .55 * k * k - .1 * k, this.p0.z - .2 * k); o.rotation.z = .9 * k; o.rotation.x = .4 * k; o.visible = k < 4; }
-}
-// ---------- 撞歪的门、手轮、倒下的架子 ----------
-export function jammed(root, p, a = .5) { const o = new THREE.Group(), m = std(0x7d8a8e, .8, .4), r = std(0xc2210f, .2, .5, { emissive: 0x500800, emissiveIntensity: .8 }); add(o, mg([at(box(.13, .74, .10, .01), 0, 0, 0, 0, 0, .34), at(box(.10, .50, .08, .01), .10, -.10, .04, 0, 0, -.5)]), m); add(o, mg([at(box(.07, .56, .04, .01), 0, 0, .10, 0, 0, .78), at(box(.07, .56, .04, .01), 0, 0, .10, 0, 0, -.78)]), r); o.position.copy(p); o.rotation.z = a; root.add(o); return o; }
-export function wheel(root, p) { const o = new THREE.Group(), m = std(0xd0240f, .1, .4, { emissive: 0x5a0a00, emissiveIntensity: .7 }); add(o, mg([new THREE.TorusGeometry(.15, .028, 8, 26), ...[0, 1, 2].map(i => at(cyl(.016, .29, 6), 0, 0, 0, 0, 0, i * Math.PI / 3)), at(cyl(.045, .10, 12), 0, 0, -.02, Math.PI / 2, 0, 0)]), m); o.scale.z = .5; o.position.copy(p); root.add(o); return o; }
+// ---------- 倒下来压住胶囊的架子 ----------
 export function rack(root, p) { const o = new THREE.Group(), f = std(0x9aa3a6, .8, .35), b = std(0x23282c, .2, .5), y = std(0xffb81a, .1, .5, { emissive: 0x5a3800, emissiveIntensity: .6 }); add(o, mg([at(box(.86, .05, .24, .01), 0, .17, 0), at(box(.86, .05, .24, .01), 0, -.17, 0), at(box(.05, .39, .24, .01), -.42, 0, 0), at(box(.05, .39, .24, .01), .42, 0, 0)]), f); add(o, mg([-.26, 0, .26].map(x => at(box(.20, .27, .20, .02), x, 0, 0))), b); add(o, mg([-.26, 0, .26].map(x => at(box(.20, .05, .21, .01), x, .08, 0))), y); o.scale.z = .4; o.position.copy(p); root.add(o); return o; }
-export function ladder(root, p, h = .9) { const o = add(root, mg([...[-1, 1].map(k => at(box(.022, h, .03, .004), k * .15, 0, 0)), ...Array.from({ length: Math.floor(h / .17) }, (_, i) => at(box(.29, .024, .03, .004), 0, h / 2 - .08 - i * .17, 0))]), std(0xd9a321, .3, .5, { emissive: 0x3a2600, emissiveIntensity: .5 })); o.position.copy(p); return o; }
-// ---------- 沟沿和海底：船底硌在沟沿上，坐标以支点为原点 ----------
-export function seabed(root) {
-  const g = new THREE.PlaneGeometry(56, 9, 120, 20), p = g.attributes.position, hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5; return s - Math.floor(s); }, no = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, q = t => t * t * (3 - 2 * t); return lerp(lerp(hash(i, j), hash(i + 1, j), q(u)), lerp(hash(i, j + 1), hash(i + 1, j + 1), q(u)), q(v)); };
-  g.rotateX(-Math.PI / 2); for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), r = Math.exp(-((x + .2) ** 2) / 1.6), s = clamp((x - .5) / 3.4), l = clamp((-x - .8) / 5); p.setY(i, -.95 + r * .95 - s * s * (3 - 2 * s) * 1.9 - l * .5 + (no(x * 1.3 + 9, z * 1.3 + 5) - .5) * .5 * (1 - r * .7) + (no(x * 4 + 3, z * 4) - .5) * .16 * (1 - r * .5) - (z > 3.9 ? 7 : 0)); } g.computeVertexNormals(); const o = add(root, g, std(0x34433f, 0, .95, { flatShading: true })); o.position.z = -1.6; return o;
-}
 // ---------- 排污管：竖着的大口，前面剖开，看得见爪子伸进去多深。里面的绿水会越来越清 ----------
 export class Outfall {
   constructor(root, x, y) { // x y 是管口正中，在支点坐标里
@@ -65,9 +47,8 @@ export class Outfall {
 }
 const label = () => cv(256, 180, g => { g.fillStyle = '#e8651a'; g.fillRect(0, 0, 256, 180); g.fillStyle = '#f6f2e6'; g.fillRect(0, 66, 256, 74); g.fillStyle = '#1c2224'; g.font = '900 62px "Noto Sans SC",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('救援 07', 128, 104); });
 // 夹出来的东西：一管绿水，或者一块翻起来的漆皮
-export function vial(root) { const o = new THREE.Group(); add(o, cyl(.085, .34, 16), glow(.25, 2.4, .2, { transparent: true, opacity: .92 })); add(o, mg([at(cyl(.10, .05, 16), 0, .19, 0), at(cyl(.10, .05, 16), 0, -.19, 0)]), std(0xd8dcdc, .9, .3)); o.visible = false; root.add(o); return o; }
 export function flake(root) { const o = new THREE.Group(), a = add(o, new THREE.PlaneGeometry(.62, .44), new THREE.MeshBasicMaterial({ map: label(), color: 0xe0e0e0 })), b = add(o, new THREE.PlaneGeometry(.30, .21), new THREE.MeshBasicMaterial({ map: crow('#14100c', '#c9b48a') })); b.position.set(.16, -.12, .01); b.rotation.z = -.3; a.rotation.z = .1; o.visible = false; root.add(o); return o; }
-// ---------- 第三场：样本箱（三个锁扣、一条滑轨）、黑艇放出来的钩子和缆绳、旧锚、岩头 ----------
+// ---------- 第三场：样本箱（三个锁扣、一条滑轨）、黑艇放出来的钩子和缆绳、旧锚 ----------
 export class Crate {
   constructor(root, p, slide = true) {
     this.p0 = p.clone(); if (slide) { const rail = add(root, mg([at(box(1.9, .05, .07, .01), .42, -.30, -.10), at(box(1.9, .05, .07, .01), .42, -.30, .14), at(box(.06, .62, .10, .01), -.74, -.52, .02, 0, 0, -.75), at(box(.07, .12, .34, .01), 1.34, -.26, .02)]), std(0x9aa4a6, .8, .35)); rail.position.copy(p); }
@@ -83,8 +64,16 @@ export class Crate {
 }
 export function hook(root) { const o = new THREE.Group(), m = std(0xd8dcde, .85, .3), r = std(0xd0240f, .1, .4, { emissive: 0x5a0a00, emissiveIntensity: .8 }); add(o, mg([at(new THREE.TorusGeometry(.13, .036, 6, 14, 4.1), 0, -.13, 0, 0, 0, -2.5), at(cyl(.036, .20, 8), 0, .08, 0), at(new THREE.ConeGeometry(.045, .10, 7), -.122, -.075, 0, 0, 0, .25)]), m); add(o, mg([at(cyl(.07, .12, 10), 0, .20, 0)]), r); o.visible = false; root.add(o); return o; }
 export function cable(root) { const g = cyl(.022, 1, 6); g.translate(0, .5, 0); const o = add(root, g, std(0x1a1d20, .5, .5, { emissive: 0x3a0a04, emissiveIntensity: .6 })), up = V(0, 1, 0); o.visible = false; o.span = (a, b, thin = 1) => { o.visible = true; const d = b.clone().sub(a), l = d.length() || .01; o.position.copy(a); o.quaternion.setFromUnitVectors(up, d.divideScalar(l)); o.scale.set(thin, l, thin); }; return o; }
+// 载人球的泄气管：黄软管一头连着船壳，一头带快接头，拖到球顶的接口上扣住
+export class VentPipe {
+  constructor(root) {
+    const y = this.m = std(0xffb81a, .15, .45, { emissive: 0x3a2200, emissiveIntensity: .6 }), st = std(0xd2d8d8, .85, .28), rd = std(0xd0240f, .1, .4, { emissive: 0x5a0a00, emissiveIntensity: .7 }); this.o = new THREE.Group(); root.add(this.o); this.o.visible = false; this.a = V(.62, 1.42, .50); this.rest = V(1.14, 1.70, .72); this.port = V(1.93, 1.40, .62);
+    const p = this.sock = new THREE.Group(); p.position.copy(this.port); this.o.add(p); add(p, cyl(.12, .16, 18), st); add(p, new THREE.TorusGeometry(.13, .035, 8, 22).rotateX(Math.PI / 2).translate(0, .08, 0), rd); p.rotation.z = -Math.PI / 2 + .45;
+    const h = this.head = new THREE.Group(); this.o.add(h); add(h, cyl(.095, .24, 18), st); add(h, new THREE.TorusGeometry(.105, .03, 8, 20).rotateX(Math.PI / 2).translate(0, .10, 0), y); this.tube = add(this.o, new THREE.BufferGeometry(), y); this.put(null);
+  }
+  put(p, on) { const q = on ? this.port.clone().add(V(-.10, .06, .02)) : p || this.rest; if (this.at && this.at.distanceToSquared(q) < 1e-6) return; this.at = q.clone(); this.head.position.copy(q); this.head.rotation.z = -Math.PI / 2 + .45; const c = this.a, t = q.clone().add(V(-.16, .08, 0)), g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([c, c.clone().add(V(.10, .30, .06)), t.clone().add(V(-.16, .10, 0)), t]), 22, .062, 9); this.tube.geometry.dispose(); this.tube.geometry = g; }
+}
 export function anchor(root, p) { const o = new THREE.Group(), m = std(0x8a4a26, .35, .8, { emissive: 0x1e0c04, emissiveIntensity: .6 }); add(o, mg([at(box(.12, 1.15, .10, .02), 0, .10, 0), at(cyl(.045, .74, 8), 0, .52, 0, 0, 0, Math.PI / 2), at(new THREE.TorusGeometry(.13, .035, 6, 14), 0, .80, 0), at(new THREE.TorusGeometry(.44, .062, 6, 14, Math.PI * .92), 0, -.02, 0, 0, 0, Math.PI * 1.04), ...[-1, 1].map(k => at(new THREE.ConeGeometry(.13, .26, 5), k * .45, .06, 0, 0, 0, k * .35))]), m); o.position.copy(p); o.rotation.z = -.30; root.add(o); o.eye = () => V(.24, .76, .06).add(o.position); return o; }
-export function rock(root, p, s) { const g = new THREE.IcosahedronGeometry(1, 2), a = g.attributes.position, h = (x, y, z) => { const v = Math.sin(x * 12.9 + y * 78.2 + z * 37.7) * 43758.5; return v - Math.floor(v); }; for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i), z = a.getZ(i), k = .82 + .30 * h(Math.round(x * 20), Math.round(y * 20), Math.round(z * 20)); a.setXYZ(i, x * k, y * k, z * k); } g.computeVertexNormals(); const o = add(root, g, std(0x3a4642, 0, .95, { flatShading: true })); o.position.copy(p); o.scale.set(...s); return o; }
 // ---------- 第四场：水面。上面天刚亮，下面一片亮蓝；远处停着渡鸦开发布会的船和两条救援船 ----------
 export class Surface {
   constructor(root) {

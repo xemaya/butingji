@@ -9,8 +9,9 @@ export class Ep {
     this.G = G; this.id = id; this.hard = G.hard; this.t = 0; this.end = ''; this.score = 1; this.tail = ''; this.more = '再快些'; this.wait = 3.2; this.film = null; this.foggy = false; this.cut = false; // cut：火关着，轰鸣、音乐都停
     // film：正借外景的哪个镜头 { name, t }
     this.s = new Sim(G.hard); this.s.quiet = true; this.root = new THREE.Group(); G.body && G.body.root.add(this.root); // root 里放这一场自己的东西
-    this.keys = ['省油', '降温']; // 左下角的键：[在第二档时写的, 在第一档时写的]，都是点了会怎样
+    this.keys = ['关火', '点火']; // 左下角的键，四场都一样：[点着火时写的, 关着火时写的]，写的是点了会怎样
   }
+  sync() { const h = this.G.hud; if (!!h.held !== this.on) h.hold(this.on); } // 开场就点着火的场：再来一局时键还没醒，补按到和火一致为止
   // ---- 给 game.js 问的 ----
   *flow() { }                     // 产出数字就等几秒，产出函数就等到它为真
   step() { }                      // 每步，在坏处走完以后。续命针停住的时候 dt 是 0

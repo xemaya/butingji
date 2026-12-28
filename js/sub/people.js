@@ -2,16 +2,12 @@
 // 开着门自己往载人球滑，过一道门两秒多；前面水过黄线就停在门口。画法和走法都在这里，什么时候出事由 ep1.js 说了算
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { THREE, V, TAU, clamp, lerp, damp, sm, at, cyl } from '../kit.js';
-import { G, P, COMPS } from './game.js';
-import { SILL, LINE, ELEC, GAS, MOTOR, PUMP, CREW } from './sim.js';
+import { G, P } from './game.js';
+import { CREW } from './sim.js';
 import { U, COMMON } from './glsl.js';
-import L from './layout.js';
 
-export const CROSS = 2.6, HELD = .3; // 过一道门几秒；走了不到三成时关门，退回来
-export const TALL = .51; const FLOOR = -.40, TOP = -.08, Z = .30, OUT = .70; // 尖角标在中心上面多高；胶囊中心停在哪、水再深也只浮到哪（被系留带拉着，水到设备线正好没顶）；舱里停多靠前；过门时从船壳前面绕过去，一路看得见
 const SEAT = [.57, -.665], DECK = -.44, SIZE = 1.26, IN = 1.07; // 载人球里两个座的位置；整只放大几成，进了载人球离得远一点，看着小一点
 // 能走的通道，和水走的是同一组编号。门口写成舱内坐标，人从 a 的门口出、b 的门口进
-const DOOR = [[[.84, -.62], [-.84, -.62]], [[.84, -.62], [-.84, -.62]], [[-.18, -.98], [-.18, .60]], [[.18, -.98], [.18, .60]], [[.86, -.40], [-1.20, .10]], [[.90, -.50], [-1.25, -.70]]];
 
 // ---------- 胶囊：横着放，长一米四，中心在原点，舱位号朝镜头。整只一块网格、一种材质 ----------
 const HL = .57, R = .275, BX = [-.40, -.085, .40], NX = .158, WX = -.245, LX = .30; // 半长、半径、三道抱箍、舱位号、舷窗、生命灯
@@ -43,7 +39,6 @@ function seatGeo() {
   for (const z of [-.16, .16]) add(at(bx(1.10, .04, .05), 0, -.395, z), M.band); return mergeGeometries(S);
 }
 // 上下舱之间的滑轨：两根边轨，中间一排滚筒
-function railGeo(h = .9) { const S = [-1, 1].map(k => part(at(bx(.026, h, .035), k * .165, 0, 0), M.yellow)); for (let y = h / 2 - .08; y > -h / 2; y -= .15) S.push(part(at(cyl(.032, .29, 6), 0, y, 0, 0, 0, Math.PI / 2), M.band)); return mergeGeometries(S); }
 
 // ---------- 材质：和船身同一套灯、同一张污渍图、同一片水 ----------
 const VS = `in vec3 aC;in vec4 aK;in float aF;uniform float uTe,uDn,uJ;out vec3 vP,vN,vL,vC;out vec2 vU;flat out vec4 vK;const float FZ=.43;
@@ -84,7 +79,6 @@ const f1 = (v = 0) => ({ value: v }), c3 = () => ({ value: new THREE.Color(0, 0,
 const mat = o => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: Object.assign({}, U, { tDt: G.boat.u.tDt, tNo: { value: numbers() }, uC: f1(), uOut: f1(), uId: f1(), uWin: f1(), uTe: f1(), uDn: f1(), uJ: f1(1), uLc: c3(), uRc: c3() }, o), vertexShader: VS, fragmentShader: COMMON + FS });
 const glow = u => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { c: u }, vertexShader: 'out vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'in vec2 u;out vec4 o;uniform vec3 c;void main(){float r=length(u);o=vec4(c*(.12*smoothstep(1.,.0,r)+.30*exp(-r*r*9.)),1.);}' });
 const mesh = (root, g, m, p) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; if (p) o.position.copy(p); root.add(o); return o; };
-export const rails = (root, x) => { const p = V(COMPS[ELEC].c[0] + x, 0, .56), m = mat({ uC: f1(ELEC), uOut: f1(1) }), g = railGeo(); mesh(root, g, m, p); mesh(root, g, m, V(COMPS[GAS].c[0] - x, 0, .56)); };
 
 const dock = i => P(CREW, SEAT[i], DECK, .24);
 export const seats = root => { const g = seatGeo(); return [0, 1].map(i => { const j = f1(0); mesh(root, g, mat({ uC: f1(CREW), uJ: j }), dock(i)).scale.setScalar(IN); return j; }); }; // 两个空座一开场就摆着，看得见要送到哪；返回两边压臂合上几成
@@ -105,43 +99,4 @@ export class Pod {
     u.uLc.value.setRGB(...C.map(v => v * k * (1.45 + 3.2 * tap))); u.uRc.value.setRGB(...C.map((v, i) => v * k * .11 * Math.max(this.red, this.bad * .5) + [.10, .085, .06][i] * this.on)); u.uWin.value = this.on * (.62 + .38 * this.beat); u.uTe.value = up / SIZE; u.uDn.value = damp(u.uDn.value, bad && tilt ? 1 : u.uDn.value > .35 ? .45 : 0, 12, dt); // 压瘪的地方只弹回来一半
     this.av += ((tilt - this.rot) * 62 - this.av * 6.5) * Math.min(dt, .033); this.rot += this.av * Math.min(dt, .033); this.o.rotation.z = this.rot + turn;
   }
-}
-
-export class Walker {
-  constructor(i, k, root, jaw) { Object.assign(this, { i, k, jaw, from: k, to: -1, link: -1, t: 0, state: 'wait', stun: 0, wet: 0, rest: .4, safe: false, waits: false, seat: i ? .10 : -.10, way: 1, next: null, crossed: 0, tight: 9, pace: 1 }); // pace 胶囊压歪了，走得慢几成
-    this.fig = new Pod(i); root.add(this.fig.o); this.fig.o.position.copy(this.home(k)); this.p0 = this.home(k); }
-  home(k) { return k === CREW ? dock(this.i) : P(k, k === GAS ? -.15 : k === PUMP ? -.17 : this.seat, FLOOR, Z); }
-  get going() { return this.to >= 0; } get mid() { return this.going && this.t >= HELD && this.t < .72; } // 正在门洞里
-  // 往载人球走，水过了黄线的舱绕开；哪条都不通，就在最近的门口等
-  route(jam) {
-    const s = G.sim, D = [9e9, 9e9, 9e9, 9e9, 0], E = []; L.links.forEach(([a, b], i) => { if (!jam.has(i)) E.push([a, b, i], [b, a, i]); }); for (let n = 0; n < 5; n++) for (const [a, b] of E) { const w = 1 + s.lv[b] + (s.lv[b] > SILL ? 20 : 0); if (D[b] + w < D[a]) D[a] = D[b] + w; }
-    let o = null, c = 9e8; for (const [a, b, i] of E) if (a === this.k) { const w = D[b] + 1 + s.lv[b] + (s.lv[b] > SILL ? 20 : 0); if (w < c) { c = w; o = { b, i }; } } return o && { to: o.b, link: o.i, ok: s.lv[o.b] <= SILL };
-  }
-  // jam 走不通的通道；返回这一步出了什么事：'in' 进了下一个舱，'safe' 到了，'lost' 没撑住
-  step(gd, jam, hold) {
-    const s = G.sim; if (this.safe || this.state === 'lost') return ''; let ev = ''; this.next = this.going ? { to: this.to, link: this.link, ok: true } : this.route(jam);
-    if (this.stun > 0) this.stun -= gd; const stuck = this.stun > 0 || this.state === 'pin', lv = s.lv[this.k], v = lv < .3 ? 1 : lerp(1, .76, clamp((lv - .3) / .3));
-    if (this.going) {
-      if (s.shut && this.t < HELD) { this.t -= gd * 1.2; if (this.t <= 0) { this.to = -1; this.t = 0; this.rest = .3; } } else { this.t += gd / CROSS / this.pace * v; if (this.t >= .5 && this.k !== this.to) { this.k = this.to; this.crossed++; } if (this.t >= 1) { this.from = this.k; this.to = -1; this.t = 0; this.rest = .25; ev = this.k === CREW ? 'safe' : 'in'; if (ev === 'safe') this.safe = true; } }
-    } else if (!stuck && !this.waits && !s.shut && (this.rest -= gd) <= 0 && this.next && this.next.ok) { this.from = this.k; this.to = this.next.to; this.link = this.next.link; this.t = 0; }
-    const deep = !this.safe && s.lv[this.k] > LINE; this.wet = deep ? this.wet + gd * (this.going ? .5 : 1) : Math.max(0, this.wet - gd * 2); this.tight = Math.min(this.tight, hold - this.wet); if (this.wet >= hold) { this.state = 'lost'; ev = 'lost'; } return ev;
-  }
-  path() { const d = DOOR[this.link], f = L.links[this.link][0] === this.from, a = P(this.from, ...d[f ? 0 : 1], OUT), b = P(this.to, ...d[f ? 1 : 0], OUT); return [this.p0, a, b, this.rest_(this.to)]; }
-  // 停在哪：没水搁在舱底，有水就浮起来，系留带拉着，最高到 TOP
-  rest_(k) { const h = this.home(k); if (k !== CREW && this.state !== 'pin') { const c = COMPS[k], y = 2 * c.ri * G.sim.lv[k] - c.ri - .03; h.y = c.c[1] + clamp(y, FLOOR, TOP); } return h; }
-  draw(dt) {
-    const f = this.fig, p = f.o.position, s = G.sim, lv = s.lv[this.k], lost = this.state === 'lost', pin = this.state === 'pin', hit = this.stun > 0; let out = 0, turn = 0, up = 0, tilt = 0;
-    if (this.going) {
-      if (!this.gone) { this.gone = 1; this.p0 = p.clone(); } const [a, b, c, d] = this.path(), Q = t => t < .32 ? a.clone().lerp(b, clamp(t / .32)) : t < .68 ? b.clone().lerp(c, (t - .32) / .36) : c.clone().lerp(d, clamp((t - .68) / .32)), t = this.t, dir = Math.sign(c.x - b.x) || 1, vert = L.links[this.link][2] === 'v';
-      p.copy(Q(t - .07)).add(Q(t)).add(Q(t + .07)).multiplyScalar(1 / 3); out = sm(.10, .28, t) * (1 - sm(.74, .92, t)); f.size(lerp(SIZE, IN, this.to === CREW ? sm(.70, 1, t) : 0)); if (vert) turn = Math.sign(c.y - b.y) * 1.22 * sm(.08, .34, t) * (1 - sm(.66, .94, t)); if (this.way0 !== this.link) { this.way0 = this.link; f.kick(vert ? 0 : dir * -.8); } this.way = dir; if (lv > .4 && Math.random() < dt * 9) G.fx.bubbles(p.clone().add(V(-dir * .55, -.05, 0)), 1, .7);
-    } else {
-      if (this.gone) { this.gone = 0; f.kick(this.way * 1.3); } this.way0 = -1; const h = this.rest_(this.k), w = this.next && !pin && !hit && !this.waits && !lost && !this.safe ? this.next : null; up = Math.max(0, p.y - this.home(this.k).y); f.size(SIZE); if (up > .02) h.y += .014 * Math.sin(G.now * 1.9 + this.i * 2); if (lost) { h.y = this.home(this.k).y; tilt = -.20; }
-      if (pin) { h.x += .07; h.y += .03; h.z -= .05; tilt = .24; } if (w && (s.shut || !w.ok)) { const g = DOOR[w.link][L.links[w.link][0] === this.k ? 0 : 1], q = Math.max(0, Math.sin(G.now * 2.3)) ** 7 * .05; h.x += Math.sign(g[0]) * q * (Math.abs(g[0]) > .5 ? 1 : 0); if (Math.abs(g[0]) < .5) h.y -= q * .6; } // 门关着，往门口一下一下地顶
-      p.lerp(h, 1 - Math.exp(-(pin ? 14 : 5.5) * dt)); if (this.safe) { up = 0; f.size(IN); }
-    }
-    if (hit && !this.was) f.kick(this.i ? 2.6 : -2.6); this.was = hit; const red = this.safe ? 0 : this.wet > 0 ? 1 : sm(.36, LINE, lv) * .85; f.u.uC.value = this.k; f.u.uOut.value = out; f.step(dt, { safe: this.safe, bad: pin || hit ? 1 : 0, red, lost, tilt, turn, up, joy: this.joy ? 1 : 0 }); this.jaw.value = damp(this.jaw.value, this.safe ? 1 : 0, 7, dt);
-    if (!this.safe && !lost && lv > LINE - .06 && Math.random() < dt * 14) G.fx.bubbles(p.clone().add(V(-.26, .36, .05)), 2, .6);
-  }
-  top() { return this.fig.o.position.clone().add(V(0, TALL, 0)); }
-  gate() { const n = this.next; if (!n) return null; const d = DOOR[n.link], f = L.links[n.link][0] === this.k; return [P(this.k, ...d[f ? 0 : 1], Z), P(n.to, ...d[f ? 1 : 0], Z)]; } // 要过的那道门，两边的门口
 }

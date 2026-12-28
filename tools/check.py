@@ -55,7 +55,7 @@ def machine(m):
     # 每一关真正的模型入口。运行时按几何结构生成的机器没有独立贴图烘焙。
     runtime = procedural or i in ('tbm','fan','loco','clock')
     source = R / ('tools/blender/build.py' if i=='engine' else f'js/{i}/body.js' if runtime else f'tools/blender/{i}/build.py')
-    if procedural: source = R / f'js/{i}/model.js'
+    if i=='mech': source = R/'js/mech/model.js'
     if i == 'v8': source = R/'tools/blender/v8/build.sh'
     say(source.is_file(), f'{"运行时三维模型" if runtime else "建模入口"} {rel(source)}', DRAFT)
     if page.exists():

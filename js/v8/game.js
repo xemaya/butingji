@@ -311,7 +311,8 @@ export const G = {
       if (hk && Math.hypot(x-hk.x,y-hk.y-6)<hk.r+12) { G.book(); return true; }
       const lk=lineKey(G);
       if (lk && Math.hypot(x-lk.x,y-lk.y-8)<lk.r+16) {
-        if(G.sim.swap()){A.whoosh();G.hud.buzz(14);} else if(!G.sim.roomy) G.hud.note(()=>({x:lk.x-40,y:lk.y-lk.r-12}),'旁边有车',1);
+        const cut=G.sim.gaps;
+        if(G.sim.swap()){A.whoosh();G.hud.buzz(14);if(G.sim.gaps>cut)G.yell(G.sim.d<0?'切进内线了，超过去！':'切进内线了，甩开他！','joy');} else if(!G.sim.roomy) G.hud.note(()=>({x:lk.x-40,y:lk.y-lk.r-12}),'旁边有车',1);
         return true;
       }
       if (G.close) return true; if (G.airy) { const t = G.find(x, y); if (t) { G.hud.hit(t); return true; } } if (G.view !== 'all' || G.cur || !G.headOpen) return false; const c = G.scr(BK(0, 0, L.deck, 0)); if (Math.abs(x - c.x) < c.k * 2.2 && Math.abs(y - c.y) < c.k * .8) { G.go('head'); return true; } return false; }, // 缸盖开着时，点那一排就靠近

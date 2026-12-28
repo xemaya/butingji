@@ -16,8 +16,13 @@ test('32 场都有自己的仪表说明，没针不妨碍使用气压枪',()=>{
       assert.equal(a.length,3);
       assert.notEqual(a[0][0],'故障牌');
       assert.ok(!seen.has(a[0][1]));seen.add(a[0][1]);
-      assert.match(a[1][1],/2 针/);
-      assert.match(b[1][1],/针用完了.*气压枪/);
+      if (id==='fusion') {
+        assert.match(a[1][1],/稳环.*送电/);
+        assert.doesNotMatch(b[1][1],/应急针/);
+      } else {
+        assert.match(a[1][1],/2 针/);
+        assert.match(b[1][1],/针用完了.*气压枪/);
+      }
       assert.match(a[2][1],/换工具.*连修/);
       count++;
     }

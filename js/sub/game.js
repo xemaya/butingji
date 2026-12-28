@@ -119,7 +119,7 @@ export const G = {
     for (const w of this.tweens.slice()) { w.t = Math.min(1, w.t + (ice ? 0 : dt) / w.d); w.o[w.k] = lerp(w.a, w.b, sm(0, 1, w.t)); if (w.t >= 1) { this.tweens = this.tweens.filter(x => x !== w); w.f && w.f(); } }
     m.slosh = Math.max(0, m.slosh - gd * .22); this.ro += (-m.roll * 5 - this.ro * .9) * gd; m.roll += this.ro * gd * .12; m.door = damp(m.door, 0, 9, dt); this.list = damp(this.list, this.E ? this.E.tilt : 0, 1.6, gd); // 船身摇晃，水面跟着斜；list 是这一场要船歪多少
     this.machines(gd); this.camera(dt); this.spray = 0;
-    // 钢球特写锁住操作时也锁住进水、余氧、冷冻时间和失败计时。关门状态原样交回。
+    // 钢球特写锁住操作时也锁住进水、余氧、冷冻时间和失败计时。
     if (this.rv) {
       this.show_(dt);
       H.step(dt);this.loops(dt);return;
@@ -138,7 +138,7 @@ export const G = {
     this.E.step(s.still > 0 ? 0 : gd, gd); if (this.state !== 'play' || this.over) return;
     if (pw && !s.power) { e.black || A.blackout(); this.flash = .25; } if (!pw && s.power) A.lamp(true); { const q = s.hush; this.dark = damp(this.dark, !s.power ? 1 : q ? .45 : 0, s.power && !q ? 4 : 9, dt); }
     this.grips(dt); this.fogs(dt, gd); if (this.held && this.held.hold && grip.touch) this.held.hold(gd, this.vp.x, this.vp.y, dt); this.coach(gd); this.heed(); this.E.fade(gd);
-    if (s.d <= 0) this.lose('crush'); else this.E.judge();
+    if (!this.E.judge() && s.d <= 0) this.lose('crush');
     if (s.d < 300 && !this.warned && !this.rise && !this.rv) { this.warned = 1; A.low(); A.alarm(); !this.E?.gate && this.sayT > 1.5 && this.yell('壳子在响，快压溃了！', 'panic'); } if (s.d > 420) this.warned = 0; this.loops(dt);
   },
   // 头一回递零件，说一声怎么接
