@@ -103,18 +103,21 @@ function signal(P,g){
   const lampGlow=new T.PointLight(0xffd670,0,2.2,1.5);
   lampGlow.position.set(0,.096,.53);stand.add(lampGlow);
   let shutter=0;
-  return (s,x,t,dt)=>{
-    const d=s.route,all=s.ep===1&&d.signals===3;
-    root.visible=s.ep===1&&(d.job==='signal'||all);
+  return (s,x,t,dt,arrived)=>{
+    // 对岸也有一盏灯。车尾驶离大桥后，徒弟按原来的暗号回三次。
+    const home=s.ep===4&&s.lastSpan!=null&&s.lastSpan<5.5;
+    const d=s.route,all=home||s.ep===1&&d.signals===3;
+    root.visible=home||s.ep===1&&(d.job==='signal'||all);
     if(!root.visible)return;
-    root.position.x=x+.45*(1-sm(.0,.58,d.distance));
+    root.position.x=home?7.24+s.lastSpan*.94:x+1.44-1.68*sm(0,1.72,d.distance);
     red.material.color.setHex(all?0x481d18:0xff2c18);
-    green.material.color.setHex(all?0x66ff91:0x182e24);
-    const lit=d.phase==='lit';
-    shutter+=((lit||all?1:0)-shutter)*(1-Math.exp(-17*dt));
+    const lit=home?arrived>.14&&(arrived>=1.46||(arrived-.14)%.66<.347):d.phase==='lit';
+    green.material.color.setHex(home?(lit?0x66ff91:0x182e24):all?0x66ff91:0x182e24);
+    shutter+=((lit||all&&!home?1:0)-shutter)*(1-Math.exp(-17*dt));
     cover.forEach((o,i)=>o.position.y=.056+(i?1:-1)*(.131+.227*shutter));
+    lampGlow.color.setHex(home?0x55ffa9:0xffd670);
     lampGlow.intensity=shutter*(lit?1.7+.42*Math.sin(15*t):.24);
-    glow.material.color.setHex(lit?0x92ffb4:all?0x53dd9f:0x352e29);
+    glow.material.color.setHex(lit?0x92ffb4:all&&!home?0x53dd9f:0x352e29);
     arm.rotation.z+=((all?1.256:0)-arm.rotation.z)*(1-Math.exp(-5*dt));
   };
 }
@@ -200,10 +203,11 @@ function platform(P,g){
     arrival=0;
     const test=d.job==='brake'&&s.stage===2;
     const dock=d.job==='brake'&&s.stage>=5;
-    station.visible=dock;flag.visible=test||dock&&d.distance<d.brakePoint;
+    station.visible=dock;flag.visible=(test||dock)&&d.distance<d.brakePoint+1.24;
     if(!test&&!dock)return;
     const where=d.mark-d.distance;
-    flag.position.set(x+where*.57,0,-.137);
+    // 路旁黄牌与小图用同一个刹车点，绿格才是停车位置。
+    flag.position.set(x+(d.brakePoint-d.distance)*.57,0,-.137);
     if(!dock)return;
     station.position.set(x+where*.57,-.011,-1.901);
     const amount=d.boardTime||0;
@@ -278,7 +282,7 @@ function coach(P,g){
     add(c,P.bronze,R(x,.683,1.103,1.621,.069,.096),R(x,1.615,1.1,1.629,.048,.091));
   }
   return (s,visible)=>{
-    c.visible=visible&&(s.ep===4||s.ep===3&&s.stage>=5);
+    c.visible=visible&&(s.ep===4||s.ep===3);
     if(!c.visible)return;
     lights.forEach((l,k)=>{l.material.color.setHex(s.ep===4||s.route.boarded>k?0xffffff:0x0e181d);});
   };
@@ -294,10 +298,10 @@ export class Rescue{
     const s=G.sim,g=this.root;
     const visible=G.state!=='menu'&&!G.show?.active;
     this.windows(s,visible);
-    g.visible=visible&&s.ep!==4;
+    g.visible=visible&&(s.ep!==4||s.lastSpan!=null&&s.lastSpan<5.5);
     if(!g.visible)return;
     this.gear(s);
     const x=Math.max(6.71,Math.min(9.21,G.w*.325*2*G.dist*Math.tan(Math.PI/10)/G.h));
-    this.lamp(s,x,G.now,dt);this.turn(s,x);this.station(s,x,G.now);
+    this.lamp(s,x,G.now,dt,G.state==='win'?2.34-G.end:0);this.turn(s,x);this.station(s,x,G.now);
   }
 }

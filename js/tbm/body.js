@@ -233,7 +233,7 @@ export class Body{
   window(on){this.room.visible=on;}
   reset(ep=0){
     this.sign=0;this.props.reset(ep);
-    this.kick=0;this.restart=0;this.exit=0;this.jammed=false;this.buried=0;this.room.visible=this.mud.visible=this.plug.visible=false;
+    this.kick=0;this.restart=0;this.exit=0;this.crack=0;this.jammed=false;this.buried=0;this.room.visible=this.mud.visible=this.plug.visible=false;
     this.mud.material.emissive.setRGB(0,0,0);this.plug.material.emissive.setRGB(0,0,0);
     this.oil(1);this.seams.clear();
     for(const k of ['Ram','Gate','Oil','Clay','Plate','Head','Joint']){
@@ -257,7 +257,8 @@ export class Body{
       if(this.jammed){this.restart=this.head.rotation.x-theta;this.jammed=false;}
       this.head.rotation.x=theta+this.restart;
     }
-    this.head.position.x=3.08+.063*this.kick+.017*Math.sin(this.ph*7)*p;
+    if(s.hold)this.crack=Math.max(this.crack,s.hold.held/s.hold.need);
+    this.head.position.x=3.08+.063*this.kick+.017*Math.sin(this.ph*7)*p+.13*this.crack;
     this.drive.rotation.x-=dt*v*2.33;
     this.screw.rotation.x=this.drift*.21*9*TAU;
     this.push.forEach((o,i)=>o.position.x=-4.35+.448*Math.sin(this.ph*2.65+i*2.8));
@@ -271,14 +272,21 @@ export class Body{
     this.lamp.intensity=(2.05+.18*Math.sin(t*5)+danger*4.77*pulse)*(1-.89*this.buried)+this.exit*3.8;
     this.flare.color.setRGB(1,1-.94*danger,.78-.76*danger);
     this.flare.intensity=2.1*danger*pulse+this.exit*12+2.45*(s.flash||0);
-    const {bay,walls}=this.shelter;
-    bay.visible=this.exit>0&&this.props.ep===4;
-    if(bay.visible&&this.props.ep!==3){
+    const {bay,walls,interior,exit}=this.shelter;
+    const outside=this.props.ep===4;
+    interior.visible=!outside;
+    const reveal=outside&&!lost&&(s.hold||this.crack>0||this.exit>0);
+    bay.visible=!!reveal;
+    exit.visible=!!reveal;
+    if(reveal){
       const z=this.exit*this.exit;
+      const k=.09+.91*this.crack;
       for(let j=0;j<2;j++){
-        walls[j].position.set((j?1:-1)*(.54+z*1.04),-.44*z,.52+.46*z);
-        walls[j].rotation.z=(j?.22:-.13)*z;
+        const rattle=s.hold&&s.open?.017*Math.sin(24*t+j):0;
+        walls[j].position.set((j?1:-1)*(.293+.397*k+z*1.14)+rattle,-.103*k-.57*z,.75+.285*z);
+        walls[j].rotation.z=(j?.35:-.26)*(z+.35*k);
       }
+      this.flare.intensity+=this.crack*4.6;
     }
     this.crown.intensity=(3.4+.73*pulse+p)*(1-this.buried);
     this.crown.color.setHex(s.light>0?0x62b8ff:s.light<0?0xff5a26:0xffbe67);

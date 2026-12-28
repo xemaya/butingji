@@ -95,19 +95,24 @@ export const UI = {
     if (G.hud.calling) this.flagPanel.classList.remove('on');
     if (G.state !== 'play') { this.hud.frame(dt, {}); return; } const s = G.sim, dark = G.dark, f = G.cur, near = !!f, see = dark || G.over ? [] : G.shown_(), top = dark ? null : G.lead(), spots = see.filter(x => (x !== f || !grip.t) && G.fog.of(x) < .6).map(x => { const p = O.at(x); return { t: x, x: p.x, y: p.y, r: G.view === 'all' && !near ? 22 : O.R(p, x), top: x === top }; }), bit = grip.t;
     const unit = f || top;
-    const pedal = unit?.pedal;
-    const control = pedal==null ? null : unit.needsPedal;
+    // 低转让裂缝停止喷水。焊完才恢复出弯建议，不能让玩家照着箭头又把缝冲开。
+    const welding = unit?.pressureWeld && (s.slow || unit.surge);
+    const mustLift=!s.stopped&&!s.cut&&!G.e.stuck && (s.venting||s.wetTurn||welding);
+    const pedal = unit?.pedal ?? (mustLift?true:null);
+    const control = pedal==null ? null : pedal!==s.slow;
     // 排查暗漏会占住一只手。先让玩家看见压裂风险，留出收油的机会。
     const checkLeak=G.scan?.constructor.name==='Duct' && s.T>.62 && !s.still && !G.damage?.once.has('burst');
-    const advice=control!==null ? (control?unit.prompt:'') :
-      s.slow ? null : G.cur?.surge ? '减速泄压' : checkLeak ? '先降压' :
+    const holdSpeed=s.slow && (s.bendVisible || !!G.scan || unit?.pressureWeld);
+    const advice=holdSpeed && pedal==null ? '' : control!==null ? (control?unit?.prompt || (welding?'减速止水':s.venting?'泵进气':'路面湿'):'') :
+      s.still>0 ? '' :
+      s.slow ? null : G.cur?.surge ? '减速止水' : checkLeak ? '减速护管' :
       s.arc>.5 ? '防串火' : s.loaded && s.strain>.70 && !G.damage.once.has('strain') ? '减速护带' : null;
-    const k = G.offer, sc = G.scan, aid = shots.look(!dark && !G.over && G.view === 'all'); // 蒸汽盖住的坏处不画圈，照样点得中
+    const k = G.offer, sc = G.scan, aid = shots.look(!G.duel.active && !dark && !G.over && G.view === 'all'); // 蒸汽盖住的坏处不画圈，照样点得中
     this.hud.frame(dt, {
       race:s.race, main: Math.abs(s.d), record:s.d, ...objectiveFor(G), instruction:instruction(G), mile:G.mile,
       rate: s.vs, bar: .5+s.d/(2*D0), low:s.d<-.5, drop:s.slow && s.vs<-.2, mini:g=>dashboard(g,G), spots,
       act: G.over || G.shy ? null : { v: Math.min(1, s.T), line: WARN, on: s.slow, oilTurn:s.oilTurn, exit:s.exitSoon,
-        want:control,command:pedal,advice, busy:s.stopped ? '牵引' : G.grid>0?'发车':s.cut>0?'断油 '+Math.ceil(s.cut):'', bend:s.bend>.35 || s.next<.8, stuck: s.stopped || G.grid>0 ? true : G.e.stuck ? '油门卡死，减不了速！' : s.cut > 0 ? '发动机断了，等等！' : '' }, // 头像那一圈就是水温
+        want:control,command:pedal,advice, busy:s.stopped ? '牵引' : G.grid>0?'发车':s.cut>0?'断油 '+Math.ceil(s.cut):'', bend:s.bend>.35 || s.next<.8, stuck: s.stopped || G.grid>0 ? true : G.e.stuck ? '油门卡死，减不了速！' : s.cut > 0 ? '水温降下来才会恢复供油。' : '' }, // 头像那一圈就是水温
       part: k && !G.over && !dark ? { icon: this.parts[k.k], name: NAME[k.k], t: k.t, held: !!G.got } : null, // 小机器人手里拿着的新零件；夹走以后 held 为真
       cards: G.open_().map(x => ({ text: x.label, w: x===G.cur ? 1000 : Math.max(1e-6, G.gain(x) * (x.fx ? 1 : .01)), t: x })), tip: tip(bit), shots: shots.pips(),
       fog: G.fog.look(see), hunt: sc && sc.x.on ? sc.x.look : null, aid, // fog、hunt、aid 界面不用，自动测试看它们

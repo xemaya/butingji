@@ -1,59 +1,59 @@
-// 四场只用石叔和车站的人。每场都能从选关页直接进入。
+// 火车上的石叔。每场都能单独进入。
 export const scripts={
   1:{
     opening:[
-      {text:'山火逼近，渡鸦却把撤离专线封了。',mood:'alert'},
-      {text:'红灯是假的！看下方的绿灯。'},
-      {text:'绿灯亮一次，我就放汽回一声。'},
+      {text:'山火都到村口了，渡鸦集团还封着专线！',mood:'alert'},
+      {text:'瞧，红灯底下那点绿光！我徒弟打的。'},
+      {text:'他亮一次灯，我就放汽回一声。'},
     ],
     ending:[
-      {text:'三声都听见了！道岔扳过来了。',mood:'joy'},
-      {text:'老伙计，咱们去接人！'},
+      {text:'三声汽笛，他听见了！',mood:'joy'},
+      {text:'老伙计，咱们接人去！'},
     ],
-    steps:['修好汽笛','应第一声','接通汽路','应第二声','清掉堵塞','应第三声'],
+    steps:['修好汽笛','回第一声','查汽路','回第二声','赶到道岔','回第三声'],
   },
   2:{
     opening:[
-      {text:'调令要我开往北坡。北坡早烧着了。'},
-      {text:'渡鸦连站长的签名都敢伪造！',mood:'alert'},
-      {text:'走旧线，右上指针碰到黄线就放汽。'},
+      {text:'站长叫我往北开？北坡早烧着了！'},
+      {text:'这签名是渡鸦伪造的。咱们走旧线！',mood:'alert'},
+      {text:'看右上角。白点碰黄线，就点放汽。'},
     ],
     ending:[
-      {text:'三道弯都绕过去了！',mood:'joy'},
-      {text:'工人把真调令送来了。站台就在前头。'},
+      {text:'最急的弯也过了！',mood:'joy'},
+      {text:'那张调令别扔，我要找站长对一对。'},
     ],
-    steps:['开上旧线','过第一弯','清理沙管','过第二弯','补好管路','过急弯'],
+    steps:['开上旧线','过右弯','修好轮子','过左弯','赶往车站','过急弯'],
   },
   3:{
     opening:[
-      {text:'站台上全是等着撤离的人。'},
-      {text:'渡鸦锁了刹车，想让我们冲过站！',mood:'panic'},
-      {text:'先试刹车。右上指针碰到黄线就放汽。'},
+      {text:'站台上还有那么多人，就等咱这趟车了。'},
+      {text:'坏了，渡鸦锁了刹车，想让我冲过站！',mood:'panic'},
+      {text:'先试一回。右上白点到黄线，点放汽。'},
     ],
     ending:[
-      {text:'站台上的人一个都没落下。',mood:'joy'},
-      {text:'工人也带上了渡鸦发的假调令。'},
+      {text:'门关好了吧？后头那股烟又追上来了。',mood:'joy'},
+      {text:'坐稳喽。石叔这就带你们过桥！'},
     ],
-    steps:['修刹车','试刹车','补气路','二次充气','对准站台','接人上车'],
+    steps:['修刹车','试刹车','找漏气处','给刹车打气','停靠站台','接人上车'],
   },
   4:{
     opening:[
-      {text:'人都上车了，山火就追在车尾！',mood:'panic'},
-      {text:'渡鸦把锁藏进了锅炉。',img:'assets/loco/sighting.webp'},
-      {text:'前面有下坡。放空锅炉，借坡滑过去。'},
+      {text:'人都上车了，火也跟上来了！',mood:'panic'},
+      {text:'主阀怎么拧不动？得停汽才能拆开看。'},
+      {text:'前头有个下坡。趁车往下滑，咱们动手。'},
     ],
     ending:[
-      {text:'最后一节也过桥了！人都平安。',mood:'joy'},
-      {text:'工人把假调令和锁上的印记一起播了出去。'},
-      {text:'渡鸦被赶出了专线。车站又归大家了。',mood:'joy'},
+      {text:'过桥了！车厢里都好吧？',mood:'joy'},
+      {text:'小家伙，想拉汽笛？来，够得着吗？'},
+      {text:'一、二、三……我徒弟在对岸接咱们呢！',mood:'joy'},
     ],
-    steps:['甩开山火','润滑车轴','稳住锅炉','爬上山坡','借坡拆锁','冲过大桥'],
+    steps:['甩开山火','爬出山谷','冲出火场','爬上山坡','借坡拆锁','冲过大桥'],
   },
 };
 
-export function status(s){
+export function status(s,f){
   const d=s.route,p=d.phase;
-  if(d.job==='signal')return p==='lit'?'放汽回笛':p==='sound'?'汽笛应答':p==='clear'?'收笛蓄汽':'看绿灯';
+  if(d.job==='signal')return p==='lit'?'放汽回笛':p==='sound'?'汽笛响了':p==='clear'?'蓄汽收笛':'看绿灯';
   if(d.job==='bend'){
     if(p==='escape')return '稳住车轮';
     if(p==='exit')return '出弯提速';
@@ -61,12 +61,24 @@ export function status(s){
   if(d.job==='brake'){
     if(p==='depart')return '蓄汽开车';
     if(p==='reverse')return '退回黄线';
-    if(p==='doors')return '等人上齐';
-    if(p==='parked')return d.stops===1?'试刹合格':s.stage===6?'锁住刹车':'站台停稳';
+    if(p==='doors')return '接人上车';
+    if(p==='parked')return d.stops===1?'刹得住了':s.stage===6?'锁住刹车':'停稳了';
   }
-  if(s.ep===2 && s.stage===3 && !s.clearedSand)return '清理沙管';
-  if(s.dump)return s.crest>0?'等到坡顶':'排空锅炉';
-  if(s.lastSpan!=null)return s.lastSpan<=0?'全车过桥':'还差'+Math.ceil(s.lastSpan)+'米';
-  if(s.empty)return '滑行拆锁';
+  if(s.dump)return s.crest>0?'爬上坡顶':'放空锅炉';
+  if(s.lastSpan!=null)return s.lastSpan<=0?'全车过桥':'车尾还差'+Math.ceil(s.lastSpan)+'米';
+  if(s.empty)return '借坡拆锁';
+  if(s.ep===4&&s.stage===3&&s.gust>0)return s.outrunning?'正冲出火场':'甩开火线';
+  if(f&&!f.done){
+    if(f.id==='Sand')return '敲通沙管';
+    if(f.id==='Pin')return f.restart?'带动轮子':'敲紧连杆销';
+    if(!d.job&&s.ep<4){
+      if(f.blind)return '找漏汽的阀';
+      if(f.id==='Cup')return '给车轴上油';
+      if(f.id==='Block')return '扑灭明火';
+      if(f.id==='Nut')return '拧紧汽管';
+      if(f.id==='Nozzle')return '修好缸盖';
+      if(f.jet)return '补好汽室';
+    }
+  }
   return scripts[s.ep].steps[Math.max(0,s.stage-1)];
 }

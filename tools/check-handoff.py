@@ -15,6 +15,7 @@ ap.add_argument('--sizes',default='750x270,764x353,650x390,844x390,1360x800')
 ap.add_argument('--hands',default='RL')
 ap.add_argument('--inset',type=int,default=0,help='Safe inset on the tested hand side, CSS pixels')
 ap.add_argument('--reduced',action='store_true')
+ap.add_argument('--place',action='store_true',help='Drag straight from the tray into the socket using one trusted touch.')
 ap.add_argument('--seed',type=int,default=14082)
 a=ap.parse_args()
 a.out.mkdir(parents=True,exist_ok=True)
@@ -22,7 +23,7 @@ data=[]
 failures=[]
 # Start an episode that actually includes a replacement part on this machine.
 pickup=dict(engine=3,sub=1,v8=1,tbm=2,fan=4,loco=1,clock=1,rocket=1)
-run="""async ({side,sl,sr,reduced,id,ext})=>{
+run="""async ({side,sl,sr,reduced,id,ext,place})=>{
  const {Player}=await import('/tools/test/play.js');
  const p=window.player=new Player(window,{side,raceCrew:id==='v8'});
  if(ext){const driver=await import('/tools/test/'+id+'.js');await(driver.drive||driver.driveLoco)(p);}
@@ -101,6 +102,11 @@ run="""async ({side,sl,sr,reduced,id,ext})=>{
  async function ask(mode){
    const a=sample(),t=b.getBoundingClientRect();
    const receipt={...a,mode,top:t.top,focus:h.host.near?.(h.pt.t)&&h.host.ready()};
+   const f=h.pt.t,stage=f.st;
+   if(place){
+     const v=h.grip.h.at(f),c=h.cv.getBoundingClientRect();
+     receipt.target={x:v.x+c.left,y:v.y+c.top,step:stage,part:f.label};
+   }
    receipt.rx=(receipt.x-sl)/(h.W-sl-sr);receipt.ry=receipt.y/h.H;
    if(mode==='settled'){
      err(receipt.rx>=.757&&receipt.rx<=.803&&receipt.ry>=.397&&receipt.ry<=.476,'落点 '+[receipt.rx,receipt.ry]);
@@ -111,8 +117,13 @@ run="""async ({side,sl,sr,reduced,id,ext})=>{
    await new Promise(resolve=>{
       window.drop=resolve;renderScene();window.request=receipt;
    });
-   err(window.trusted&&h.got&&JH.G.got&&!h.paused,'真实触控未交接或误暂停');
-   err(!receipt.focus||h.grip.t===h.pt.t,'接取时丢失当前工位');
+   if(place){
+     err(window.trusted&&!JH.G.got&&!h.paused&&(f.done||f.st>stage),'从托盘直接拖入失败');
+     err(!h.root.querySelector('.h-carried'),'松手后零件残留');
+   }else{
+     err(window.trusted&&h.got&&JH.G.got&&!h.paused,'真实触控未交接或误暂停');
+     err(!receipt.focus||h.grip.t===h.pt.t,'接取时丢失当前工位');
+   }
    err(!inside(a.x,a.y)&&b.disabled&&!h.giving,'交接后仍有残留热区');
    const wrist=h.delivery.bot.hand.position.clone();
    await step(reduced?2:9);
@@ -147,7 +158,7 @@ run="""async ({side,sl,sr,reduced,id,ext})=>{
    await p.tap(...btn(h.e.pz));err(h.paused&&!inside(last.x,last.y),'暂停后托盘仍拦截输入');
    await p.tap(...btn(h.pz.querySelector('button')));err(!h.paused&&h.giving&&inside(last.x,last.y),'继续后无法交接');
    await ask('settled');
-   if(!reduced){
+   if(!reduced&&!place){
      await p.tool(0);await p.tool(h.o.parts);await step(side<0?3:1);
      err(h.giving&&!h.got,'归还后没再次出现');await ask('moving');
    }
@@ -180,26 +191,36 @@ with sync_playwright() as pw:
                     p.goto(a.base+'/'+id+'.html?phone&episode='+str(episode)+'#full-0',wait_until='domcontentloaded')
                     p.wait_for_function('window.JH?.G?.hud?.on && JH.G.state==="play"',timeout=65000)
                     p.evaluate("""args=>{("""+run+""")(args).then(x=>window.done=x).catch(e=>window.failed=String(e.stack));}""",
-                               {'side':1 if hand=='R' else -1,'sl':sl,'sr':sr,'reduced':a.reduced,'id':id,'ext':ext})
+                               {'side':1 if hand=='R' else -1,'sl':sl,'sr':sr,'reduced':a.reduced,'id':id,'ext':ext,'place':a.place})
                     for i in range(3):
                         p.wait_for_function('window.request||window.done||window.failed',timeout=80000)
                         sample=p.evaluate('window.request')
                         if not sample:break
                         if i==0:row.update(sample)
                         p.screenshot(path=str(a.out/(name+('-moving' if i else '')+'.png')))
-                        p.touchscreen.tap(sample['x'],sample['top']-2 if hand=='L' and not i else sample['y'])
+                        if a.place:
+                            finger=c.new_cdp_session(p)
+                            point=sample['target']
+                            for j in range(13):
+                                pt={k:sample[k]+(point[k]-sample[k])*j/12 for k in ['x','y']}
+                                finger.send('Input.dispatchTouchEvent',dict(type='touchMove' if j else 'touchStart',touchPoints=[pt]))
+                            p.screenshot(path=str(a.out/(name+'-drag.png')))
+                            finger.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+                            finger.detach()
+                        else:
+                            p.touchscreen.tap(sample['x'],sample['top']-2 if hand=='L' and not i else sample['y'])
                         tap=p.evaluate("""()=>{
                           const h=JH.G.hud;
                           return {has:!!h.got&&!!JH.G.got,bite:!!h.grip.t,paused:h.paused,touch:window.trusted,hidden:h.e.part.disabled};
                         }""")
                         row['taps'].append(tap)
-                        assert tap['has'] and tap['touch'] and tap['hidden'] and not tap['paused'],tap
+                        assert tap['has']!=a.place and tap['touch'] and tap['hidden'] and not tap['paused'],tap
                         p.evaluate('window.request=null;window.drop();undefined')
                     row['result']=p.evaluate('window.done||window.failed')
                     row['timeline']=p.evaluate('window.timeline')
                     result=row['result']
                     assert isinstance(result,dict) and result['ended'] and result['won'] and result['received'] and not result['alerts'],result
-                    assert len(row['taps'])==(1 if a.reduced else 2)
+                    assert len(row['taps'])==(1 if a.reduced or a.place else 2)
                     assert not errors,errors
                 except Exception as ex:
                     row['failure']=str(ex)[:500]

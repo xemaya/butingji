@@ -74,6 +74,13 @@
 .h-part .plate::after{content:"";position:absolute;top:calc(50% - 3px);right:-10px;width:10px;height:8px;border-radius:2px;background:linear-gradient(to bottom,#e2f4f1,#80989c 50%,#37464b);box-shadow:0 0 0 1px #142826}
 .h-part .plate img{position:absolute;inset:3px 3px 10px;width:calc(100% - 6px);height:calc(100% - 13px);object-fit:contain;filter:drop-shadow(0 2px 2px #0006)}
 .h-part b{position:absolute;left:50%;bottom:-1px;transform:translateX(-50%);padding:2px 5px 3px;border-radius:4px;background:#ffd06a;color:#191c17;font-weight:900;font-size:13px;line-height:1.18;white-space:nowrap;box-shadow:0 2px 5px #0007;pointer-events:none}
+.hud .h-carried{
+  pointer-events:none;position:absolute;left:-24px;top:-52px;z-index:4;
+  width:48px;height:44px;object-fit:contain;padding:3px;border-radius:7px;
+  background:#0c191beb;border:1px solid #72bdcb;
+  box-shadow:0 4px 8px #0008;will-change:transform
+}
+.hud .h-carried.fits{border-color:#baf9d1;box-shadow:0 0 13px #8cfdde}
 .h-part.no .plate{animation:h-part-no .37s}
 @keyframes h-part-no{25%,75%{box-shadow:0 0 0 2px #541e10,0 0 0 5px #ff7951,0 4px 12px #000b}}
 .hud .h-part:disabled,.hud .h-part.empty,.hud.bite .h-part{opacity:0;pointer-events:none!important;visibility:hidden}
@@ -129,24 +136,72 @@
 .h-window:not(.bite) .h-rail::after{opacity:.92}
 .h-link:not(.reduced) .h-rail{box-shadow:0 0 16px 2px #6df9cbb5}
 .hud.reduced,.hud.reduced *{animation-duration:.02s!important;animation-iteration-count:1!important}
-.h-page:has(.h-summary){gap:clamp(6px,2.5vh,18px);background:linear-gradient(108deg,#04100ef0,#0a1a16cf)}
-.h-summary{color:#f4efd9;display:flex;flex-direction:column;align-items:center;gap:min(2vh,12px);font-weight:600;max-width:min(90vw,640px);font-size:clamp(13px,4.1vh,17px)}
-.h-summary:empty{display:none}
-.h-summary .run-data{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:center;column-gap:1.35em;width:min(82vw,580px);row-gap:.6em;border-top:1px solid #ece8d642;border-bottom:1px solid #ece8d642;padding:.59em 0}
-.h-summary .run-data header,.h-summary .quality{display:flex;align-items:center;justify-content:space-between;white-space:nowrap}
-.h-summary .quality{font-size:.9em;color:#c6d0c3;gap:1em}
-.h-summary .run-data b{color:#ffcf88;font-family:var(--num)}
-.h-summary .curve{grid-column:2;grid-row:1/3;display:flex;gap:.7em;align-items:center;border-left:1px dotted #f4efd954;padding-left:1em}
-.h-page .h-summary svg{min-width:0;flex:1;width:100%;height:2.8em;display:block;overflow:visible}
-.curve span{flex:none;font-size:.8em;text-align:right;color:#c6d0c3;line-height:1.35}
-.curve b{font-size:1.25em}
-.h-summary .run-msg{font-size:1em;text-align:center;text-wrap:balance;line-height:1.32}
-.h-page.win .h-rank{font-size:min(23vh,115px)}
-.h-page.win .h-find{width:min(22vh,112px);height:min(22vh,112px)}
-.h-page.win p{font-size:clamp(16px,4.7vh,24px)}
-.h-page.win{gap:clamp(4px,1.75vh,14px)}
-.h-page.win .h-row{margin-top:0}
-@media(max-height:320px){.h-page.win{gap:4px}.h-summary{gap:5px}.h-summary .run-data{row-gap:.28em;padding:.4em 0}.h-page.win .h-b,.h-page.win .h-o{height:42px}.h-page.win .h-rank{font-size:57px}.h-page.win .h-find{height:52px;width:52px}}
+/* 留着刚才的镜头。人物、结果和下一步在左边，右边只放本场读数。 */
+.h-page:has(.h-summary) {
+  gap:clamp(14px,5vh,42px);
+  background:linear-gradient(105deg,#051514f5 0%,#081717d9 55%,#061514df 100%);
+  --result-w:min(90vw,calc(100vw - var(--sl) - var(--sr) - 34px),940px);
+}
+.h-summary {
+  display:grid; grid-template-columns:minmax(0,1.34fr) minmax(0,1fr); align-items:center;
+  width:var(--result-w);color:#f4efd9;gap:clamp(22px,4.5vw,56px);
+  font-size:clamp(14px,min(2.16vw,4.55vh),21px);font-weight:600;
+}
+.run-story {display:flex;flex-direction:column;align-items:stretch;gap:clamp(8px,2.8vh,20px)}
+.run-story header {display:flex;align-items:center;gap:.8em}
+.run-story header>img {
+  width:clamp(48px,18vh,94px);height:clamp(48px,18vh,94px);object-fit:cover;
+  background:radial-gradient(ellipse at 50% 38%,#477570,#162524);border-radius:50%;
+  box-shadow:0 0 0 3px #071310,0 0 0 4px #cebd8f70;
+}
+.run-story header small,.run-story header strong{display:block;white-space:nowrap}
+.run-story header small {font-size:.9em;color:#b4d6cc;font-weight:500}
+.run-story header strong {font-size:1.28em;line-height:1.3;margin-top:.14em}
+.h-summary .h-top{margin-left:auto;gap:.3em}
+.h-summary .h-rank {font-size:clamp(42px,16vh,86px);font-style:italic;padding-right:.09em}
+.h-summary .h-find{width:clamp(36px,13vh,74px);height:clamp(36px,13vh,74px)}
+.h-page .h-summary .run-msg {text-align:left;font-size:1.08em;text-wrap:pretty;line-height:1.52;font-weight:600;text-shadow:0 2px 5px #000}
+.h-page .h-summary p {text-align:left;font-size:1.1em;text-wrap:pretty;color:#ffb8a6;order:1;line-height:1.4}
+.h-page .h-summary header {order:0}
+.h-page .h-summary .run-msg {order:2}
+.h-page:not(.win) .h-summary .run-msg{font-size:1em;color:#c7dbd4}
+.h-page.win .h-summary p {font-size:.94em;color:#ffcf88;order:3;font-weight:650}
+.h-summary .run-data {
+  display:grid;align-items:center;gap:.85em;
+  border-block:1px solid #e2e8d144;padding:.85em 0;color:#cad9d1;
+}
+.run-data header,.run-data .quality,.run-data .curve {display:flex;align-items:center;justify-content:space-between}
+.run-data b{color:#f7f1dc;font-family:var(--num),var(--body);font-size:1.22em;line-height:1.25}
+.h-summary .curve {gap:.9em}
+.h-page .h-summary svg{min-width:0;flex:1;width:100%;height:2.4em;display:block;overflow:visible}
+.run-data .curve span{flex:none;font-size:.9em;text-align:right;line-height:1.35}
+.run-data .curve b{display:block;font-size:1.26em;color:#ffcf88}
+.run-data .quality span {font-size:.9em;line-height:1.32;display:flex;align-items:center;gap:.42em;white-space:nowrap}
+.run-data .quality b{color:#a3eada}
+.h-page:has(.h-summary) .h-row {margin:0;width:var(--result-w);justify-content:flex-start}
+.h-page:has(.h-summary) button{min-width:min(14vw,156px)}
+.h-page:has(.h-summary) .h-b{background:#ffe6aa;box-shadow:none}
+@media(max-height:320px){
+  .h-page:has(.h-summary){gap:12px}
+  .h-page:has(.h-summary) .h-row button{height:42px}
+  .h-summary .run-data{padding:.55em 0;gap:.6em}
+  .run-story{gap:7px}
+}
+@media(max-width:695px) {
+  .h-summary{grid-template-columns:1.28fr 1fr;gap:18px;font-size:13px}
+  .run-story header{gap:8px}
+  .run-story header>img{width:40px;height:40px}
+  .run-story header strong{font-size:1.16em}
+  .h-summary .h-rank{font-size:38px}
+  .h-summary .h-find{width:32px;height:32px}
+  .run-data .quality span{flex-direction:column;gap:2px}
+}
+@media(max-width:518px) {
+  .h-summary {grid-template-columns:minmax(0,1fr)}
+  .h-summary .run-data{display:none}
+  .h-page:has(.h-summary) .h-row{justify-content:center}
+  .h-page:has(.h-summary) .h-row button{padding:0 13px}
+}
 .h-num.restored{--c:#8adec6;color:#acf1dc}
 .h-num.restored i{box-shadow:0 0 9px #8adec673}
 .h-call .words{min-height:78px;align-content:center}
@@ -172,19 +227,24 @@
 .h-course u{flex:1;display:block;height:5px;background:linear-gradient(#a5e2d2,#a5e2d2) 0/var(--travel,0%) 100% no-repeat,#42534f}
 .h-course:not(.distance) u{mask:repeating-linear-gradient(90deg,black 0 calc(100% / var(--stages) - 2px),transparent 0 calc(100% / var(--stages)))}
 .h-course strong{font-weight:700}
-.h-course small{font:700 12px/1 var(--num);font-variant-numeric:tabular-nums;color:#b6eddd}
+.h-course small{font:700 12px/1 var(--num),var(--body);font-variant-numeric:tabular-nums;color:#b6eddd;letter-spacing:0}
+.h-course.distance{gap:4px}
+.h-course.distance small{margin-left:auto;white-space:nowrap}
+.h-course u{min-width:0}
 .h-pal .h-condition{position:absolute;left:calc(100% + 5px);bottom:17px;background:#10201bea;padding:2px 5px 3px;color:#fff4d9;font-weight:800;font-size:12px;border-radius:3px;line-height:1.1;white-space:nowrap;pointer-events:none}
+.h-tip img[hidden]{display:none}
 .h-condition:empty{display:none}
+.h-pal.price .h-condition{color:#c2d8d7;font-weight:580;font-size:11px}
 @media(max-width:722px){
   .h-pal .h-condition{max-width:29px;line-height:1.2;padding:2px;white-space:normal}
 }
 @media(min-height:480px) and (max-width:940px){
   .h-pal .h-condition{bottom:63px;left:100%}
 }
-.hud[data-machine="tbm"] .h-pal:not(.on) b::before{content:"← ";font-weight:900}
-.hud[data-machine="tbm"] .h-pal.on b::after{content:" →";font-weight:900}
-.hud[data-machine="tbm"] .h-pal.on.return-now b::after{position:static;border:0;filter:none;margin:0}
-.hud[data-machine="tbm"] .h-pal.on.return-now b::before{content:none}
+.hud[data-machine="tbm"] .h-pal:not(.once):not([aria-busy="true"]):not(.on) b::before{content:"← ";font-weight:900}
+.hud[data-machine="tbm"] .h-pal:not(.once):not([aria-busy="true"]).on b::after{content:" →";font-weight:900}
+.hud[data-machine="tbm"] .h-pal:not(.once):not([aria-busy="true"]).on.return-now b::after{position:static;border:0;filter:none;margin:0}
+.hud[data-machine="tbm"] .h-pal:not(.once):not([aria-busy="true"]).on.return-now b::before{content:none}
 .h-pal.dual-hot{--c:var(--red)}
 .h-pal.dual-hot b,.h-pal.recommend b{background:#ff754c;color:#210f08}
 .h-pal.dual-hot .ring,.h-pal.recommend .ring{box-shadow:0 0 0 2px #ff8e5c}
@@ -226,3 +286,40 @@
 .h-cut-skip{position:absolute;top:calc(10px + var(--st,0px));right:calc(14px + var(--sr,0px));background:#0e171bc7;border:1px solid #d9c89777;color:#ffe7bf;padding:8px 15px;min-height:44px;font:inherit;font-size:15px;font-weight:700;border-radius:7px;z-index:3;touch-action:manipulation;cursor:pointer}
 /* 探针顶到屏幕上沿时，留出探头和黄框的位置。抬手即恢复原来的故障牌。 */
 .hud.probe-held .h-cards, .hud.probe-held .h-cards * {visibility:hidden;pointer-events:none}
+/* 竖向空间多的横屏上，探针扫到上泵时，手指的起点恰好落在管路图下沿。 */
+.hud.on.scanning[data-machine="rocket"] .h-mini{pointer-events:none}
+@media(max-aspect-ratio:2/1){
+  .hud.probe-held[data-machine="rocket"] .h-mini{opacity:.28}
+}
+
+.hud[data-machine="tbm"] .h-pal.listen.once::before{display:none}
+.hud[data-machine="tbm"] .h-pal.listen.once b{background:var(--bone);color:#172321}
+
+/* 随当前场次解释仪表。沿用暂停按钮，界面不滚动时也能直接返回。 */
+.h-page .h-reminder[hidden],.h-legend[hidden]{display:none!important}
+.h-legend{display:grid;grid-template-columns:max-content 1fr;gap:.7em 1.2em;align-items:center;
+  width:min(85vw,640px);margin:0;font-size:clamp(14px,4vh,17px);text-align:left;
+  line-height:1.45;max-height:calc(100% - 132px);overflow:auto;overscroll-behavior:contain}
+.h-legend dt{font-weight:900;color:#ffe1a4;padding-left:.8em;border-left:3px solid #efab4c}
+.h-legend dt:nth-of-type(2){color:#ffb373;border-color:currentColor}
+.h-legend dt:nth-of-type(3){color:#9ff1df;border-color:currentColor}
+.h-legend dd{margin:0;text-wrap:pretty;color:#f8f2df}
+.h-page .read-instruments[aria-expanded="true"]{color:#a6ead8;box-shadow:inset 0 0 0 2px}
+@media(max-height:330px){.h-legend{width:88vw;line-height:1.32;gap:.5em .8em;font-size:13px}}
+@media(max-width:620px){.h-page[aria-label="暂停"] .h-o{padding-inline:12px}}
+
+
+.h-num.restored > em{font-weight:800;color:#9bffe5;background:#092823c9;line-height:1.4;padding:0 .2em;border-radius:.2em}
+.h-num.restored.low > b{animation:none}
+.h-pips{top:3px;left:3px;right:auto;gap:2px;padding:1px 3px;color:#ffe0a1;
+  font:bold 11px/13px var(--body);background:#151910ee;border:1px solid #d68b46ac;border-radius:4px}
+.h-pips::before{content:"针";margin-right:1px}
+.h-pips i{width:4px;height:12px;box-shadow:none;border-radius:1px;background:#64594d}
+.h-pips[data-count="0"]{color:#d2cdc2;border-color:#71746c}
+.h-pips[data-count="0"] i.no{background:#545c5a}
+.h-tool-caption{position:absolute;left:50%;top:-24px;transform:translateX(-50%);white-space:nowrap;pointer-events:none;
+  background:#0b1e1cfa;box-shadow:0 1px 5px #02110e99;padding:2px 9px;color:#a3f6e1;
+  border:1px solid #7edcc688;font:700 12px/1.32 var(--body);border-radius:5px}
+.h-tool-caption[data-type=aid]{color:#ffddaa;border-color:#eaad5d99;background:#251e12f2}
+.h-tool-caption[hidden],.hud.bite .h-tool-caption{display:none}
+@media(hover:hover) and (pointer:fine){.h-pips{left:auto;right:2px}}

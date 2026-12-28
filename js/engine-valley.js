@@ -116,10 +116,10 @@ export class Valley{
     const w=G.w,h=G.h,cx=w/2,y=Math.max(25,this.h.box.solid[0].t+18),big=h>=470?21:15;
     const say=(t,c)=>words(g,t,cx,y,big,c);
     if(this.phase==='proof'){
-      if(this.age>.76)words(g,'同一处缺角。停航令是渡鸦伪造的！',cx,h-Math.max(21,h*.079),big);
+      if(this.age>.76)words(g,'缺的是同一个角！停航令是渡鸦伪造的！',cx,h-Math.max(21,h*.079),big);
       return;
     }
-    if(this.phase==='lights')return say(this.age<1.92?'渡鸦切断了跑道电源！':'村里接上了备用灯！');
+    if(this.phase==='lights')return say(this.age<1.92?'渡鸦把跑道灯掐了！':'村里把灯点起来了！');
     if(this.phase==='miss')return say(this.early?'落早了，拉起复飞！':'错过白线，再来一次！');
     if(this.phase==='approach') {
       const text=this.green?'现在点着陆！':this.u>.88?'绿灯已过':'白线亮绿灯时，点着陆';
@@ -128,13 +128,13 @@ export class Valley{
     }
     if(this.phase==='taxi')say('落地了，送药去诊所！','#96ffce');
     if(this.phase!=='parcel')return;
-    if(this.delivered!=null)return say('诊所签收了，药送到了！','#a7ffdf');
+    if(this.delivered!=null)return say('诊所收到了！药赶上了！','#a7ffdf');
     const {box,clinic}=this.marks;
     const iron=this.h.tool===GR,held=this.pointer!=null;
     if(this.age<.58)say('渡鸦要扣下这箱药！','#ffb889');
-    else if(this.wrong>0)say('那是扣押口！把药箱送进诊所','#ff9776');
+    else if(this.wrong>0)say('那是渡鸦的！认准诊所的十字灯','#ff9776');
     else if(this.age-this.last<1)say('对准诊所的绿灯再松开');
-    else say(iron?'把药箱拖进诊所的绿灯窗口':'选抓钳，夹住药箱');
+    else say(iron?'把药箱拖到诊所，松手':'选抓钳，夹住药箱');
     if(this.age<.58)return;
     // 让抓钳和十字标识露出来。四个角是对准标记，窗口里面没有额外的假按钮。
     if(!iron||this.delivered!=null)return;

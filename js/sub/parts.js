@@ -47,9 +47,9 @@ const FOAM = `vec2 p=vP.xy;float bx=min(min(abs(p.x+3.03),abs(p.x+1.65)),abs(p.x
  vec2 e=p-uP.xy;float s=smoothstep(.013,.008,abs(e.y+.09))*step(-.13,e.x)*step(e.x,-.13+.26*uCt);c=mix(c,vec3(.0),s);c+=vec3(1.6,.5,.08)*s*step(uCt,.995)*smoothstep(.05,.0,abs(e.x+.13-.26*uCt));oC=vec4(c,1.);`;
 // 四只阀芯：老周每两秒推一次，三只走到底，一只停在半路，底下顶着一颗球。球是橙的，撞上那一下接触的地方也亮橙光：一眼认得出跟旁边的不一样
 const CORE = `vec2 p=vP.xy-uP.xy;vec3 c=vec3(.040,.060,.066)*(.8+.4*fb(vP.xy*13.));for(int i=0;i<4;i++){float x=p.x-(-.33+.22*float(i)),y=p.y;float w=abs(x);if(w>.10)continue;bool bad=float(i)==uI;float bore=smoothstep(.070,.066,w)*smoothstep(.235,.230,abs(y));c=mix(c,vec3(.070,.105,.115)*(1.-.5*w/.07),bore);c+=vec3(.16,.22,.23)*smoothstep(.006,.002,abs(w-.070))*step(abs(y),.235);
-  float e=.135-(bad?.085:.285)*uB;float on=step(e,y)*step(y,.235);float seg=fract((y-e)*8.6);float rw=mix(.042,.062,step(.32,seg));float in_=smoothstep(rw,rw-.004,w)*on;vec3 m=vec3(.62,.72,.74)*(.35+.65*sqrt(max(0.,1.-w*w/(rw*rw))));c=mix(c,m,in_);
+  float bump=1.-.53*smoothstep(.72,1.,uB);float e=.135-(bad?.116*bump:.285)*uB;float on=step(e,y)*step(y,.235);float seg=fract((y-e)*8.6);float rw=mix(.042,.062,step(.32,seg));float in_=smoothstep(rw,rw-.004,w)*on;vec3 m=vec3(.62,.72,.74)*(.35+.65*sqrt(max(0.,1.-w*w/(rw*rw))));c=mix(c,m,in_);
   c+=vec3(.10,.15,.16)*smoothstep(.006,.0,abs(fract((y+uT*.0)*14.)-.5)*.07)*smoothstep(.052,.040,w)*(1.-in_)*step(abs(y),.225)*.6;
-  if(bad&&uB2>0.){float q=length(vec2(x,y+.008));c=mix(c,vec3(.78,.17,.015)*(.22+.85*sqrt(max(0.,1.-q*q/.00336))),smoothstep(.058,.054,q));c+=vec3(1.1,.30,.03)*pow(uB,3.)*smoothstep(.022,.0,abs(y-e))*smoothstep(.066,.050,w);}}oC=vec4(c,1.);`;
+  if(bad&&uB2>0.){float q=length(vec2(x,y+.008));c=mix(c,vec3(1.18,.27,.025)*(.42+.85*sqrt(max(0.,1.-q*q/.00336))),smoothstep(.058,.054,q));c+=vec3(1.1,.30,.03)*pow(uB,3.)*smoothstep(.022,.0,abs(y-e))*smoothstep(.066,.050,w);}}oC=vec4(c,1.);`;
 
 export class Parts {
   constructor(boat, env) {

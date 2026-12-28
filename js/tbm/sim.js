@@ -14,9 +14,9 @@ export class Sim{
     // 空洞：light 是刀盘变轻几成（负数是咬着硬岩），eaten 是还差多少塌
     this.light=0;this.park=false;this.eaten=0;this.grace=5;this.falls=0;this.swell=0;
     // 还没判断出前面是空是实：小图和任务条都不许透底。数越大，拖着和判错越伤地面
-    this.doubt=0;
+    this.doubt=0;this.listen=null;
     // 借力：aim 是门栓要的那一段土压
-    this.aim=null;this.hush=false;this.dash=0;
+    this.aim=null;this.hush=false;this.rap=0;this.dash=0;
     // 收尾守金格：held 攒够 need 秒才打穿，掉出去就往回退
     this.hold=null;
     // 假表：{off} 偏一截，{lag} 慢几拍
@@ -34,17 +34,21 @@ export class Sim{
   get safe(){return Math.abs(this.real-.5)<=.2;}
   get edge(){return this.inspect?.585:this.hard?.638:.645;}
   // 表在骗人时，界面上谁都不知道真假：红线够不着，换挡提示也不给，既不泄底也不照假读数催
-  get line(){return this.lie?1.01:this.edge;}
+  get line(){
+    if(this.lie||this.hush||this.dash||this.light&&!this.park)return 1.01;
+    if(this.aim)return this.vent?1-this.aim[0]:this.aim[1];
+    return this.edge;
+  }
   // 楼脚那场没有土压，交给 call
   get want(){
     if(this.legs)return undefined;
-    if(this.lie)return false;
+    if(this.lie||this.dash)return false;
     if(this.hush||this.light<0||this.light&&!this.park)return false;
     const p=this.real;
     if(this.hold)return this.vent?p<=.46:p>=.54;
-    if(this.aim)return this.vent?p<=this.aim[0]+.015:p>=this.aim[1]-.015;
+    if(this.aim)return !this.open&&(this.vent?p<this.aim[0]:p>this.aim[1]);
     // 停着推的时候，挂着排土也泄不过头，不用催人换回去
-    if(this.park)return !this.vent&&p>=.6;
+    if(this.park)return !this.vent&&p>=.655;
     return this.vent?p<=1-this.edge:p>=this.edge;
   }
   get open(){return !this.aim||this.real>=this.aim[0]&&this.real<=this.aim[1];}
@@ -67,7 +71,7 @@ export class Sim{
   // 塌方挤走了泥浆，钢索卡刀会让压力陡升。冲击用半秒传进表针，玩家可以提前反打。
   strike(target){this.impact=target-this.real;}
   steady(){
-    this.support=Math.min(100,this.support+(this.hard?1:this.legs?2:3.2));
+    this.support=Math.min(100,this.support+(this.hard?1:this.legs?2:this.ep===1?1.25:2.4));
     this.flash=1;
   }
   handle(on){
@@ -75,6 +79,7 @@ export class Sim{
     this.vent=!!on;this.changes++;
     if(this.legs)return;
     if(this.hold){this.jerk();return;}
+    if(this.light||this.hush||this.aim)return;
     // 靠近刻线换档，可吃到一小段刀盘加速。猛点不会叠加。
     const p=on?this.real:1-this.real;
     if(p>=.614&&p<=.72&&!this.jam&&!this.park&&this.boost<=.05){
@@ -86,11 +91,12 @@ export class Sim{
     const H=this.hold,x=this.real-.5,gap=this.elapsed-H.last;H.last=this.elapsed;
     if(gap<.3){H.slams++;H.held=Math.max(0,H.held-.6);this.impact=(x<0?-1:1)*.17;}
     else if((this.vent?-x:x)>.035){H.slams++;H.held=Math.max(0,H.held-1);this.impact=(x<0?-1:1)*.09;}
+    else if(Math.abs(x)>.023){H.catches++;H.engaged=true;}
   }
   // 金格里待不住：两档都推着指针走，越偏跑得越快，岩层还隔一会儿顶一下
   holdDrift(dt){
     const H=this.hold,hard=this.hard,x=this.real-.5,to=this.vent?-1:1;
-    if(this.open){
+    if(this.open&&H.engaged){
       H.held=Math.min(H.need,H.held+dt);H.inside+=dt;
       if((H.kick-=dt)<=0){H.kick=1.1+Math.random()*.8;H.kicks++;this.impact+=(Math.random()<.5?-1:1)*(hard?.06:.05);}
       return to*(hard?.15:.13)+x*(hard?.7:.55);
@@ -167,6 +173,14 @@ export class Sim{
       this.shown=clamp(this.real+L.now);
     }
   }
+  // 门栓离目标远时加快调压，进金格后阀门收小。错过可以立刻反向拉回来。
+  latchSpeed(){
+    if(this.open)return this.hard?.042:.044;
+    const [a,b]=this.aim,low=this.real<a;
+    if(this.vent===low)return .061;
+    const gap=low?a-this.real:this.real-b;
+    return .125+.165*smooth(0,.16,gap);
+  }
   step(dt,load=0,bias=0){
     this.elapsed+=dt;
     if(this.vent)this.ventTime+=dt;
@@ -174,16 +188,20 @@ export class Sim{
     const hard=this.hard,stage=this.stage;
     const hollow=this.light>0&&!this.park;
     const change=stage>=4?.046:stage>=2?.041:.033;
-    const speed=this.inspect?.072:this.aim?this.open||(this.vent?this.real<this.aim[0]:this.real>this.aim[1])?.05:.105:this.ep===3?.07:this.park?.085:change+(hard?.009:0);
+    const speed=this.inspect?.072:this.aim?this.latchSpeed():this.ep===3?.076:this.park?.14:change+(hard?.009:0);
     let d=(this.vent?-speed:this.park?this.swell:speed)+(this.aim?bias*.3:bias);
     // 停着推时，排土阀只泄多出来的那点；停了刀，土压自己慢慢回中
     if(this.park&&this.vent&&this.real<.45)d=0;
+    // 出口前第一次验表，换对档后排土/补压马上见效，清油缸时不必等表慢慢爬。
+    if(this.ep===4&&stage===1&&!this.dash){
+      d=(this.vent?-1:1)*((this.vent?this.real>.5:this.real<.5)?.189:.021);
+    }
     if(this.hush||this.light<0)d=(.5-this.real)*.3;
     // 前面是空的，推多少漏多少。换挡救不了，只有停推
     if(hollow)d=(.1-this.real)*.55;
     // 没听出来之前，表针在空处和实处走得一模一样，只有刀盘自己会说
     if(this.doubt)d=(.5-this.real)*.3;
-    this.drift=this.hold?this.holdDrift(dt):clamp(d,-.17,this.park?.16:.105);
+    this.drift=this.hold?this.holdDrift(dt):this.aim||this.ep===4&&stage===1?d:clamp(d,-.17,this.park?.16:.105);
     const wave=this.impact*(1-Math.exp(-7*dt));
     this.impact-=wave;
     this.real=clamp(this.real+this.drift*dt+wave);
@@ -192,15 +210,18 @@ export class Sim{
     }
     this.read(dt);
     const err=Math.abs(this.real-.5);
-    const risk=(this.lie?1.7:1)*smooth(.19,.45,err)*(this.aim&&this.open?.4:this.park?.4:1);
+    const listening=this.listen!=null&&this.listen<1;
+    const risk=listening||this.dash?0:(this.lie?(hard?1.91:2.28):1)*smooth(.19,.45,err)*(this.aim&&this.open?.25:this.park?.4:1);
     if(err<=.20||this.aim&&this.open)this.center+=dt;
     else this.danger+=dt;
-    if(err>(this.aim?.46:.415)&&!this.breach&&!hollow){this.shock();this.breach=true;}
+    if(!this.dash&&err>(this.aim?.46:.415)&&!this.breach&&!hollow){this.shock();this.breach=true;}
     if(err<.25)this.breach=false;
     this.fade(dt);
     const calm=this.hush||this.park?.5:this.ep===3&&this.aim&&hard?.75:1;
-    this.rate=-calm*((hard?.322:.222)+(hard?.415:.197)*load)-(hard?3.86:2.02)*risk;
-    if(this.doubt)this.rate-=this.doubt*(hard?1.5:1.1);
+    const strain=this.ep===4?(hard?.415:.391):this.ep===1?(hard?.386:.313):(hard?.322:.222);
+    this.rate=-calm*(strain+(hard?.415:.197)*load)-(hard?3.86:2.02)*risk;
+    if(listening||this.dash)this.rate=0;
+    else if(this.doubt)this.rate-=this.doubt*(hard?1.5:1.1);
     const slip=dt*(hard?3.86:2.02)*risk,side=hollow||this.light>0?'void':this.lie?this.real>.5?'liehigh':'lielow':this.real>.5?'high':'low';
     this.hurt(slip,side);this.hurt(-dt*this.rate-slip);
     // 岩层按段推进。快顶到坏点时吃刀量随可用行程变浅，解开最后的障碍才可能贯穿。
@@ -213,7 +234,7 @@ export class Sim{
     // 收尾那一冲，剩多远都在几秒里走完
     if(this.dash)this.speed=this.dash;
     // 守得住才往前钻，掉出金格刀盘就停在原地
-    if(this.hold)this.speed=this.open&&remain>0?1.15:0;
+    if(this.hold)this.speed=this.hold.engaged&&this.open&&remain>0?1.15:0;
     this.progress=Math.min(this.limit,this.progress+this.speed*dt/SPAN);
     // 泥少刀盘就空转，泥多就闷住。表坏了，听转速也分得出高低
     let target=(.51+.61*run*(.65+.35*feed))*(this.boost>0?1.22:1)+clamp((.5-this.real)*1.5,-.35,.5);

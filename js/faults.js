@@ -64,8 +64,8 @@ export class Flood extends Fault { // 漏的油都流到最低的缸里，活塞
   upd(dt) { super.upd(dt); if (this.done) return; this.w = (this.w || 0) + dt; if (!this.st) { if (!this.p) this.v = Math.min(1, this.v + dt * .8); } else this.v = 0; G.parts.lv[this.k] = this.v; if (Math.random() < dt * (this.st ? 9 * (1 - this.p) : 16)) G.fx.oil(this.hole(), 1, V(0, -1, .4), .8); }
 }
 export class Valve extends Hot { // 气门烧粘了。冻一下，一敲就开；不冻也能硬敲，要九下
-  constructor(k, s = Math.random() < .5 ? 0 : 1) { super({ k, i: s, label: `${k + 1} 号缸回火`, pos: P(k, s ? .34 : -.34, 3.96, .70), secs: 5, late: '化了', steps: [{ k: LN, m:'paint', v: .66, h: '涂满，冻住', or: { k: IW, m: 'tap', n: 9, t: [6, 9, 14], h: '硬敲，要敲很多下' } }, { k: IW, m: 'tap', n: 3, h: '敲三下', t: [2, 3.4, 5] }] }); } fx(e) { hurt(this, e, COLD); }
-  born() { cyl(this.k).stuck = this.i; A.slip(); } gone() { cyl(this.k).stuck = null; G.parts.ice.visible = false; if (this.done) { A.clang(1); G.fx.spark(this.hole(), 22, 4.5); } } tint() { const v = this.warm ? .35 + .65 * clamp(this.hot / this.secs) : this.heat, m = G.parts.ice; if (this.owner() !== this) return; m.visible = v > .03; m.position.copy(this.hole()); m.material.opacity = v * .92; }
+  constructor(k, s = Math.random() < .5 ? 0 : 1) { super({ k, i: s, label: `${k + 1} 号缸回火`, pos: P(k, s ? .34 : -.34, 3.96, .70), secs: 5, late: '化了', steps: [{ k: LN, m:'paint', v: .66, h: '来回喷满，再敲三下', or: { k: IW, m: 'tap', n: 9, t: [6, 9, 14], h: '不冻就敲九下' } }, { k: IW, m: 'tap', n: 3, h: '敲三下', t: [2, 3.4, 5] }] }); } fx(e) { hurt(this, e, COLD); }
+  born() { cyl(this.k).stuck = this.i; A.slip(); } gone() { cyl(this.k).stuck = null; G.parts.ice.visible = false; if (this.done) { A.clang(1); G.fx.spark(this.hole(), 22, 4.5); } } tint() { const v = this.warm ? .35 + .65 * clamp(this.hot / this.secs) : .58 * this.heat ** 1.65, m = G.parts.ice; if (this.owner() !== this) return; m.visible = v > .03; m.position.copy(this.hole()); m.material.opacity = v * .92; }
   owner() { return G.faults.filter(f => f instanceof Valve && !f.done && (f.heat > 0 || f.warm)).sort((a, b) => (b === G.cur) - (a === G.cur))[0] || this; } // 同时粘住两处，霜画在手上那处
   on(n) { super.on(n); if (this.s.m === 'tap') { A.clang(.6); G.fx.spark(this.hole(), 9, 3.5); G.shake = Math.max(G.shake, 5); if (this.warm) for (let i = 0; i < 6; i++) G.fx.steam(this.hole(), 1, { a: .3, s0: .05, s1: .3, life: .4, vx: rnd(-2, 2), vy: rnd(-1, 2) }); } } left(i) { super.left(i); if (!i && !this.force) A.ice(); } strain() { }
   puff() { G.fx.fire(P(this.k, -.3, 3.3, -1.1), 6, 1.6); A.nz(.18, 500, .7, .5, 120); }
@@ -83,7 +83,7 @@ export class Rod extends Fault { // 九个缸都响，就是没劲。拿探针�
 // ================= 最险的一段 =================
 const CZ = .30, spot = x => V(x, -.46, CZ), cr = (x, y, z) => { const f = -G.e.ang; return V(x * Math.cos(f) - y * Math.sin(f), x * Math.sin(f) + y * Math.cos(f), z); };
 export class Core extends Fault { // 还在抖，外面看不出。前盖关着，拿探针找曲轴裂在哪
-  constructor(i = Math.floor(Math.random() * 3)) { const x = [-.50, 0, .50][i]; super({ i, blind: 1, boss: 1, w: 2, view: 'front', label: '还在抖', pos: spot(x), steps: [{ k: XR, m: 'scan', h: '' }] }); this.x = new Xray(this, { view: 'front', kind: 'core', a: spot(-.95), b: spot(.95), pos: spot(x), half: .50, hint: '缸都好，拿X光探针照前盖。', hint2: '找一条一张一合的黑缝。', beat: v => A.knock(v) }); }
+  constructor(i = Math.floor(Math.random() * 3)) { const x = [-.50, 0, .50][i]; super({ i, blind: 1, boss: 1, w: 2, view: 'front', label: '查前盖里的裂缝', pos: spot(x), steps: [{ k: XR, m: 'scan', h: '' }] }); this.x = new Xray(this, { view: 'front', kind: 'core', a: spot(-.95), b: spot(.95), pos: spot(x), half: .50, hint: '九缸都响了，拿探针照前盖。', hint2: '横着扫，找一张一合的裂缝。', beat: v => A.knock(v) }); }
   fx(e) { e.d += COST.Core; e.shake += 1; } born() { G.parts.where = this.i; } upd(dt) { if (this.x.upd(dt)) this.next(qt(this.x.tw, [6, 10, 16])); super.upd(dt); }
 }
 export class Gears extends Fault { // 抽出整组齿轮：一抽，九个缸全停。哪一刻抽由玩家定

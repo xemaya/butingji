@@ -22,7 +22,7 @@ export class Ep4 extends Ep {
   good=[230,140];
   tune={start:520,top:560,low:0,heat:[.024,.028],flip:[10,15],drain:[.87,1.05],brink:0,dead:[26,29]};
   look={rain:.42,warm:.30,wind:.20};
-  found=[{who:'partner',text:'钢楔上有个缺角的鸦印。留着它！',mood:'alert'}];
+  found=[{who:'partner',text:'看，钢楔上的鸦印缺个角！留着。',mood:'alert'}];
   completed=0;grades=[];stops=0;lostWork=0;returning=false;phaseTime=0;
   start(){
     super.start();
@@ -54,7 +54,7 @@ export class Ep4 extends Ep {
         lights:'跑道断电了，等两侧的应急灯亮起。',
         approach:'等跑道上的白线亮绿灯，再点「着陆」。错过就复飞。',
         miss:'等飞机重新对准跑道。白线变绿再点「着陆」。',
-        taxi:'飞机正在滑行，药箱将被送往分拣台。',
+        taxi:'滑到分拣台，就能把药交出去了。',
         parcel:this.film.given?'村医已经收到药了。':'选机械抓钳，把药箱拖进带有十字标记的诊所窗口。避开渡鸦扣押口。',
         proof:'钢楔和停航令上的鸦印缺了同一个角。'
       })[this.film.phase];
@@ -65,10 +65,10 @@ export class Ep4 extends Ep {
     if(this.phase==='inside')return this.instruction || (this.repairSeconds<=3?
       '点「点火爬升」保住高度。已完成的维修会保留。':
       '先看剩余秒数。点「点火爬升」能拉高飞机。没做完的这一步下次重做。');
-    if(this.phase==='rise'&&!G.open_().length)return '正在爬高。等高度接近 500 米再抽齿轮。';
-    if(this.phase==='pull')return '准备好后，选抓钳把齿轮向外拖出来。发动机一停就掉高度。';
+    if(this.phase==='rise'&&this.liftSide!=null)return '看哪边热，点头像给它降温，趁机爬高。';
+    if(this.phase==='pull')return '抓钳往外拖齿轮。飞得越高，停机后能修得越久。';
     if(this.phase==='spark')return '换冲击扳手。等圈合拢敲一下，敲中六次就能起飞。';
-    if(this.phase==='settled')return '曲轴修好了，正在找跑道。';
+    if(this.phase==='settled')return '曲轴稳了，找跑道！';
     return '';
   }
   meter(){
@@ -91,10 +91,12 @@ export class Ep4 extends Ep {
       e.base=-(G.hard?7:5);s.bank=0;return;
     }
     if(this.phase==='rise'){
-      e.base=G.all_().length?-3-Math.max(0,this.phaseTime-11)*.32:47;
+      // 已点着的缸一边做功一边爬升。拖着不堵漏，升力会逐渐被油损吃光。
+      const fault=G.open_()[0];
+      e.base=fault ? 19+26*clamp(fault.p||0)-Math.max(0,this.phaseTime-4)*6 : 26;
     }else if(this.phase==='pull') {
       e.wait=false;
-      e.base=this.phaseTime<10?39:-Math.min(26,3+(this.phaseTime-10)*.72);
+      e.base=this.phaseTime<10?(this.boost?82:44):-Math.min(26,3+(this.phaseTime-10)*.72);
     }else if(this.phase==='settled'){
       e.base=14;
     }else{
@@ -106,12 +108,17 @@ export class Ep4 extends Ep {
     this.t+=dt;
     if(s.still<=0 || !G.gearsIn)this.phaseTime+=dt;
     if(this.film){this.film.step(dt);return;}
+    if(this.phase==='rise' && this.liftSide!=null){
+      const side=this.liftSide;
+      this.boost=s.side===side;
+      G.act={v:s.T[side],line:.8,want:!this.boost,even:false,advice:this.boost?'':side?'右边太热':'左边太热'};
+    }
     if(this.phase==='pull' && this.gear){
       const ready=G.alt>=485;
-      this.gear.label=ready?'抽齿轮停机':'爬高再抽齿轮';
+      this.gear.label=ready?'抽齿轮停机':'再高点，能多修几秒';
       G.goal=ready?'停机检修':'正在爬升';
       if(this.phaseTime>15)G.goal='快抽齿轮';
-      this.instruction=!ready && !G.hard && !G.cur && this.phaseTime<10?'等高度够了再抽':'';
+      this.instruction='';
     }
     if(this.phase==='inside' && this.repairSeconds<=3 && !this.urgent && G.hud.one && !this.stop && !this.returning && this.completed<4){
       this.urgent=true;G.warned=1;A.alarm();G.hud.buzz([20,50,30]);G.yell('高度不够了！点「点火爬升」','panic');
@@ -155,13 +162,13 @@ export class Ep4 extends Ep {
   *initial() {
     const h=G.hud,s=G.sim;
     if(!this.told.postWing){
-      h.call([{who:'partner',text:'山下就是村子，药在机腹。',mood:'calm'},
+      h.call([{who:'partner',text:'看见村子了！药还在机腹。',mood:'calm'},
         {who:'partner',text:'抖成这样，飞机落不下去！',mood:'alert'}],()=>this.tell('postWing'));
     }
     yield 1;
     const seam=make('Seam',[2]);
-    this.yell('先堵窗缝，里面在喷火！','alert',()=>!seam.done);
-    if(this.first('parcelWeld')){this.tell('parcelWeld');yield .75;yield* this.hand(seam,TO,'焊住裂缝，再用液氮来回喷。');}
+    this.yell('先把喷火的缝焊上！','alert',()=>!seam.done);
+    if(this.first('parcelWeld')){this.tell('parcelWeld');yield .75;yield* this.hand(seam,TO,'顺着裂缝焊，别漏了两头。');}
     yield clear;
     G.progress=.07;
     if(!G.hard && !s.flips && !this.told.postWind) {
@@ -169,7 +176,7 @@ export class Ep4 extends Ep {
       s.T[s.lee]=.88;
       const side=s.lee;
       // 一次按键就放行。降温和下一处抢修同步，不等玩家再切回原档。
-      yield* this.key(side?'右侧发烫，点「冷却右侧」':'左侧发烫，点「冷却左侧」');
+      yield* this.key(side?'右侧发烫，点「冷却右侧」':'左侧发烫，点「冷却左侧」',side);
       yield ()=>s.side===side||!h.les;
       h.les=null;
       yield .45;
@@ -179,7 +186,7 @@ export class Ep4 extends Ep {
     yield clear;yield .7;
     this.set('probe',G.hard?'查曲轴':'探针查曲轴',.13);G.strike();G.mile=4;
     G.add(new Core(0));
-    this.mate('九缸都亮了，拿探针查前盖。','alert',()=>!!G.scan);
+    this.mate('还有抖动，拿探针横扫前盖。','alert',()=>!!G.scan);
     if(!G.hard)h.flash(XR,'ask');
     yield clear;
     G.yell('曲轴裂了，得把齿轮抽出来！','panic');
@@ -192,7 +199,7 @@ export class Ep4 extends Ep {
     G.go('open',.72);yield .5;
     yield* G.lid(true);yield .28;
     this.gear=G.add(new OpenGear());
-    this.mate('抽出来就会掉高度。留够时间再动手。','alert',()=>!this.gear.done);
+    this.mate('齿轮一拔就往下掉。看准高度！','alert',()=>!this.gear.done);
     yield ()=>this.gear.done;
     this.stops++;this.urgent=false;this.returning=false;
     G.sim.bank=0;G.warned=0;G.hud.sayT=0;
@@ -227,7 +234,7 @@ export class Ep4 extends Ep {
       f.label=['拔出钢楔','焊左侧裂缝','焊右侧裂缝','拧紧平衡块'][i];
       this.task=f;G.progress=.22+i*.1;
       if(i===0)this.mate('抓钳夹住钢楔，往外拔。','alert',()=>!f.done);
-      else this.mate('点火爬升，保留已修好的部分。','alert',()=>this.repairSeconds>3&&!f.done);
+      else if(this.stops===2 && i===1)this.mate('先焊左边。来不及就点火，焊好的算数。','alert',()=>this.repairSeconds>3&&!f.done);
       yield ()=>f.done||this.returning;
       if(!f.done){this.abandon(f);break;}
       this.grades.push(f.qs.at(-1)||2);
@@ -237,8 +244,8 @@ export class Ep4 extends Ep {
       if(i===0){
         this.restoreSeal();
         if(!this.returning){
-          this.instruction='点火爬升，下次修背面裂缝';
-          G.yell('钢楔已拔出，点「点火爬升」。','alert');
+          this.instruction='点「点火爬升」，让曲轴翻面';
+          G.yell('背面还有裂缝！点火让它转过来。','alert');
           if(this.first('returnGear')){this.tell('returnGear');this.stop=true;}
         }
         yield ()=>this.returning;
@@ -257,14 +264,24 @@ export class Ep4 extends Ep {
     G.cancel();G.shy=true;G.go('open',.55);G.tween(e,'gearOut',0,1.12);A.creak();
     yield 1.15;G.revive();yield* G.lid(false);G.go('all',.74);yield .62;
     G.shy=false;this.returning=false;G.hud.sayT=0;
-    this.set('rise','恢复动力',.23+.10*this.completed);
+    this.boost=false;this.set('rise','拉起机头',.23+.10*this.completed);
     G.failText='漏损没止住，没能重新爬高';
-    const issues=[['Union',6,'冲击震松了接头！'],['Wet',2,'雨灌进气缸了！'],['Fire',7,'排气管又冒火了！'],['Valve',3,'气门卡死，快冻住它！']];
-    const [kind,index,line]=issues[(this.stops-1)%issues.length];
-    make(kind,[index]);this.yell(line,'alert',()=>!!G.open_().length);
-    yield clear;
-    this.set('rise','拉起机头',.24+.10*this.completed);G.yell('爬到 500 米，再抽齿轮！','joy');A.alive();
-    yield ()=>G.alt>385;
+    // 第一次接头被震松。再爬升时只需分配风量，不必反复制造同样的坏处。
+    if(this.stops===1){
+      const f=make('Union',[6]);
+      this.yell('我拉机头，你拧紧漏油的接头！','alert',()=>!f.done);
+      yield clear;
+    }
+    if(G.alt<450){
+      const side=this.liftSide=G.sim.lee;
+      G.sim.T[side]=Math.max(G.sim.T[side],.89);
+      this.instruction=side?'点「冷却右侧」帮我爬高':'点「冷却左侧」帮我爬高';
+      this.yell('给发烫的那边降温，我再往上爬！','alert',()=>G.sim.side!==side&&this.liftSide!=null);
+      yield ()=>G.sim.side===side || G.alt>=450;
+      this.boost=G.sim.side===side;
+      this.liftSide=null;G.act=null;
+    }
+    A.alive();
   }
   *restart(){
     this.set('spark','重新点火',.62);
@@ -274,12 +291,12 @@ export class Ep4 extends Ep {
     this.pulse=G.add(new Relight());
     G.gearsIn=true;s.T=[.30,.30];s.bank=0;G.warned=0;this.warn=65;
     G.failText='错过了点火节拍，飞机失去高度';
-    this.sinking='看准合圈那一下！';
-    this.instruction='圈合拢时，敲一下';
+    this.sinking='圈缩到一起再敲！';
+    this.instruction='看外圈缩到内圈，敲一下';
     if(!G.hard)G.hud.flash(IW,'ask');
     yield clear;
     this.misses=this.pulse.missed;this.pulse=null;
-    G.revive();G.yell('六缸点着了！能降落了！','joy');this.look.rain=.09;this.look.warm=.85;
+    G.revive();G.yell('六缸响了！找跑道！','joy');this.look.rain=.09;this.look.warm=.85;
     this.set('settled','飞向跑道',.83);yield* G.lid(false);G.go('all',1.25);yield 1.95;
     G.mini=null;
   }

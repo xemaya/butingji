@@ -20,8 +20,13 @@ export class Clamp extends Fault { // 水管卡箍松了
 }
 export class Core extends Weld { // 水箱裂了
   constructor() { super({ label: '水箱漏水', cause: '接缝裂了', steps: [WELD, CHILL] }, L.core.map(xy)); } fx(e) { e.cool *= this.st ? .90 : .70; if (!this.st) { e.drag += .3; e.leak += .036 * (1 - .8 * this.p); } } born() { this.split(); }
-  get surge() { return !this.st && G.sim.waterJet; }
-  hint() { return this.surge ? [TO,'水压高，减速再焊'] : super.hint(); }
+  get pressureWeld() { return !this.st && !this.done && (G.raceId===2 || G.raceId===5); }
+  get surge() { return this.pressureWeld && G.sim.waterJet; }
+  hint() {
+    if(this.surge)return [TO,'点减速，水停了再焊'];
+    if(this.pressureWeld && G.sim.slow)return [TO,'别加速，顺着裂缝焊'];
+    return super.hint();
+  }
   hold(gd,x,y,rd) {
     if(this.surge) {
       // 高压段只暂停焊道，不撤销焊好的部分；收油能提前止喷。
@@ -103,7 +108,7 @@ export class Knock extends Fault { // 缸里咚咚响，不知道是哪一缸。
   fx(e) { e.pow *= .88; } upd(dt) { this.t += dt; const hit = this.x.upd(dt); if (this.done) { if (G.view !== 'bank' || !G.found) this.dead = true; return; } if (hit) { G.found = this.pos; this.next(qt(this.x.tw, [6, 10, 16])); } }
 }
 export class Nut extends Fault { // 缸盖两头的快拆。拧开第一颗，近的一排就停：哪一刻停，玩家定
-  constructor(i) { super({ i, row: 1, boss: 1, w: 1.4, label: `${no(0, G.body.p.jk)}缸打铁`, cause: '气门断在缸里', pos: BK(0, L.nut[i], L.cover + .10, 0), steps: [{ k: IW, m: 'turn', n: 1.2, dir: -1, t: [3, 5, 9], h: '逆时针画圈' }] }); } fx(e) { e.pow *= .94; } part() { return G.body.n['nut' + this.i]; } on() { G.m['nut' + this.i] = this.p; if (G.m.lever < .5 && !this.cutoff) G.stopRow(); } left() { A.clink(); }
+  constructor(i) { super({ i, row: 1, boss: 1, w: 1.4, label: i ? '后端螺母' : '前端螺母', cause: '气门断在缸里', pos: BK(0, L.nut[i], L.cover + .10, 0), steps: [{ k: IW, m: 'turn', n: 1.2, dir: -1, t: [3, 5, 9], h: '逆时针画圈' }] }); } fx(e) { e.pow *= .94; } part() { return G.body.n['nut' + this.i]; } on() { G.m['nut' + this.i] = this.p; if (G.m.lever < .5 && !this.cutoff) G.stopRow(); } left() { A.clink(); }
 }
 export class Valve extends Fault { // 断气门卡在缸口：切断，趁活塞下去夹出来，杆上套着一只不该有的铜圈
   constructor() { const X = L.near[G.body.p.jk]; super({ view: 'head', boss: 1, w: 4, label: '气门卡住', cause: '杆弯了，卡在缸口', pos: BK(0, X - .10, L.deck + .02, .06), steps: [{ k: TO, m: 'trace', v: 13, h: '顺着虚线切断' }, { k: GR, m: 'pull', d: 88, k2: .6, way: Math.PI, h: '取出卡住的气门' }] }); const q = BK(0, .62, .34, .72).normalize(), c = BK(0, X - .20, L.deck - .10, -.16).addScaledVector(q, .40), n = BK(0, 0, 1, .3).normalize().multiplyScalar(.045), s = V().crossVectors(q, BK(0, 0, 1, .2)).normalize(); this.cutline([c.clone().addScaledVector(s, .13).add(n), c.clone().addScaledVector(s, -.13).add(n)], .011); }

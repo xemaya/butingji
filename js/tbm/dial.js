@@ -40,9 +40,21 @@ function extra(g){
     bar(g,at(a),18,at(b),18,14,hot?'#fff0a0':'#f2b632');
     g.lineCap='round';const x=at(s.pressure);bar(g,x,8,x,28,5,'#071613');bar(g,x,8,x,28,3,'#fffce0');g.restore();
   }
+  if(s.hush){
+    g.save();g.fillStyle='#122126';g.fillRect(3,3,112,54);
+    for(let i=0;i<3;i++){
+      const reply=G.cur?.inside==='knock'&&G.cur.st===1;
+      const age=G.now-s.rapStart-i*s.gap;
+      const lit=reply?G.cur.hit>i:s.rap>i;
+      const rise=lit&&!reply?clamp(1-age/.32):0;
+      g.fillStyle=lit?(reply?'#85f9bd':'#ffdc83'):'#486366';
+      g.beginPath();g.arc(32+i*27,19,5.7+rise*4,0,TAU);g.fill();
+    }
+    text(g,G.cur?.inside==='knock'?'回音':'工友',59,43,13,BONE);g.restore();
+  }
   if(s.lie&&s.noticed){
     g.save();g.fillStyle='rgba(60,10,4,.66)';g.fillRect(4,4,W-8,27);
-    text(g,'表不准',59,18,15,'#ff8d6c');g.restore();
+    text(g,s.lie.lag?'表针慢了':'表针偏了',59,18,15,'#ff8d6c');g.restore();
   }
 }
 export function dress(UI){
@@ -96,7 +108,9 @@ function spill(g,k,t,w,h){
 }
 // 渡鸦给的图：纸上写的一行，刀盘咬出来的盖一个红章
 function chart(g,w,t){
-  const M=G.map,c=37,x=w-M.cells.length*c-14,y=78;G.marks.chart=[x-6,y-4,x+M.cells.length*c+6,y+54];
+  // 大屏小表会放大到 1.6 倍。图纸从表的实际下沿起排，也留出顶部安全区。
+  const M=G.map,c=37,x=w-M.cells.length*c-14,y=G.hud.box.solid[2].b+10;
+  G.marks.chart=[x-6,y-4,x+M.cells.length*c+6,y+54];
   g.save();g.beginPath();g.roundRect(x-6,y-4,M.cells.length*c+12,58,7);g.fillStyle='rgba(222,211,176,.93)';g.fill();
   g.font='800 11px "PingFang SC",sans-serif';g.textAlign='left';g.textBaseline='middle';g.fillStyle='#4a4231';g.fillText('渡鸦给的地层图',x,y+6);
   M.cells.forEach((q,i)=>{
@@ -119,6 +133,10 @@ function spin(g,w,h){
   const r=clamp(q.k*1.15,20,54),a=mod(G.turn*TAU/6*2.2,TAU),c=loose?'#f1c48e':mad?'#7fd8ff':dull?'#ff6b3c':'#e9e2c8';
   g.save();g.lineCap='round';g.globalAlpha=mad||dull?1:.4;
   for(let i=0;i<(mad?4:2);i++){const b=a+i*TAU/(mad?4:2);g.beginPath();g.arc(q.x,q.y,r,b,b+.35+.5*clamp(v-.5));g.lineWidth=mad?5:3.5;g.strokeStyle=c;g.stroke();}
+  if(s.listen!=null){
+    g.beginPath();g.arc(q.x,q.y,r+6,-TAU/4,-TAU/4+TAU*s.listen);
+    g.lineWidth=3;g.strokeStyle=BONE;g.stroke();
+  }
   g.restore();
   if(loose||!mad&&!dull)return;
   // 字放在弧的上、左、下三处里不压地层图和工具栏的那一处
@@ -133,7 +151,7 @@ function legs(g){
     if(on){
       const y=q.y+3*Math.sin(G.now*7);
       for(let i=0;i<2;i++){g.beginPath();g.moveTo(q.x-13,y-12+i*9);g.lineTo(q.x,y-3+i*9);g.lineTo(q.x+13,y-12+i*9);g.lineJoin='round';g.lineCap='round';g.lineWidth=8;g.strokeStyle='#2a0d06';g.stroke();g.lineWidth=4.5;g.strokeStyle='#ff5a34';g.stroke();}
-    }else if(free)text(g,'这侧能修',q.x,q.y+4,14,'#8ff0c8');
+    }else if(free&&!G.hud.pops.length&&s.sick[j.side>0?1:0])text(g,'这侧能修',q.x,q.y+4,14,'#8ff0c8');
   }
 }
 export function overlay(pen){
@@ -142,7 +160,7 @@ export function overlay(pen){
   G.marks.words.length=0;G.marks.chart=null;
   g.save();
   if(G.map&&wide&&!G.hud.giving)chart(g,w,G.now);
-  spill(g,G.body.sign,G.now,w,h);
+  if(!s.doubt&&!s.hush&&!s.aim&&!s.dash)spill(g,G.body.sign,G.now,w,h);
   if(s.legs){if(wide)legs(g);}
   else if(wide&&!s.jam&&!s.hush&&(G.ep===1||s.light||s.lie))spin(g,w,h);
   g.restore();

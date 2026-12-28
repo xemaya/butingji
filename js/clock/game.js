@@ -35,6 +35,10 @@ export const G = {
   get tool() {
     return this.hud.tool;
   },
+  get towing() {
+    if(this.sim.nav.tug?.final)return this.sim.nav.tug;
+    return this.faults.find(f=>f.key==='Catch'&&f.kind) || (this.rv?.seal?{kind:'seal'}:null);
+  },
   get aligning() {
     const g=this.sim.nav.gate;
     return !!g && g.kind!=='fleet' && !g.open && !grip.t;
@@ -64,7 +68,7 @@ export const G = {
     return this.fog.air;
   },
   get airy() {
-    return !this.scanning && this.fog.ready();
+    return !this.scanning&&!this.towing&&!this.sim.nav.fleet&&this.fog.ready();
   },
   get dist() {
     return this.now_?.d || 5;
@@ -103,6 +107,12 @@ export const G = {
         V(0.24 + 0.05 * Math.sin(this.now * 0.3), 0.24, 1)
       );
     if (this.cur) return close(this.cur);
+    if(this.state==='play'&&this.sim.nav.fleet)
+      return this.fit({l:w*.15,r:w*.85,t:42,b:h-32},V(0,-.12,-.45),3.08,2.1,V(.09,.82,1));
+    if(this.state==='play'&&this.sim.nav.tug?.final)
+      return this.fit({l:w*.14,r:w*.86,t:46,b:h-20},V(0,.21,-1.9),2.94,1.5,V(.01,.36,1));
+    if(this.state==='play'&&this.towing)
+      return this.fit({l:w*.14,r:w*.86,t:42,b:this.hud.box.solid[3].t},V(0,.13,.55),2.41,1.15,V(.02,.19,1));
     if (this.scanning) {
       const H = this.hud.box.solid[3].t;
       const mid = H * 0.52;
@@ -149,12 +159,13 @@ export const G = {
     this.clean();
     const part = episode('clock');
     this.hud.start(hard);
+    this.hud.deckOnly(false);
     Object.assign(this, {
       state: 'play',
       hard: !!hard,
       paused: false,
       episode: part,
-      epilogue: trips[part].ending,
+      epilogue: this.hud.currentScene?.ending || '',
       objective: trips[part].aim,
       instruction: '',
       sim: new Sim(hard, Math.floor(Math.random() * 0x100000000), part),
@@ -268,7 +279,7 @@ export const G = {
     this.go(0.9);
     // 领航的判分已锁定。进港、汽笛和跳过按钮都只改变片尾时长。
     this.arriving=how==='win' && this.episode===4 && !this.hud.log.reduced;
-    this.end=this.arriving ? RUN_IN : how==='win' ? 1.25 : 1.5;
+    this.end=this.arriving ? RUN_IN : how==='win' ? (this.episode===3?.56:1.25) : 1.5;
     this.horns=0;
     this.fog.clear();
     A.quiet();
@@ -352,7 +363,9 @@ export const G = {
     const high = !(n % 2),
       echo = this.scan?.key === 'Ring' && !high;
     // 灯塔的第三拍故意留空。灯光、声音和可命中的拍点同源。
-    if (!this.sim.nav.light || (high && (n / 2) % 3 !== 2)) A.tick(high, this.sim.err, echo);
+    // 摆轮走快时只听隔拍的低响；不要在该留空的那拍又给出敲击信号。
+    const sound=grip.t?.halfTime?n%4===1:!this.sim.nav.light||(high&&(n/2)%3!==2);
+    if(sound)A.tick(high,this.sim.err,echo);
     if (
       this.steer &&
       this.sim.err >= WARN &&
@@ -363,14 +376,14 @@ export const G = {
       this.hud.sayT <= 0
     ) {
       this.notice = 9;
-      this.yell('看舵上的箭头！', 'panic');
+      this.yell('要碰礁了，往虚线那边打舵！', 'panic');
     }
   },
   reveal(seal = false) {
     this.hud.clearHelm();
     const o = seal ? this.body.receipt : this.body.award;
     const from = seal ? this.body.seal.getWorldPosition(V()) : this.body.Ring.getWorldPosition(V());
-    this.objective = seal ? '核对铅封' : '拆下铜箍';
+    this.objective = seal ? '核对铅封' : '查验铜箍';
     this.silent = !seal;
     this.lastTurn = this.turn;
     this.hud.pops = [];
@@ -382,7 +395,8 @@ export const G = {
   revealFrame(dt) {
     const r = this.rv,
       o = r.o;
-    r.t += dt;
+    r.t += dt*(r.seal?1.48:1);
+    if(r.seal&&r.t>.36)this.hud.pops.length=0;
     const a = sm(0, 0.93, r.t),
       z = r.end ? sm(r.end, r.end + 0.45, r.t) : 0;
     const d = 1.44;
@@ -393,13 +407,19 @@ export const G = {
     o.scale.setScalar(lerp(1, (2 * d * TN * 0.29) / 0.153, a));
     if (r.t > 1.2 && !r.said) {
       r.said = true;
-      const memory = r.seal ? 'pilotSeal' : 'pilotRing';
+      // 证物已经举到眼前，不用停下来再点一遍对话。
+      if(r.seal){
+        this.yell('看这枚鸦印。十七号，渡鸦的泊位！','joy');
+        r.end=r.t+.81;
+        return;
+      }
+      const memory='pilotRing';
       if (this.ui.told[memory]) {
         r.end = r.t;
         return;
       }
       this.ui.tell(memory);
-      const text = r.seal ? '鸦印，17 号。正是废港的泊位！' : '又是 17 号。渡鸦用这道箍卡住了钟！';
+      const text = '又是十七号！渡鸦拿这道铜箍卡住了我的钟。';
       this.hud.call([{ who: 'partner', text, mood: 'alert' }], () => {
         r.end = r.t;
       });
@@ -443,8 +463,9 @@ export const G = {
     }
     const gd = dt,
       stilled = shots.still > 0;
-    if (!stilled) {
-      this.time += gd;
+    // 应急针保住船距，工具切换、领航和下一项任务仍能衔接。
+    {
+      if(!stilled)this.time += gd;
       this.notice -= gd;
       while (!this.wait || this.wait(gd)) {
         const r = this.run.next();
@@ -467,9 +488,14 @@ export const G = {
       scuffs = s.scuffs;
     s.step(gd, this.faults, this.finale ? 1.13 : 1, stilled);
     const gate = s.nav.gate;
+    if(gate&&s.nav.fleet){
+      const leg=s.nav.fleet.ships;
+      this.instruction=gate.open?['守住绿线，让船跟上','窄口要贴紧中线','沿绿线走完两道弯'][leg]:
+        gate.bend!=null?'换边，带它过第二道弯':'让船驶入两盏灯之间';
+    }
     if (gate && !s.nav.fleet) {
       const pull = gate.kind === 'line' ? '拉开挂钩' : '取下铅封';
-      this.objective = gate.open ? pull : '驶入标门';
+      this.objective = gate.open ? pull : '对准两标';
     }
     shots.step(gd);
     this.turn = s.turn;
@@ -487,16 +513,16 @@ export const G = {
       A.rocks();
       this.combo = 0;
       h.buzz([35, 38, 35]);
-      this.yell('擦礁了！回到虚线。', 'panic');
+      this.yell('蹭到底了！往虚线靠！', 'panic');
     }
     if (!this.closeCall && s.v < s.capacity * 0.23) {
       this.closeCall = true;
       A.rocks();
-      this.yell('礁在船头，快！', 'panic');
+      this.yell('船头就是礁，别偏了！', 'panic');
     }
     if (!this.hard && !grip.t && this.offer && !this.got && !this.ui.told.part) {
       this.ui.tell('part');
-      this.say('用抓钳点助手递来的新轴。');
+      this.say('用抓钳接右边的新轴。');
     }
     const hush = this.scanning ? 0.16 : this.silent ? 0.055 : 1;
     A.loop('wind', (0.16 + 0.1 * Math.sin(this.time * 1.2) + 0.25 * s.err) * hush);
@@ -511,7 +537,7 @@ export const G = {
     const hot = s.err > 0.73;
     F.step(
       stilled ? 0 : dt,
-      hot && !this.scanning,
+      hot && !this.scanning && !this.towing && !s.nav.fleet,
       this.faults.filter(f => !f.done && !f.blind && !f.x)
     );
     F.pull(dt, !this.scanning);
@@ -519,7 +545,7 @@ export const G = {
       const p = this.scr(this.held.a());
       F.wipe(p.x, p.y, dt);
     }
-    if (F.thick(this.first()) && !this.hard && this.hud.sayT <= 0) this.yell('浪进窗了，拉气压枪！', 'panic');
+    if (F.thick(this.first()) && !this.hard && this.hud.sayT <= 0 && !this.cur) this.say('水雾挡住了，用气压枪往右下拉。');
   },
   bitten(dt) {
     this.hud.step(dt);
@@ -552,7 +578,8 @@ export const G = {
   find(x, y) {
     let hit = null,
       best = 1e8;
-    const list = shots.open(this.tool) && !this.cur ? [...this.faults, shots.aid] : this.faults;
+    if(this.sim.nav.fleet)return null;
+    const list = shots.open(this.tool) && !this.cur && !this.towing ? [...this.faults, shots.aid] : this.faults;
     for (const f of list) {
       if (f.done || f.blind || (this.cur && this.cur !== f)) continue;
       const s = this.scr(f.a());
@@ -662,6 +689,6 @@ wire(G, A, {
   },
   shot() {
     G.hud.buzz([22, 26, 26]);
-    G.hud.say('五秒，接着修。', 'alert');
+    G.hud.say('这五秒不会撞礁，手别停。', 'alert');
   },
 });

@@ -140,7 +140,7 @@ export const G = {
     this.hints(); this.loops();
   },
   hints() {
-    const T = this.ui.told, s = this.sim, all = this.view === 'all' && !this.cur && !grip.t; if (!this.hard && !T.shot && this.time > 25 && shots.n === SHOTS && this.sayT > 2.5 && !this.hush && all && (s.heat > .93 || s.alt < s.U.start * .4)) { this.ui.tell('shot'); this.say('撑不住，往正中间打一针。', 'alert'); this.hud.flash(PU, 'ask'); } // 头一回快撑不住的时候，指一下注油嘴
+    const s = this.sim;
     if (!this.hard && !this.cur && s.heat > WARN + .06 && this.sayT > 3 && this.gearsIn && !this.hush && (this.nag = (this.nag || 0) + 1) < 4) this.yell(s.lee ? '右边烫了，换边！' : '左边烫了，换边！', 'alert');
     const lo = this.ep.warn; if (s.alt < lo && !this.warned) { this.warned = 1; this.ep.yell(this.ep.sinking || '要撞山了！', 'panic', () => s.alt < lo * 1.5, true); A.alarm(); } if (s.alt > lo * 1.5) this.warned = 0;
   },
@@ -156,7 +156,9 @@ export const G = {
         for(const k of [.46,2.17,2.64])if(before<k&&this.wt>=k){A.click(.74);A.radio();}
       }
     }
-    this.dawn = sm(.4, 5, this.wt); this.sim.alt += dt * 60; this.sim.T = this.sim.T.map(t => damp(t, .35, .6, dt)); this.warm(gd); this.az = Math.sin(this.wt * .13) * .55; if (this.wt < (this.proofSeconds||2.4) || this.shown) return; this.shown = 1; this.ui.result(this.res);
+    this.dawn = sm(.4, 5, this.wt); this.sim.alt += dt * 60; this.sim.T = this.sim.T.map(t => damp(t, .35, .6, dt)); this.warm(gd); this.az = Math.sin(this.wt * .13) * .55; // 第四场已经在交药镜头里放完钢楔和停航令，字幕落下就接结算。
+    const finishAt=this.ep?.film?.complete ? .22 : (this.proofSeconds||2.4);
+    if (this.wt < finishAt || this.shown) return; this.shown = 1; this.ui.result(this.res);
   },
   loops() {
     if(this.ep?.film && this.state!=='title'){this.ep.film.sound(this.paused);return;}
@@ -183,6 +185,7 @@ export const G = {
     loose(stay) { if (!stay) { G.go(G.view); return; } grip.free(); G.held = G.weld = null; }, take: takePart, give: givePart,
     home() { if (G.rv || G.close) return; if (G.cur) G.go(G.view); }, see(f) { if (G.rv) return; if (f.blind) { if (G.tool === XR) G.go(f.view); else { A.click(.6); G.hud.flash(XR, 'ask'); } return; } if (G.hud.canInspect(f)) G.aim(f); },
     at(x, y) {
+      if(G.ep?.poke?.(x,y))return true;
       const mark=G.ep?.kept;
       if (mark?.observe && !mark.shut && !G.cur && G.view==='all'){
         const p=G.scr(mark.a());
@@ -190,7 +193,7 @@ export const G = {
       }
       if (G.close) return true; if (G.airy) { const t = G.find(x, y); if (t) { G.hud.hit(t); return true; } } return false; },
     orbit(dx, dy) { if (G.cur || G.air || G.airy || G.close) return; G.az = clamp(G.az - dx / G.w * 2.4, -.6, .6); G.el = clamp(G.el - dy / G.h * 1.5, -.35, .45); }, dial() { G.host.home(); },
-    act(on) { const s = G.sim; if (!G.gearsIn) { s.side = +on; return; } if (+on === s.side) return; s.set(on); G.ep.act(on); A.gust(on); G.shake = Math.max(G.shake, 7); G.note(G.ep.id===1?`换边 −${s.cost} 米`:`-${s.cost} 米`, V(0, 0, 1), G.ep.id===1?2:1); if (G.weld) { A.slip(); G.drop(.6); } }, // 换边：掉一截高度；手上正在焊的话断一下
+    act(on) { const s = G.sim; if (!G.gearsIn) { s.side = +on; return; } if (+on === s.side) return; s.set(on); G.ep.act(on); A.gust(on); G.shake = Math.max(G.shake, 7); G.note(G.ep.id===1?`护住${on?'左':'右'}侧 −${s.cost} 米`:G.ep.id===3?`${on?'右':'左'}侧降温 −${s.cost} 米`:`-${s.cost} 米`, V(0, 0, 1), G.ep.id===1?2:1); if (G.weld) { A.slip(); G.drop(.6); } }, // 换边：掉一截高度；手上正在焊的话断一下
     picked: () => G.pick(), repick: k => { if (k === XR && G.view === 'all') G.pick(); }, hold(on) { G.paused = on; if(on) G.ep?.film?.cancel(); if (on) A.quiet(); }, sound: m => A.setMute(m), voice: (s, m, who) => A.voice(s, m, who), again: () => G.start(G.hard), quit: () => G.ui.quit(), next: null,
   },
   // ---- 里面夹出来的东西，飞到镜头前转一圈，看清上面有什么。说什么由那一场的 found 定 ----

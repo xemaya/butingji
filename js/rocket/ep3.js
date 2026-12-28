@@ -1,7 +1,7 @@
 // 第三场　甩掉回收船
 // 渡鸦的无人回收船抓住火箭，爪子扎穿燃料箱，防晃板也掉了。破口淹在燃料里就漏、够不着；点「荡开」，一箱燃料左右涌，两头轮流露出来，露出来才修得动
 // 一直荡，箱底的出口吸进气，泵要熄火；一直稳着，什么都露不出来，燃料漏光。淹住时活停在那里等，露出来自己接着走
-// 最后主爪收紧往回拖。这时荡着的那一档，键变成「甩爪」：浪冲到头的那一刻点，主爪松一格；早了晚了都松不动，一荡只算一下。中间它扯裂箱壁，补上再接着甩。六格松完，船甩飞就赢
+// 最后主爪收紧往回拖。这时荡着的那一档，键变成「甩爪」：浪冲到头的那一刻点，主爪松一格；早了晚了都松不动，一荡只算一下。中间它扯裂箱壁，补上再接着甩。四格松完，船甩飞就赢
 import { V, TAU, clamp, lerp, rnd, damp, sm, mesh, grp, box, cyl, at } from '../kit.js';
 import { GR, TO } from './tools.js';
 import { Fault, Weld, WELD } from '../chain.js';
@@ -13,24 +13,25 @@ import { WAVE } from './hull.js';
 import L from './layout.js';
 
 const K = {
-  beat: 6.6, shove: 5.2, amp: 1.3, flat: 1.6,       // 一个来回几秒；甩主爪的时候快一些；荡到最大时两头各高低多少；浪冲到头以后停多久，越大停得越久
+  beat: 6.6, shove: 4.9, last: 3.8, amp: 1.3, flat: 1.6,       // 一个来回几秒；甩主爪的时候快一些；荡到最大时两头各高低多少；浪冲到头以后停多久，越大停得越久
   rise: 1.4, fall: 1.0,                             // 荡起来、平下来多快
   open: [.08, 0, .08, .35],                         // 液面比口子低多少才算露出来；漫过口子多少才算淹了；手上正修着的多撑一点；焊过了三分之一的，让它焊完
   level: [-.26, .38],                               // 燃料空、满时液面在哪
-  win: [.32, .24],                                  // 使劲：离冲到头差几秒以内都算准
+  win: [.32, .24],                                  // 甩爪：离冲到头差几秒以内都算准
   leak: [1.0, 1.15],                                // 一处淹着的破口每秒漏百分之几
   gas: [20, 17], fill: 3.6, line: .72,            // 一直荡几秒吸空；稳住几秒吸满；多满该稳住
   tear: [20, 15], again: [7, 6], worse: .7,         // 多久没修动一点，爪子开始撕箱壁；以后几秒撕一回；一回多漏几成
   back: [2.8, 2.2],                                 // 稳住几秒，主爪咬回一格。稳一下就荡，它来不及
   spare: [2.0, 1.6],                                // 快荡到最高了，松完这一下还剩这么多秒才吸空，就先不喊“稳住”
 };
+const TEETH = 4;
 const MID = -6.7, HALF = 2.6, ZB = -1.12, SPOT = [[-8.72, -.20], [-4.86, -.20]], MAIN = [-7.45, -.02], RIP = [-5.75, .10], SIDE = ['左', '右'], NUM = ['', '一', '两', '三', '四', '五', '六'];
 const zig = ([x, y], w = .17, h = .035) => [-1, -.55, -.1, .35, .7, 1].map((k, i) => V(x + k * w, y + (i % 2 ? h : -h), ZB + .05));
 
-// 上排六枚锁齿，下面是施力刻度。上次落点保持在原处，到下一次浪头再复位。
+// 上排四枚锁齿，下面是施力刻度。上次落点保持在原处，到下一次浪头再复位。
 // 白针只反映当前相位，绿格和判定共用同一时间窗。退档时留下回咬计时。
 function drawRatchet(p, ep, x, y, n, kick) {
-  const g = p.g, rewind = ep.calm > .15 && !ep.on && n < 6;
+  const g = p.g, rewind = ep.calm > .15 && !ep.on && n < TEETH;
   const face = (x, y, w, h, r, fill) => {
     g.fillStyle = fill; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill();
   };
@@ -52,11 +53,11 @@ function drawRatchet(p, ep, x, y, n, kick) {
   g.save(); g.translate(x, y); bezel(55, -5, 26);
   const locked = ramp(0, 16, '#ffaa73', '#dd482c', '#7c221d');
   const free = ramp(3, 16, '#c0fff0', '#59edbe', '#178375');
-  for (let i = 0; i < 6; i++) {
-    const X = -43 + i * 15, open = i >= n;
+  for (let i = 0; i < TEETH; i++) {
+    const X = -36 + i * 20, open = i >= n;
     const Y = open ? 4 - (i === n ? 5 * kick : 0) : 0;
-    face(X - 1, -1.5, 13, 19, 2, '#050809');
-    face(X, Y, 11, open ? 12 : 16, 1.5, open ? free : locked);
+    face(X - 1, -1.5, 15, 19, 2, '#050809');
+    face(X, Y, 13, open ? 12 : 16, 1.5, open ? free : locked);
     g.fillStyle = open ? '#174941' : '#702516';
     g.fillRect(X + 1, Y + 4, 9, 1); g.fillRect(X + 3, Y + 8, 5, 1);
   }
@@ -105,29 +106,30 @@ class Soak extends Weld {
 class Claw extends Soak { // 扎穿箱壁的爪子：拔出来，焊上口子
   get kin() { return 'Claw'; }
   constructor(E, i) { super({ E, z: i, w: 1.4, label: SIDE[i] + '爪在漏', pos: V(...SPOT[i], ZB + .10), steps: [{ k: GR, m: 'pull', d: 96, way: -Math.PI / 2, h: '夹住，往上拔' }, { ...WELD, v: 34, h: '顺着口子焊' }] }, zig(SPOT[i]), 1, .020); }
-  move(x, y) { if (this.s.m === 'pull' && this.dry) [x, y] = rail(this, x, y, '往上拔'); super.move(x, y); }
+  move(x, y) { if (this.s.m === 'pull' && this.dry) [x, y] = rail(this, x, y, '向上拔'); super.move(x, y); }
   a() { return this.st ? this.at(this.i) : this.pos.clone().setZ(ZB + .5); } hole() { return this.st ? this.mid() : this.pos.clone().setZ(ZB + .5); } put(p) { this.jaw_ = p; }
-  left(i) { if (!i) { this.jaw_ = null; this.E.yank(this.z); } super.left(i); } gone() { super.gone(); this.jaw_ = null; if (this.done) this.E.shut(this); }
+  left(i) { if (!i) { this.label=SIDE[this.z]+'边的破口'; this.jaw_ = null; this.E.yank(this.z); } super.left(i); } gone() { super.gone(); this.jaw_ = null; if (this.done) this.E.shut(this); }
 }
 class Rip extends Soak { // 主爪松动的时候，把旁边的箱壁扯裂了一道
-  get kin() { return 'Rip'; } constructor(E, p) { super({ E, z: 2, w: 1.1, label: '主爪扯裂了', steps: [{ ...WELD, v: 34, h: '顺着裂口焊' }] }, zig(p, .18, .04), 0, .020); } gone() { super.gone(); if (this.done) this.E.shut(this); }
+  get kin() { return 'Rip'; } constructor(E, p) { super({ E, z: 2, w: 1.1, label: '箱壁裂了', steps: [{ ...WELD, v: 34, h: '顺着裂口焊' }] }, zig(p, .18, .04), 0, .020); } gone() { super.gone(); if (this.done) this.E.shut(this); }
 }
 export class Ep3 extends Ep {
   constructor(G, id) {
-    super(G, id); const h = +this.hard; Object.assign(this, { keys: ['稳住', '荡开'], h, on: false, a: 0, ph: 0, fuel: 100, gas: 0, claws: [], cuts: [], main: null, notch: 3, calm: 0, side: 0, more: '少漏一点', wait: 4.2, goal_: '摆脱抓钩', beat: K.beat, used: -1, swap: 0, drag: 0, sunk: 0, stall: 0, best: 0, torn: 0, ship_: { y: 6, r: 0, x: 0 } });
+    super(G, id); const h = +this.hard; Object.assign(this, { keys: ['停晃', '荡开'], h, on: false, a: 0, ph: 0, fuel: 100, gas: 0, claws: [], cuts: [], main: null, notch: TEETH/2, calm: 0, side: 0, more: '早点甩掉主爪，能多留点油', wait: 4.2, goal_: '留意回收船', beat: K.beat, used: -1, swap: 0, drag: 0, sunk: 0, stall: 0, best: 0, torn: 0, ship_: { y: 6, r: 0, x: 0 } });
     this.s.fuel = 200; this.s.T = [.42, .50, .44]; this.build();
   }
   // ================= 按顺序出什么事 =================
   *flow() {
-    const G = this.G, H = G.hud; G.go('ship', .01); yield .5; this.bot('唐工，回收船抓住我们了。', 'alert', () => this.claws.length > 0); this.come = 1; yield 1.7; // 船从上面压下来
-    this.stab(); yield .5; G.go('all', .8); this.goal_ = '荡开再修'; this.yell('点「荡开」露出破口', 'alert', () => this.on);
-    if (this.first('key')) { yield 1.6; H.lesson({ text: '点「荡开」，破口露出来才能修', done: () => false }); yield () => this.on; } yield () => this.a > .55; H.les = null;
-    yield () => this.claws.some(f => f.done); this.goal_ = '还有一只'; yield () => this.claws.every(f => f.done);
+    const G = this.G, H = G.hud; G.go('ship', .01); yield .5; this.bot('唐工，回收船又靠过来了！', 'alert', () => this.claws.length > 0); this.come = 1; yield 1.7; // 船从上面压下来
+    this.stab(); yield .5; G.go('all', .8); this.goal_ = '荡开再修'; this.yell('爪子扎进油箱了！先把油荡开。', 'alert', () => this.on);
+    if (this.first('key')) { yield 1.6; H.lesson({ text: '点「荡开」。油退下去，就能拔爪子。', done: () => false }); yield () => this.on; } yield () => this.a > .55; H.les = null;
+    yield () => this.claws.some(f => f.done); this.goal_ = '再拔一只侧爪'; yield () => this.claws.every(f => f.done);
     // 主爪收紧，往回拖
-    yield .5; this.main = { t: 0 }; this.notch = 3; this.cam = 1; G.jolt(1.3); A.choke(); A.alarm(); G.flash = .2; this.goal_ = '甩掉主爪'; if (!this.on) { this.yell('主爪还抓着，荡开！', 'panic', () => this.on); yield () => this.on; } yield () => this.shoving; this.yell('白针进绿格，点「甩爪」！', 'panic', () => this.notch < 3 || !this.on || this.dire);
-    yield () => this.notch <= 1.5 && (!this.on || Math.cos(this.ph) < 0 && Math.sin(this.ph) < 0); this.tore = .01; /* 挑浪压在右边、正要退的时候破：先看见它漏，接着就露出来，一口气焊得完 */ this.goal_ = '先补裂口'; A.creak(1); G.jolt(.5); yield .5; this.rip = this.add(new Rip(this, RIP)); this.slit(this.rip); this.tag('主爪扯裂了！', this.rip.mid(), 0, G.hud.H < 330 ? 1 : -1); A.burst(); G.jolt(.8); // 火星从主爪脚下窜过去，窜到头才破开
-    yield () => this.rip.done; this.goal_ = '甩掉主爪'; { const n = this.notch; this.yell(`补好了，再甩${NUM[Math.round(n * 2)]}下！`, 'alert', () => this.notch !== n || !this.on || this.dire); }
-    yield () => this.notch <= 0; this.ring(false); G.go('away', .55); this.fling(); this.goal_ = '甩掉了'; yield .5; this.yell('甩掉了，走！', 'joy', () => false); yield .3; this.end = 'win';
+    yield .5; this.main = { t: 0 }; this.notch = TEETH/2; this.cam = 1; G.jolt(1.3); A.choke(); A.alarm(); G.flash = .2; this.goal_ = '甩掉主爪'; if (!this.on) { this.yell('中间还有一只。点「荡开」！', 'panic', () => this.on); yield () => this.on; } yield () => this.shoving; this.yell('油在漏！白针进绿格就点「甩爪」！', 'panic', () => this.notch < TEETH/2 || !this.on || this.dire);
+    // 第二齿一松，主爪当场扯开箱壁。先停节拍再出裂口，否则会多算一齿，甚至提前甩掉主爪。
+    yield () => this.notch <= 1; this.tore = .01; this.goal_ = '焊好箱壁'; A.creak(1); G.jolt(.5); yield .5; this.rip = this.add(new Rip(this, RIP)); this.slit(this.rip); this.tag('主爪把油箱扯裂了！', this.rip.mid(), 0, G.hud.H < 330 ? 1 : -1); A.burst(); G.jolt(.8); // 火星从主爪脚下窜过去，窜到头才破开
+    yield () => this.rip.done; this.goal_ = '甩掉主爪'; { const n = this.notch; if(!this.dire) this.yell('船在往回拽，白针要加快了！', 'alert', () => this.notch !== n || this.dire); }
+    yield () => this.notch <= 0; this.ring(false); G.go('away', .55); this.fling(); this.goal_ = '甩掉了'; yield .5; this.yell('甩开了！山里的信号还在吗？', 'joy', () => false); yield .3; this.end = 'win';
   }
   stab() { const G = this.G; this.claws = [0, 1].map(i => this.add(new Claw(this, i))); this.claws.forEach(f => this.crack(f)); G.jolt(1.6); G.shake = 26; G.flash = .25; A.burst(); A.clang(1.2); }
   yank(i) { const o = this.arms[i]; o.userData.go = .01; A.pull(); A.burst(); this.G.jolt(.4); }
@@ -154,29 +156,35 @@ export class Ep3 extends Ep {
   get swing() { return Math.floor(this.ph / Math.PI + .5); } get at() { return this.ph / Math.PI + .5 - this.swing; } // 第几荡；这一荡走到哪了：0 到 1，正中间就是浪冲到头
   get off_() { return (this.at - .5) * this.beat / 2; } // 离冲到头差几秒，负的是还没到
   shove() {
+    if(!this.shoving || this.used===this.swing)return;
     const G = this.G, d = this.off_, ok = this.a > .5 && Math.abs(d) <= K.win[this.h], p = V(...MAIN, ZB + .2); this.used = this.swing; this.hit_ = { k: this.at, ok, t: ok ? '松了' : d < 0 ? '早了' : '晚了' };
     if (!ok) { A.slip(); A.tn(92, .16, .5, 'square', 60); G.hud.buzz([14, 40, 14]); this.heave = -1; return; }
-    this.notch -= .5; this.stall = 0; this.heave = 1; G.fx.spark(p, 22, 3.4); A.creak(1); A.clang(1); G.jolt(.8); if (this.notch > 0) this.tag(`松了！还差${NUM[Math.round(this.notch * 2)]}下`, p, 3, 1);
+    this.notch -= .5; this.stall = 0; this.heave = 1; G.fx.spark(p, 22, 3.4); A.creak(1); A.clang(1); G.jolt(.8); if (this.notch > 0) this.tag(`松了！还剩${NUM[Math.round(this.notch * 2)]}齿`, p, 3, 1);
   }
   step(dt) {
-    const G = this.G, s = this.s, h = this.h; if (!dt) return; const a0 = this.a, c0 = Math.sin(this.ph); this.a = this.on ? Math.min(1, this.a + dt / K.rise * (.25 + .75 * (1 - this.a) + .12)) : Math.max(0, this.a - dt / K.fall * (.15 + this.a * .85)); if (this.a > .01) this.ph += dt * TAU / this.beat; this.beat = damp(this.beat, this.main && !this.barred ? K.shove : K.beat, 2, dt); for (const f of this.G.faults) if (f instanceof Soak && !f.done) this.soak(f);
+    const G = this.G, s = this.s, h = this.h; if (!dt) return; const a0 = this.a, c0 = Math.sin(this.ph); this.a = this.on ? Math.min(1, this.a + dt / K.rise * (.25 + .75 * (1 - this.a) + .12)) : Math.max(0, this.a - dt / K.fall * (.15 + this.a * .85)); if (this.a > .01) this.ph += dt * TAU / this.beat; this.beat = damp(this.beat, this.main && !this.barred ? (this.tore ? K.last : K.shove) : K.beat, 2, dt); for (const f of this.G.faults) if (f instanceof Soak && !f.done) this.soak(f);
     // 浪撞到箱头
     if (c0 * Math.sin(this.ph) < 0 && this.a > .5) this.hit(Math.cos(this.ph) > 0 ? 0 : 1);
     // 漏：淹着的才漏
-    let n = 0; for (const f of this.holes) if (!this.dry(f)) n += (f.st && f.s.m === 'trace' ? 1 - .7 * f.p : 1) * (1 + K.worse * (f.torn || 0)); if (this.main && this.main.torn) n += .9 + K.worse * this.main.torn; this.wet = n; this.rips(dt); this.fuel = Math.max(0, this.fuel - n * K.leak[h] * dt); if (this.fuel <= 0) { this.end = this.torn > 1 ? '箱壁撕开，燃料漏光了' : '燃料漏光了'; return; }
+    let n = 0; for (const f of this.holes) if (!this.dry(f)) n += (f.st && f.s.m === 'trace' ? 1 - .7 * f.p : 1) * (1 + K.worse * (f.torn || 0)); if (this.main) {
+      // 侧爪拔掉以后，主爪还在往外扯。龙骨上的缝随齿松开而扩大；
+      // 停晃能让泵进油，但不能让破口自己封住。
+      this.seep = 1.06 + (TEETH/2-this.notch)*.76 + Math.min(.95,this.main.t*.036);
+      n += this.seep + (this.main.torn ? .9 + K.worse*this.main.torn : 0);
+    } this.wet = n; this.rips(dt); this.fuel = Math.max(0, this.fuel - n * K.leak[h] * dt); if (this.fuel <= 0) { this.end = this.torn > 1 ? '箱壁撕开，燃料漏光了' : '燃料漏光了'; return; }
     // 吸气：荡着的时候出口露出来
-    this.gas = clamp(this.gas + (this.off ? -dt / K.fill /* 甩掉了，泵不再算输 */ : this.a > .5 ? dt / K.gas[h] * (!h && this.gasped === 1 && this.gas >= .72 ? .5 : 1) /* 标准：头一回喊“稳住”，多给一倍时间反应 */ : this.a < .35 ? -dt / K.fill : 0)); if (this.gas < .72) this.told_ = 0; else if (!this.told_ && (!this.main || this.dire)) { this.told_ = 1; A.alarm(); if (!this.gasped) { this.gasped = 1; this.yell('泵快空了，点「稳住」！', 'panic', () => !this.on); } else this.gasped = 2; } if (this.gas >= 1) { this.end = '泵吸空，熄火了'; return; }
-    // 主爪：荡到最高松一格，六格松完就甩掉；停久了咬回一格
-    if (this.main) { this.main.t += dt; this.calm = this.a < .4 ? this.calm + dt : 0; if (this.calm > this.grip_ && this.notch < 3) { this.calm = 0; this.bites = (this.bites || 0) + 1; this.notch = Math.min(3, this.notch + .5); this.tag('停久了，咬回一格', V(...MAIN, ZB), 0, 1); A.clang(1); G.jolt(.6); } if (this.calm > .1 && !this.on && !this.nag && this.notch < 3) { this.nag = 1; this.say('别停久，它会咬回去！', 'alert', () => this.on || !!G.cur); } }
-    { const t = this.shoving ? '甩爪' : '稳住'; this.swap = Math.max(0, this.swap - dt); if (this.keys[0] !== t) { this.keys[0] = t; if (t === '稳住' && this.on) this.swap = .35; G.hud.palText(); } } /* 键上的字刚换，正要点「甩爪」的那一下不算 */ this.ring(!h && this.shoving && this.used !== this.swing && this.a > .5 && Math.abs(this.off_) <= K.win[h]);
+    this.gas = clamp(this.gas + (this.off ? -dt / K.fill /* 甩掉了，泵不再算输 */ : this.a > .5 ? dt / K.gas[h] * (!h && this.gasped === 1 && this.gas >= .72 ? .5 : 1) /* 标准：头一回喊“稳住”，多给一倍时间反应 */ : this.a < .35 ? -dt / K.fill : 0)); if (this.gas < .72) this.told_ = 0; else if (!this.told_ && (!this.main || this.dire)) { this.told_ = 1; A.alarm(); if (!this.gasped) { this.gasped = 1; this.yell('泵吸不到油了！点「停晃」让油流回来。', 'panic', () => !this.on); } else this.gasped = 2; } if (this.gas >= 1) { this.end = '泵里只剩空气，发动机熄火了'; return; }
+    // 焊箱壁时节拍已收起，按提示停晃不能倒扣。修好后从头计回咬时间。
+    if (this.main) { this.main.t += dt; this.calm = !this.barred && this.a < .4 && this.notch>0 ? this.calm + dt : 0; if (this.calm > this.grip_ && this.notch < TEETH/2) { this.calm = 0; this.bites = (this.bites || 0) + 1; this.notch = Math.min(TEETH/2, this.notch + .5); this.tag('它又扣紧一齿', V(...MAIN, ZB), 0, 1); A.clang(1); G.jolt(.6); } if (this.calm > .1 && !this.on && !this.nag && this.notch < TEETH/2) { this.nag = 1; this.say('泵一吸满就接着荡，它会扣回来！', 'alert', () => this.on || !!G.cur); } }
+    { const t = this.shoving ? '甩爪' : '停晃'; this.swap = Math.max(0, this.swap - dt); if (this.keys[0] !== t) { this.keys[0] = t; if (t === '停晃' && this.on) this.swap = .35; G.hud.palText(); } } /* 键上的字刚换，正要点「甩爪」的那一下不算 */ this.ring(!h && this.shoving && this.used !== this.swing && this.a > .5 && Math.abs(this.off_) <= K.win[h]);
     this.drag = damp(this.drag, this.main ? 1 : 0, 2, dt); const cough = this.gas > .6 ? (this.gas - .6) * 2 * Math.max(0, Math.sin(this.t * 17) * Math.sin(this.t * 5.3)) : 0; s.thrust = 1 - cough * .8 - .25 * this.drag; s.spd = [0, 1].map(k => damp(s.spd[k], 1 - .5 * this.gas - .3 * cough, 6, dt)); if (cough > .3) G.shake = Math.max(G.shake, 4); s.fuel = 200 * this.fuel / 100;
-    this.score = clamp((this.fuel - 12) / 28); this.tail = `燃料还剩 ${Math.round(this.fuel)}%`;
+    this.score = clamp((this.fuel - 10) / 48); this.tail = `燃料还剩 ${Math.round(this.fuel)}%`;
   }
   // 一直修不动：爪子越抓越深。先喊一声，再一下一下把口子撕大，漏得更快
   rips(dt) {
     const G = this.G, h = this.h, H = this.holes, m = this.main; if (!H.length && !m) { this.stall = 0; return; }
-    const q = [...this.claws, this.rip].reduce((a, f) => a + (!f ? 0 : f.done ? 3 : f.st + (f.s.m === 'trace' ? f.p : 0)), 0) + (m ? 3 - this.notch : 0); if (q > this.best + .02) { this.best = q; this.stall = 0; return; }
-    const o = this.stall, t = K.tear[h]; this.stall += dt; if (o < t - 4 && this.stall >= t - 4) { A.creak(1); G.jolt(.5); const go = this.flip(); this.yell('爪子在撕箱壁！', 'panic', () => go() || this.stall < 1 || !!G.cur); }
+    const q = [...this.claws, this.rip].reduce((a, f) => a + (!f ? 0 : f.done ? 3 : f.st + (f.s.m === 'trace' ? f.p : 0)), 0) + (m ? TEETH/2 - this.notch : 0); if (q > this.best + .02) { this.best = q; this.stall = 0; return; }
+    const o = this.stall, t = K.tear[h]; this.stall += dt; if (o < t - 4 && this.stall >= t - 4) { A.creak(1); G.jolt(.5); const go = this.flip(); this.yell('再拖下去，油箱就撕开了！', 'panic', () => go() || this.stall < 1 || !!G.cur); }
     if (this.stall < t) return; this.stall -= K.again[h]; this.torn++; const p = m ? V(...MAIN, ZB + .2) : H[0].a(); for (const f of H) { f.torn = (f.torn || 0) + 1; this.grow(f); } if (m) { if (!m.torn) this.crack(m.f = { pos: V(...MAIN, ZB + .1), big: 1 }); m.torn = (m.torn || 0) + 1; m.f.torn = m.torn; this.grow(m.f); } this.tag('口子撕大了', p, 0); G.jolt(1); G.shake = 16; A.burst(); A.creak(1);
   }
   grow(f) { if (!f.o3) return; const k = 1 + .28 * f.torn; if (f instanceof Rip) f.o3.scale.set(1, 1 + .8 * f.torn, 1); /* 裂口只变宽，不比要焊的线长 */ else f.o3.scale.set((f.big ? .62 : .46) * k, (f.big ? .46 : .34) * k, 1); }
@@ -195,14 +203,26 @@ export class Ep3 extends Ep {
   flame() { return this.G.state === 'win' ? 1 : this.s.thrust; } get tight() { return this.fuel < 20; }
 
   // ================= 给界面 =================
-  get gauge() { return { v: Math.ceil(this.fuel), name: '燃料', unit: '%', bar: this.fuel / 100, low: this.fuel < 28 }; } get goal() { return this.goal_; }
-  get progress() { if (this.off) return 1; return clamp(.27 * this.claws.reduce((a, f) => a + (f.done ? 1 : .4 * f.st), 0) + (this.claws.length && this.claws.every(f => f.done) ? .14 * (3 - Math.max(0, this.notch)) : 0) * (this.main || this.off ? 1 : 0)); }
-  act() { const near = this.dire; return { v: this.gas, line: this.on ? K.line : null /* 稳着的时候条是满的也不催：正等它吸满 */, want: this.want, on: this.on, busy: this.shoving && this.used === this.swing ? this.hit_.t : '', stuck: '', now: this.on && near, beat: this.shoving ? { k: this.at, w: K.win[this.h] / this.beat * 2, half: this.beat / 2, used: this.used === this.swing } : null, /* 画面上那条节拍 */ advice: this.on ? near && this.gasped > 1 ? '该稳住了' : '' : this.want ? this.main ? '快荡开' : '荡开' : this.gas > .2 && this.job && !this.main ? '等泵吸满' : '' }; }
+  get gauge() { return { v: Math.ceil(this.fuel), name: '燃料', unit: '%', bar: this.fuel / 100, low: this.fuel < 28 }; } get goal() {
+    if (this.off) return '甩掉了';
+    if (this.on && this.dire) return '停晃给泵补油';
+    if (!this.on && this.gas>.2 && this.job) return '等油回流';
+    if(!this.main && this.claws.some(f=>f.st&&!f.done))return '焊住破口';
+    if(!this.on && this.want && this.main)return '接着荡开';
+    return this.goal_;
+  }
+  get progress() {
+    if (this.off) return 1;
+    const sides = this.claws.reduce((a,f)=>a+(f.done?1:.4*f.st),0);
+    const lifted = this.main ? 1-2*Math.max(0,this.notch)/TEETH : 0;
+    return clamp(.25*sides + .40*lifted + (this.rip?.done ? .1 : 0));
+  }
+  act() { const near = this.dire; return { v: this.gas, line: this.on ? K.line : null /* 稳着的时候条是满的也不催：正等它吸满 */, want: this.want, on: this.on, busy: this.shoving && this.used === this.swing ? this.hit_.t : '', stuck: '', now: this.on && near, beat: this.shoving ? { k: this.at, w: K.win[this.h] / this.beat * 2, half: this.beat / 2, used: this.used === this.swing } : null, /* 画面上那条节拍 */ advice: this.on ? near && this.gasped > 1 ? '泵快空了' : '' : this.want ? this.main ? '快荡开' : '荡开' : this.gas > .2 && this.job && !this.main ? '泵在吸油' : '' }; }
   get mini() { // 小图：剖开的箱子，液面、破口、出口
     return g => {
       g.fillStyle = 'rgba(12,20,19,.72)'; g.beginPath(); g.roundRect(0, 0, 118, 78, 6); g.fill(); const X = x => 12 + (x + 9.4) / 5.4 * 92, Y = y => 36 - y * 20, now = this.G.now; g.save(); g.beginPath(); g.roundRect(X(-9.4), 10, 92, 50, 14); g.clip(); g.fillStyle = 'rgba(236,232,214,.12)'; g.fillRect(0, 0, 118, 78); g.beginPath(); g.moveTo(X(-9.4), Y(this.surf(-9.4))); g.lineTo(X(-4), Y(this.surf(-4))); g.lineTo(X(-4), 70); g.lineTo(X(-9.4), 70); g.closePath(); g.fillStyle = '#2f86ad'; g.fill(); g.restore(); g.beginPath(); g.roundRect(X(-9.4), 10, 92, 50, 14); g.strokeStyle = '#ece8d6'; g.lineWidth = 2.5; g.stroke();
       for (const f of this.holes) { const p = f.pos || f.mid(), d = this.dry(f); g.beginPath(); g.arc(X(p.x), Y(p.y), f.big ? 7 : 5, 0, TAU); g.fillStyle = d ? GO : '#ff5a3a'; g.fill(); g.strokeStyle = '#0c1413'; g.lineWidth = 2; g.stroke(); }
-      if (this.main) for (let i = 0; i < 6; i++) { g.beginPath(); g.rect(X(MAIN[0]) - 19 + i * 7, Y(0) - 6, 5, 12); g.fillStyle = i < this.notch * 2 ? '#ff5a3a' : GO; g.fill(); }
+      if (this.main) for (let i = 0; i < TEETH; i++) { g.beginPath(); g.rect(X(MAIN[0]) - 13 + i * 7, Y(0) - 6, 5, 12); g.fillStyle = i < this.notch * 2 ? '#ff5a3a' : GO; g.fill(); }
       g.font = '700 11px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#ece8d6'; g.fillText('泵', 11, 69); g.fillStyle = 'rgba(236,232,214,.25)'; g.fillRect(26, 66, 78, 5); g.fillStyle = this.gas > K.line && Math.sin(now * 12) > 0 ? '#ff5a3a' : '#a8e8ff'; g.fillRect(26, 66, 78 * (1 - this.gas), 5);
     };
   }
@@ -212,9 +232,9 @@ export class Ep3 extends Ep {
     if (v === 'all') return this.ea; if (v === 'ship') { const s = Math.min(h.H / 6.4, h.W / 13); return { s, look: [-6.7, 1.05, 0], x: h.W * .5, y: 84 + 2.1 * s, n: [.10, .16, 1] }; }
     if (v === 'away') { const s = Math.min(h.H / 9, h.W / 17); return { s, look: [-2.6, 2.0, 0], x: h.W * .5, y: h.H * .56, n: [.12, .10, 1] }; } return null; // 赢了：拉到外面，看船翻着往后落
   }
-  draw(p) { // 淹着的那处：等。主爪：六格还剩几格没松，停着的时候还有多久咬回去
+  draw(p) { // 淹着的那处：等。主爪：四格还剩几格没松，停着的时候还有多久咬回去
     const G = this.G, now = G.now, c = G.cur; if (G.view !== 'all') return; keep(p);
-    if (c instanceof Soak && !c.done && !this.dry(c)) { const s = G.scr(c.want ? c.hole() : c.a()); p.arc(s.x, s.y, 46); p.ink(4, COLD, .55 + .25 * Math.sin(now * 5)); const lo = s.y + 64 > G.hud.H - 118; word(p, s.x, lo ? s.y - 56 : s.y + 64, '等它露出来', COLD, 14); }
+    if (c instanceof Soak && !c.done && !this.dry(c)) { const s = G.scr(c.want ? c.hole() : c.a()); p.arc(s.x, s.y, 46); p.ink(4, COLD, .55 + .25 * Math.sin(now * 5)); const lo = s.y + 64 > G.hud.H - 118; word(p, s.x, lo ? s.y - 56 : s.y + 64, grip.t===c ? '别松手，马上就露出来了' : '按住就好，等油退下去', COLD, 14); }
     if (this.main && !c) {
       const s = G.scr(V(...MAIN, ZB + .3)), n = Math.round(this.notch * 2);
       const y = Math.max(s.y - 84, G.hud.box.solid[1].b + 13);
@@ -245,16 +265,20 @@ export class Ep3 extends Ep {
     // 船和爪子
     const S = this.ship_; S.y = damp(S.y, this.come ? 3.15 : 7, 2.6, dt); if (this.off) { this.off += dt; const k = this.off; this.ship.position.set(MID + .9 * k + .62 * k * k, 3.15 + 1.15 * k - .33 * k * k, -.5 * k); this.ship.rotation.set(.35 * k, .25 * k, -1.25 * k); this.ship.visible = k < 6; } else { this.ship.position.set(MID, S.y + .03 * Math.sin(now * 2) + .05 * this.drag * Math.sin(now * 31), 0); this.ship.rotation.set(0, 0, .02 * Math.sin(now * 1.3) + .05 * this.drag * Math.sin(this.ph)); this.ship.visible = true; }
     const on = this.claws.length > 0; this.arms.forEach((o, i) => { const f = this.claws[i], u = o.userData; if (u.go) u.go += dt; o.visible = on && !(u.go > .9); const j = f && f.jaw_, lift = u.go ? u.go * u.go * 6 : 0; o.position.set(j ? j.x - u.x : 0, (j ? j.y - u.y : 0) + lift, j ? .12 : 0); if (o.visible && !u.go) o.position.x += .004 * Math.sin(now * 40); });
-    { const o = this.boss; o.visible = on; if (!this.off) { this.heave = damp(this.heave || 0, 0, 5, dt); o.position.set(this.main ? .010 * Math.sin(now * 37) + (this.heave < 0 ? .05 * this.heave * Math.sin(now * 60) : 0) : 0, this.main ? .10 * (3 - this.notch) + .05 * this.drag * Math.sin(now * 5) + .22 * Math.max(0, this.heave) : 0, 0); } }
+    { const o = this.boss; o.visible = on; if (!this.off) { this.heave = damp(this.heave || 0, 0, 5, dt); o.position.set(this.main ? .010 * Math.sin(now * 37) + (this.heave < 0 ? .05 * this.heave * Math.sin(now * 60) : 0) : 0, this.main ? .10 * (TEETH/2 - this.notch) + .05 * this.drag * Math.sin(now * 5) + .22 * Math.max(0, this.heave) : 0, 0); } }
     this.red.emissiveIntensity = 2.4 + 1.4 * Math.sin(now * (this.main ? 13 : 5));
     for (const m of this.cuts) if (m.userData.shut) m.visible = false;
     if (this.tore && this.tore < .5) { const k = (this.tore += dt) / .5; G.fx.spark(V(lerp(MAIN[0] + .3, RIP[0] - .18, k), lerp(MAIN[1], RIP[1], k) + .06 * Math.sin(k * 25), ZB + .1), 3, 1.4); }
     for (const m of this.cuts) if (m.userData.n) { const u = m.userData, f = u.f; u.t = (u.t || 0) + dt; const i = f.done ? u.n : Math.floor(f.i), j = Math.floor(clamp(u.t / .2) * u.n); m.geometry.setDrawRange(i * 6, Math.max(0, j - i) * 6); }
-    for (const m of this.bits) { const { x, i } = m.userData, q = x + this.a * .35 * Math.sin(this.ph + i); m.visible = on; m.position.set(q, this.surf(q) - .005, -.30 - .18 * i); m.rotation.set(.12 * Math.sin(now * 1.7 + i), .4 * i + .2 * Math.sin(now * .6 + i), Math.atan(sl) + .10 * Math.sin(now * 2.1 + i * 2)); }
+    for (const m of this.bits) { const { x, i } = m.userData, q = x + this.a * .35 * Math.sin(this.ph + i); m.visible = on && !this.main && this.t<6; m.scale.setScalar(1-sm(3.5,6,this.t)); m.position.set(q, this.surf(q) - .005, -.30 - .18 * i); m.rotation.set(.12 * Math.sin(now * 1.7 + i), .4 * i + .2 * Math.sin(now * .6 + i), Math.atan(sl) + .10 * Math.sin(now * 2.1 + i * 2)); }
     this.veil.material.uniforms.k.value = damp(this.veil.material.uniforms.k.value, G.cur ? .62 : .34, 6, dt);
   }
   flows(gd) {
-    const X = this.G.fx; for (const f of this.holes) { if (this.dry(f)) continue; const p = f.pos || f.mid(); if (Math.random() < gd * (f.big ? 70 : 40)) { const a = rnd(TAU), r = rnd(.25, .5) * (f.big ? 1.4 : 1); X.steam(p, 1, { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r, z: p.z + .1, vx: -Math.cos(a) * r * 3, vy: -Math.sin(a) * r * 3, vz: 0, s0: .05, s1: .02, life: .3, a: .7, c: [.75, 1.2, 1.4] }); } }
+    const X = this.G.fx;
+    if(this.main && this.seep>0 && Math.random()<gd*22*this.seep){
+      X.steam(V(MAIN[0],MAIN[1]-.13,ZB+.22),2,{vx:.55,vy:-1.7,vz:.5,s0:.016,s1:.049,life:.41,a:.84,c:[.56,1.11,1.36]});
+    }
+    for (const f of this.holes) { if (this.dry(f)) continue; const p = f.pos || f.mid(); if (Math.random() < gd * (f.big ? 70 : 40)) { const a = rnd(TAU), r = rnd(.25, .5) * (f.big ? 1.4 : 1); X.steam(p, 1, { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r, z: p.z + .1, vx: -Math.cos(a) * r * 3, vy: -Math.sin(a) * r * 3, vz: 0, s0: .05, s1: .02, life: .3, a: .7, c: [.75, 1.2, 1.4] }); } }
     if (this.a > .5 && Math.random() < gd * 60 * this.a) { const x = this.side ? rnd(-4.6, -4.2) : rnd(-9.2, -8.7); X.steam(V(x, this.surf(x) + .03, .05), 1, { vx: rnd(-.5, .5), vy: rnd(.4, 1.6) * this.splash, vz: .2, s0: .05, s1: rnd(.12, .26), life: rnd(.3, .6), a: .35, c: [.7, .95, 1.05] }); }
     if (this.gas > .25 && Math.random() < gd * 60 * this.gas) X.steam(V(-4.36 + rnd(-.05, .05), rnd(-1.1, .7), -.3), 1, { vx: 0, vy: rnd(1, 2.2), vz: 0, s0: .03, s1: .06, life: .35, a: .8, c: [1.3, 1.5, 1.6] });
     if (this.off && this.off < .5) X.fire(V(MID + rnd(-1.2, 1.2), 1.7 + rnd(0, 1), .2), 1, .7);

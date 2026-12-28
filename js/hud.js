@@ -65,7 +65,7 @@ import { episode, finishEpisode } from './episode.js';
 import { sceneOf } from './stories.js';
 import { relic } from './shift.js';
 import { Debrief } from './debrief.js';
-import { GUIDE, objective, crewAdvice } from './guidance.js';
+import { GUIDE, objective, crewAdvice, doseHint, buttonOrder, keepFlash } from './guidance.js';
 import { mountMate } from './mate.js';
 import { Delivery, bindDelivery } from './delivery.js';
 import { shell } from './shell.js';
@@ -76,7 +76,7 @@ const COL = ['#ff7a5c', '#ffb08f', '#ece8d6', '#ffd77a', '#fff'];
 // 结算那几行：精准几处、这一局最险到哪，和离上一级还差什么。qs 是每处的 [评分, 分量]，v 总分，wa 手艺占几成，cuts 是 S、A、B 的线，low 最险到哪，more 手艺全满也不够时该做什么
 export const why = (qs, v, wa, cuts, low, more) => {
   const Q = [0, .35, .65, .88, 1], W = qs.reduce((a, q) => a + q[1], 0) || 1, i = cuts.findIndex(c => v >= c), up = i ? i < 0 ? 2 : i - 1 : -1, L = qs.filter(q => q[0] < 4).map(q => (1 - Q[q[0]]) * q[1] / W * wa).sort((a, b) => b - a); let g = 0, k = 0;
-  if (up >= 0) while (k < L.length && g < cuts[up] - v) g += L[k++]; return `精准 ${qs.length - L.length} / ${qs.length}，${low}` + (up < 0 ? '' : g >= cuts[up] - v ? `\n再多 ${k} 处精准就是 ${'SAB'[up]}` : `\n${more}，就是 ${'SAB'[up]}`);
+  if (up >= 0) while (k < L.length && g < cuts[up] - v) g += L[k++]; return `精准 ${qs.length - L.length} / ${qs.length}，${low}` + (up < 0 ? '' : g >= cuts[up] - v ? `\n多拿 ${k} 次精准，能升到 ${'SAB'[up]}` : `\n${more}`);
 };
 export const store = { get(k, d) { try { const s = localStorage.getItem('butingji.' + k), v = s == null ? d : JSON.parse(s), o = x => !!x && typeof x === 'object' && !Array.isArray(x); return o(d) ? o(v) ? v : d : typeof d === 'boolean' && typeof v !== 'boolean' ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('butingji.' + k, JSON.stringify(v)); } catch (e) { } } }; // mute 和 buzz 是全游戏共用的开关
 export const scores = k => { const B = store.get(k, {}); for (const i in B) if (!B[i] || !Number.isFinite(B[i].score)) delete B[i]; return B; }; // 最高分，坏掉的那几条当没有
@@ -84,7 +84,20 @@ const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></
 const ICON = { pause: svg('M8 5v14M16 5v14'), snd: [svg(CONE + 'M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11'), svg(CONE + 'M16 9.500l5 5M21 9.500l-5 5')], buz: [svg(CASE + 'M5 9v6M19 9v6M2 11v2M22 11v2'), svg(CASE + 'M4 4l16 16')] };
 const make = (tag, cls, html = '', o = {}) => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; if (tag === 'button') e.type = 'button'; for (const k in o) e.setAttribute(k, o[k]); return e; };
 // 屏幕上按着一根手指时，第二根手指点按钮没有 click，所以自己认抬手
-const press = (e, f) => { let id = null; e.addEventListener('pointerdown', v => { id = v.pointerId; v.stopPropagation(); }); e.addEventListener('pointerup', v => { if (v.pointerId !== id) return; id = null; const r = e.getBoundingClientRect(); if (v.clientX > r.left - 12 && v.clientX < r.right + 12 && v.clientY > r.top - 12 && v.clientY < r.bottom + 12) f(v); }); e.addEventListener('click', v => { if (!v.detail) f(v); }); };
+const press = (e,f) => {
+  let id=null;
+  e.addEventListener('pointerdown',v=>{id=v.pointerId;v.stopPropagation();});
+  e.addEventListener('pointercancel',v=>{if(v.pointerId===id)id=null;});
+  e.addEventListener('pointerup',v=>{
+    if(v.pointerId!==id)return;
+    id=null;
+    const r=e.getBoundingClientRect();
+    if(v.clientX>r.left-12 && v.clientX<r.right+12 && v.clientY>r.top-12 && v.clientY<r.bottom+12)f(v);
+  });
+  // pointerup 能直接切换页面。不要让浏览器再把同一触点合成到下一页的按钮上。
+  e.addEventListener('touchend',v=>v.preventDefault(),{passive:false});
+  e.addEventListener('click',v=>{if(!v.detail)f(v);});
+};
 
 // 一个机器页只持有自己这一章的进度；主界面只接收完整通关。
 let picker=null, report=null, returnToPicker=false;
@@ -112,7 +125,7 @@ export class Hud {
       press(choose, out(()=>{returnToPicker=true;H.quit();}));
     }
     // 注油是可选动作。返回和换工具都只收起气压枪，绝不替玩家用掉一针。
-    const withdraw=this.e.withdraw=make('button','h-withdraw','取消注油',{'aria-label':'取消注油，返回全景'});
+    const withdraw=this.e.withdraw=make('button','h-withdraw','收回应急针',{'aria-label':'收回应急针，返回全景'});
     withdraw.hidden=true;this.root.append(withdraw);
     press(withdraw,()=>{if(this.grip.t?.aid&&!this.grip.t.done)this.back();});
     press(this.e.pz, () => this.pause(true)); bindDelivery(this); press(this.e.act, () => this.live() && H.act && H.act()); press(this.e.cards, v => { const b = v.target.closest('button'); if (b && b.t && this.live()) {
@@ -149,7 +162,7 @@ export class Hud {
     if (!old) return true;
     if (old === f || this.grip.touch || this.les || this.calling || this.one) return false;
     if (old.aid || this.got) {
-      if (this.sayT <= 0) this.say(old.aid ? '先取消注油，或换工具。' : '装好零件，或换工具放回。');
+      if (this.sayT <= 0) this.say(old.aid ? '先收回应急针，也可以直接换工具。' : '装好零件，或换工具放回。');
       return false;
     }
     return true;
@@ -185,7 +198,7 @@ export class Hud {
     const p = this.p, dx = x - p.x, dy = y - p.y; p.x = x; p.y = y; p.mv += hyp(dx, dy); if (!this.grip.touch) return; if (p.mv > 4) this.rest = 0; if (this.grip.t) this.idle = 0; this.grip.move(x, y); if (p.free && p.mv > 8 && !this.grip.t && this.live() && this.host.orbit) this.host.orbit(dx, dy);
   }
   up(skip) {
-    const p = this.p, G = this.grip, soft = this.freePump && p.mv<18 && G.tt<.35, tap = G.up();
+    const p = this.p, G = this.grip, soft = this.freePump && p.mv<18 && G.tt<.35, tap = G.up(skip);
     if (p.done || skip || (!soft && (!tap || p.mv > 10)) || !this.live()) return; if (!G.t) { if (p.free && !(this.host.at && this.host.at(p.x, p.y))) this.host.home(); return; } if (G.mode === 'tap') return; // 敲的时候点哪都是敲
     const t = this.host.find(p.x, p.y); if (t === G.t) return; if (t) this.hit(t); else this.host.loose(false); // 6 点空白处松开；没咬着时回全景
   }
@@ -193,7 +206,7 @@ export class Hud {
   // 小机器人手里的新零件：拿钳子点
   grab() {
     if (!this.live() || !this.pt || this.got) return;
-    if(this.tool!==this.o.parts){if(!this.hard)this.say('先选抓钳，再点新件。','alert');return this.nudge();}
+    if(this.tool!==this.o.parts){if(!this.hard)this.say('先选抓钳，再点右边的零件。','alert');return this.nudge();}
     const t=this.pt.t;
     this.buzz(14); this.idle=0; if(!this.pals)this.sayT=0;
     this.host.take();
@@ -204,7 +217,7 @@ export class Hud {
   }
   nudge() { const b = this.e.part; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); this.buzz([14, 40, 14]); if (this.tool !== this.o.parts) this.flash(this.o.parts, 'ask'); }
   sight() { if (this.live() && !this.e.eye.classList.contains('off')) this.host.sight && this.host.sight(); }
-  cancel() { this.palStart=null; this.id = null; this.p.done = true; this.p.free = false; this.grip.up(); }
+  cancel() { this.cancelDelivery?.(); this.palStart=null; this.id = null; this.p.done = true; this.p.free = false; this.grip.up(true); }
   step(dt) { this.rest += dt; this.idle += dt; const G = this.grip; if (G.touch && G.mode === 'hold') this.idle = 0; G.step(dt); }
 
   bind() {
@@ -306,7 +319,7 @@ export class Hud {
     if(!o?.instant && this.now-(this.oneT??-9)<.35)return;
     this.lastPalPress=this.now;
     if(!o){this.hold(this.P.flip?!this.held:true);return;}
-    this.once();this.buzz([16,30,40]);o.f?.();
+    this.retireOrder();this.once();this.buzz([16,30,40]);o.f?.();
   }
   once(text,f,instant=false){
     if(!this.P||!text&&!this.one)return;
@@ -315,24 +328,33 @@ export class Hud {
     this.one=text?{text,f,instant:ready}:null;
     this.oneT=this.now;this.e.pal.classList.toggle('once',!!text);this.palText();
   }
+  retireOrder() {
+    if(!this.sayT || !this.P)return;
+    const label=this.e.pal.lastChild.textContent;
+    if(buttonOrder(this.pals?this.e.say.textContent:this.e.line.textContent,label))this.sayT=0;
+  }
   palText() { const b = this.e.pal, P = this.P, t = this.one ? this.one.text : this.palBusy ? this.palBusy : P.flip ? P.flip[this.held ? 0 : 1] : P.text; b.lastChild.textContent = t; b.setAttribute('aria-label', P.name + (P.flip || this.one ? '：' : '：按住') + t); }
   face(m) { const u = this.look(this.P.face, m); if (this.faced !== u) { this.faced = u; this.e.pal.querySelector('img').src = u; } }
   hold(on) { // 按住就做，松手就停。按不动的时候他会说为什么
     if (!this.P || on === !!this.held) return; if (on && (this.one || !this.live())) return; if (on && this.stuck) { const b = this.e.pal; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); this.buzz([14, 40, 14]); if (typeof this.stuck === 'string' && !(this.pals && this.sayT > 0)) this.say(this.stuck, 'panic', 'partner'); return; }
-    this.held = on; this.palText(); this.e.pal.classList.toggle('on', on); this.root.classList.toggle('held', on); this.buzz(on ? 16 : 8); this.host.act && this.host.act(on);
+    this.retireOrder();this.held = on; this.palText(); this.e.pal.classList.toggle('on', on); this.root.classList.toggle('held', on); this.buzz(on ? 16 : 8); this.host.act && this.host.act(on);
   }
-  lesson(o) { if (this.P) this.les = { ...o, st: 0 }; }
-  get frozen() { return !!this.les && !this.held; } // 教学时没按着，时间就停着
+  // 短按会在两档之间切换。剧情指定的是哪一档，就在哪一档放行。
+  // 连续按住和“按下再松开”的旧教学仍以按下为第一步。
+  lesson(o) { if (this.P) this.les = { target:true, ...o, st:0 }; }
+  get frozen() { return !!this.les && !!this.held!==this.les.target; }
   // ================= 来电 =================
-  setCall() { const b = this.box2; this.cm = null; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (e.target.closest('.h-skip')) this.endCall(true); else if (this.lineT > .25) this.nextLine(); }); b.querySelector('.h-skip').addEventListener('click', e => { if (!e.detail) this.endCall(true); }); }
+  setCall() { const b = this.box2; this.cm = null; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (e.target.closest('.h-skip')) this.endCall(true); else if (this.lineT > (this.autoLine?.62:.25)) this.nextLine(); }); b.querySelector('.h-skip').addEventListener('click', e => { if (!e.detail) this.endCall(true); }); }
   get calling() { return !!this.lines; }
   look(f, m) { return typeof f === 'string' ? f : f[m] || f.calm; } // 这个心情用哪张脸
   call(L, done) { for (const l of L) for (const u of [l.img, l.face && this.look(l.face, l.mood)]) if (u) new Image().src = u; this.lines = L.slice(); this.callEnd = done; this.root.classList.add('calling'); this.box2.classList.add('on'); this.nextLine(); }
-  nextLine() {
+  nextLine(auto=false) {
+    // 自动换句后，给刚想翻上一句的手指留出时间，避免第二句一起被点掉。
+    this.autoLine=auto;
     const l = this.lines && this.lines.shift(), b = this.box2; if (!l) { this.endCall(true); return; } const own = l.face || null, pal = !own && l.who !== 'mate' && this.P, face = own || pal && pal.face, img = b.querySelector('.who img'), ph = b.querySelector('.photo'), f = b.querySelector('.h-face'), m = l.mood || 'calm'; this.lineT = 0; this.lineD = 1.5 + l.text.length * .15; ph.classList.toggle('gone', !l.img); if (l.img) ph.src = l.img; l.on && l.on();
     if (face) img.src = this.look(face, m); else { this.cm ||= mountMate(f); this.cm.mood(m); this.cm.talk(this.lineD - .8); } img.classList.toggle('gone', !face); f.classList.toggle('gone', !!face); b.querySelector('b').textContent = l.name ?? (pal ? pal.name : ''); const p = b.querySelector('p'); p.textContent = l.text; p.classList.remove('in'); void p.offsetWidth; p.classList.add('in'); this.host.voice && this.host.voice(this.lineD - .9, m, own ? 'guest' : pal ? 'partner' : undefined);
   }
-  endCall(run) { if (!this.lines) return; this.lines = null; this.box2.classList.remove('on'); this.root.classList.remove('calling'); const f = this.callEnd; this.callEnd = null; if (run && f) f(); }
+  endCall(run) { if (!this.lines) return; this.insert?.remove(); this.insert=null; this.lines = null; this.box2.classList.remove('on'); this.root.classList.remove('calling'); const f = this.callEnd; this.callEnd = null; if (run && f) f(); }
   pop(at, q, n = 0) {
     const before=this.log.run.points;
     this.note(at,this.log.rate(q,n),q);
@@ -345,7 +367,7 @@ export class Hud {
     if (c === 'ask') {
       // 提示只计算屏幕可操作的时间。暂停、来电和冻结教学不应把它耗尽。
       if (this.asking) this.asking.button.classList.remove('ask');
-      this.asking = { button:b, remaining:1.8 };
+      this.asking = { button:b, k, remaining:1.8 };
     }
     b.classList.remove(c);
     void b.offsetWidth;
@@ -385,17 +407,17 @@ export class Hud {
          H.ready() && !this.probed.has(hidden)){
         this.probed.add(hidden);
         this.flash(4,'ask');
-        if(this.sayT<=0)this.say('没有亮圈，用探针找。');
+        if(this.sayT<=0)this.say('外面找不到。用探针往里扫。');
       }
       if(d.hunt && !G.touch && this.scanning==null && this.sayT<=0) {
-        this.scanning=1;this.say(d.hunt.what==='rods'?'按住画圈，找弯杆。':d.hunt.kind==='face'?'按住机件滑，黄框亮了别松手。':'对准坏处，停住。');
+        this.scanning=1;this.say(d.hunt.hint || (d.hunt.what==='rods'?'按住画圈，找弯杆。':d.hunt.kind==='face'?'按住机件滑，黄框亮了别松手。':'按住扫，亮黄框后别松手。'));
       }
-      if(!this.freePump) this.fogHint=false;
+      if(!this.freePump || d.tip || d.part || d.spots?.length || d.hunt) this.fogHint=false;
       else if(!this.fogHint && !G.touch && this.sayT<=0 && d.fog.at?.some(q=>q.v>.53)) {
         this.say('向右下拉，吸走遮挡。');this.fogHint=true;
       }
     }
-     if (this.lines && !this.paused && (this.lineT += dt) > this.lineD) this.nextLine(); g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.W, this.H); if (!this.on) return; const cls = (e, c, on) => e.classList.toggle(c, on);
+     if (this.lines && !this.paused && (this.lineT += dt) > this.lineD) this.nextLine(true); g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.W, this.H); if (!this.on) return; const cls = (e, c, on) => e.classList.toggle(c, on);
     this.reading=d;
     this.set('scanning',!!d.hunt,active=>this.root.classList.toggle('scanning',active));
     this.set('probeHeld',!!d.hunt && !!this.grip.touch,active=>this.root.classList.toggle('probe-held',active));
@@ -408,27 +430,30 @@ export class Hud {
     if (E.course) {
       const status=objective(this.log.id,d);
       this.set('objective',status.name,name=>E.course.firstChild.textContent=name);
-      this.set('milestone',status.at+'/'+status.length,()=>{
+      const label=d.progressLabel || '本场';
+      this.set('milestone',label+status.at+'/'+status.length,()=>{
         const continuous=status.length===100;
-        E.course.lastChild.textContent=continuous ? status.at+'%' : status.at+'/'+status.length;
+        E.course.lastChild.textContent=continuous ? label+' '+status.at+'%' : status.at+'/'+status.length;
         E.course.classList.toggle('distance',continuous);
         E.course.style.setProperty('--stages',status.length);
         E.course.style.setProperty('--travel', (100*status.at/status.length)+'%');
       });
-      const name=frozen?'':d.measure??GUIDE[this.log.id].meter;
+      const name=d.measure??GUIDE[this.log.id].meter;
       this.set('meter',name,label=>E.title.textContent=label);
     }
-    this.set('freeze',frozen,on=>{E.num.classList.toggle('restored',on);E.v.hidden=on;});
-    this.set('v', Math.round(d.main), v => { E.v.textContent = v; }); this.set('unit', frozen ? '缓冲 '+Math.ceil(d.shots.v*5)+' 秒' : d.unit ?? this.o.unit ?? '', v => { E.unit.textContent = v; }); this.set('low', !!d.low, v => cls(E.num, 'low', v)); this.set('bar', Math.round(clamp(d.bar ?? 1) * 200), v => E.bar.style.setProperty('--p', v / 2 + '%'));
-    if (d.rateLabel || Math.floor(this.now * 4) !== this.q4) {
+    this.set('freeze',frozen,on=>E.num.classList.toggle('restored',on));
+    this.set('v', Math.round(d.main), v => { E.v.textContent = v; }); this.set('unit', d.unit ?? this.o.unit ?? '', v => { E.unit.textContent = v; }); this.set('low', !!d.low, v => cls(E.num, 'low', v)); this.set('bar', Math.round(clamp(d.bar ?? 1) * 200), v => E.bar.style.setProperty('--p', v / 2 + '%'));
+    if (frozen || this.wasFrozen || d.rateLabel || Math.floor(this.now * 4) !== this.q4) {
+      this.wasFrozen=frozen;
       this.q4 = Math.floor(this.now * 4);
-      const r = d.rate || 0;
-      this.set('d', d.rateLabel ?? (Math.abs(r) < .05 ? '' : (r < 0 ? '↓' : '↑') + (Math.abs(r) < 10 ? Math.abs(r).toFixed(1) : Math.round(Math.abs(r)))), v => {
+      const r = frozen ? 0 : d.rate || 0;
+      this.set('d', frozen ? '护 '+Math.ceil(d.shots.v*5)+'s' : d.rateLabel ?? (Math.abs(r) < .05 ? '' : (r < 0 ? '↓' : '↑') + (Math.abs(r) < 10 ? Math.abs(r).toFixed(1) : Math.round(Math.abs(r)))), v => {
         E.d.textContent = v; cls(E.d, 'up', r > 0);
       });
     }
     this.set('gas', d.gas ? d.gas.name + Math.round(d.gas.v * 100) : '', v => { cls(E.gas, 'off', !v); if (v) { E.gas.firstChild.textContent = d.gas.name; E.gas.lastChild.style.setProperty('--p', d.gas.v * 100 + '%'); } });
-    const note = d.notes && d.notes.length; this.set('see', !!note || !!d.seeing, v => cls(this.root, 'see', v)); this.set('ask', d.seeing ? d.ask || '' : '', v => { cls(E.ask, 'off', !v); if (v) E.ask.textContent = v; }); this.set('bite', !!G.t, v => cls(this.root, 'bite', v)); this.cards(d.cards || []);
+    const note = d.notes && d.notes.length; this.set('see', !!note || !!d.seeing, v => cls(this.root, 'see', v)); this.set('ask', d.seeing ? d.ask || '' : '', v => { cls(E.ask, 'off', !v); if (v) E.ask.textContent = v; }); this.set('bite', !!G.t, v => cls(this.root, 'bite', v)); const focusCard=cue || (d.hunt ? d.cards?.find(c=>c.t?.blind&&c.t.x?.on)?.t : d.spots?.find(s=>s.top)?.t);
+    this.cards(d.cards || [],focusCard);
     const instruction=!d.cards?.length && !G.t && !this.les && !this.calling && !this.hard && d.instruction;
     this.set('instruction',instruction||'',txt=>{
       if (txt){E.cards.dataset.guide=txt;E.cards.setAttribute('aria-label',txt);}
@@ -446,7 +471,11 @@ export class Hud {
     this.wt+=dt;
     if(n && need<0 && !t?.waiting)this.knew[wk]=1;
     const prompt=t?.waiting || focus?.st>0 || need===this.o.parts && this.giving;
-    const want=t?.quietTool?-1:this.knew[wk] && (!this.log.assist || !prompt && this.wt<2.5)?-1:need;
+    const want=t?.quietTool || d.hunt || this.les || this.calling || G.t ? -1:this.knew[wk] && (!this.log.assist || !prompt && this.wt<2.5)?-1:need;
+    if(this.asking && !keepFlash(this.asking.k,{tip:t,busy:G.t,selected:this.tool,want,scan:d.hunt,lesson:this.les||this.calling})){
+      this.asking.button.classList.remove('ask');
+      this.asking=null;
+    }
     this.set('on',this.tool,k=>this.tools.forEach((b,i)=>{
       cls(b,'on',i===k);if(i===k)cls(b,'ask',false);
       b.setAttribute('aria-pressed',i===k);
@@ -460,22 +489,63 @@ export class Hud {
     }
     const show=t && (this.log.assist || this.seen[id]<=1);
     const tk=t?.tool??this.tool;
-    this.set('tip',show?tk+'/'+t.text:'',v=>{
+    const hintText=show?(G.t?.aid ? doseHint(this.log.id,d.race?.id) : t.text):'';
+    this.set('tip',show?(t.actionOnly?'!':tk) +'/'+hintText:'',v=>{
       cls(E.tip,'off',!v);cls(this.root,'tip',!!v);
-      if(v){E.tip.firstChild.src=this.o.tools[tk].icon;E.tip.lastChild.textContent=t.text;}
+      if(v){
+        E.tip.firstChild.hidden=!!t.actionOnly;
+        if(!t.actionOnly)E.tip.firstChild.src=this.o.tools[tk].icon;
+        E.tip.lastChild.textContent=hintText;
+      }
     });
-    if(t&&this.log.assist){
-      for(let i=0;i<this.tools.length;i++)if((i!==tk || t.quietTool) && this.tools[i].classList.contains('ask'))this.tools[i].classList.remove('ask');
+    if (this.sayT>0 && show) {
+      const caption=(this.pals?E.say:E.line).textContent;
+      // 雾已避开，或玩家切到维修近景。额外的清雾指令不能盖掉当前工具。
+      if (/(吸雾|吸汽|吸走遮挡|往里扫|黄框后别松手)/.test(caption) ||
+          (this.got || this.giving) && /递来|用抓钳接|拿抓钳，点|选抓钳，点右边|先选抓钳，再点右边/.test(caption) ||
+          G.t?.aid && /先选|先换|先用/.test(caption)) this.sayT=0;
     }
+    this.toolCaption(d,show,!!note);
     if(show && (this.giving || this.got) && !this.pals && this.sayT>0 &&
-       /助手递来|先选抓钳，再点新件/.test(E.line.textContent))this.sayT=0;
+       /助手递来|先选抓钳，再点右边/.test(E.line.textContent))this.sayT=0;
     if (this.sayT > 0) this.sayT -= dt; this.set('say', this.sayT > 0 ? this.pals ? 2 : 1 : 0, v => { cls(E.mate, 'off', v !== 1); cls(E.say, 'off', v !== 2); if (v !== 1) this.mood('calm'); if (v !== 2 && this.P) this.face('calm'); });
     if (d.mini) { const m = this.mg, k = E.mini.width / this.o.mini[0]; m.setTransform(k, 0, 0, k, 0, 0); m.clearRect(0, 0, ...this.o.mini); d.mini(m); }
     g.lineCap = g.lineJoin = 'round'; if (note) this.spread(d.notes); else { if (!this.hard && !G.t) for (const s of d.spots || []) this.pen.ring(s.x, s.y, s.r, !!s.top && !(this.giving && s.t === this.pt.t)); d.draw && d.draw(this.pen); if (show && G.t && !G.touch && !(this.left && this.sayT > 0) && (this.seen[id]<3 || this.idle>1.4)) { const m = this.box.thumb; this.pen.ghost(this.left ? { ...m, x: this.W - m.x } : m, G.mode, t.way); } } this.floats(dt);
   }
-  // 续命针：每支一小管，用掉的那支慢慢流干
+  // 把橙色针和青色计时条的解释贴着工具盘放。手正在操作或会压住目标时留给游戏画面。
+  toolCaption(d,show,note){
+    const box=this.box.solid[3], x=(box.l+box.r)/2, y=box.t-12;
+    let caption='',kind='';
+    if(!this.grip.t&&!show&&!note&&!d.seeing&&!d.hunt&&!this.one&&!this.calling&&!this.les&&
+      !this.paused&&!this.grip.touch&&!this.giving&&!this.palBusy && !d.tip && this.host.ready()){
+      const s=d.shots;
+      if(s && this.tool===s.k && !s.v && !this.got){
+        kind='aid';
+        if(!s.n)caption='应急针用完了，气压枪还能用';
+        else if(this.shotTarget)caption=this.log.id==='v8'
+          ?d.race?.id===3?'点橙色加号补机油，车不会加速':'点橙色加号能防过热，不会加速'
+          :'点橙色加号，用应急针争取 5 秒';
+      }else if(this.root.classList.contains('h-window') && this.log.assist && !this.hard &&
+        this.log.run.links<2 && this.log.run.last>=0 && d.spots?.some(s=>s.top)){
+        kind='link';caption='趁青线还在，换工具接着修';
+      }
+      if(caption){
+        const near=(q)=>q && Math.abs(q.x-x)<145 && Math.abs(q.y-y)<(q.r||22)+12;
+        if(d.spots?.some(near)||near(this.shotTarget))caption='';
+      }
+    }
+    if(caption && !this.caption){
+      this.caption=make('span','h-tool-caption','');
+      this.e.rail.append(this.caption);
+    }
+    if(this.caption)this.set('caption',caption,v=>{
+      this.caption.hidden=!v;this.caption.dataset.type=kind;this.caption.textContent=v;
+    });
+  }
+  // 小橙格只数加号下的应急针，换油和吸雾不消耗。
   shots(d) {
     const b = d && this.tools[d.k], n = b ? d.of || 2 : 0; let q = this.pips; if (q && (q.parentNode !== b || q.children.length !== n)) { q.remove(); q = this.pips = null; } if (!b) return; if (!q) { q = this.pips = make('span', 'h-pips', '<i><u></u></i>'.repeat(n)); b.append(q); }
+    if(q.dataset.count!==String(d.n))q.dataset.count=d.n;
     [...q.children].forEach((e, i) => { const v = i < d.n ? 1 : i === d.n ? clamp(d.v || 0) : 0, k = v.toFixed(2) + !v; if (e.k !== k) { e.k = k; e.firstChild.style.transform = `scaleY(${v.toFixed(2)})`; e.classList.toggle('no', !v); } });
   }
   parts(p) {
@@ -513,19 +583,67 @@ export class Hud {
     // 按钮始终写按下之后要做的动作。提示只说明当下为什么要换档。
     const can=!this.hard && !this.stuck && !this.one && !busy && !this.calling && !this.paused && !this.P.steer;
     const advice=can && !L ? crewAdvice(this.log.id,a,this.held) : '';
-    this.set('condition',advice,txt=>{if(E.condition)E.condition.textContent=txt;});
+    // 代价常显，只有真的需要切换才点亮按钮。
+    const cost=!this.one && !this.calling && !this.stuck && !busy && !advice && a?.cost;
+    c('price',cost);
+    this.set('condition',advice || cost || '',txt=>{if(E.condition)E.condition.textContent=txt;});
     c('return-now', can && this.held && (a?.returnCue && a.want || advice && !a?.even));
     c('recommend', !!advice && !this.held && !hot);
     c('dual-hot', !!a?.even && hot);
     // 教学里点了减速，先收起字和暗幕，看清两个数怎么变，再出下一句
-    if (L && L.st === 0 && this.held && L.done()) { L.st = 1; this.buzz(24); } if (L && L.st === 1 && !this.held) this.les = null; const M = this.les, see = M && this.P.flip && this.held && !M.st; this.set('les', M ? 1 + M.st : 0, x => { this.root.classList.toggle('les', !!x); this.root.classList.toggle('les2', x > 1); }); this.set('veil', !!M && !see, x => E.veil.classList.toggle('off', !x)); this.set('lest', M ? M.st ? M.after || '松手' : M.text : '', x => { if (x) E.veil.textContent = x; });
+    const reached=L && !!this.held===L.target;
+    if(L && L.st===0 && reached && L.done()){L.st=1;this.buzz(24);}
+    if(L && L.st===1 && !reached)this.les=null;
+    const M=this.les, see=M && this.P.flip && reached && !M.st;
+    this.set('les', M ? 1 + M.st : 0, x => { this.root.classList.toggle('les', !!x); this.root.classList.toggle('les2', x > 1); }); this.set('veil', !!M && !see, x => E.veil.classList.toggle('off', !x)); this.set('lest', M ? M.st ? M.after || '松手' : M.text : '', x => { if (x) E.veil.textContent = x; });
   }
-  // 故障牌：最重的在最前面，差得不多就不换位置，免得手指点下去时牌跑了
-  cards(L) {
-    const M = new Map(); for (const c of L) { const m = M.get(c.text); if (!m || c.w > m.w) M.set(c.text, c); } const Q = [...M.values()], old = this.ord, ix = c => { const i = old.indexOf(c.text); return i < 0 ? 99 : i; }; Q.sort((a, b) => ix(a) - ix(b) || (this.hard ? 0 : b.w - a.w));
-    if (!this.hard) for (let i = 1; i < Q.length; i++) for (let j = i; j > 0 && Q[j].w > Q[j - 1].w * (ix(Q[j]) < 99 && ix(Q[j - 1]) < 99 ? 1.5 : 1.02); j--) [Q[j], Q[j - 1]] = [Q[j - 1], Q[j]]; this.ord = Q.map(c => c.text); const box = this.e.cards, key = this.ord.join('|') + this.hard + this.W;
-    if (key !== this.ck) { this.ck = key; const have = new Map([...box.children].map(b => [b.dataset.k, b])), N = Q.slice(0, 3).map((c, i) => { let b = have.get(c.text); if (!b) { b = make('button', '', '', { 'data-k': c.text }); b.textContent = c.text; } b.className = !i && !this.hard ? 'top' : ''; return b; }), more = have.get('+') || make('b', '', '', { 'data-k': '+' }); box.replaceChildren(...N, more); let k = N.length; const put = () => { const m = Q.length - k; more.textContent = m > 0 ? '+' + m : ''; }; put(); while (k > 1 && box.scrollWidth > box.clientWidth + 1) { N[--k].remove(); put(); } }
-    for (const b of box.children) if (b.dataset.k !== '+') b.t = M.get(b.dataset.k).t;
+  // 用严重程度排位置，红底跟随当前工位。玩家换工具时只变颜色，不让牌子在手指下面对调。
+  cards(cards,focus) {
+    const byName=new Map();
+    for (const c of cards) {
+      const current=byName.get(c.text);
+      if(!current || c.t===focus || current.t!==focus && c.w>current.w) byName.set(c.text,c);
+    }
+    const ordered=[...byName.values()];
+    const index=c=>{const i=this.ord.indexOf(c.text);return i<0?99:i;};
+    ordered.sort((a,b)=>index(a)-index(b) || (this.hard?0:b.w-a.w));
+    if(!this.hard) for(let i=1;i<ordered.length;i++){
+      for(let j=i;j>0;j--){
+        const a=ordered[j], b=ordered[j-1];
+        if(!(a.w>b.w*(index(a)<99&&index(b)<99?1.5:1.02)))break;
+        ordered[j]=b;ordered[j-1]=a;
+      }
+    }
+    this.ord=ordered.map(c=>c.text);
+    const box=this.e.cards, key=this.ord.join('|')+this.hard+this.W;
+    const chosen=this.hard ? null : focus || ordered[0]?.t;
+    // 矮屏只能放两张牌时，镜头正对的那张要从“+1”里露出来。已排进来的不换位置。
+    const target=chosen && ordered.find(c=>c.t===chosen);
+    const missing=target && ![...box.children].some(b=>b.dataset.k===target.text);
+    if(key!==this.ck || missing) {
+      this.ck=key;
+      const have=new Map([...box.children].map(b=>[b.dataset.k,b]));
+      const more=have.get('+') || make('b','','',{'data-k':'+'});
+      let count=Math.min(ordered.length,3);
+      do {
+        const shown=ordered.slice(0,count);
+        if(target && count && !shown.includes(target))shown[count-1]=target;
+        const buttons=shown.map(c=>{
+          const b=have.get(c.text)||make('button','','',{'data-k':c.text});
+          b.textContent=c.text;
+          return b;
+        });
+        more.textContent=ordered.length>count?'+'+(ordered.length-count):'';
+        box.replaceChildren(...buttons,more);
+        if(count<=1 || box.scrollWidth<=box.clientWidth+1)break;
+        count--;
+      } while(count);
+    }
+    for(const b of box.children){
+      if(b.dataset.k==='+')continue;
+      b.t=byName.get(b.dataset.k).t;
+      b.classList.toggle('top',!!chosen && b.t===chosen);
+    }
   }
   floats(dt) {
     const g = this.g, B = this.box; this.pops = this.pops.filter(f => (f.t += dt) < 1.1); for (const f of this.pops) { const s = f.at(), k = f.t, z = k < .12 ? 2 - k / .12 : 1, fs = f.q === 4 ? 34 : 28; g.save(); g.globalAlpha = k > .75 ? clamp(1 - (k - .75) / .35) : 1; g.font = `900 ${fs}px "Noto Sans SC",sans-serif`; const w = g.measureText(f.s).width / 2 * z + 12, top = B.solid.reduce((a, q) => q.t < 40 && s.x + w > q.l && s.x - w < q.r ? Math.max(a, q.b) : a, 0); g.translate(clamp(s.x, w, B.W - w), clamp(s.y - 58 - k * 22, top + fs * z + 4, B.bite.b - 8)); g.scale(z, z); g.textAlign = 'center'; g.lineWidth = 7; g.strokeStyle = f.q === 4 ? '#7a4d06' : 'rgba(10,16,15,.9)'; g.strokeText(f.s, 0, 0); g.fillStyle = COL[f.q]; g.fillText(f.s, 0, 0); g.restore(); }

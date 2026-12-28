@@ -15,7 +15,13 @@ export class Latch extends Fault{
   }
   get high(){return this.plan[this.st]==='h';}
   born(){this.set();}
-  set(){G.sim.aim=this.high?HI():LO();this.label=this.name+(this.high?'要高压':'要低压');}
+  set(){G.sim.aim=this.high?HI():LO();this.updateLabel();}
+  updateLabel(){
+    const s=G.sim;
+    const passed=this.high?s.real>s.aim[1]:s.real<s.aim[0];
+    const now=this.s.m==='turn'?'拧':'拉';
+    this.label=this.name+(s.open?'松了，快'+now:passed?'过头了':this.high?'要高压':'要低压');
+  }
   left(i){this.lapse=0;if(i<this.steps.length-1){this.swap=1;}}
   part(){return G.body.props.bars[this.i];}
   put(p){G.body.props.slide(this.i,p);}
@@ -25,18 +31,19 @@ export class Latch extends Fault{
     // 干到一半窗口过了不算犯规，没松就去拽才算
     if(this.p<.02&&!this.sin){this.sin=1;G.foul();}
     // 操作文字与金格、松栓判定共用实时边界，严苛和标准不再各猜一组阈值。
-    refuse(this,G.sim.real>G.sim.aim[1]?'太高了，先排土':'太低了，先推进');
+    const s=G.sim;
+    refuse(this,s.want?s.vent?'点推进':'点排土':'进金格再动手');
     return true;
   }
   move(x,y){if(!this.bar())super.move(x,y);}
   hold(...a){if(!this.bar())super.hold(...a);}
   upd(dt){
     super.upd(dt);if(this.done)return;
-    if(this.swap){this.swap=0;this.set();G.yell(this.high?'这下要推高！':'这下要放低！','alert');}
+    if(this.swap){this.swap=0;this.set();}
     const s=G.sim,open=s.open,o=this.part(),e=o.material.emissive;
     if(open!==this.was){this.was=open;if(open){A.clink();G.hud.buzz(26);}}
     // 压过了头还写「要高压」，会和小表上亮着的「排土」打架
-    this.label=this.name+(open?'松了，快！':(this.high?s.real>.7:s.real<.3)?'过头了':this.high?'要高压':'要低压');
+    this.updateLabel();
     if(open){e.setRGB(.05,.62+.3*Math.sin(G.now*14),.25);if(!this.hd)o.position.copy(o.userData.at).y+=.016*Math.sin(G.now*37);}
     else{e.setRGB(.62+.2*Math.sin(G.now*5),.07,.01);if(!this.hd)o.position.copy(o.userData.at);}
   }
@@ -48,50 +55,60 @@ export class Latch extends Fault{
 // 刀盘停了才听得见。找到敲的那块板，照着拍子回三下
 class Knock extends Hidden{
   constructor(){
-    super({low:true,inside:'knock',label:'听，谁在敲',load:0,hint:'拿探针听隔板。',hint2:'停在会动的那块板上。',beat:v=>A.rap(.15+v*.85),
-      steps:[{k:IW,m:'tap',n:3,h:'圈缩到底时敲'}],err:0,last:-Infinity});
+    super({low:true,inside:'knock',label:'谁在敲门？',load:0,hint:'用探针找敲击声。',hint2:'对准抖动的隔板，别松手。',beat:v=>A.rap(.15+v*.85),
+      steps:[{k:IW,m:'tap',n:3,h:'圈合拢时敲，回三声'}],err:0,last:-Infinity});
+    this.beat=true;
   }
-  left(i){if(i===0)this.label='回敲三下';}
+  cycles(){return (G.now-G.sim.rapStart)/G.sim.gap;}
+  freq(){return 1/G.sim.gap;}
+  left(i){if(i===0){this.label='回敲三下';G.yell('听见了，咱们这就来！');}}
+  down(){
+    // 探针自动推近后，第一点既能接扳手也能赶上这一拍。没赶上不算误敲。
+    const first=!this.armed;this.armed=true;
+    if(first&&Math.abs(this.late())>(G.hard?.115:.165))return false;
+    return Head.prototype.down.call(this);
+  }
 }
-for(const k of ['phase','late','down','draw'])Knock.prototype[k]=Head.prototype[k];
+for(const k of ['phase','late','draw'])Knock.prototype[k]=Head.prototype[k];
 
-const mid=()=>Math.abs(G.sim.real-.5)<.17;
 export const intro=[
-  {name:'阿满',face:'assets/crew/radio.svg',text:'塌方把两个工友堵在避难舱里了！',mood:'panic'},
-  {name:'阿满',face:'assets/crew/radio.svg',text:'陆姐，把指针移进黄格，门栓就松了！',mood:'alert'},
+  {name:'阿满',face:'assets/crew/radio.svg',text:'陆姐，门后就是避难舱，两个工友还在里头！',mood:'panic'},
+  {name:'阿满',face:'assets/crew/radio.svg',text:'用土压顶门。指针进金格，门栓就松了。',mood:'alert'},
 ];
 export function* mission(){
   const s=G.sim;
-  s.enter(1,12);yield 1;yield* flip();
-  if(!G.hard)G.yell('点推进，指针进黄格再拉！','alert');
+  s.enter(1,12);yield .72;yield* flip();
+  if(!G.hard)G.yell('先拿抓钳，进金格就拉！','alert');
   put(new Latch(0,'h',[drag]));yield clear;
-  G.yell('开了！快排土！','joy');s.enter(1,26);yield mid;yield .7;
-  put(Gate);yield clear;yield .7;
-  if(!G.hard)G.yell('这道反着来，放低土压！','alert');
+  // 不等回中。上一道门栓刚开，排土与清泥就可一起做。
+  s.enter(1,26);put(Gate);yield clear;yield .48;
+  if(!G.hard)G.yell('这回要低压，盯左边的金格！','alert');
   put(new Latch(1,'l',[spin(1.5,-1)]));yield clear;
-  G.yell('快推进，顶上要掉！','alert');s.enter(2,42);yield mid;yield .6;
-  put(Seam);yield clear;yield .6;
+  s.enter(2,42);put(Seam);yield clear;yield .44;
 
-  G.yell('有人在敲！先停刀！','alert');let hush=false;yield 1;yield ()=>!s.want;
+  let hush=false;
   const wasVenting=s.vent;
-  G.hud.once('停刀',()=>{hush=true;if(wasVenting)G.hud.hold(true);});yield ()=>hush;
-  s.hush=true;A.valve(true);A.quiet();yield .9;
-  for(const v of [1,.7,.8]){A.rap(v);G.hud.buzz(18);yield .4;}
-  G.yell('嘘。拿探针听隔板。');put(Knock);yield clear;
-  G.yell('他们回话了，两个都在！','joy');s.enter(3,58);yield 1.2;
-  s.hush=false;A.spin(true);s.strike(.36);yield .8;
-
-  if(!G.hard)G.yell('下栓两道：先高，再低！','alert');
+  G.hud.once('停刀',()=>{hush=true;if(wasVenting)G.hud.hold(true);},true);
+  G.yell('听，里面有动静！停刀！','alert');yield ()=>hush;
+  s.hush=true;A.quiet();yield .25;
+  // 敲门、右上角的灯、松手后的节奏圈共用一个节拍。找门板时能提前听到后两声。
+  s.gap=G.hard?.61:.72;s.rapStart=G.now;
+  G.yell('有人敲门！拿探针找那块隔板。');put(Knock);
+  for(const v of [1,.76,.94]){
+    s.rap++;A.rap(v);G.hud.buzz(18);
+    if(s.rap<3)yield ()=>G.now-s.rapStart>=s.gap*s.rap;
+  }
+  yield clear;G.yell('他们回话了！两个都在！','joy');s.enter(3,58);yield .87;
+  s.hush=false;A.spin(true);s.strike(.36);
   put(new Latch(2,'hl',[drag,spin(1.4,1)]));yield clear;
-  s.enter(4,78);yield mid;yield .5;
-  A.rock();G.yell('渡鸦把门又锁上了！','panic');
-  const {bars}=G.body.props;bars[0].visible=bars[1].visible=true;
-  bars.forEach(o=>o.position.copy(o.userData.at));
-  put(Plate);yield clear;yield .5;
+
+  s.enter(4,78);A.rock();G.yell('渡鸦又把上面两根锁回去了！','panic');
+  G.body.props.relock(G.now);
+  yield .68;put(Plate);yield clear;yield .42;
   put(new Latch(0,'lh',[spin(1.3,-1),drag]));yield clear;
-  G.yell('最后一道！顶住别漏！','alert');s.enter(5,90);
+  G.yell('还剩中间这根！先拧，再拉！','alert');s.enter(5,90);
   put(new Latch(1,'hh',[spin(1.3,1),drag]));yield clear;
-  s.enter(6,96);s.sprint(1.4);G.yell('门开了！快出来！','joy');A.rock();
+  s.enter(6,96);s.sprint(.74);G.yell('门开了，快出来！','joy');A.rock();
   s.strike(.5);yield ()=>s.progress>=1;
-  G.go(.69);yield .98;G.yell('两人都出来了！','joy');yield 1.2;G.win();
+  G.go(.69);yield .94;G.yell('接住！是他们留的原图。','joy');yield 1;G.win();
 }

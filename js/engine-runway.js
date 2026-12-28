@@ -587,7 +587,15 @@ export function makeFlyby(scene){
   shackle.add(dark,X(0,0,0,.20,.57,9));
   shackle.add(red,X(.16,0,0,.215,.114,9),X(-.16,0,0,.215,.114,9));shackle.done();
   const chip=batch(fragment);
-  chip.add(black,B(.46,0,0,.92,.22,.114));chip.add(brass,B(.91,0,0,.19,.205,.125));chip.done();
+  // 飞向镜头的桨尖：豁口、弧形前缘和旧桨上的两道黄漆同时翻出来。
+  const split=new T.Shape();
+  split.moveTo(-.09,.16);split.lineTo(.14,.05);split.lineTo(.035,-.026);
+  split.lineTo(.17,-.13);split.lineTo(.02,-.19);
+  split.quadraticCurveTo(.62,-.205,1.09,-.088);split.quadraticCurveTo(1.18,.04,1.08,.12);
+  split.quadraticCurveTo(.48,.23,-.09,.16);
+  chip.add(black,new T.ExtrudeGeometry(split,{depth:.065,bevelEnabled:false,curveSegments:6}).translate(0,0,-.03));
+  chip.add(brass,B(.95,0,0,.20,.229,.082),B(.71,0,0,.052,.266,.079));
+  chip.add(metal,rod([-.09,.16,.02],[.14,.05,.02],.019),rod([.035,-.026,.02],[.17,-.13,.02],.017));chip.done();
   const root=grp(aircraft,links,weight,fragment);root.visible=false;scene.add(root);
   const mover=new T.Object3D(), axis=V(1,0,0), twist=V(1,0,0);
   const hide=()=>{root.visible=false};
@@ -630,8 +638,10 @@ export function makeFlyby(scene){
     }
     fragment.visible=after>0;
     if(fragment.visible){
-      fragment.position.copy(g.wld(target.x+d*after*.96*h,target.y+h*(1.64*after*after-after*.66),o.d-2.5));
-      fragment.scale.setScalar(h*.104/o.k);fragment.rotation.set(after*6,after*4,after*12);
+      const a=after,front=sm(.02,.5,a),depth=o.d-2.5-front*o.d*.20;
+      fragment.position.copy(g.wld(target.x+d*a*.72*h,target.y+h*(.84*a*a-a*.29),depth));
+      fragment.scale.setScalar(h*(.142+.083*front)/o.k);
+      fragment.rotation.set(a*3.85,.19*Math.sin(7*a),d*(a*7.7-.46)+(d<0?Math.PI:0));
     }
   }
   return {step,hide};

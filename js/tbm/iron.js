@@ -253,7 +253,7 @@ export function refuge(p){
     a.add(A,cube(.545,.065,.061),x,-.653,.198,'s');
   }
   a.add(0x73ffca,cube(.99,.034,.036),0,.823,.155,'e');
-  bay.add(a.finish(false));
+  const interior=a.finish(false),exit=portal(p);bay.add(interior,exit);exit.visible=false;
   bay.position.set(5.09,0,-.66);bay.rotation.y=.43;
   const walls=[];
   for(const s of [-1,1]){
@@ -266,5 +266,62 @@ export function refuge(p){
     const o=b.finish(false);walls.push(o);bay.add(o);
   }
   bay.visible=false;
-  return {bay,walls};
+  return {bay,walls,interior,exit};
+}
+
+// 第四场的另一头已经是地面。背后能看见天、脚手架和塔吊，第三场的舱门留在身后。
+function portal(p){
+  const mouth=grp(),frame=new SetOf(p);
+  const sky=mesh(new THREE.CircleGeometry(1.292,64),new THREE.ShaderMaterial({
+    vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`varying vec2 q;
+      void main(){
+        vec3 c=mix(vec3(1.,.83,.58),vec3(.36,.71,.86),smoothstep(.47,1.,q.y));
+        float d=distance(q,vec2(.361,.636));
+        c+=vec3(.52,.27,.068)*exp(-14.*d);
+        c=mix(c,vec3(1.,1.,.955),1.-smoothstep(.048,.051,d));
+        float dist=.355+.027*sin(q.x*17.)+.019*cos(q.x*30.);
+        c=mix(c,vec3(.41,.57,.611),1.-smoothstep(dist,dist+.006,q.y));
+        c=mix(vec3(.105,.181,.214),c,smoothstep(.14,.37,q.y));
+        gl_FragColor=vec4(c,1.);
+      }`
+  }),false);
+  sky.position.z=.017;mouth.add(sky);
+  // 天际线、逆光的楼群和施工吊臂分层，不把风景贴在机身上。
+  for(let j=0;j<15;j++){
+    const x=(j-7)*.159,y=-.24+.286*(.54+.46*Math.sin(j*2.4));
+    frame.add(j%2?0x748e95:0x577680,cube(.169,.43,.078),x,y-.215,.07,'e');
+    for(let k=0;k<3;k++)frame.add(k===j%3?0xffebc4:0x9fb6b9,cube(.068,.014,.008),x+.027,y-.069-.07*k,.113,'e');
+  }
+  for(const d of [-1,1]){
+    frame.add(0x243844,cube(.034,1.303,.07),.367+d*.075,.134,.183,'e');
+    frame.add(0x3b4b51,cube(1.70,.034,.071),.134,.611+d*.049,.183,'e');
+    frame.add(Y,cube(.036,.085,.075),d*.09+.179,.557,.212);
+  }
+  for(let i=0;i<8;i++)frame.add(0x3b4b51,cube(.024,.214,.04),.367,i*.149-.444,.183,'e',0,0,i%2?.783:-.783);
+  for(let i=0;i<13;i++)frame.add(0x35454d,cube(.023,.15,.05),i*.126-.63,.611,.183,'e',0,0,i%2?.87:-.87);
+  frame.pipe(B,[[-.47,.664,.135],[.36,.89,.137],[.811,.671,.138]],.009);
+  frame.add(0x152b36,cube(.018,.38,.042),-.566,.38,.176,'e');
+  frame.add(Y,cube(.065,.085,.07),-.566,.187,.188,'e');
+  frame.add(0x314958,cube(.244,.163,.092),.315,.508,.196,'e');
+  frame.add(0xffeba8,cube(.15,.092,.02),.297,.524,.249,'e');
+  // 两圈钢衬、轨道和引导灯。
+  for(let i=0;i<28;i++){
+    const a=i*TAU/28,x=1.323*Math.cos(a),y=1.323*Math.sin(a);
+    frame.add(i%2?0x48545a:0x313c43,cube(.182,.294,.386),x,y,.21,'p',0,0,a);
+    frame.add(i%3?Y:B,cube(.059,.287,.03),x*.972,y*.972,.41,'p',0,0,a);
+    frame.add(A,face(.026,.048,6),x*1.026,y*1.026,.418,'s');
+  }
+  frame.add(0x151f24,new THREE.TorusGeometry(1.225,.064,6,56),0,0,.187);
+  frame.add(0xffefca,new THREE.TorusGeometry(1.175,.022,6,56),0,0,.169,'e');
+  frame.add(0x33404a,cube(2.003,.539,.249),0,-.865,.228);
+  for(const d of [-1,1]){
+    frame.add(0x9effd3,cube(.047,.608,.05),d*1.128,.038,.29,'e');
+    frame.add(B,cube(.226,1.066,.28),d*1.04,-1.412,.199);
+    frame.add(0xafa58a,cube(.118,1.151,.433),d*.433,-1.072,.444,'s',.53,0,d*.393);
+    frame.add(0xffb637,cube(.124,.517,.107),d*.949,-.822,.438,'e');
+  }
+  frame.add(0x232a30,cube(2.24,.307,.589),0,-1.721,.211);
+  mouth.add(frame.finish(false));
+  return mouth;
 }

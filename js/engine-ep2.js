@@ -10,8 +10,8 @@ import { grip } from './engine-bite.js';
 import { Ep, half, pick, room, make } from './engine-ep.js';
 
 // at 第几秒到；lie 气象台报反的；back 烟先往反方向偏几秒；keep 和上一阵反着来；see 烟提前几秒，不写就是 SEE；busy 等手上修着东西才来，最多等 LAG 秒
-export const GUST = [{ at: 7.4, lie: 1 }, { at: 16, lie: 1 }, { at: 26, lie: 0, see: 3 }, { at: 35, lie: 1, see: 2.55, back: 1.28 }, { at: 46, lie: 0, see: 2.6 }, { at: 50.7, lie: 1, keep: 1, see: 2.3 }, { at: 60.5, lie: null, see: 1.85, busy: 1 }, { at: 70, lie: 1, see: 1.8, back: 1.1, busy: 1 }];
-export const SEE = 3.5, SAND = .45, LAG = 2.2, HIT = [300, 335], LET = 12, WORSE = .5, GOOD = 16, OUT = 74; // 烟、沙子提前几秒；撞一次掉多少；吹对了抬多少；几秒出谷；坏处放着 LET 秒不修，越掉越快，每秒再多 WORSE
+export const GUST = [{ at: 7.4, lie: 1 }, { at: 14.3, lie: 1 }, { at: 23.5, lie: 0, see: 3 }, { at: 31.8, lie: 1, see: 2.55, back: 1.28 }, { at: 39.6, lie: 0, see: 2.6 }, { at: 44.3, lie: 1, keep: 1, see: 2.3 }, { at: 51.7, lie: null, see: 1.85, busy: 1 }, { at: 59.4, lie: 1, see: 1.8, back: 1.1, busy: 1 }];
+export const SEE = 3.5, SAND = .45, LAG = .75, HIT = [300, 335], LET = 12, WORSE = .5, GOOD = 16, OUT = 62.2; // 烟、沙子提前几秒；撞一次掉多少；吹对了抬多少；几秒出谷；坏处放着 LET 秒不修，越掉越快，每秒再多 WORSE
 const sg = d => d ? 1 : -1; // 方向 0 左 1 右
 export class Leak extends Union { // 接头漏油，最后一处作为风标，留烟看风
   constructor(k) { super(k); this.ran = 1; this.steps[0].h = '画圈拧紧接头'; } fx(e) { e.d += 1.6 * (1 - .5 * this.p); }
@@ -50,7 +50,10 @@ export class Ep2 extends Ep {
 
   step(gd, dt) {
     const L = this.leaks;
+    const previous=this.kept;
     this.kept = L.length === 1 ? L[0] : null;
+    if(previous!==this.kept)this.flag=0;
+    else if(this.kept&&!G.cur&&!this.fire)this.flag=(this.flag||0)+dt;
     // 最后一个冒烟的接头只用于看风。不能同时显示“看风”和扳手的拧紧教学。
     for (const f of L) f.quiet = f.observe = f === this.kept;
     if (G.sim.still > 0 && !this.stop) return; this.smoke(gd, L); if (this.stop || !this.live) return; const g = GUST[this.i]; if (g && g.busy && !(G.cur && grip.t) && this.left <= this.see + (g.back || 0) + 1 && this.board == null && this.wait < LAG) { this.wait += gd; return this.after(gd, L); } // 等手上有活再来
@@ -85,19 +88,25 @@ export class Ep2 extends Ep {
 
   *run() {
     const s = G.sim, go = this.first('s2'), yell = (...a) => this.yell(...a), at = t => () => this.t >= t, end = f => () => !f || f.done; G.hush = true; s.breed = false; G.shy = go; const a = this.leak(2), b = this.leak(7);
-    if (go) { G.hud.call([{ who: 'mate', text: '前面是峡谷，气象台会报风向。', mood: 'calm' }, { who: 'partner', text: '那是渡鸦的气象台，小心！', mood: 'alert' }], () => { }); this.tell('s2'); yield .1; } else { yield .8; yell('两边都是崖壁，看烟！', 'alert'); }
+    if (go) { G.hud.call([{ who: 'mate', text: '前面两边都是峭壁！听气象台报风。', mood: 'calm' }, { who: 'partner', text: '那塔台归渡鸦管。看咱们的烟！', mood: 'alert' }], () => { }); this.tell('s2'); yield .1; } else { yield .8; yell('两边都是崖壁，看烟！', 'alert'); }
     this.live = true;
     if (go) { // 第一阵：烟已经偏了，箭头指着另一边，停在这一刻
-      yield () => this.i === 0 && this.dir != null && this.left < SEE - 1.6; yield* this.key(this.dir ? '烟往右飘，点「向右倾」' : '烟往左飘，点「向左倾」'); const d = this.dir; yield () => s.side === d || this.i > 0; G.hud.les = null; G.shy = false; yield .3; yell('风向牌报反了，看烟！', 'alert', () => this.i < 2);
-      yield () => this.i > 0; yield .8; this.stop = true; const free = () => a.done || b.done || a.touched || b.touched; { let n = 0; this.mate('点扳手，再点冒烟的接头。', 'alert', () => !free()); yield d => { if ((n -= d) <= 0 && G.tool !== IW) { n = 1.5; G.hud.flash(IW, 'ask'); } if (G.sayT > 5 && !free()) this.mate('点扳手，再点冒烟的接头。', 'alert', () => !free()); return free(); }; } this.stop = false; this.tell('fix');
+      yield () => this.i === 0 && this.dir != null && this.left < SEE - 1.6; const d = this.dir;
+      const cue = d ? '烟往右飘，点「向右倾」' : '烟往左飘，点「向左倾」';
+      // 若玩家还捏着工具，先把转向键放开，不能用暗幕吃掉半圈。
+      G.shy = false;
+      if (G.cur || G.hud.grip.touch) this.yell(cue, 'alert', () => this.i === 0 && s.side !== d, true);
+      else yield* this.key(cue,d);
+       yield () => s.side === d || this.i > 0; G.hud.les = null; G.shy = false; yield .3; yell('他们报反了！烟才是真的！', 'alert', () => this.i < 2);
+      yield () => this.i > 0; yield .8; this.stop = true; const free = () => a.done || b.done || a.touched || b.touched; { let n = 0; this.mate('点扳手，拧紧一个接头，留一个看风。', 'alert', () => !free()); yield d => { if ((n -= d) <= 0 && G.tool !== IW) { n = 1.5; G.hud.flash(IW, 'ask'); } if (G.sayT > 5 && !free()) this.mate('点扳手，拧紧一个接头，留一个看风。', 'alert', () => !free()); return free(); }; } this.stop = false; this.tell('fix');
       yield () => a.done || b.done || this.t > 40; yield .3; if (this.kept) this.mate('留一处冒烟的，看风向。', 'alert', () => !!this.kept);
     } else { yield () => a.done || b.done || this.t > 14; yield .4; this.mate('留一处冒烟的，看风向。', 'alert', () => this.leaks.length > 0); }
-    yield at(18.2); if (this.i < 3) yell('雨停了，盯住烟！', 'alert'); yield at(20.5); const c = yield* this.place('Seam', [4, 0, 5], 31); if (c) { yield .2; yell('窗缝裂了！', 'panic', () => !c.done); if (this.first('seam')) { yield 1.6; if (!c.done) this.mate('选焊割枪，沿裂缝拖。', 'alert', () => !c.touched); this.tell('seam'); } }
-    yield () => this.i >= 3; yield .5; yell('峡谷有回头风，留神烟会突然转向！','alert',()=>this.i===3,true);
+    yield at(15.1); if (this.i < 3) yell('进峡谷了，盯住烟！', 'alert'); yield at(16.7); const c = yield* this.place('Seam', [4, 0, 5], 31); if (c) { yield .2; yell('窗缝裂了！', 'panic', () => !c.done); if (this.first('seam')) { yield 1.6; if (!c.done) this.mate('选焊割枪，沿裂缝拖。', 'alert', () => !c.touched); this.tell('seam'); } }
+    yield () => this.i >= 3; yield .5; yell('小心回头风，烟会掉头！','alert',()=>this.i===3,true);
     // 留着的那处漏久了，着火。火灭了，烟还在
-    yield at(37.2); const k = (this.kept || this.leaks[0] || { k: 7 }).k, held = this.leaks.find(f => f.k === k); if (held && G.cur !== held) { held.shut = true; const f = this.fire = G.add(new Fire(k)); f.upd = burn; yield .2; yell('漏的油着火了！', 'panic', () => !f.done); if (this.first('fire')) { yield 1; if (!f.done) this.mate('选液氮枪，来回喷。', 'alert', () => !f.touched); this.tell('fire'); } yield end(f); held.shut = false; this.fire = null; }
-    yield at(55.5); const e = yield* this.place('Flood', [4, 5], 60); if (e) { yell('下面的缸进油了！', 'panic', () => !e.done); if (this.first('oil')) { yield 1.2; if (!e.done) this.mate('选气压枪，向右下拉。', 'alert', () => !e.touched); this.tell('oil'); } }
-    yield () => this.i >= 7; yield 1; const z = yield* this.place('Valve', null, 68); if (z) yell('气门震卡了！', 'panic', () => !z.done); // 后两阵都赶在手上有活的时候来
+    yield at(33.5); const k = (this.kept || this.leaks[0] || { k: 7 }).k, held = this.leaks.find(f => f.k === k); if (held && G.cur !== held) { held.shut = true; const f = this.fire = G.add(new Fire(k)); f.upd = burn; yield .2; yell('漏的油着火了！', 'panic', () => !f.done); if (this.first('fire')) { yield 1; if (!f.done) this.mate('选液氮枪，来回喷。', 'alert', () => !f.touched); this.tell('fire'); } yield end(f); held.shut = false; this.fire = null; }
+    yield at(45.2); const e = yield* this.place('Flood', [4, 5], 60); if (e) { yell('下面的缸进油了！', 'panic', () => !e.done); if (this.first('oil')) { yield 1.2; if (!e.done) this.mate('选气压枪，向右下拉。', 'alert', () => !e.touched); this.tell('oil'); } }
+    yield () => this.i >= 7; yield 1; const z = yield* this.place('Valve', null, 58.6); if (z) yell('气门卡住了！', 'panic', () => !z.done); // 后两阵都赶在手上有活的时候来
     yield at(OUT); yell('出谷了！', 'joy'); yield .4; G.win();
   }
 
@@ -113,9 +122,9 @@ export class Ep2 extends Ep {
       g.textAlign='center';g.fillStyle='#ffe0c4';g.fillText('擦到崖壁  −'+HIT[this.h]+' 米',x,y+6);g.restore();
     }
     if (this.wisp > .05) this.plume(g, t);
-    const f = this.kept; if (!f || f.shut || G.cur || G.view !== 'all') return; const s = G.scr(f.a()), r = 19; g.save();
+    const f = this.kept; if (!f || f.shut || this.flag>3.5 || G.cur || G.view !== 'all') return; const s = G.scr(f.a()), r = 19; g.save();
     // 一面旗标代替点击用的故障圈。
-    g.font='700 12px "PingFang SC",sans-serif';const x=s.x,y=s.y+r+12;
+    g.font='700 12px "PingFang SC",sans-serif';const x=s.x,y=clamp(s.y+r+12,69,G.hud.box.solid[3].t-15);
     g.beginPath();g.moveTo(x,y-16);g.lineTo(x-5,y-10);g.lineTo(x+5,y-10);g.closePath();g.fillStyle='#9ed4e0';g.fill();
     g.beginPath();g.roundRect(x-30,y-10,60,20,3);g.fillStyle='#0e252ded';g.fill();g.strokeStyle='#94c7d4';g.lineWidth=1;g.stroke();
     g.textAlign='center';g.textBaseline='middle';g.fillStyle='#d1f8ff';g.fillText('看烟辨风',x,y);g.restore();
@@ -129,8 +138,8 @@ export class Ep2 extends Ep {
     if (!on) { this.vent = null; this.wh = 0; return; } const o = this.vent ??= this.spot(), W = G.w, w = this.w, a = Math.abs(w), D = G.dist * .5, u = G.h < 330 ? 1 : 1.35, p0 = G.wld(o.x, o.y, D), R = G.wld(o.x + 100, o.y, D).sub(p0).multiplyScalar(.01), U = G.wld(o.x, o.y - 100, D).sub(p0).multiplyScalar(.01), px = R.length();
     this.wh = (this.wh || 0) + gd; while (this.wh > 0) { this.wh -= .013; const vx = w * W * (w * (o.x - W / 2) < 0 ? .21 : .31) + rnd(-7, 7), vy = (1 - a) * 46 + rnd(-6, 8), s = R.clone().multiplyScalar(vx).addScaledVector(U, vy), z = p0.clone().addScaledVector(R, rnd(-3, 3)).addScaledVector(U, rnd(-3, 3)); G.fx.smoke(z, 1, Math.random() < .62 ? rnd(.012, .03) : rnd(.10, .20), { a: rnd(.8, 1), vx: s.x, vy: s.y, vz: s.z, w: 0, s0: 9 * u * px, s1: rnd(24, 38) * u * px, life: rnd(.75, 1.1) }); }
   }
-  // 冒烟的地方画个青色虚线圈，和留着看风的那处一个样
-  plume(g, t) { const o = this.vent; if (!o) return; const k = G.h < 330 ? 1 : 1.25; g.save(); g.globalAlpha = this.wisp; g.beginPath(); g.arc(o.x, o.y, 12 * k, 0, TAU); g.lineWidth = 5; g.strokeStyle = 'rgba(8,16,18,.8)'; g.stroke(); g.setLineDash([5, 5]); g.lineDashOffset = -t * 7; g.lineWidth = 2.6; g.strokeStyle = '#8fe6ff'; g.stroke(); g.restore(); }
+  // 近景只标注风标的烟源。虚线圈留给可以点的零件。
+  plume(g, t) { const o = this.vent; if (!o) return; const k = G.h < 330 ? 1 : 1.25; g.save(); g.globalAlpha = this.wisp; g.translate(o.x,o.y);g.scale(k,k);g.fillStyle='#0f2228e8';g.beginPath();g.roundRect(-18,0,36,19,4);g.fill();g.fillStyle='#ddf6ff';g.font='700 12px "PingFang SC",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('黑烟',0,10); g.restore(); }
   // 右上角换成气象台的风向牌：一个大箭头。没风的时候是一条横杠
   sign(g, M) {
     const C = M / 2, b = this.board, t = G.now; g.beginPath(); g.arc(C, C, C, 0, TAU); g.fillStyle = 'rgba(12,20,19,.86)'; g.fill(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#c9b98a'; g.font = '700 11px "Noto Sans SC",sans-serif'; g.fillText('气象台', C, C - 25);

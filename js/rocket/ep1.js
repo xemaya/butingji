@@ -10,13 +10,13 @@ import { Ep, fit, any, THREE, A, brackets, line, word, fuse, keep, GO } from './
 import * as F from './faults.js';
 import L from './layout.js';
 
-const N = { limit: [118, 74], stick: .72, puff: .62, cap: [.50, .76], show: [.18, .60], full: .90, up: .36, down: 1.5, shy: .12, print: [5, 3], wide: 4, hold: 4, rush: [24, 18], next: 12, cut: 12, swell: [17, 12], joint: { K: 0, H: 1 } };
+const N = { limit: [118, 74], stick: .72, puff: .62, cap: [.50, .76], show: [.18, .60], full: .90, up: .39, down: 1.5, shy: .12, print: [5, 3], wide: 4, hold: 3, rush: [24, 18], next: 12, cut: 12, swell: [17, 12], joint: { K: 0, H: 1 } };
 const P3 = L => L.map(([x, y]) => V(x, y, .12));
 // 上路、下路：从燃料箱出来，过泵，到能拧松的那个接头
 const WAY = [P3([[-3.7, .90], [-2.6, .86], [-1.75, .86], [-1.18, 1.23], [-.83, 1.21], [-.56, .98], [-.24, .84], [.10, .86], [1.0, .87], [1.92, .86]]), P3([[-3.8, -.88], [-2.6, -.88], [-1.75, -.88], [-1.16, -1.26], [-.83, -1.23], [-.5, -1.0], [-.01, -.90]])];
 // 塞着的东西一节一节往外走，停在这几处，最后一处是飞出去
 const EXIT = P3([[-.56, .96], [.34, .86], [1.2, .87], [2.75, 1.05]]); // 走上路：下路那个弯会被工具栏挡住
-const BULGE = [V(.86, .872, .0), V(-1.97, -.885, .0)], LINE = ['上路', '下路'];
+const BULGE = [V(.86, .872, .0), V(-1.97, -.885, .0)], LINE = ['上面', '下面'];
 
 // ---- 藏着的漏：气压到了才喷。kin 是借谁的机位和手势 ----
 const hide = (f, E, lay, look, name) => Object.assign(f, { E, lay, look_: look, name, mark: 0, expo: 0, big: 0 });
@@ -77,24 +77,24 @@ export class Ep1 extends Ep {
   // ================= 按顺序出什么事 =================
   *flow() {
     const G = this.G, H = G.hud, two = Math.random() < .5, z2 = two ? 2 : 0;
-    this.film = { name: '塔下', t: 0 }; yield .5; this.bot('唐工，渡鸦要封塔了。', 'alert'); yield 2.3; this.yell('求救信号在箭上，必须走！', 'alert', () => this.on); yield 1.6; this.film = null; G.ct = 1; G.flash = .25; yield .5; this.ran = true;
+    this.film = { name: '塔下', t: 0 }; yield .5; this.bot('唐工，他们要封发射台了！', 'alert'); yield 2.3; this.yell('山里还在等救援。得把电台送上去！', 'alert', () => this.on); yield 1.6; this.film = null; G.ct = 1; G.flash = .25; yield .5; this.ran = true;
     // 一、大漏：一处接头，一处断管，一上一下，离得远
     this.goal_ = '找出漏点'; const make = () => { this.leaks = [this.add(new Joint(this, two ? 'H' : 'K')), this.add(new Cut(this, two ? 2 : 1))]; A.burst(); };
-    if (this.first('key')) H.lesson({ text: '点「加压」，看哪里漏', done: () => this.look > 2.4, after: '记住位置，点「泄压」再修' }); else this.say('加压看漏，泄压再修。', 'alert', () => this.on);
+    if (this.first('key')) H.lesson({ text: '点「加压」，找冒气的地方', done: () => this.look > 2.4, after: '记住哪儿漏，点「泄压」才能修' }); else this.say('加压看漏，泄压再修。', 'alert', () => this.on);
     yield () => this.P > N.show[0]; make(); this.stage = 1; yield () => !this.on; this.goal_ = '修好漏点';
-    yield () => this.leaks.every(f => f.done); this.yell('渡鸦的人动过管子！', 'panic', () => this.on); // 修完才喊：左手时这句话的框正好压在右下那根断管上
+    yield () => this.leaks.every(f => f.done); this.yell('好好的接头，怎么全松了？', 'panic', () => this.on); // 修完才喊：左手时这句话的框正好压在右下那根断管上
     // 二、小漏：气压高了才喷
     this.stage = 2; this.goal_ = '再加压看'; yield 2.4; if (!this.on) this.say('再加压，看还漏不漏。', 'alert', () => this.on);
     yield () => this.P > N.show[1]; this.leaks = [this.add(new Crack(this, z2)), this.add(new Joint(this, two ? 'K' : 'H', 1))]; A.burst(); G.jolt(.6); this.goal_ = '修好漏点'; yield () => this.leaks.every(f => f.done);
     // 三、管子里塞着东西：憋足，一松，冲一节
     this.stage = 3; this.goal_ = '加满气压'; const z = Math.random() < .5 ? 0 : 1, k = this.plug = { n: 0, x: 0, ready: true, show: 0, out: 0 }; yield .5; if (!this.on) this.say('这回加满！', 'alert', () => this.on);
-    yield () => this.P > N.stick - .03; k.show = 1; A.choke(); G.jolt(.8); this.goal_ = '冲掉堵塞'; this.yell('塞住了！点「泄压」冲开它', 'alert', () => k.n > 0);
+    yield () => this.P > N.stick - .03; k.show = 1; A.choke(); G.jolt(.8); this.goal_ = '冲掉堵塞'; this.yell('管子堵了！圈满时点「泄压」。', 'alert', () => k.n > 0);
     yield () => k.n >= 3; yield () => k.x >= 2.98; this.plug = null; this.goal_ = '加满气压';
     // 四、压满，阀锁死，管子鼓包
     yield () => this.P > N.full - .06; this.lock = true; G.go('all', .4); G.jolt(1.2); A.choke(); A.alarm(); this.bulge = this.add(new Bulge(this, z)); this.stage = 4; this.goal_ = '拧松放气'; this.wait_ = 0; this.first_ = this.first('vent');
-    this.yell('泄不了压！渡鸦锁了阀！', 'panic', () => !!G.cur); yield 1.9; this.yell(`拧松${LINE[this.bulge.z]}的好接头，放气！`, 'alert', () => !!G.cur);
-    yield () => this.q[this.bulge.z] < .5; this.goal_ = '补好鼓包'; this.say('趁没压，盖上钢板。', 'alert', () => this.bulge.st > 0 || !!G.held); yield () => this.bulge.done;
-    this.stage = 5; this.goal_ = '拧紧撑住'; if (this.vents.some(v => v.was || v.done)) this.yell('把接头拧紧！', 'alert', () => !!G.cur); yield () => this.held >= N.hold; this.yell('压力稳住了，点火！', 'joy'); yield .5; this.end = 'win';
+    this.yell('泄压阀让渡鸦锁死了！', 'panic', () => !!G.cur); yield 1.9; this.yell(`拧松${LINE[this.bulge.z]}的接头，先把气放掉！`, 'alert', () => !!G.cur);
+    yield () => this.q[this.bulge.z] < .5; this.goal_ = '补好鼓包'; this.say('不喷了，拿钢板盖住破口。', 'alert', () => this.bulge.st > 0 || !!G.held); yield () => this.bulge.done;
+    this.stage = 5; this.goal_ = '拧紧接头'; if (this.vents.some(v => v.was || v.done)) this.yell('把接头拧紧！', 'alert', () => !!G.cur); yield () => this.held >= N.hold; this.yell('稳住了！我来点火。', 'joy'); yield .5; this.end = 'win';
   }
 
   // ================= 规则 =================
@@ -105,8 +105,8 @@ export class Ep1 extends Ep {
   press(on) { if (this.lock || this.film) return false; if (on === this.on) return true; this.on = on; A.valve(on); this.G.shake = Math.max(this.G.shake, 3); if (on && this.G.cur) this.G.go('all', .35); if (!on && this.plug && this.plug.show) this.puff(); return true; }
   // 一松：憋足了就冲走一节，没憋足就不动
   puff() {
-    const k = this.plug, G = this.G, p = this.spot(k.x); if (k.n >= 3 || !k.ready) return; if (this.P < N.puff) { this.tag('没憋足', p, 1); A.slip(); return; }
-    k.ready = false; k.n++; A.burst(); G.jolt(.6); G.fx.steam(p, 16, { s1: .7, a: .34 }); this.tag(['', '动了！还差两下', '还差一下', '冲出去了！'][k.n], p, k.n > 2 ? 4 : 3);
+    const k = this.plug, G = this.G, p = this.spot(k.x); if (k.n >= 3 || !k.ready) return; if (this.P < N.puff) { this.tag('圈没满，再加压', p, 1); A.slip(); return; }
+    k.ready = false; k.n++; A.burst(); G.jolt(.6); G.fx.steam(p, 16, { s1: .7, a: .34 }); this.tag(['', '通了一截，再冲两次', '还差一下', '冲出去了！'][k.n], p, k.n > 2 ? 4 : 3);
   }
   get plugged() { const k = this.plug; return !!k && !!k.show && k.n < 3; }
   spot(x) { const W = EXIT, i = Math.min(2, Math.floor(x)); return W[i].clone().lerp(W[i + 1], x - i); }
@@ -117,7 +117,7 @@ export class Ep1 extends Ep {
     s.ice[0] = s.ice[2] = .75 * Math.min(1, this.q[0]); s.ice[1] = .75 * Math.min(1, this.q[1]);
     const k = this.plug; if (k) { if (this.P < .18) k.ready = true; k.x = Math.min(k.n, k.x + dt * (k.n > 2 ? 2.2 : 3.4)); }
     // 塞住的这一段只有键管用。按到别处，手指一落下就指到键上，不等抬手
-    if (this.plugged && grip.touch && G.hud.p.free) { if (!this.pd) { this.pd = 1; this.point(G.hud.p.x, G.hud.p.y, this.on ? '点「泄压」冲开它' : '点「加压」再憋一次'); } } else this.pd = 0; this.ring(this.plugged && !this.hard && (this.on ? this.P >= N.puff : this.P < .18));
+    if (this.plugged && grip.touch && G.hud.p.free) { if (!this.pd) { this.pd = 1; this.point(G.hud.p.x, G.hud.p.y, this.on ? '点「泄压」冲开它' : '点「加压」，等圈满'); } } else this.pd = 0; this.ring(this.plugged && !this.hard && (this.on ? this.P >= N.puff : this.P < .18));
     // 加着压，咬着的工具被喷开
     if (!this.lock && this.P > N.shy && grip.t && this.leaks.includes(grip.t)) { const f = grip.t; G.go('all', .35); G.note('喷开了', f.hole(), 1); A.slip(); }
     for (const f of this.leaks) { const v = this.live(f); if (G.cur === f && G.fl >= 1) f.found = 1; f.mark = v ? 1 : Math.max(0, f.mark - dt / N.print[+this.hard]); if (v && !G.hud.les && (f.expo += dt) > N.wide && !f.big) { f.big = 1; f.wider(); G.note('口子变大了', f.hole(), 0); A.creak(1); } f.label = v || f.found ? f.name : `还有${['', '一', '两'][this.leaks.filter(q => !q.done).length]}处漏`; }
@@ -155,8 +155,13 @@ export class Ep1 extends Ep {
   eye(v) { // 屏幕够高就把八处坏处一起放大、挪到中间，最右边那根断管不贴边；矮屏用原来的
     const h = this.G.hud, id = h.box && h.box.id; if (!id || v !== 'all' || h.H < 330) return null; if (this.eid !== id) { this.eid = id; const b = h.box; /* 唐工说话的那一条也空出来 */ this.ea = { ...fit({ box: { ...b, solid: [...b.solid, { l: 0, r: 190, t: b.solid[5].t - 46, b: h.H }] } }, [[1.92, .86, 0, .16], [1, -.91, 0, .10], [.43, -.01, 0, .53], [-.01, -.90, 0, .18], [.86, .87, 0, .15], [2.96, -.88, 0, .46], [2.17, .03, 0, .64], [-1.97, -.89, 0, .15]], [.3, 0], 27), look: [.3, 0, 0] }; } return this.ea;
   }
-  get goal() { return this.goal_ || '起飞'; } get progress() { const v = clamp([0, .06, .36, .58, .66, .88][this.stage] + (this.stage === 1 || this.stage === 2 ? .11 * this.leaks.filter(f => f.done).length : 0) + (this.stage === 3 && this.plug ? .025 * this.plug.n : 0) + (this.stage === 5 ? .12 * this.held / N.hold : 0)); return this.pm = Math.max(this.pm || 0, v); } // 只往前走，修好的不倒退
-  act() { const n = this.leaks.some(f => !f.done), k = this.plug; if (k && k.show) return { v: k.n > 2 ? this.P : clamp(this.P / N.puff), line: k.n > 2 ? N.full : null, want: false, on: this.on, busy: '', advice: k.n > 2 ? '' : this.on ? this.P >= N.puff ? '憋足了' : '' : this.P < .18 ? '再加压' : '' }; /* 憋到几成，看键外面那一圈 */ return { v: this.P, line: N.full, want: false, on: this.on, busy: this.lock ? '锁死了' : '', advice: this.film || this.lock ? '' : this.on ? n && this.P > .3 ? '看清再泄' : '' : n ? '' : this.stage > 2 ? '再加压' : '看不见漏' }; }
+  get goal() {
+    if(this.plugged)return '冲掉堵塞 '+this.plug.n+'/3';
+    if(this.held>0 && this.stage===5)return this.held>=N.hold?'准备起飞':'稳住 '+Math.ceil(N.hold-this.held)+' 秒';
+    if(this.stage===5 && !this.on && !this.lock)return '重新加压';
+    return this.goal_ || '准备发射';
+  } get progress() { const v = clamp([0, .06, .36, .58, .66, .88][this.stage] + (this.stage === 1 || this.stage === 2 ? .11 * this.leaks.filter(f => f.done).length : 0) + (this.stage === 3 && this.plug ? .025 * this.plug.n : 0) + (this.stage === 5 ? .12 * this.held / N.hold : 0)); return this.pm = Math.max(this.pm || 0, v); } // 只往前走，修好的不倒退
+  act() { const n = this.leaks.some(f => !f.done), k = this.plug; if (k && k.show) return { v: k.n > 2 ? this.P : clamp(this.P / N.puff), line: k.n > 2 ? N.full : null, want: false, on: this.on, busy: '', advice: k.n > 2 ? '' : this.on ? this.P >= N.puff ? '圈满了' : '' : this.P < .18 ? '再加压' : '' }; /* 憋到几成，看键外面那一圈 */ return { v: this.P, line: N.full, want: false, on: this.on, busy: this.lock ? '锁死了' : '', advice: this.film || this.lock ? '' : this.on ? n && this.P > .3 ? '看清再泄' : '' : n ? '' : this.stage > 2 ? '再加压' : '找漏点' }; }
   // 右上小图换成一只气压表：绿的那段是要撑住的，红牙是漏着的时候最多到哪
   get mini() {
     return g => {

@@ -21,10 +21,38 @@ trial=r"""async ([id,side,ext])=>{
   const steps=[],issues=[],frames=new WeakMap();
   const base=h.e.pal.getBoundingClientRect();
   const palette=h.tools.map(t=>t.getAttribute('aria-label'));
-  let fixed=0,paint=0,heating=0,repeats=0;
+  let fixed=0,paint=0,heating=0,repeats=0,multi=0,priority=0,welds=0;
+  const failures=new Set();
+  const conflict=(type,...detail)=>{
+    if(!failures.has(type))issues.push([type,...detail]);
+    failures.add(type);
+  };
   const count=new Map();
   function observe(){
     if(!h.on||h.paused||h.calling||h.les||!h.live())return;
+    const d=p.look.d;
+    const lit=h.tools.filter(b=>b.classList.contains('ask')||b.classList.contains('want'));
+    if(lit.length>1)conflict('two suggested tools',lit.map(b=>b.getAttribute('aria-label')));
+    if(d.cards?.length>1)multi++;
+    const chosen=h.grip.t||d.tip?.target||d.spots?.find(s=>s.top)?.t;
+    if(chosen && d.cards?.some(c=>c.t===chosen)){
+      const red=h.e.cards.querySelector('.top');
+      if(red?.t!==chosen)conflict('card disagrees with repair',chosen.label,red?.textContent);
+    }
+    if(G.cur?.pressureWeld && h.held){
+      welds++;
+      if(d.act?.command===false || h.e.pal.classList.contains('return-now') || h.e.condition.textContent.includes('加速'))
+        conflict('accelerate while fixing radiator',h.e.condition.textContent);
+    }
+    // The door takes priority during flooding. Check that no other target competes with
+    // the door, then test the original tool prompt when the hazard clears.
+    if(id==='sub' && G.E?.gate && !G.rv){
+      priority++;
+      if(lit.length || d.spots.length || d.cards.length || d.tip || !h.e.tip.classList.contains('off') ||
+         !/关门|开门|换气/.test(d.objective))
+        conflict('sub conflicting commands',G.E.gate,d.objective,d.tip?.text,lit.length);
+      return;
+    }
     const target=h.grip.t||G.cur;
     if(!target || target.done || target.dead || target.blind || !target.s || !target.hint || G.airy || !h.host.ready())return;
     const key=target.constructor.name+'/'+target.st;
@@ -42,12 +70,19 @@ trial=r"""async ([id,side,ext])=>{
     const text=tip.textContent.trim();
     const marked=h.tools[required].classList.contains('want') || h.tools[required].classList.contains('ask');
     const ready=!!text && !tip.classList.contains('off') && style.visibility!=='hidden' && style.display!=='none' && rect.width>0;
-    const icon=tip.firstChild.getAttribute('src')===h.o.tools[required].icon;
+    const only=!!d.tip?.actionOnly;
+    const hidden=getComputedStyle(tip.firstChild).display==='none';
+    const icon=only?hidden:(!hidden && tip.firstChild.getAttribute('src')===h.o.tools[required].icon);
     const repeat=count.get(tag)||0;
     count.set(tag,repeat+1);
     if(repeat>1)repeats++;
     const row={key,phase,tool:palette[required],text,ready,marked,icon,repeat};
-    if(quiet){
+    if(quiet && id==='sub' && G.E?.urgentAir){
+      if(marked || !only || !text.includes('开门'))issues.push(['air prompt',row]);
+    }else if(quiet && id==='fan' && G.rule.state==='hit'){
+      if(marked || !only || !G.rule.block(target) || !text.includes(G.sim.ease?'等风过':'先减速'))
+        issues.push(['wake prompt',row]);
+    }else if(quiet){
       if(marked || !/灯/.test(text) || change&&!text.includes(palette[required]))issues.push(['noise prompt',row]);
     }else if(change && (!marked || !text.includes(palette[required])))issues.push(['wrong tool',row]);
     if(!ready||!icon)issues.push(['missing hint',row]);
@@ -67,7 +102,7 @@ trial=r"""async ([id,side,ext])=>{
   h.frame=(...a)=>{update(...a);observe()};
   const result=await p.game(560);
   p.free(true);
-  return {id,side,win:result.win,end:result.end,notes:result.note,fixed,paint,heating,repeats,issues:issues.slice(0,20),count:steps.length,steps};
+  return {id,side,win:result.win,end:result.end,notes:result.note,fixed,paint,heating,repeats,multi,priority,welds,issues:issues.slice(0,20),count:steps.length,steps};
 }"""
 all_runs=[]
 errors=[]

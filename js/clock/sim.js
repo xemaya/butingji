@@ -37,7 +37,7 @@ export class Sim {
     this.seed = seed;
     this.route = course(seed, hard);
     this.nav = new Passage(part, hard);
-    this.capacity = [START, 238, 281, 286, START][part] ?? START;
+    this.capacity = [START, 238, 255, 286, 410][part] ?? START;
     this.v = this.low = this.capacity;
     this.rate = this.clock = this.turn = 0;
     this.travel = this.startZ = 0;
@@ -74,7 +74,9 @@ export class Sim {
     if (this.lesson === 2) return MIX * (2 * smooth(limit((z - this.bend) / 1.75, 0, 1)) - 1);
     // 短篇在外礁起航，头十几秒学会操舵后就进入连续弯道。
     const leg = z - this.startZ;
-    const ahead = this.nav.short ? leg + Math.max(0, leg-13)*.43 : leg;
+    const pursuit=this.nav.id===3;
+    const ahead=this.nav.short ? leg+Math.max(0,leg-(pursuit?3:12))*(pursuit?.64:.43)
+      :this.nav.id===4?leg*1.11:leg;
     return limit(this.nav.center(this.route(ahead) - this.current, z, this.travel), -1.43, 1.43);
   }
   locate() {
@@ -85,6 +87,14 @@ export class Sim {
     this.nav.align(this.x,this.center);
     const line = this.nav.gate ? this.nav.gate.width * .80 / this.radius : this.lesson ? .18 : .5;
     if (this.err >= line) this.guide = -Math.sign(this.delta);
+    // 追船时看船头下一秒的虚线。船还在安全带里、前面的弯会自己绕回来，就不催人往反方向拧。
+    // 已经偏到岸边时先躲岸，标门内则沿用灯标自己的实时位置。
+    if(this.nav.tug&&!this.lesson&&this.err<WARN){
+      const ahead=this.channel(this.travel+1.32);
+      const side=Math.sign(this.center-this.x);
+      if((ahead-this.x)*side<=0)this.guide=0;
+      else if(this.err>.19&&Math.abs(ahead-this.x)>.48*this.radius)this.guide=side;
+    }
   }
   teach() {
     this.rate = 0;
@@ -174,12 +184,13 @@ export class Sim {
       }
     // 续命针只暂缓恶化，掌舵、前进、摆轮和手里的工具都继续。
     this.advance(dt, skew);
+    this.nav.chase(dt,this);
+    this.nav.escort(dt,this);
     if (frozen) {
       this.rate = 0;
       return;
     }
     this.clock += dt;
-    this.nav.escort(dt,this);
     this.wave = Math.max(0, this.wave - dt * 0.52);
     this.trim = Math.max(0, this.trim - dt);
     this.reward = Math.max(0, this.reward - dt);
@@ -196,9 +207,11 @@ export class Sim {
       this.v = Math.max(0, this.v - (this.hard ? 26 : 18));
       this.wave = 1;
     }
-    const convoy = this.nav.fleet && this.nav.fleet.ships < 3 ? 1.42 : 0;
+    const fleet=this.nav.fleet;
+    const convoy=fleet&&fleet.ships<3 ? (this.nav.gate?.open?1.04:2.68) : 0;
+    const chase=this.nav.tug?(this.nav.tug.opening?2.72:.36):0;
     const water = (this.nav.flood?.level || 0)*2.25;
-    const c = (0.65 + convoy + water + damage * 0.61 + lean * lean * 2.81 + scrape) * (this.hard ? 1.61 : 1) * rush;
+    const c = (0.65 + chase + convoy + water + damage * 0.61 + lean * lean * 2.81 + scrape) * (this.hard ? 1.61 : 1) * rush;
     const gain = Math.min(24 * dt, this.rebound);
     this.rebound -= gain;
     const old = this.v;
@@ -206,6 +219,7 @@ export class Sim {
       this.low = this.rate = 0;
       return;
     }
+    // 退到窄水道后不能靠一次修理直接跳回外海。入弯以后的下降速度渐缓。
     const reef = this.shelf > 0 ? Math.max(0, old - this.goal) * 0.245 : 0;
     this.shelf = Math.max(0, this.shelf - dt);
     this.gate += reef * dt;
@@ -217,6 +231,7 @@ export class Sim {
   repair(q) {
     // 修得越准，横浪越缓，船距越大。修钟本身不横移船。
     if (q >= 3) {
+      if(this.nav.tug)this.nav.tug.gap=Math.max(6,this.nav.tug.gap-1.4);
       this.gust *= 0.7;
       this.recover((q === 4 ? 6.4 : 3.25) + (this.v < this.capacity * 0.5 ? 2.4 : 0));
     }

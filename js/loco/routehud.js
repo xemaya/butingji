@@ -39,6 +39,7 @@ export function routeHUD(g,G){
     const active=d.job==='bend';
     const dir=active?d.dir:d.turns===1?-1:1;
     word(6,15,!active?'旧线':p==='exit'?'出弯':p==='escape'?'打滑':dir===1?'右弯':'左弯',p==='escape'?red:paper);
+    if(active&&p!=='exit'&&p!=='escape'&&d.bite<1)word(36,15,'阀卡住',gold);
     counts(3,d.turns,10);
     // 直道是直的，弯从哪开始、哪一截更急，都按判定用的距离画。
     const a=active?d.start:3,b=active?d.end:5,full=b+.75,sharp=active?d.zones[1]?.[0]:null;
@@ -49,7 +50,7 @@ export function routeHUD(g,G){
     part(a,b,3.5,p==='escape'?red:gold);
     if(sharp)part(a+sharp,b,5,red);
     if(active&&d.brakeAt!=null&&(p==='straight'||p==='brake'||p==='inside'))
-      line([[X(d.brakeAt),track(d.brakeAt)-8],[X(d.brakeAt),track(d.brakeAt)+8]],3,d.bite<1?red:gold);
+      line([[X(d.brakeAt),track(d.brakeAt)-8],[X(d.brakeAt),track(d.brakeAt)+8]],3,gold);
     const w=active?d.distance:.2;
     dot(X(w),track(w),6,dark);dot(X(w),track(w),4.5,paper);
     if(active){
@@ -59,14 +60,14 @@ export function routeHUD(g,G){
   }else{
     const active=d.job==='brake';
     if(p==='doors'||p==='depart'&&d.stops===2){
-      word(6,16,'已上车');word(76,16,d.boarded+' / 3',green);
+      word(6,16,'上车');word(76,16,d.boarded+' / 3',green);
       for(let i=0;i<3;i++){
         const x=17+i*33,col=i<d.boarded?green:steel;
         dot(x,25,3.4,col);line([[x-5,35],[x-4,31],[x+4,31],[x+5,35]],3.2,col);
       }
       dial('气压',d.air,null,green);g.restore();return;
     }
-    word(6,15,!active?'气压':p==='parked'?'已停稳':p==='reverse'?'退车':!d.stops?'试刹':'站台');
+    word(6,15,!active?'刹车气压':p==='parked'?'已停稳':p==='reverse'?'退车':!d.stops?'试刹':'站台');
     if(active){
       word(77,15,Math.max(0,Math.ceil(d.mark-d.distance))+' 米',p==='parked'?green:paper);
       const px=x=>9+100*clamp(x/(d.mark+6));

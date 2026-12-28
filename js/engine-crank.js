@@ -98,19 +98,19 @@ export class Balance extends Fault {
 export class Relight extends Fault {
   constructor(){
     super({cameraKind:'Gate',view:'open',boss:1,w:2,label:'敲中六次点火',beat:1,
-      steps:[{k:IW,m:'tap',n:6,h:'圈合拢时敲一下'}]});
+      steps:[{k:IW,m:'tap',n:6,h:'外圈缩到内圈，敲一下'}]});
     this.period=G.hard?.68:.80;
     this.span=G.hard?.139:.183;
-    this.elapsed=0;this.last=0;this.hit=0;this.missed=0;this.judged=-9;
+    this.armed=false;this.elapsed=0;this.last=0;this.hit=0;this.missed=0;this.judged=-9;
     this.live=new Set();this.index=0;this.until=1.25;this.previous=-3;
   }
   hole(){return V(0,1.17,G.e.gears.position.z+.20);}
   get leftTime(){return this.until-this.elapsed;}
   get key(){return ORDER[this.index%ORDER.length];}
   get hot(){return Math.abs(this.leftTime)<=this.span;}
-  get phase(){return clamp(this.leftTime/(this.period-this.span));}
+  get phase(){return clamp(this.leftTime/(this.index===0?1.25:this.period-this.span));}
   down(){
-    if(this.done)return false;
+    if(this.done||!this.armed)return false;
     this.touched=1;this.idle=0;
     const ready=this.elapsed-this.previous>this.period*.45;
     this.previous=this.elapsed;
@@ -129,13 +129,21 @@ export class Relight extends Fault {
   }
   upd(dt){
     super.upd(dt);if(this.done)return;
+    // 第一个收圈从扳手咬合后起算，选工具和推近时仍在掉高度，不会平白误判晚拍。
+    if (!this.armed) {
+      if (G.hud.grip.t!==this)return;
+      this.armed=true;
+    }
     this.elapsed+=dt;
     if(this.leftTime<=0 && this.last!==this.index+1){
       this.last=this.index+1; A.tick(.52);G.hud.buzz(6);
     }
     if(this.leftTime < -this.span){
       if(!this.live.has(this.key)&&(this.hit>0||this.elapsed>4)){
-        G.sink(G.hard?12:9);this.missed++;G.shake=Math.min(3,G.shake);
+        if(this.judged!==this.index&&this.elapsed-(this.warnAt??-5)>2.4){
+          this.warnAt=this.elapsed; G.note('漏了一拍，跟下一圈',this.hole(),1);
+        }
+        G.sink(G.hard?12:9);this.missed++;G.shake=Math.max(3,G.shake);
       }
       do {this.index++;} while(this.live.has(this.key));
       this.until+=this.period;

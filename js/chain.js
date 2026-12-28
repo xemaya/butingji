@@ -232,7 +232,7 @@ export function spec(f) {
     f.coat.sync(f.p);
     return {mode:'paint',patch:f.coat,radius:()=>frostRadius(G.hud.H),boost:()=>(f.sprayBoost||1)*O.quick()};
   }
-  if (m === 'hold' || m === 'light') return { mode: 'hold' }; if (m === 'turn' || m === 'tap') return { mode: m }; if (m === 'pump') return { mode: 'pump', dir: f.s.dir, axis }; if (m === 'trace') return { mode: 'trace', gain: 1, base: () => G.scr(f.L[0]) };
+  if (m === 'hold' || m === 'light') return { mode: 'hold' }; if (m === 'turn' || m === 'tap') return { mode: m }; if (m === 'pump') return { mode: 'pump', dir: f.s.dir, axis, travel: Math.max(12,120*(1-(f.p0||0))) }; if (m === 'trace') return { mode: 'trace', gain: 1, base: () => G.scr(f.L[0]) };
   if (m === 'pull') return { mode: 'drag', gain: 1.25 };
   return { mode: 'drag', gain: 1.25, max: 140, from: () => { const { x, y } = O.flat(f, f.off), l = Math.hypot(x, y) || 1, m = clamp(l, 72, 128) / l; return { x: x * m, y: y * m }; } };
 }
@@ -249,7 +249,7 @@ export function givePart() { if (!G.got) return; G.got = null; A.click(.6); }
 //   打完    镜头退回去以后 shots.again()：还有就换新的一支
 //   界面    hud.frame({ shots: shots.pips(), aid: shots.look(看得见注油口吗) })；draw 里 shots.draw(p)
 export class Shot extends Fault {
-  constructor(pos, o) { super({ aid: 1, label: '', pos, steps: [{ k: PU, m: 'pump', dir: -1, oil: 'new', h: '往左上推，故障暂停 5 秒' }], ...o }); }
+  constructor(pos, o) { super({ aid: 1, label: '', pos, steps: [{ k: PU, m: 'pump', dir: -1, oil: 'new', h: '左上推，争取 5 秒' }], ...o }); }
   next() { this.done = true; G.held = null; shots.hit(); }
 }
 export const HALT = 5; // 一支停住几秒
@@ -302,7 +302,7 @@ export function tip(bit) {
   if(!G.hud.o.tools[tool])return null;
   const prefix=f.constructor.name+'/'+f.st+'/'+tool+'/';
   if(waiting){
-    const text=part&&chosen===GR?'点助手递来的新件':
+    const text=part&&chosen===GR?(f.slot?'把火花塞拖进蓝圈':'把右边的零件拖进圈'):
       (chosen<0?'选':'换')+G.hud.o.tools[tool].name;
     const arm=!part && need.includes(chosen) ? {t:f,...G.scr(f.a())} : null;
     return {key:prefix+'pick',tool,text,target:f,waiting:true,arm};
@@ -312,10 +312,13 @@ export function tip(bit) {
   if(!bit && h?.[0]!==chosen && f.steps?.[f.st]?.k===chosen) h=[chosen,f.steps[f.st].h];
   if(!h||!h[1])return null;
   const m=grip.mode;
-  const text=!bit && f.beat && G.hud.log?.id==='clock' ? '圈合拢时点圈心' : h[1]==='↘' ? '向右下拉，吸走' : h[1]==='↖' ? '向左上推，打入' :
+  const action=!bit && f.beat && G.hud.log?.id==='clock' ? '圈合拢时点圈心' : h[1]==='↘' ? '向右下拉，吸走' : h[1]==='↖' ? '向左上推，打入' :
     f.force && bit ? (m==='tap'?'硬敲较慢':m==='turn'?'硬拧较慢':h[1]) : h[1];
   const direction=m==='turn'?spin(f):m==='drag'||m==='pump'?way(f):m==='trace'?along(f):0;
-  return {key:prefix+text,text,tool,target:f,waiting:false,arm:bit?null:{t:f,...G.scr(f.a())},way:direction};
+  // 剩余行程不是新的一步，不重启动作示范或把再次落指误判为换了操作。
+  const text=bit && m==='pump' && f.p>=.78 && !grip.touch ?
+    (f.s.dir>0?'再向右下拉一点':'再向左上推一点') : action;
+  return {key:prefix+action,text,tool,target:f,waiting:false,arm:bit?null:{t:f,...G.scr(f.a())},way:direction};
 }
 export const heat = () => { const f = grip.t; return f && !f.done && f.s.hot ? 1 - f.p * .9 : 0; }; // 喷的地方多烫。不降到零：做完自己会叮两声，不用提前再叮一遍
 export const lit = () => !!(grip.t && grip.t.s && grip.t.s.fire); // 手里是橙火

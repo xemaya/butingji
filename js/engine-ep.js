@@ -37,7 +37,12 @@ export class Ep {
   // 头一回玩：时间停住，工具栏一直闪那件工具，直到咬住坏处
   *hand(f, k, text) { this.stop = true; let n = 0; const ok = () => !f.touched && !f.done; this.mate(text, 'alert', ok); yield d => { if ((n -= d) <= 0 && !f.touched && G.tool !== k) { n = 1.5; G.hud.flash(k, 'ask'); } if (G.sayT > 5 && !f.touched) this.mate(text, 'alert', ok); return f.touched || f.done; }; this.stop = false; }
   // 只教点一下键：点了就放行，不叫人再点回去
-  *key(text, on) { G.shy = false; G.hud.lesson({ text, done: () => false }); yield 0; }
+  *key(text, side) {
+    G.shy=false;
+    if (G.sim.side===side) return;
+    G.hud.lesson({text,target:!!side,done:()=>false});
+    yield 0;
+  }
   // 放一处坏的，眼下没地方就等一等，等到第 until 秒还没有就算了，给 null。用之前先看是不是空的
   *place(n, L, until) { for (; ;) { const f = L && make(n, L) || make(n); if (f || this.t >= until) return f || null; yield .5; } }
   start() { G.goal = this.goal; G.failText = this.fail; G.progress = 0; }

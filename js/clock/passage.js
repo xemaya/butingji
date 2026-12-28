@@ -25,6 +25,8 @@ export class Passage {
     this.gate = null;
     this.release = null;
     this.fleet = null;
+    this.tug = null;
+    this.bonus = 0;
     this.stats = { darkHits: 0, flashes: 0, spills: 0, drained: 0, gates: 0, refused: 0, escorted: 0, offCourse: 0 };
   }
 
@@ -51,6 +53,19 @@ export class Passage {
     this.flood = null;
   }
 
+  // 拖船在前面跑，转过头或离开航线会被它拉开。对准虚线即使错过一道弯也追得回。
+  trackTug(){
+    this.tug={gap:56,opening:false,final:false,kind:'chase'};
+  }
+  chase(dt,sim){
+    if(!this.tug)return;
+    const q=this.tug;
+    q.opening=sim.err>.57;
+    const closing=q.final?3.25:1.15;
+    const gain=sim.err<.28?closing:sim.err<.57?.56*closing:-(sim.err-.53)*8.7;
+    q.gap=clamp(q.gap-dt*gain,6,92);
+    this.stats.furthest=Math.max(this.stats.furthest||0,q.gap);
+  }
   // 夹索与取证共用一对随流漂移的浮标。起点在船的另一侧，不能原地等它自己过来。
   chartSnapshot(sim){
     // 保留镜头内前六秒、身后三秒的航道形状，给船移动留出两秒过渡量。
@@ -63,10 +78,10 @@ export class Passage {
   mark(sim, kind = 'seal') {
     const from=this.chartSnapshot(sim);
     this.release = null;
-    this.gate = {
-      kind, open:false, age:0, from, dir:sim.x>=0?-1:1,
-      width:(this.hard?.305:.405)+(kind==='line'?.07:0),
-    };
+    const convoy=kind==='fleet',leg=convoy?this.fleet.ships:0;
+    const width=convoy?[.445,.34,.39][leg] : kind==='line'?.45:.345;
+    this.gate={kind,leg,open:false,age:0,from,dir:sim.x>=0?-1:1,width:width-(this.hard?.065:0)};
+    if(convoy)this.fleet.seconds=[1.84,2.55,3.4][leg]+(this.hard?.35:0);
   }
   clearMark(sim) {
     this.release = { from:this.chartSnapshot(sim), age:0 };
@@ -77,9 +92,11 @@ export class Passage {
     const gate=this.gate;
     if(gate){
       const t=gate.age+(z-travel)*.68;
-      const angle=gate.kind==='fleet'?.89:1.07;
-      const phase=gate.kind==='seal'?-1.3:.37;
-      const target=gate.dir*(.86+.235*Math.sin(phase+t*angle));
+      const fleet=gate.kind==='fleet',seal=gate.kind==='seal';
+      const angle=fleet?[.78,1.22,.94][gate.leg]:seal?1.36:1.07;
+      const width=fleet?[.125,.265,.215][gate.leg]:seal?.31:.22;
+      const bend=gate.bend==null?0:ease((gate.age-gate.bend)/1.46);
+      const target=gate.dir*(.86+width*Math.sin((seal?-1.3:.37)+t*angle)-1.32*bend);
       const from=gate.from(z);
       return from+(target-from)*ease(gate.age/1.65);
     }
@@ -89,6 +106,7 @@ export class Passage {
     return from+(channel-from)*ease(this.release.age/1.75);
   }
   advance(dt) {
+    this.bonus=Math.max(0,this.bonus-dt);
     if (this.gate) this.gate.age+=dt;
     if (this.release && (this.release.age+=dt)>=1.75) this.release=null;
   }
@@ -98,7 +116,7 @@ export class Passage {
   }
 
   startFleet(sim) {
-    this.fleet = { ships: 0, safe: 0, seconds: this.hard ? 3.05 : 2.55 };
+    this.fleet = { ships: 0, safe: 0, seconds: 0 };
     this.mark(sim, 'fleet');
   }
   // 一艘船通过后下一道弯移到另一侧。出界时等船，不抹去已经领过的船。
@@ -110,6 +128,8 @@ export class Passage {
       return;
     }
     f.safe += dt;
+    // 最后一条船要过两个相连的弯。进度来自实际在两标内的时间。
+    if(f.ships===2&&f.safe>f.seconds*.39&&this.gate.bend==null)this.gate.bend=this.gate.age;
     if (f.safe < f.seconds) return;
     f.safe = 0;
     f.ships++;

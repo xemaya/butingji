@@ -123,11 +123,15 @@ export class Valley {
     sparks.frustumCulled=false;root.add(sparks);
     // 火线本身只在车尾的背景露出；过桥后褪去。
     const v=this.haze=new T.Mesh(new T.PlaneGeometry(84,26),new T.ShaderMaterial({
-      transparent:true, depthWrite:false, uniforms:{ t:{value:0}, close:{value:0} },
+      transparent:true, depthWrite:false, uniforms:{ t:{value:0}, close:{value:0}, wind:{value:0} },
       vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader:`varying vec2 q;uniform float t,close;
+      fragmentShader:`varying vec2 q;uniform float t,close,wind;
         void main(){
           float x=(q.x-.5)*2.2+.5,y=(q.y-.5)*1.6+.5,w=sin(x*126.+1.68*t)*.036+sin(x*53.-1.7*t)*.033+sin(x*255.+5.*t)*.014;
+          // 风向变了，火舌沿铁轨向车尾扑，烟被拖成长斜线。
+          float gust=wind*(.07+.16*max(y-.25,0.));
+          x-=gust;
+          w+=wind*(.035*sin(98.*(x-y*.22)-t*5.7)+.022*cos(142.*x-6.8*t));
           float k=smoothstep(.70-close*.15,1.11-close*.23,1.-x*.6);
           float fire=1.-smoothstep(.42+w*.8,.68+w,y), smoke=1.-smoothstep(.38,.89+w*.5,y);
           vec3 hue=mix(vec3(.80,.185,.057),vec3(1.,.40,.09),fire*fire);
@@ -141,16 +145,33 @@ export class Valley {
     this.backdrops[1].color.set(land);
   }
   frame(G) {
-    const t=G.now,s=G.sim,close=G.state==='lost'?1:G.state==='win'?-.55:G.state==='play'?clamp(.16+.84*(1-s.ratio)):G.show?.active?G.show.threat:.4;
+    const t=G.now,s=G.sim,win=G.state==='win';
+    if(!win)this.coolFrom=null;
+    else if(this.coolFrom==null)this.coolFrom=t;
+    const clean=win?clamp((t-this.coolFrom)/1.78):0;
+    const wind=G.state==='play'?s.wind||0:0;
+    const danger=clamp(.16+.84*(1-s.ratio));
+    const close=G.state==='lost'?1:win?danger-clean*(danger+.36):G.state==='play'?danger:G.show?.active?G.show.threat:.4;
     this.haze.material.uniforms.t.value=t;this.haze.material.uniforms.close.value=close;
-    this.flame.intensity=(1.58+.08*Math.sin(t*16)+.07*Math.sin(t*7.4))*(35+65*close);
+    this.haze.material.uniforms.wind.value=wind;
+    this.flame.intensity=(1.58+.08*Math.sin(t*16)+.07*Math.sin(t*7.4))*(35+65*close+31*wind);
     this.sleepers.position.x=-((G.turn*2*Math.PI*L.radius)%1.19);
     this.foot.position.x=-((G.turn*2*Math.PI*L.radius)%4.76);
     this.wood.offset.x=-G.turn*.017;this.sky.offset.x=.27-G.turn*.0025;
     const atBridge=(G.state==='play'||G.state==='win')&&s.ep===4&&s.stage===6?s.since:G.show?.active?G.show.bridge:0;
-    this.bridge.visible=atBridge>0;this.bridge.position.x=G.show?.active
-      ?44-atBridge:Math.max(0,46-atBridge*8)-((G.turn*2*Math.PI*L.radius)%7.2);
-    this.stack([4.28,2.48,0],G.state==='lost'?.44:.88,t*.54,-5.31,2.42,2.12);
+    const scroll=(G.turn*2*Math.PI*L.radius)%7.2;
+    const bridge=this.bridge;
+    bridge.visible=atBridge>0;
+    if(G.show?.active)bridge.position.x=44-atBridge;
+    else if(!atBridge||s.lastSpan==null){
+      bridge.position.x=Math.max(0,46-atBridge*8)-scroll;this.bridgeEnd=null;
+    }else{
+      // 从还在画外的一整跨开始收桥，横梁末端逐渐退过最后一节车厢。
+      if(this.bridgeEnd==null)this.bridgeEnd=-28.8-scroll;
+      const remain=s.lastSpan/22;
+      bridge.position.x=this.bridgeEnd*remain-(63.1+clean*10)*(1-remain);
+    }
+    this.stack([4.28,2.48,0],G.state==='lost'?.44:.88,t*.54,-5.31-4.9*wind,2.42-1.12*wind,2.12+.32*wind);
     const leak=G.faults.find(f=>f.jet&&!f.done&&!f.blind);
     this.cloud(leak?leak.a().toArray():[0,0,0],leak?(.96-.79*leak.p)*(G.cur?.5:1):0,t*1.62,-.84,1.32,1.035);
     if(s.route?.job==='signal'&&G.state==='play')
@@ -177,7 +198,9 @@ export class Valley {
     const a=this.ash.attributes.position;
     for(let i=0;i<a.count;i++){
       const u=(i*.6169+t*.35)%1,h=Math.cos(i*1.3187)*3;
-      a.setXYZ(i,-3.78-12*u+close*7.46,h+u*3.93+.33*Math.sin(i*6.7+t*3),-2.97+((i*.6892)%1)*4);
+      const windX=-12.4+u*10.2+close*5.1;
+      const trail=-3.78-12*u+close*7.46;
+      a.setXYZ(i,trail+wind*(windX-trail),h+u*(3.93-2.5*wind)+.33*Math.sin(i*6.7+t*3),-2.97+((i*.6892)%1)*4);
     }
     a.needsUpdate=true;
   }

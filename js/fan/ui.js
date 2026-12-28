@@ -3,11 +3,36 @@ import { TAU, lerp } from '../kit.js';
 import { Hud, link, store } from '../hud.js';
 import { S as A } from './audio.js';
 import { RED } from './sim.js';
-import { TOOLS, GR, PU } from './tools.js';
+import { TOOLS, GR, PU, LN } from './tools.js';
 import { shots, draw, tip, marks } from '../chain.js';
 import { G } from './game.js';
 import { grip } from './bite.js';
 const W=118,H=64;
+// 工具还没碰到零件时，只告诉玩家下一次要点哪。近景再换成操作手势。
+function workTip(bit,top){
+  const prompt=tip(bit),f=bit||G.cur||top;
+  if(!f||f.done||f.blind||G.hard||G.leave)return prompt;
+  if(G.rule.state==='hit'&&G.rule.block(f)){
+    return {...prompt,key:'wake-hold',target:f,tool:G.tool>=0?G.tool:[].concat(f.need())[0],
+      text:G.sim.ease?'尾流太猛，等风过':'先减速，稳住机身',quietTool:true,actionOnly:true};
+  }
+  if(!bit&&f.want==='weight'){
+    const text=G.tool!==GR?'先选机械抓钳':!G.got?'点右边的配重':'先点空圈';
+    return {...prompt,key:'fit-'+text,tool:GR,target:f,text,waiting:true};
+  }
+  if(!bit&&G.tool===GR&&f.id==='net'){
+    const text=G.sim.ease?'点网绳中间的结':'先减速，让网松开';
+    return {...prompt,key:'net-'+text,tool:GR,target:f,text};
+  }
+  if(!bit&&!f.st&&f.extract){
+    const tool=G.tool===GR||G.tool===LN?G.tool:f.need()[0];
+    const text=tool===GR?(G.sim.ease?'点铁片，用钳子拉':'减速后可用抓钳'):'先冻脆，再敲碎';
+    return {key:'shard-'+text,tool,target:f,text};
+  }
+  if(!bit&&!G.cur&&G.tool===f.s.k&&f.id==='jam'&&!f.st)
+    return {key:'jam',tool:G.tool,target:f,text:'点红铁片，来回喷冷'};
+  return prompt;
+}
 const faces=Object.fromEntries(['calm','alert','joy','panic'].map(k=>[k,'assets/crew/lin-'+k+'.webp']));
 
 export const home=link('fan',{
@@ -60,20 +85,22 @@ export const UI={
     });
     const loose=G.offer,scan=G.scan,aid=shots.look(!off&&G.port);
     G.hud.frame(dt,{
+      reminder:G.rule?.reminder,
       instruction:G.rule?.guide || (s.index&&!s.ease?'点减速，等黄叶进圈':s.breakout&&s.ease?'航线已清，点加速冲出去':''),
+      rateLabel:G.rule.impact?.left>.36?'撞 −'+G.rule.impact.loss:undefined,
       main:s.v,progress:G.progress??s.progress,objective:G.objective??(s.index?'校平扇叶':s.breakout?'冲出风暴':undefined),rate:shots.still?0:s.rate,bar:s.ratio,low:s.ratio<.24,
       drop:!shots.still&&s.rate<-2.3,mini:g=>this.mini(g),
       act:{v:s.heat,line:RED,index:s.index,on:s.ease,want:!off&&s.want,advice:G.advice,returnCue:true},
       part:loose&&!off?{icon:'assets/fan/'+loose.k+'.svg',name:loose.k==='blade'?'叶轮':'配重',t:loose.t,held:!!G.got}:null,
       cards:off?[]:G.faults.filter(f=>!f.done).map(f=>({text:f.label,w:G.gain(f),t:f})),
-      spots,tip:tip(bit),shots:shots.pips(),aid,
+      spots,tip:workTip(bit,top),shots:shots.pips(),aid,
       fog:G.fog.look(F),hunt:scan&&scan.x.on?scan.x.look:null,
       draw:p=>{
         if(scan?.x.on)scan.x.draw(p);
         const local=G.faults.find(f=>f.x?.found&&f.x.win);if(local)local.x.frame(p);
         if(aid&&G.tool===PU&&!bit&&!shots.still&&!G.air)shots.draw(p);
         if(!G.scanning)G.fog.mark(p,F);
-        if(!off&&!G.leave)draw(p,bit);
+        if(!off&&!G.leave&&!(bit&&G.rule.state==='hit'&&G.rule.block(bit)))draw(p,bit);
       },
     });
   },

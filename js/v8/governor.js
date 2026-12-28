@@ -49,7 +49,7 @@ export class Governor extends Fault {
     super({label:'限速锁',cause:'渡鸦遥控的限速锁扣死了',boss:1,pos:BK(0,0,L.cover+.18,.01),
       steps:[
         {k:GR,m:'pull',d:79,h:'夹出横销'},
-        {k:IW,m:'tap',n:3,h:'合圈敲，一圈一下'},
+        {k:IW,m:'tap',n:3,h:'两圈重合就敲一下'},
         {k:GR,m:'pull',d:94,h:'拖走紫色锁盒'},
       ]});
     this.phase=1;this.beats=0;this.hits=0;this.errors=0;
@@ -78,7 +78,7 @@ export class Governor extends Fault {
   gone(){dispose(this.v?.group);this.v=null;}
   left(i){
     if(i===0){this.v.key.visible=false; this.label='加速解锁';this.phase=1;}
-    if(i===1)this.label='减速取锁';
+    if(i===1)this.label='减速取下锁盒';
     if(i===2){G.cue='限速解除';G.cueUntil=G.sim.t+2.1;}
     A.clink();
   }
@@ -87,13 +87,19 @@ export class Governor extends Fault {
       G.note(this.prompt,this.hole(),1); G.hud.buzz([8,20,8]);return false;
     }
     if(this.st!==1)return super.down(x,y);
+    // 推近后对准锁齿的第一下能踩中就算。若还差半拍，别把定位当失误、占掉下一次敲击。
+    if(this.pressedAt==null && !this.onTime && !this.aimed) {
+      this.aimed=true;
+      G.note('等两个圈重合再敲',this.hole(),1);
+      return false;
+    }
     const result=strike(this,this.beats,this.phase);
     if(result==='again')return false;
     if(result==='ready' && this.onTime){
       this.hits++;this.p=this.hits/3;G.kick=1;G.hud.buzz(20);
       A.clang(.9);G.fx.spark(this.hole(),14,2.2);G.shake=6;
       if(this.hits===3)this.next(qt(this.errors,[1,2,4]));
-    }else {this.errors++;G.note(result==='rebound'?'别连点，等下一圈':'等下一圈合拢',this.hole(),1);A.slip();}
+    }else {this.errors++;G.note(result==='rebound'?'别连点，等下一圈':this.phase>.5&&this.beats?'晚了，下一圈早点':'早了，等圈合拢',this.hole(),1);A.slip();}
     return false;
   }
   upd(dt){

@@ -104,16 +104,60 @@ export class Delivery {
   }
 }
 
-// 从起按时的托盘接件，不在抬手时重新检查一个已经移走的目标。键盘和无障碍点击走同一入口。
+// 点一下仍是拿在手上。抓住零件直接拖到安装孔，也算明确选择了位置。
+// 只有拖到孔内才交给原来的 fit 判定。卡片消失后，不再用它的位置判断松手。
 export function bindDelivery(h){
   const b=h.e.part;
+  let finger=null,icon;
+  const stop=()=>{
+    finger=null;
+    icon?.remove();
+    icon=null;
+  };
+  const within=(t,x,y)=>{
+    if(!t || t.done || t.dead || t.shut || t.blind || !t.want || t.s?.m!=='fit')return false;
+    const p=h.grip.h.at(t);
+    return Math.hypot(x-p.x,y-p.y)<(h.touch?31:24);
+  };
   const take=e=>{
     e.stopPropagation();e.preventDefault();
     if(!h.live()||!h.giving||!h.pt||h.got)return;
     const pt=h.pt,held=h.tool===h.o.parts&&!pt.t.done;
     h.grab();
-    if(held)h.parts({...pt,held:true});
+    if(!held)return;
+    h.parts({...pt,held:true});
+    if(e.type!=='pointerdown'||h.grip.touch)return;
+    stop();
+    finger={id:e.pointerId,x:e.clientX,y:e.clientY,key:pt.t.want,t:pt.t};
+    if(h.cv.isConnected && e.isTrusted)h.cv.setPointerCapture(e.pointerId);
+  };
+  const place=e=>{
+    if(!finger || e.pointerId!==finger.id)return;
+    if(e.type==='pointercancel'||e.type==='lostpointercapture'||!h.live()||!h.got||
+        h.grip.touch || h.tool!==h.o.parts || h.calling || h.les)return stop();
+    const dest=h.cv.getBoundingClientRect(),x=e.clientX-dest.left,y=e.clientY-dest.top;
+    const moved=Math.hypot(e.clientX-finger.x,e.clientY-finger.y)>=14;
+    if(!moved && !icon){if(e.type==='pointerup')stop();return;}
+    const f=h.grip.t || h.host.find(x,y);
+    const good=h.host.ready() && f?.want===finger.key && within(f,x,y);
+    if(e.type==='pointermove'){
+      if(!icon){
+        icon=b.querySelector('img').cloneNode();
+        icon.setAttribute('aria-hidden','true');icon.className='h-carried';
+        h.root.append(icon);
+      }
+      icon.style.transform='translate3d('+x+'px,'+y+'px,0)';
+      icon.classList.toggle('fits',!!good);
+      return;
+    }
+    stop();
+    if(!good)return;
+    if(!h.grip.t)h.hit(f);
+    if(h.grip.t===f)h.grip.fitAt(x,y);
   };
   b.addEventListener('pointerdown',e=>{if(!e.button)take(e);});
   b.addEventListener('click',e=>{if(!e.detail)take(e);});
+  for(const type of ['pointermove','pointerup','pointercancel','lostpointercapture'])
+    window.addEventListener(type,place,true);
+  h.cancelDelivery=stop;
 }

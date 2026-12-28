@@ -28,7 +28,7 @@ const options = [
   ['sound','总声音','一键开关所有声音'],
   ['music','背景音乐','保留工具声，单独开关配乐'],
   ['buzz','震动','拿起、咬合和工具落点'],
-  ['assist','工具提示','关闭后，标准模式只在首次和失误时提示'],
+  ['assist','工具提示','关闭后减少重复提示，首次操作保留示范'],
   ['motion','精简动效','减少切页与连修闪光'],
 ];
 export function makeDesk({app, get, save, rec, storyIndex, current, choose, start, film, tick, volume, logo, practiceTools}) {

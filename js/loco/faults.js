@@ -8,10 +8,10 @@ import { IW, GR, TO, LN, XR, PU } from './tools.js';
 import { G } from './game.js';
 
 const turn=(n=1.6)=>({k:IW,m:'turn',n,h:'顺时针画圈'});
-const frost={k:LN,m:'paint',v:.72,h:'涂满，冻脆'};
+const frost={k:LN,m:'paint',v:.72,h:'来回喷，冻脆炉渣'};
 const scan={k:XR,m:'scan',h:''};
-const pull={k:GR,m:'pull',d:87,way:0,h:'向外拉'};
-const tap={k:IW,m:'tap',n:3,h:'圈缩到底时敲'};
+const pull={k:GR,m:'pull',d:87,way:0,h:'向右拉'};
+const tap={k:IW,m:'tap',n:3,h:'圈合拢时敲'};
 const bite=k=>G.body[k];
 const glow=(f,p=.68)=>{
   if(!f.done)f.part()?.material.emissive.setRGB((p+.22*Math.sin(G.now*8))*(1-f.p*.65),.058,.004);
@@ -32,7 +32,7 @@ export class Nut extends Part {
 }
 
 export class Block extends Part {
-  constructor(){super('Block','轴箱起火',1.55,[{k:LN,m:'paint',v:.48,hot:true,h:'涂满火区，灭火'}],{fire:true});}
+  constructor(){super('Block','轴箱起火',1.55,[{k:LN,m:'paint',v:.48,hot:true,h:'来回喷，扑灭火苗'}],{fire:true});}
   get sprayBoost(){return G.sim.release?1.46:1;}
   upd(dt){super.upd(dt);if(G.held!==this&&!this.done)this.p=Math.max(0,this.p-.07*dt);}
 }
@@ -40,8 +40,8 @@ export class Block extends Part {
 export class Cup extends Part {
   constructor(){
     super('Cup','轴瓦缺油',1.45,[
-      {k:PU,m:'pump',dir:1,oil:'old',h:'往回拉，吸脏油'},
-      {k:PU,m:'pump',dir:-1,oil:'new',h:'往前推，打新油'},
+      {k:PU,m:'pump',dir:1,oil:'old',h:'向右下拉，抽旧油'},
+      {k:PU,m:'pump',dir:-1,oil:'new',h:'向左上推，注新油'},
     ]);
   }
   born(){G.body.oil(.72,true);}
@@ -67,7 +67,7 @@ export class Grate extends Hot {
   }
   left(i){
     super.left(i);
-    this.label=i===0?'炉渣冻脆':'夹出炉渣';
+    this.label=i===0?'敲碎炉渣':'夹出炉渣';
     if(i===1)G.fx.spark(this.hole(),12,2,[1.1,3.8,6]);
   }
   cooled(){this.label='炉渣堵风门';}
@@ -78,8 +78,8 @@ export class Grate extends Hot {
 export class Relief extends Hot {
   constructor(){
     super({label:'安全阀咬死',load:1.17,pos:V(...L.Relief),secs:G.hard?6.3:9.2,steps:[
-      {k:TO,m:'hold',v:.69,fire:true,h:'按住，加热',or:{...turn(6.6),dir:-1,h:'逆时针硬拧',t:[5,8,12]}},
-      {...turn(1.36),dir:-1,h:'趁热逆时针拧'},
+      {k:TO,m:'hold',v:.69,fire:true,h:'按住，烧热安全阀',or:{...turn(6.6),dir:-1,h:'逆时针硬拧',t:[5,8,12]}},
+      {...turn(1.36),dir:-1,h:'趁热逆时针拧开'},
     ]});
   }
   part(){return G.body.Relief;}
@@ -105,16 +105,19 @@ export class Nozzle extends Part {
   }
 }
 export class Seam extends Weld {
-  constructor(){
-    super({label:'汽室裂开',load:1.81,jet:.16,steps:[WELD,CHILL]},L.Seam.map(q=>V(...q)),0,.021);
+  constructor(bridge=false){
+    // 桥上裂在前一次焊道下方。留下第一条焊疤，让玩家看见新破口。
+    const line=bridge?[[3.24,.56,1.18],[3.60,.425,1.18],[3.94,.505,1.18],[4.32,.38,1.18]]:L.Seam;
+    super({label:'汽室裂开',load:1.81,jet:.16,steps:[WELD,CHILL]},line.map(q=>V(...q)),0,.021);
   }
-  born(){G.body.seams.clear();this.split();}
+  born(){this.split();}
   upd(dt){super.upd(dt);this.label=this.red?'焊道发红':'汽室裂开';}
 }
 
 export class Pin extends Part {
-  constructor(restart=false){
-    super('Pin',restart?'动轮缺拍':'连杆销松了',1.73,[{...tap,h:'每圈合拢敲一次，共三次'}],
+  constructor(restart=false,pipe=false){
+    super(pipe?'Sand':'Pin',pipe?'沙管堵了':restart?'车轮转不动':'连杆销松了',pipe?1.28:1.73,
+      [{...tap,n:pipe?2:3,h:pipe?'圈合拢时敲，敲两下':'圈合拢时敲，共三下'}],
       {beat:true,err:0,last:-Infinity,hit:0,restart,fix:5.6});
   }
   // 顺时针一圈的四分之一处，摇柄在最低点。镜头对着销，咬住以后目标不漂。
@@ -129,20 +132,20 @@ export class Pin extends Part {
       G.note(lap===this.last?'等下一拍':dt<0?'早了':'晚了',this.hole(),1);
       return false;
     }
-    this.last=lap;this.err+=e;this.p=++this.hit/3;
+    const n=this.s.n;this.last=lap;this.err+=e;this.p=++this.hit/n;
     G.knock(this);A.clang(e<.10?.93:.54);
     if(this.restart)G.sim.press=clamp(G.sim.press+.13);
-    if(this.hit>=3)this.next(this.err/3<.093?4:this.err/3<.137?3:2);
+    if(this.hit>=n)this.next(this.err/n<.093?4:this.err/n<.137?3:2);
     return false;
   }
   draw(o){
     const p=o.at(this),r=o.mark(p,this);
-    o.p.beat(p.x,p.y,r,1-this.phase(),this.hit,3,Math.abs(this.late())<.12);
+    o.p.beat(p.x,p.y,r,1-this.phase(),this.hit,this.s.n,Math.abs(this.late())<.12);
   }
 }
 export class Sand extends Pin {
-  constructor(){super();this.label='沙管堵了';this.id='Sand';this.load=1.28;this.steps=[tap];}
-  hole(){return V(...L.Sand);}
+  constructor(){super(false,true);}
+  hole(){return this.pos.clone();}
 }
 
 export const bore=i=>V(L.bores[i],L.boreY,L.boreZ+.085);
@@ -150,12 +153,12 @@ export const bore=i=>V(L.bores[i],L.boreY,L.boreZ+.085);
 class Hidden extends Fault {
   constructor(final,steps){
     const which=Math.floor(Math.random()*L.bores.length),pos=bore(which);
-    super({label:final?'主阀顶死':'烟囱冒白汽',pos,blind:1,final,inner:which,steps,
+    super({label:final?'主阀卡住了':'烟囱冒白汽',pos,blind:1,final,inner:which,steps,
       load:final?1.08:1.49,jet:final?0:.068});
     this.x=new Xray(this,{
       a:bore(0),b:bore(4),pos,view:'all',kind:'steam',half:.60,keep:.55,near:.51,
       ready:()=>!G.cur&&!G.reveal,
-      hint:'拿探针扫过锅炉。',hint2:'停在不转的阀上。',
+      hint:'用探针扫锅炉。',hint2:final?'对准锁，别松手。':'对准只晃不转的阀，别松手。',
       beat:v=>A.nz(.069,1750+1570*v,1.6,.066+.31*v,850),
     });
   }
@@ -171,7 +174,7 @@ class Hidden extends Fault {
 }
 export class Cart extends Hidden {
   constructor(){
-    super(false,[scan,pull,{k:GR,m:'fit',want:'valve',h:'对准阀座推回'}]);
+    super(false,[scan,pull,{k:GR,m:'fit',want:'valve',h:'向左推回阀芯'}]);
     this.off=V(.59,.02,.12);
   }
   left(i){
@@ -187,7 +190,7 @@ export class Cart extends Hidden {
 export class Core extends Hidden {
   constructor(){
     super(true,[scan,{...turn(1.3),dir:-1,h:'逆时针松扣'},
-      {k:TO,m:'trace',v:21,fire:true,h:'割断锁片'},pull]);
+      {k:TO,m:'trace',v:21,fire:true,h:'沿虚线割断锁片'},pull]);
     const p=this.pos;this.ws=2;
     this.cutline([p.clone().add(V(-.31,-.02,.154)),p.clone().add(V(.00,.09,.154)),p.clone().add(V(.31,-.02,.154))],.017);
   }
@@ -196,7 +199,7 @@ export class Core extends Hidden {
   left(i){
     if(i===0){this.label='松开锁扣';G.yell('阀里藏着把锁！','alert');}
     if(i===1){this.label='切断锁片';G.body.lock.visible=false;}
-    if(i===2){this.label='夹出封锁件';G.body.strap.visible=false;G.fx.spark(this.hole(),12,2.6);}
+    if(i===2){this.label='夹出锁片';G.body.strap.visible=false;G.fx.spark(this.hole(),12,2.6);}
   }
   put(p){G.body.ring.position.copy(p||this.hole());}
   on(){if(this.st===this.ws)G.body.strap.scale.x=Math.max(.035,1-this.p);}
@@ -216,9 +219,9 @@ export class Bell extends Part {
 // 试刹和停靠用同一只风缸。针跟真实推拉行程摆动；风缸供气参与停车距离。
 export class Brake extends Part {
   constructor(check=false){
-    const fill={k:PU,m:'pump',dir:-1,oil:'air',h:'向前推，打足气'};
+    const fill={k:PU,m:'pump',dir:-1,oil:'air',h:'向左上推，打足气'};
     super('Brake',check?'刹车缺气':'刹车积水',1.22,check?[fill]:[
-      {k:PU,m:'pump',dir:1,oil:'old',h:'往回拉，抽积水'},fill,
+      {k:PU,m:'pump',dir:1,oil:'old',h:'向右下拉，抽积水'},fill,
     ],{check});
     this.before=G.sim.route.air;
   }

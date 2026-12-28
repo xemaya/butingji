@@ -45,6 +45,7 @@ export class Sim {
       callPit: false, pitArrival: 0, towIn: null, release: null,
       minimum: 0, leadSide: 0, passes: 0, lastPass: 0, lastLapTime: 0, fastest: 0,
       hotSeconds: 0, oilStress: 0, leakLoss: 0, beltStress: 0, fanStress: 0, exhaustStress: 0, limitedFor: 0, missed: 0, arc: 0, strain: 0, rollerSet:false, slackTime:0, pulse: 0,
+      trappedAir:0, starved:false, venting:false, bled:0, bledAt:-10, slip:0, slideTime:0,
     });
   }
   clone() { return Object.assign(Object.create(Sim.prototype), this); }
@@ -59,6 +60,34 @@ export class Sim {
   get exitSoon() { const t=this.next; return t<0 && t>=-.56 && !this.oilTurn; }
   // 第三场的缸盖漏油有长尾：修好裂缝，油底壳里的存量仍会变少。
   get oilRisk() { return this.race.id===3 && this.sump<.78; }
+  // 第一场泥坑后、第三场末圈各有一个湿弯。松开油门时轮胎才会重新咬地。
+  // 只读自己的路程和油门，跑在前面不会让同一片积水变得更滑。
+  get wetAt(){
+    if(this.race.id===1 && this.lap===1)return CORNERS[1];
+    if((this.race.id===1 && this.lap===2) || (this.race.id===3 && this.lap===3))return CORNERS[2];
+    return null;
+  }
+  get wetTurn(){
+    const c=this.wetAt;
+    return !!c && this.s>=c.a-62 && this.s<c.b-28;
+  }
+  // 换好内管和水泵皮带后，高转下的气泡会挡住循环。低转排空气再给油。
+  // 延迟到水泵开始受力的路段，控温做得好就能很快排完。
+  primePump(){
+    if(this.race.id===2)this.trappedAir=Math.max(this.trappedAir,.60+.40*this.T);
+  }
+  gripAndFlow(dt,e){
+    const onWater=this.wetTurn && this.bend>.45;
+    this.slip=clamp(this.slip+dt*(onWater && this.thr > .72 ? .65 : -1.4));
+    if(this.slip>.2)this.slideTime+=dt;
+    if(!this.trappedAir||e.belt||e.leak>0||this.stopped)return;
+    // 第二次在末圈第一个弯里积气，两次都能借弯道减速。
+    const releaseAt=this.bled===0 ? LAP+670 : 2*LAP+650;
+    if(!this.venting && this.distance >= releaseAt)this.venting=true;
+    if(!this.venting)return;
+    if(this.thr<.32)this.trappedAir=Math.max(0,this.trappedAir-dt*(this.hard?.26:.32));
+    if(!this.trappedAir){this.venting=false;this.bled++;this.bledAt=this.t;}
+  }
   get oilTurn() {
     return this.oilRisk && CORNERS.some(c=>c.left && this.s >= c.a-85 && this.s<c.b-18);
   }
@@ -78,6 +107,8 @@ export class Sim {
   // 十七号的冲刺从它自己的末圈开始，无论它当时领先还是落后。
   get sprint() { return (this.race.id===5||this.race.id===2) && this.other>=this.total-LAP; }
   get loaded() { return this.race.id===5 || this.race.pit && this.serviced; }
+  get gearCeiling(){return this.race.id===2 ? this.bled<2 ? 60 : 65 : 73;}
+  get bendVisible(){return CORNERS.some(c=>this.s>=c.a-115 && this.s<c.b);}
   get waterJet() { return !this.stopped && (this.race.id===2 || this.race.id===5) && this.thr>.72 && this.still<=0 && this.pulse<1.05; }
   get progress() { return this.distance / this.total; }
   get pitAt() { return PIT + (this.callPit ? 0 : LAP); }
@@ -104,7 +135,10 @@ export class Sim {
     }
     if (this.T > WARN) this.red += dt;
     this.cut = Math.max(0, this.cut - dt);
-    this.thr += ((this.cut > 0 || this.slow ? 0 : 1) - this.thr) * (1 - Math.exp(-dt * 7));
+    // 第二场弹簧脱落，踏板卡在中段。既不能松油降温，也不能在直道全力冲。
+    const pedal = this.cut > 0 || this.slow ? 0 : e.stuck && this.race.id===2 ? .65 : 1;
+    this.thr += (pedal - this.thr) * (1 - Math.exp(-dt * 7));
+    this.gripAndFlow(dt,e);
     const frozen = this.still > 0;
     this.still = Math.max(0, this.still - dt);
     const flow = clamp(this.speed / 65);
@@ -127,7 +161,8 @@ export class Sim {
     this.leakLoss += lost;
     this.coolant = clamp(this.coolant - lost, .15, 1);
     const generated = .053 * this.race.heat * (this.hard ? 1.04 : 1) * load * e.hot * (e.cut ? .6 : 1);
-    const radiator = (.034 + .018 * flow) * e.cool * (.32 + .68 * this.coolant);
+    const flowRate = this.venting ? 1-.87*this.trappedAir : 1;
+    const radiator = (.034 + .018 * flow) * e.cool * (.32 + .68 * this.coolant) * flowRate;
     const lift = (this.race.id===1 ? .105 : .085) * (1 - this.thr) * (.38 + .62 * e.cool) * clamp((this.T - .25) * 3);
     this.T = Math.max(.25, this.T + dt * (generated - this.T * radiator - lift));
     if (e.oilLeak && this.race.id===3)
@@ -181,17 +216,23 @@ export class Sim {
     if (this.finished) return;
     const p = this.pow, lift = 1 - this.thr;
     // 减速可以在弯里整备。直道上一直收油，车速必定低于渡鸦的巡航速度。
-    const top = 73 * (.42 + .58 * p) - lift * 19 - e.drag;
-    const turn = 1 - .17 * (1 - p);
+    // 水位过低时泵开始吸空。减速泄压不会补回已经漏掉的水，补液才会恢复动力。
+    this.starved=this.race.id===2 && this.bled>0 && this.coolant<.72 && e.leak===0;
+    const rawTop = 73 * (.42 + .58 * p) - lift * 19 - e.drag;
+    // 水箱漏过，车队先锁住六挡。两次排气都做完，车手才能在末圈挂上六挡。
+    const top = Math.min(rawTop, this.starved ? 36 : this.race.id===2 && e.stuck ? 46 : this.gearCeiling);
+    const turn = 1 - .17 * (1 - p) - .17*this.slip;
     let target = roadSpeed(this.s, top, turn);
     if (this.cut > 0) target = 18;
     // 04 渡鸦不停。维修车接驳时只有发动机熄火，车轮与道路仍在动。
     // 两车分别看自己面前的路，牵引车有独立限速和加速度，不读取领先距离。
     const pit=this.race.pit&&!this.serviced&&!this.stopped;
     // 第二场对手把增压留给自己的最后一圈。只读对手的里程，绝不根据玩家的领先米数追平。
-    const surge=this.race.id===2?.052:.03;
+    const surge=this.race.id===2?.071:.03;
     const pace = (this.hard ? this.race.hardPace : this.race.pace) + (this.sprint ? surge : 0);
-    const rv=roadSpeed(this.other%LAP,73*pace,1.011+(this.race.id===5?.018:0));
+    // 十七号在沸点先保轮胎，直道依旧能超过一路减速的车。
+    const cornerPace=this.race.id===2 ? (this.hard?.985:.971) : this.race.id===5?1.029:1.011;
+    const rv=roadSpeed(this.other%LAP,73*pace,cornerPace);
     const u=advance(this.rivalSpeed,rv,(7.6-.041*this.rivalSpeed)*(this.other<260?1.075:pace),dt);
     const accel=(7.6-.041*this.speed)*p*(1-.45*lift);
     // 收油与断油时车轮得不到正扭矩。即使出弯、温度回落或装回零件，
@@ -211,7 +252,7 @@ export class Sim {
     if(this.d>this.peak)this.peak=this.d;
     if(this.peak-this.d>this.retreat){
       this.retreat=this.peak-this.d;this.worstFrom=this.peak;this.worstAt=this.t;
-      const problem=this.cut>0?'过热断油':e.belt?'水泵皮带断裂':this.oil<.43?'油压过低':e.jammedFan?'风扇卡住':e.exhaust?'排气管漏火':e.dead?'气缸缺火':this.slow&&this.bend<.25?'直道减速':'';
+      const problem=this.cut>0?'过热断油':this.slip>.25?'弯里打滑':this.starved?'冷却液不足':this.venting?'水泵进气':e.belt?'水泵皮带断裂':this.oil<.43?'油压过低':e.jammedFan?'风扇卡住':e.exhaust?'排气管漏火':e.dead?'气缸缺火':this.slow&&this.bend<.25?'直道减速':'';
       if(problem || this.retreat<1)this.lossLabel=problem;
     }
     this.speed = mix(this.speed, v, fraction); this.rivalSpeed = mix(this.rivalSpeed, u, fraction);

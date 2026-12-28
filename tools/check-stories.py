@@ -249,6 +249,16 @@ def fail_routes(p,game,id,q,tab,total):
         end.locator('[data-act=retry]' if v else '.h-re').tap()
         game.wait_for_function(ready,arg=dict(n=n,v=v))
         assert game.evaluate('JH.G.hud.log.run.time<.1')
+        # The simulation can restart underneath an invisible HUD after a loss.
+        game.wait_for_timeout(650)
+        ui=game.evaluate("""()=>{
+          const hud=JH.G.hud.root, css=getComputedStyle(hud);
+          return {opacity:+css.opacity,visible:css.visibility==='visible',lost:!!hud.closest('.lost'),
+            on:hud.classList.contains('on'),width:hud.getBoundingClientRect().width};
+        }""")
+        row['retryHud']=ui
+        take(p,f'{id}-{n}-retry',0)
+        assert ui['on'] and not ui['lost'] and ui['visible'] and ui['opacity']>.95 and ui['width']>0,('retry HUD',ui)
         row['retry']=True
         game.evaluate("""async v=>{
           const {Player}=await import('/tools/test/play.js');

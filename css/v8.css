@@ -27,3 +27,31 @@ body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif
   .hud .h-mate p{font-size:13px;padding:6px 9px;line-height:1.32}
   .hud .h-say{max-width:218px}
 }
+
+/* 领奖台的转播画面。数值留给计时板，镜头只交代两件证物。 */
+.appeal-live{position:absolute;top:calc(var(--st) + 2vh);bottom:calc(var(--sb) + clamp(92px,32vh,169px));
+  left:50%;transform:translateX(-50%);aspect-ratio:2.28;max-width:72%;margin:0;container-type:inline-size;
+  pointer-events:none;filter:drop-shadow(1px 7px 17px #02030399)}
+.appeal-camera{position:absolute;inset:0;background:
+  radial-gradient(ellipse at 80% 23%,#99664146,transparent 52%),
+  repeating-linear-gradient(45deg,#e5d3b307 0 1px,transparent 1px 4px),linear-gradient(148deg,#424746,#182328 54%,#151b1a);
+  overflow:hidden;border-radius:1cqw;border:1px solid #a79a7a80;box-shadow:inset 0 0 3cqw #03080591}
+.appeal-camera::after{content:"";position:absolute;inset:2cqw;border:1px solid #fcf3d995;clip-path:polygon(0 0,6% 0,6% 7%,94% 7%,94% 0,100% 0,100% 14%,96% 14%,96% 86%,100% 86%,100% 100%,94% 100%,94% 93%,6% 93%,6% 100%,0 100%,0 86%,4% 86%,4% 14%,0 14%)}
+.appeal-slip{position:absolute;left:10cqw;top:4cqw;width:48cqw;height:43cqw;box-sizing:border-box;background:repeating-linear-gradient(0deg,#8b5d3211 0 1px,transparent 1px 4px),linear-gradient(120deg,#f2e6c8,#e2c89d 58%,#eadbbc);
+  transform:rotate(-6deg);box-shadow:0 2cqw 4cqw #0008;color:#433320;padding:3cqw 4cqw;letter-spacing:.08em}
+.appeal-letterhead,.appeal-ruled{display:flex;align-items:center;justify-content:space-between}
+.appeal-letterhead{border-bottom:.5cqw double #67563b;font:900 4.7cqw/1.4 serif}
+.appeal-letterhead strong{font:italic 900 6cqw/1.2 Arial,sans-serif}
+.appeal-ruled{border-bottom:1px solid #92683d99;font:700 3.2cqw/2 sans-serif}
+.appeal-ruled i{font:bold 4.2cqw/1.5 serif;color:#473764}
+.appeal-letterhead+.appeal-ruled i{font-size:6.2cqw}
+.appeal-ring{position:absolute;right:9cqw;top:2.4cqw;width:35cqw;filter:drop-shadow(.7cqw 1.7cqw 1cqw #030504b8)}
+.h-call .appeal-ring img{width:100%;height:auto;display:block;border-radius:0;filter:contrast(1.13)}
+.appeal-caption{position:absolute;bottom:3.4cqw;left:4cqw;font-size:3cqw;color:white;background:#122122;padding:.6cqw 2cqw .6cqw 0}
+.appeal-caption span{background:#ac271e;padding:.65cqw 1.8cqw}
+.appeal-caption span::before{content:"";display:inline-block;vertical-align:.12em;margin-right:.6em;background:#fff;width:1.65cqw;height:1.65cqw;border-radius:50%}
+.appeal-live:is([data-take="2"],[data-take="3"],[data-take="4"]) .appeal-letterhead+.appeal-ruled i{background:#ffc85a;outline:.3cqw solid #ad6926;padding-inline:1.4cqw}
+.appeal-stamp{position:absolute;right:4.7cqw;bottom:3.5cqw;background:#eef1dbe8;font:900 4.2cqw/1.4 serif;color:#ab2c22;outline:.45cqw solid;border:.3cqw solid;padding:0 .8cqw;outline-offset:.4cqw;transform:rotate(-7deg);visibility:hidden}
+.appeal-live:is([data-take="3"],[data-take="4"]) .appeal-stamp{visibility:visible}
+@media(prefers-reduced-motion:no-preference){.appeal-live[data-take="3"] .appeal-stamp{animation:appeal-stamp .24s ease-out}}
+@keyframes appeal-stamp{from{transform:rotate(-9deg) scale(1.6);opacity:.3}}

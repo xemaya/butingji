@@ -198,6 +198,10 @@ function chest(P,self) {
     c.add(P.steel,Z(x,.595,1.184,.035,.035,6),Z(x,1.143,1.184,.035,.035,6));
   }
   c.add(P.iron, R(0,.85,1.192,.672,.669,.121,.086));
+  // 应急注油嘴单独留在弯管上，远离高处的安全阀和下方沙管。
+  const [ax,ay,az]=L.Aid;
+  c.add(P.brass,Z(ax,ay,az-.092,.143,.204,8));
+  c.add(P.dark,Z(ax,ay,az+.024,.082,.029,12));
   c.add(P.iron,R(2.835,.869,1.065,.254,.626,.291,.07),R(-2.744,.869,1.044,.225,.573,.295,.076));
   c.bake(false); g.add(cover);
   const ins = self.inside = grp(), i = builder(ins);

@@ -44,7 +44,7 @@ export class Nut extends Fault {
 export class Stop extends Hot {
   constructor() {
     super({
-      ...job('Stop', '右轴咬死', 1.51, -0.05, [
+      ...job('Stop', '右轴锈死', 1.51, -0.05, [
         {
           k: TO,
           m: 'hold',
@@ -102,10 +102,12 @@ export class Cart extends Fault {
   }
   left(i) {
     if (i === 0) {
+      this.label='接新发条轴';
       this.part().visible = false;
       tint(this.part(), 0);
     }
     if (i === 1) {
+      this.label='拧紧新轴';
       this.part().visible = true;
       this.part().position.copy(this.pos);
       A.click();
@@ -145,14 +147,14 @@ export class Cup extends Fault {
 }
 export class Dust extends Fault {
   constructor() {
-    super(job('Dust', '发条进水', 1.22, -0.041, [{ ...SUCK, oil: 'air' }]));
+    super(job('Dust', '发条盒进水', 1.22, -0.041, [{ ...SUCK, oil: 'air', h:'向右下拉到底' }]));
   }
   born() {
     G.body.Dust.visible = true;
     G.body.Dust.scale.setScalar(1);
   }
   on() {
-    G.body.Dust.scale.setScalar(Math.max(0.02, 1 - this.p));
+    G.body.Dust.scale.setScalar(Math.max(.19, 1 - .78*this.p));
   }
   gone() {
     G.body.Dust.visible = false;
@@ -200,7 +202,7 @@ class Beat extends Fault {
       if (final) this.missedLast = true;
       const dark = this.beacon && flashAt(G.turn).slot === 2;
       if (dark) G.sim.nav.stats.darkHits++;
-      G.note(dark ? '停一拍' : final ? '再补一下' : G.sim.rattle ? '等合圈' : late < 0 ? '早了' : '晚了', this.hole(), 1);
+      G.note(dark ? '停一拍' : final ? '再补一下' : G.sim.rattle ? '等圈合拢' : late < 0 ? '早了' : '晚了', this.hole(), 1);
       return false;
     }
     if (this.beacon) G.sim.nav.stats.flashes++;
@@ -232,7 +234,7 @@ class Beat extends Fault {
 }
 export class Pin extends Beat {
   constructor(low = false) {
-    super(job('Pin', low ? '摆轮抢拍' : '摆轮落后', 1.95, low ? 0.073 : -0.064, [HIT]), low);
+    super(job('Pin', low ? '摆轮走快了' : '摆轮走慢了', 1.95, low ? 0.073 : -0.064, [HIT]), low);
   }
   born() {
     tint(G.body.Pin, 0.49);
@@ -244,7 +246,12 @@ export class Pin extends Beat {
 export class Counter extends Pin {
   constructor() {
     super(true);
+    // 走慢时每拍补一下；走快时只敲相隔一拍的两下。空拍不会缩小判定窗口。
+    this.halfTime=true;
+    this.steps=[{...HIT,n:2,h:'隔一拍，圈合拢再敲'}];
   }
+  phase(){return mod(G.turn-this.target,2)*.5;}
+  late(){const f=this.phase();return (f>.5?f-1:f)*2/G.pace();}
 }
 
 export class Prime extends Beat {
@@ -269,7 +276,7 @@ export class Prime extends Beat {
     G.leg = 6;
     G.sim.waveHit(-0.82);
     this.label = '接回三拍';
-    G.yell('最后三拍，跟紧！', 'panic');
+    G.yell('听见了！再跟我敲三下。', 'alert');
   }
   upd(dt) {
     super.upd(dt);
@@ -285,12 +292,12 @@ export class Prime extends Beat {
     }
   }
   hint() {
-    return this.st ? [IW, this.n === 2 ? '合圈再敲一下' : '圈合拢就敲'] : super.hint();
+    return this.st ? [IW, this.n === 2 ? '圈合拢再敲一下' : '圈合拢就敲'] : super.hint();
   }
 }
 export class Block extends Beat {
   constructor() {
-    super(job('Block', '轴承积盐', 1.51, 0.054, [COLD, { ...HIT, h: '合圈敲碎' }]));
+    super(job('Block', '轴承积盐', 1.51, 0.054, [COLD, { ...HIT, h: '圈合拢就敲碎它' }]));
   }
   born() {
     const o = G.body.Block;
@@ -388,6 +395,43 @@ export class Flux extends Weld {
   }
 }
 
+// 看清轮齿需要停下观察。正常轮子不给错判，也不关窗，继续滑就行。
+class ClockProbe extends Xray {
+  wrong(){
+    this.from=null;
+    this.still=0;
+    if(G.hard||G.now<(this.againAt||0))return;
+    this.againAt=G.now+2.1;
+    this.review=this.kind==='Ring'?'这只转向正常，再找找。':'这只还在转，再找找。';
+    G.say(this.review);
+  }
+  hit(){
+    if(this.review&&!G.hud.pals&&G.hud.e.line.textContent===this.review)G.hud.sayT=0;
+    return super.hit();
+  }
+  readout(p){
+    super.readout(p);
+    const win=this.win;
+    if(!this.held||!win||win.w<27||G.hard)return;
+    // 仅在镜框露出相应齿轮时标出停转或反转，静止一帧也能辨认。
+    const hit=G.scr(this.pos);
+    if(Math.abs(hit.x-win.x)>.79*win.w||Math.abs(hit.y-win.y)>.7*win.h)return;
+    const g=p.g,r=Math.min(win.h*.42,18);
+    g.save();
+    g.translate(hit.x,hit.y);g.lineJoin='round';
+    if(this.kind==='Jam'){
+      g.fillStyle='#320e0ccc';g.beginPath();g.arc(0,0,r*.63,0,TAU);g.fill();
+      g.fillStyle='#ffab76';
+      for(const k of [-1,1])g.fillRect(k*r*.19-1.7,-r*.34,3.4,.68*r);
+    }else{
+      g.strokeStyle='#ff9a71';g.lineWidth=2.4;
+      g.beginPath();g.arc(0,0,r,.04,4.6);g.stroke();
+      g.beginPath();g.moveTo(-r*.35,-r*1.25);g.lineTo(1,-r);g.lineTo(-r*.28,-r*.67);g.stroke();
+    }
+    g.restore();
+  }
+}
+
 // 两次都要在遮住的机芯里找。探针有一个可移动的小窗，定位后在同一镜头接着修。
 const clutch = i => xyz(L.clutch[i]).add(V(0, 0, 0.16));
 class Clutch extends Beat {
@@ -404,21 +448,21 @@ class Clutch extends Beat {
       steps: ring
         ? [
             SCAN,
-            { ...TURN, n: 1.28, dir: -1, h: '逆时针开桥' },
+            { ...TURN, n: 1.28, dir: -1, h: '逆时针拧开压板' },
             { k: TO, m: 'trace', v: 17, fire: 1, h: '沿线切断销子' },
-            { k: GR, m: 'pull', d: 83, h: '夹出铜圈' },
+            { k: GR, m: 'pull', d: 83, h: '夹出铜箍' },
           ]
         : [SCAN, COLD, { ...HIT, n: 2, h: '圈合拢就敲' }],
     });
-    this.x = new Xray(this, {
+    this.x = new ClockProbe(this, {
       kind: this.key,
       a: clutch(0),
       b: clutch(3),
       pos,
       half: 0.39,
       keep: 0.454,
-      hint: '用X光探针照齿轮。',
-      hint2: ring ? '停在倒转的轮上。' : '停在不动的轮上。',
+      hint: '选探针，在齿轮下方左右滑。',
+      hint2: ring ? '找反向转的红针，按住别松。' : '找到不动的红针，按住别松。',
       beat: v => A.nz(0.042, 2150 + 1180 * v, 2, 0.06 + v * 0.36, 1250),
     });
     if (ring)
@@ -439,7 +483,7 @@ class Clutch extends Beat {
   upd(dt) {
     if (this.x.upd(dt)) {
       this.blind = 0;
-      this.label = this.key === 'Ring' ? '拆开检修桥' : '齿缝卡住';
+      this.label = this.key === 'Ring' ? '拧开压板' : '齿缝卡住';
       this.next(qt(this.x.tw, [5, 9, 15]));
       G.aim(this);
     }
@@ -494,7 +538,7 @@ export class Signal extends Pin {
   constructor(n = 4) {
     super();
     this.beacon = true;
-    this.label = '对准灯闪';
+    this.label = '跟灯敲'+(n===2?'两':'四')+'下';
     this.steps = [{ ...HIT, n, h: '圈合拢就敲，空拍等' }];
   }
   born() { super.born(); G.sim.nav.light = true; }
@@ -526,7 +570,7 @@ export class Signal extends Pin {
 export class Inrush extends Dust {
   constructor() {
     super();
-    this.label = '舱水上涨';
+    this.label = '钟箱进水';
     this.load = 2.46;
     this.steps = [{ ...SUCK, oil: 'air', h: '向右下拉，抽水' }];
   }
@@ -536,7 +580,7 @@ export class Inrush extends Dust {
     if (this.done && !G.sim.nav.flood?.spilled) {
       // 防住传播的收益高于故意养出额外盐垢再刷一次维修。
       G.score += 500;
-      G.yell('右轴安全 +500', 'joy');
+      G.sim.nav.bonus=1.45;
     }
     G.sim.nav.drain();
     if (this.done && this.deposits) G.add(this.deposits);
@@ -553,7 +597,7 @@ export class Inrush extends Dust {
     else G.add(salt);
     G.combo = 0;
     G.sim.waveHit(-.46);
-    G.yell('水淹到右轴了！', 'panic');
+    G.yell('水漫过去了，右轴上都是盐！', 'panic');
     A.rocks();
   }
 }
@@ -564,9 +608,9 @@ export class Tow extends Catch {
   constructor(kind) {
     super();
     this.kind = kind;
-    this.label = kind === 'line' ? '拖索挂钩' : '浮标铅封';
+    this.label = kind === 'line' ? '拖索挂钩' : '冻脆封蜡';
     this.steps = [
-      ...(kind === 'line' ? [] : [{ ...COLD, h: '涂满封蜡' }]),
+      ...(kind === 'line' ? [] : [{ ...COLD, h: '来回喷，把蜡冻脆' }]),
       { k: GR, m: 'pull', way: kind === 'line' ? 0 : Math.PI, h: '标门变绿再拖' },
     ];
     this.blockedUntil = -1;
@@ -574,15 +618,15 @@ export class Tow extends Catch {
   born() {
     super.born();
     G.body.seal.visible = this.kind === 'seal';
+    G.fog.clear();G.go(.38);
     if (this.s.m === 'pull') this.enter();
   }
   left(i) {
-    if (this.steps[i].m === 'paint') this.enter();
+    if (this.steps[i].m === 'paint'){this.label='取下铅封';this.enter();}
   }
   enter() {
     G.sim.nav.mark(G.sim, this.kind);
-    G.objective = '驶入标门';
-    G.yell('把船开到两标之间。');
+    G.objective = '对准两标';
   }
   get free() { return this.s.m !== 'pull' || !!G.sim.nav.gate?.open; }
   hint() {

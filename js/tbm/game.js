@@ -16,20 +16,42 @@ export const G={
   state:'menu',view:'all',hard:false,ep:1,paused:false,sim:new Sim(),faults:[],now:0,turn:0,w:1,h:1,marks:{chart:null,words:[]},
   held:null,spray:0,weld:null,vp:{x:0,y:0},cur:null,fl:1,bk:null,ct:1,cd:1,
   // 给 ui.js 的三个可选钩子，没接也能玩。没有话说时是 undefined
-  get progress(){const T=this.sim.test||this.sim.hold;return T?clamp(T.held/T.need):undefined;},
+  get progress(){
+    // 左上只报整场进度，合力与守金格的局部进度留在小表里。
+    const s=this.sim;
+    if(s.hold)return s.hold.start+(s.limit-s.hold.start)*s.hold.held/s.hold.need;
+    return s.progress;
+  },
   get objective(){
     const s=this.sim,f=this.scan||this.cur||this.first();
     if(this.over)return;
-    if(s.legs)return s.test?'扶稳楼脚':f?.locked?'先移走重量':f?'修卸载的那侧':'托住楼脚';
-    if(s.doubt)return '看转速再决定';
-    if(s.light>0)return s.park?'填实空洞':'先停推';
-    if(s.light<0)return '咬住硬土';
-    if(s.hush)return '听敲击声';
-    if(s.lie)return s.noticed?'别看表，看地面':undefined;
-    if(s.jam)return '重启刀盘';
-    if(s.hold)return `守金格 还差${Math.ceil(s.hold.need-s.hold.held)}秒`;
-    if(s.aim)return s.open?(f?.s?.m==='turn'?'趁现在拧门栓':'趁现在拉门栓'):s.real<s.aim[0]?'推高土压':'放低土压';
-    return ['识破假地图','托住楼脚','救出工友','打通隧道'][this.ep-1];
+    if(s.dash)return ['','穿过岩层','托住了','打开舱门','钻出隧道'][this.ep];
+    if(s.legs){
+      if(s.test)return '扶稳楼脚';
+      if(this.hud.one)return '两边一起托';
+      if(f?.locked)return f.side<0?'把重量移右':'把重量移左';
+      return f?.side?f.side<0?'修左缸':'修右缸':f?.blind?'找放油阀':'托住楼脚';
+    }
+    if(this.hud.one?.text==='停刀')return '停刀听一听';
+    if(s.doubt)return '看刀盘转速';
+    if(s.light>0&&!s.park)return '点停推';
+    if(s.light<0)return '加力推进';
+    if(s.park)return this.scan?'探出空洞':s.swell?'排掉余浆':s.real>.82?'先降土压':'灌浆填洞';
+    if(s.hush)return this.scan?'找敲门声':f?'给个回应':'听敲门声';
+    if(s.lie)return s.noticed?'看地面':'检查土压';
+    if(s.jam)return f?.blind?'查刀盘':'重启刀盘';
+    if(s.hold)return '再稳'+Math.max(1,Math.ceil(s.hold.need-s.hold.held))+'秒';
+    if(s.aim)return s.open?(f?.s?.m==='turn'?'拧开门栓':'拉开门栓'):s.real<s.aim[0]?'升到金格':'降到金格';
+    return ['核对地层图','托住楼脚','救出工友','打通隧道'][this.ep-1];
+  },
+  get instruction(){
+    const s=this.sim;
+    if(s.hold)return s.want?s.vent?'点推进，往右调':'点排土，往左调':s.open?'稳在金格里':'往金格调';
+    if(s.swell&&!s.vent)return '把指针降回绿格';
+    if(s.doubt)return '空转才停，发沉别停';
+    if(s.hush&&!s.rap)return '听，谁在敲？';
+    if(s.test)return '把白块扶回中间';
+    if(s.inspect)return '指针回到中间，打开检修窗';
   },
   // 真正的死因。ui.js 接上以后，输了就说这一句
   get why(){
@@ -43,7 +65,7 @@ export const G={
     if(this.over||this.hard)return;
     if(s.legs)return s.call>s.edge?s.vent?'压在左边':'压在右边':undefined;
     if(s.want!==true)return;
-    if(s.hold)return s.real>.5?'偏高了':'偏低了';
+    if(s.hold||s.aim)return s.vent?'往右调':'往左调';
     return s.real>.5?'脚下冒泥':'头顶掉土';
   },
   get tool(){return this.hud.tool;},
@@ -51,7 +73,7 @@ export const G={
   get scanning(){return this.tool===XR&&this.scan&&!this.cur;},
   get over(){return this.state!=='play';},
   get offer(){return offer();},
-  get port(){return !this.cur&&!this.scan&&!this.leave;},
+  get port(){return !this.cur&&!this.scan&&!this.leave&&!this.hud.one&&this.faults.some(f=>!f.done);},
   get air(){return this.fog.air;},
   get airy(){return !this.scanning&&this.fog.ready();},
   get fz(){return this.hud.touch?1.3:1;},
@@ -81,6 +103,9 @@ export const G={
       return {at:V(2.33,.13,0),n:V(1.03,.15,1),d:Math.max(9.21,15.5*this.h/this.w),x:this.w*.47,y:this.h*.46};
     }
     if(this.cur)return close(this.cur);
+    if(this.ep===4&&(this.sim.hold||this.sim.dash)){
+      return {at:V(1.04,.04,.12),n:V(1,.15,1),d:Math.max(12.32,18.5*this.h/this.w),x:this.w*.453,y:this.h*.443};
+    }
     if(this.scanning){
       const top=this.hud.box.solid[1].b+4,bot=this.hud.box.solid[3].t-9;
       const core=this.scan.low,h=(bot-top)*.45;
@@ -114,8 +139,8 @@ export const G={
 
   reset(hard=false){
     this.ep=clamp(episode('tbm')|0||1,1,4);
-    this.free();this.hud.cancel();this.hud.once();this.hud.e.pal.classList.remove('ask');words(this.hud,this.ep);this.faults.forEach(f=>f.gone&&f.gone());
-    this.body.reset(this.ep);this.fx.a.length=0;this.fog.clear();A.quiet();shots.start(PORT,2);
+    this.free();this.hud.cancel();this.hud.once();this.hud.e.pal.classList.remove('ask','listen');words(this.hud,this.ep);this.faults.forEach(f=>f.gone&&f.gone());
+    this.body.reset(this.ep);this.fx.a.length=0;this.fog.clear();A.quiet();shots.start(PORT,2,{steps:[{k:PU,m:'pump',dir:-1,oil:'new',h:'向左上推，地面稳 5 秒'}]});
     Object.assign(this,{hard:!!hard,paused:false,sim:new Sim(hard,this.ep),faults:[],cur:null,reveal:null,found:false,got:null,
       spin:0,kick:0,ang:null,leave:0,fl:1,bk:null,warn:false,miss:0,combo:0,maxC:0,fouls:0,mark:0,nag:0,cue:null,score:0,tally:[0,0,0,0,0],
       end:0,time:0,res:null,wait:null,run:mission(this.ep),map:null,used:0,lastFix:-100,linkCount:0,qs:[],dust:0,fire:false});
@@ -136,11 +161,14 @@ export const G={
   hush(dt){
     const c=this.cue,s=this.sim,x=c?.text;if(!c)return;
     if((c.t+=dt)>3.7){this.cue=null;return;}
-    const old=c.t>.5&&c.limit!==s.limit||/停推/.test(x)&&(s.park||s.light<=0)||/停刀/.test(x)&&s.hush||/加力推进/.test(x)&&s.light>=0||
-      /排土/.test(x)&&s.real<(s.vent?.6:.4)||/推进/.test(x)&&s.real>(s.vent?.6:.4)||/[推放][高低]/.test(x)&&(!s.aim||s.open)||
-      /移左/.test(x)&&s.w<-.6||/找洞/.test(x)&&!this.scan&&c.t>.5||/脚下冒泥/.test(x)&&this.body.sign<.1&&c.t>1||/头顶.*掉土/.test(x)&&this.body.sign>-.1&&c.t>1;
+    const old=c.t>1&&c.limit!==s.limit||
+      /停推/.test(x)&&(s.park||s.light<=0)||/停刀/.test(x)&&s.hush||/加力/.test(x)&&s.light>=0||
+      /空转才停/.test(x)&&!s.doubt||
+      /点排土/.test(x)&&(s.vent||!s.want)||/点推进/.test(x)&&(!s.vent||!s.want)||
+      /移左/.test(x)&&s.w<-.6||/找洞|拿探针|用探针/.test(x)&&!this.scan&&c.t>.4||
+      /土压一高/.test(x)&&s.real<.6&&c.t>.4||/土压低了/.test(x)&&s.real>.4&&c.t>.4;
     if(!old)return;
-    this.cue=null;if(this.hud.e.say.textContent===x)this.hud.sayT=Math.min(this.hud.sayT,.01);
+    this.cue=null;if(this.hud.pals&&this.hud.e.say.textContent===x)this.hud.sayT=0;
   },
   say(text,mood){if(!this.hud.les&&!this.hud.calling)this.hud.say(text,mood);},
   win(){
@@ -150,7 +178,7 @@ export const G={
     const clean=clamp(s.center/(s.elapsed||1));
     const v=q*.57+clamp(s.low/(this.hard?26:64))*.2+clean*.16+.07*clamp(1-s.shocks/2)-Math.min(.3,.055*this.fouls);
     const cuts=[.92,.8,.64];
-    const note=why(this.qs,v,.57,cuts,`地面稳定度最低 ${Math.round(s.low)}%`,s.shocks?'早点换挡':'少让地面受力');
+    const note=why(this.qs,v,.57,cuts,`地面稳定度最低 ${Math.round(s.low)}%`,s.shocks?'地面摇晃时快些调压':this.fouls&&s.ep===3?'等门栓松了再动手':'让指针多留在安全区');
     A.win();this.score+=Math.round(s.support)*14+s.good*60;
     this.res={rank:v>=cuts[0]?'S':v>=cuts[1]?'A':v>=cuts[2]?'B':'C',score:this.score,low:s.low,
       support:s.support,center:clean,vent:s.ventTime,time:this.time,maxC:this.maxC,tally:this.tally,links:this.linkCount,miss:this.miss,note};
@@ -184,7 +212,10 @@ export const G={
     this.lastFix=this.time;this.lastTool=this.tool;
     if(quick){this.linkCount++;this.sim.boost=Math.max(2.25,this.sim.boost);}
     this.score+=Math.round([0,40,120,240,400][q]*(1+this.combo*.1)*w)+(quick?125:0);
-    this.sim.repair(q,this.cur?.bias||0);A.rate(q,this.combo);this.score += this.hud.pop(()=>this.scr(at),q,this.combo);
+    this.sim.repair(q,this.cur?.bias||0);
+    if(this.cur?.inside!=='knock'){
+      A.rate(q,this.combo);this.score+=this.hud.pop(()=>this.scr(at),q,this.combo);
+    }
   },
   // 无视这一场的规则，记一笔，结算时扣分
   foul(){this.fouls++;},
@@ -260,9 +291,7 @@ export const G={
     this.dust=Math.max(0,this.dust-ds*(s.vent?1.25:1));
     F.step(ds,this.dust>0,exposed);F.pull(dt,!this.scanning);
     if(this.held&&this.tool===PU){const a=this.scr(this.held.a());F.wipe(a.x,a.y,dt);}
-    if(F.thick(this.first())&&!this.ui.told.fog){
-      this.ui.tell('fog');this.say('气压枪往回拉，吸雾。','alert');
-    }
+    if(!grip.t&&exposed.length&&exposed.every(f=>F.of(f)>=.60))F.thick(this.first());
   },
   step(dt){
     const s=this.sim,m=this.turn;
@@ -281,7 +310,7 @@ export const G={
       return;
     }
     this.hud.step(dt);this.bitten(dt);this.hush(dt);
-    if(Math.floor(m)!==Math.floor(this.turn))A.stone(Math.floor(this.turn),s);
+    if(!s.hush&&Math.floor(m)!==Math.floor(this.turn))A.stone(Math.floor(this.turn),s);
     const ds=shots.still>0?0:dt;
     this.time+=dt;
     while(!this.wait||this.wait(ds)){
@@ -311,8 +340,10 @@ export const G={
       }
     }
     if(ds>0)s.step(ds,load,bias);
+    // 表和门栓牌都要读本帧的指针。让入格那一帧即可动手。
+    if(s.aim&&!s.hold)for(const t of this.faults)if(!t.done)t.updateLabel?.();
     // 有没有进展：修的活在往前走、路在往前走、试压在累积，都算
-    let mark=s.progress*60+(s.test?.held||0)+this.qs.length*3;for(const t of this.faults)mark+=t.st+t.p;
+    let mark=s.progress*60+(s.test?.held||0)+(s.hold?.held||0)+this.qs.length*3;for(const t of this.faults)mark+=t.st+t.p;
     if(Math.abs(mark-(this.mark||0))>.04){this.mark=mark;s.stall=0;}
     if(ds>0)s.weary(ds);
     if(s.stall>(this.hard?16:22)&&(this.nag=(this.nag||0)-dt)<=0){this.nag=7;this.yell('地面撑不住了，快动手！','panic');}
@@ -321,15 +352,12 @@ export const G={
     if(s.shocks!==before){
       A.rock();this.combo=0;if(s.lie||s.legs||s.light>0)this.foul();this.hud.buzz([42,36,50]);
       // 续命针停住时不会走到这里，所以每次都是真塌了一下
-      this.yell(s.legs?s.test?'晃过头了！往回扶！':'撑不住了！换另一边扛！':
-        s.light>0?s.park?'还在塌！快灌浆！':'塌了一块！先停推！':s.lie?s.real>.5?'路面拱起来了！':'顶上塌下来了！':
+      if(s.light>=0)this.yell(s.legs?s.test?'晃过头了！往回扶！':'撑不住了！换另一边扛！':
+        s.light>0?s.park?'还在塌！快灌浆！':'塌了一块！先停推！':s.lie?'撑不住了，看地面！':
         s.real>.5?'路面拱了！点排土！':'顶上塌了！点推进！','panic');
     }else if(s.want&&!this.warn){
       this.warn=true;A.low();
     }else if(!s.want)this.warn=false;
-    if(!this.hard&&!this.ui.told.boost&&s.ratio<.5&&shots.n===2&&this.port){
-      this.ui.tell('boost');this.yell('气压枪能打缓冲针。');this.hud.flash(PU,'ask');
-    }
     if(s.support<=0){this.finish('lost');A.fail();return;}
     this.loops();
   },
@@ -372,7 +400,7 @@ export const G={
     },
     act(on){
       const count=G.sim.good;
-      G.sim.handle(on);A.valve(on);
+      G.sim.handle(on);G.hush(0);A.valve(on);
       if(G.sim.good>count){G.hud.buzz([9,23,13]);A.click(1);}
     },
     picked:()=>G.pick(),repick:k=>{if(k===XR)G.pick();},
@@ -383,5 +411,5 @@ export const G={
 };
 wire(G,A,{grip,size,flat,pump:PUMP,seams:()=>G.body.seams,knock:f=>G.knock(f),
   shot(){G.hud.buzz(30);},
-  stepped(f){G.spray=0;if(f.want&&!G.ui.told.fresh){G.ui.tell('fresh');G.say('用抓钳点助手递来的新件。');}},
+  stepped(f){G.spray=0;if(f.want&&!G.ui.told.fresh){G.ui.tell('fresh');G.say('拿抓钳，点新卡扣。');}},
 });

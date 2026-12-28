@@ -9,7 +9,7 @@ import { IW, GR } from './tools.js';
 import { Story, clear, within, backMark, sign, toFix } from './story.js';
 import { seabed, Outfall, vial, flake } from './sea.js';
 
-const NEED = [.32, .50, .88], WASH = [94, 82], RUSH = 2.4; // 够第一管、第二管、漆皮要压多重；绿水多少秒冲干净；关着门，船头进水快几倍
+const NEED = [.32, .50, .88], WASH = [94, 82], RUSH = 3.1; // 够第一管、第二管、漆皮要压多重；绿水多少秒冲干净；关着门，船头进水快几倍
 const PIN = V(.30, -2.46, 0), TIP = V(6.06, -1.88, .72), AMP = .26; // 支点；爪尖；压满一份歪多少弧度
 const MOUTH = [5.80, .20];
 const turned = (v, a) => { const c = Math.cos(a), s = Math.sin(a); return V(v.x * c - v.y * s, v.x * s + v.y * c, v.z); };
@@ -34,6 +34,13 @@ export class Press extends Story {
     this.w = damp(this.w, clamp(this.heavy(), -.6, 1.05), 3, dt); this.tilt = -this.w * AMP; this.level(); if (this.got < 3) this.left = Math.max(0, this.left - gd / WASH[+G.hard]); this.pipe.step(dt, this.left, G.h * (G.ren ? G.ren.getPixelRatio() : 1)); this.meter();
     // 留着的漏口被拧上了，换成要反着拧开的；拧开了再换回来
     for (const f of this.keeps || []) if (f.now.done && !f.end) { const was = f.now.keep; f.now = G.add(was ? new Loose(f.k, f.alt, { pri: 25 }) : new Keep(f.k, f.alt, { q0: f.q })); if (was) { this.shout('这处要留着，反着拧开！', 'panic', toFix(f.now)); G.hud.flash(IW, 'ask'); } }
+    if(this.got===1)this.goal=this.mud&&!this.mud.done?'吸掉泵里的泥':'取第二管绿水';
+    if(this.got===2 && this.pour)this.goal='撕下那块漆皮';
+    this.instruction='';
+    if(this.got<2&&!this.reach && clear() && !G.cur){
+      this.instruction=this.want()===2?'开门，把船尾的水抽走':this.want()===1?'关门留水，压低船头':
+        s.shut?'船头进水，爪子在往下压':'船尾的水正在抽走';
+    }
     if ((this.say_ -= gd) < 0 && G.sayT > 2.4) this.warn(s); if (this.left <= 0) this.lose('wash', '污水冲干净了，没证据了');
   }
   closing(dt) { this.level(); this.pipe.step(dt, this.left, G.h * (G.ren ? G.ren.getPixelRatio() : 1)); return false; }
@@ -53,7 +60,7 @@ export class Press extends Story {
   hold(k, alt, q) { const f = { k, alt, q, now: G.add(new Keep(k, alt, { q0: q })) }; (this.keeps ||= []).push(f); return f; }
   // 爪子够得着才出现，船头一翘就缩回去
   *take(i) {
-    this.need = NEED[i]; this.meter(); yield () => this.reach; const it = this.items[i], E = this, f = this.grab = G.add(new Grab({ label: i < 2 ? '夹住污水管' : '撕下漆皮', cause: '爪子够着了', pos: TIP.clone(), reach: () => E.reach, steps: [{ k: GR, m: 'pull', d: 92, way: -Math.PI / 2, h: i < 2 ? '往上提，夹出来' : '往上撕下来' }] }));
+    this.need = NEED[i]; this.meter(); yield () => this.reach; const it = this.items[i], E = this, f = this.grab = G.add(new Grab({ label: i===0?'取第一管':i===1?'取第二管':'撕下漆皮', cause: '爪子够着了', pos: TIP.clone(), reach: () => E.reach, steps: [{ k: GR, m: 'pull', d: 92, way: -Math.PI / 2, h: i < 2 ? '往上提，夹出来' : '往上撕下来' }] }));
     f.put = p => { it.visible = !!p; if (p) it.position.copy(p).add(V(0, 0, .1)); }; G.fx.pop(TIP, 1.2, [.8, 2, .6]); G.hud.flash(GR, 'ask'); this.shout(i === 0 ? '够着了，快夹！' : i === 1 ? '够着了，第二管！' : '够着了，撕！', 'alert', () => toFix(f)() && this.reach); yield () => f.done; this.grab = null; this.got++; this.need = NEED[Math.min(2, i + 1)]; this.meter(); /* 表上马上换成下一样还差多少，不停在 0 */ it.visible = true; it.position.set(4.95 + i * .30, -1.02, .95); it.scale.setScalar(i < 2 ? .8 : .7); if (i > 1) this.pipe.tag.visible = false; G.fx.pop(it.position, 1.2, [.6, 2.2, .6]);
   }
   *run() {
@@ -63,11 +70,11 @@ export class Press extends Story {
     yield within(16, () => t.done); if (!s.shut) { yield .3; this.shout('关门留水，压低爪子！', 'alert', 1); G.cue = 1; } yield* this.take(0); if (s.shut && s.air > .4) { this.puff = 1; yield .2; this.shout('夹到了，开门换口气！', 'alert', 2); G.cue = 2; yield within(3, () => !s.shut); this.puff = 0; } // 只等他开门，不等气散完
     // 二、渡鸦开闸冲管，水柱撞裂船尾，船头翘起来
     // 夹出来紧接着就冲，不留空等：憋了多久的气，趁堵船尾的时候开着门散掉
-    yield .4; this.pipe.flush = 5; A.bang(2); G.jolt(12); A.alarm(); yield .3; const c = G.add(new Crack(ELEC, false, .7)); this.left = Math.max(.2, this.left - .08); this.shout('冲管了，先堵船尾！', 'panic', toFix(c)); yield () => c.done; const m = G.add(new Mud()); yield .3; this.shout('抽干船尾，再压一次！', 'alert', s.shut ? 2 : () => G.asks !== 1); if (s.shut) G.cue = 2; yield within(H ? 20 : 12, () => m.done); s.strong = 2.6; s.gulp = [2.2, 1, 2.2, 1, 1]; /* 泥吸掉了，泵有劲：船尾几秒就抽干 */ yield* this.take(1); s.strong = 1.7; s.gulp = null;
+    yield .4; this.pipe.flush = 5; A.bang(2); G.jolt(12); A.alarm(); yield .3; const c = G.add(new Crack(ELEC, false, .7)); this.left = Math.max(.2, this.left - .08); this.shout('第一管到手！他们把船尾冲裂了！', 'panic', toFix(c)); yield () => c.done; const m = this.mud = G.add(new Mud()); yield .3; this.shout('泵里堵了泥！用气压枪往回吸！', 'alert', toFix(m)); yield ()=>m.done; s.strong=3.3; s.gulp=[3.6,.4,3.6,1,1]; if(s.shut&&this.want()===2){this.shout('泵通了！开门抽干船尾！','alert',2);G.cue=2;} /* 泥吸掉了，泵有劲：船尾几秒就抽干 */ yield* this.take(1); s.strong = 1.7; s.gulp = null;
     // 三、刮掉漆，露出乌鸦。船头不够重，只能往载人球里放水
-    this.pipe.skin.visible = false; G.fx.shards(this.mouth(-1.02), 14); this.need = NEED[2]; this.goalText('撕下那块漆皮'); yield .5; this.shout('是他们的管子！撕一块下来！'); yield 1.9; const l = this.only = G.add(new Loose(CREW, false, { pri: 25 })); this.shout('往我这儿放水！', 'panic', toFix(l)); G.hud.flash(IW, 'ask'); yield () => l.done; A.burst(); this.pour = this.hold(CREW, false, .25); yield* this.take(2);
+    this.pipe.skin.visible = false; G.fx.shards(this.mouth(-1.02), 14); this.need = NEED[2]; this.goalText('撕下那块漆皮'); yield .5; this.shout('编号是贴的！撕一块漆皮带走！'); yield 1.9; const l = this.only = G.add(new Loose(CREW, false, { pri: 25 })); this.shout('还差一点，拧松载人球，往我这儿放水！', 'panic', toFix(l)); G.hud.flash(IW, 'ask'); yield () => l.done; A.burst(); this.pour = this.hold(CREW, false, .25); yield* this.take(2);
     // 四、漆皮到手，把载人球那处拧回去
-    this.pour.end = this.gasF.end = true; this.pour.now.done = true; this.pour.now.gone?.(); const z = this.only = G.add(new Flange(CREW, false, { q0: .10, pri: 40 })); this.goalText('把载人球拧紧'); yield .3; this.shout('够了，拧回去！', 'panic', toFix(z)); G.hud.flash(IW, 'ask'); yield () => z.done; yield .5; this.shout('拿到了，走！', 'joy'); yield 1.2; G.win();
+    this.pour.end = this.gasF.end = true; this.pour.now.done = true; this.pour.now.gone?.(); const z = this.only = G.add(new Flange(CREW, false, { q0: .10, pri: 40 })); this.goalText('把载人球拧紧'); yield .3; this.shout('漆皮到手，快拧回去！', 'panic', toFix(z)); G.hud.flash(IW, 'ask'); yield () => z.done; yield .5; this.shout('两管水，一片漆。够他们解释了！', 'joy'); yield 1.2; G.win();
   }
   // 水是自己放进来的，过了设备线多给两秒去拧
   judge() { const s = G.sim; if (s.crewT > (G.hard ? 4 : 6)) return this.lose('crew', '水进了载人球'); if (s.faint >= 3) return this.lose('air', '门关得太久，憋倒了'); return false; }

@@ -67,6 +67,13 @@ export class ClockHud extends Hud {
     for (const t of ['blur', 'pagehide']) addEventListener(t, () => this.clearHelm());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.clearHelm(); });
   }
+  // 领航交给舵手，甲板只留转舵。保留工具栏原高度，避免重排导致摄像机跳动。
+  deckOnly(on){
+    if(this.deck===on)return;
+    this.deck=on;
+    this.e.rail.style.visibility=on?'hidden':'';
+    this.e.rail.inert=on;
+  }
   tapPal() {}
   available() {
     return this.live() && !this.panel.inert;
@@ -112,7 +119,7 @@ export class ClockHud extends Hud {
     this.set('helmHot', a.v >= a.line, hot => this.root.classList.toggle('reef', hot));
     this.set('helmLesson', a.lesson, on => this.root.classList.toggle('helm-lesson', on));
     if (a.lesson) {
-      const cue = a.guide ? '按' + (a.guide < 0 ? '左' : '右') + '，回到虚线就松手' : a.dir ? '松手，保持航向' : '前面有弯';
+      const cue = a.guide ? '按' + (a.guide < 0 ? '左' : '右') + '，回到虚线就松手' : a.dir ? '松手，保持航向' : a.lesson===2?'下一步向右，亮灯再按':'看船头的虚线';
       this.set('helmCue', cue, text => { this.prompt.lastChild.textContent = text; });
     }
   }

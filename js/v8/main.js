@@ -3,6 +3,7 @@ import { FrameBudget, skipIdle, resting } from '../pace.js';
 import { THREE, V, TAU, clamp, lerp, damp, rnd, materials } from '../kit.js';
 import { Fx, Post } from '../fx.js';
 import { Night } from './stage.js';
+import { Duel } from './duel.js';
 import { icons } from '../tools.js'; import { loadGear, buildGear, gearIcons } from '../gear.js'; import { Hand } from '../hand.js';
 import { TOOLS, GR, TO, LN } from './tools.js'; import { stroke, oil } from '../chain.js'; import { Probe } from '../xray.js'; import { Fog } from '../fog.js';
 import { Body, mob } from './body.js';
@@ -25,7 +26,7 @@ async function boot() {
   try { r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' }); } catch (e) { bar('这个浏览器打不开三维画面，换一个新版的再试。'); return; }
   r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.info.autoReset = false; scene = new THREE.Scene(); scene.background = new THREE.Color(0x020406); cam = G.cam = new THREE.PerspectiveCamera(36, 1, .2, 90); let got = 0; const all = SIZE;
   let pc = -1; const on = n => { got += n; const p = Math.min(99, got / all * 100 | 0); if (p > pc) { pc = p; bar(p + '%'); home.send('load', { p: p / 100 }); } }; for (let i = 0; ; i++) try { await Promise.all([Body.load(on), loadGear(on)]); break; } catch (e) { if (i > 1) { bar('零件没下全，刷新再试。'); throw e; } got = 0; await new Promise(k => setTimeout(k, 800)); }
-  const env = scene.environment = Night.env(r); materials(); G.body = new Body(env); scene.add(G.body.root); G.fx = G.body.fx = new Fx(scene); G.ui = UI; G.fog = new Fog(scene, { face: FACE }); night = new Night(scene); post = new Post(r, scene, cam); if (mob) post.lite = true; tune();
+  const env = scene.environment = Night.env(r); materials(); G.body = new Body(env); scene.add(G.body.root); G.fx = G.body.fx = new Fx(scene); G.ui = UI; G.fog = new Fog(scene, { face: FACE }); night = new Night(scene); G.duel = new Duel(env); post = new Post(r, scene, cam); if (mob) post.lite = true; tune();
   tools = buildGear(); parts = new Hand({ tools, table: TOOLS, cam }); probe = new Probe(r, tools, parts, { show: (kind, on) => G.body.window(on ? kind : null) }); const ic = gearIcons(r, tools, env), N = G.body.icons(), pi = icons(r, Object.values(N), env); tools.forEach(t => { t.visible = false; scene.add(t); }); UI.init(ic, Object.fromEntries(Object.keys(N).map((k, i) => [k, pi[i]]))); fit(); G.show = new Show({ ui: UI, spray, post, night, tools }); G.menu(); UI.st('menu'); window.JH = { G, UI, A, r, D2, frame, V, tools, scene, night, post, grip, Body }; warm();
   await Promise.race([Promise.all([document.fonts.load('900 60px "Noto Sans SC"', '机械急诊室发动机水温加速减速小野'), document.fonts.load('700 40px B612', '0123')]), new Promise(k => setTimeout(k, 2500))]).catch(() => { }); requestAnimationFrame(tick); G.show.onend = () => { UI.hush(); home.send('showend'); };
   setTimeout(() => { const b = el('boot'); if (home.full != null) UI.go(!!home.full); if (b) b.classList.add('ok'); G.tt = 0; requestAnimationFrame(() => home.send('ready')); setTimeout(() => Body.sharpen().then(() => loadGear.sharpen()), 900); }, 160);
@@ -33,7 +34,7 @@ async function boot() {
 // 着色器第一次用到才编译，手机上会卡一下：趁还盖着载入画面，把藏着的也都画一遍
 function warm() {
   const hid = []; scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } }); G.fx.pop(V(), .01); G.fx.steam(V(), 1); G.fx.flush();
-  try { r.compile(scene, cam); post.c.render(); }
+  try { r.compile(scene, cam); post.c.render(); G.duel.prepare(r); }
   catch (e) { console.warn('预热失败，首次显示时重试', e); }
   finally { hid.forEach(o => { o.visible = false; }); G.fx.a.length = 0; G.fx.flush(); }
 }
@@ -68,7 +69,10 @@ function haze() { const z = post.u.hz.value, s = G.sim, on = !G.dark && !post.li
 function paint() { G.fx.flush(); G.fog.draw(); r.info.reset(); post.c.render(); }
 function frame(dt, draw = true) {
   if (G.show.active) { tools.forEach(t => t.visible = false); G.show.step(dt); const i = tools.findIndex(t => t.visible); parts.idle(dt, { on: i >= 0, tool: i, pull: i === GR, w: .10, weld: !!(G.show.s && G.show.s.weld) }); if (!G.show.active || !draw) return; G.show.draw(dt); paint(); return; }
-  if (!G.paused) { G.step(dt); const gd = dt * G.slow; if (draw) flows(gd); G.fx.step(gd); } if (!draw) return; G.body.frame(G.paused ? 0 : dt); lights(dt); hand(dt); paint(); UI.frame(G.paused ? 0 : dt);
+  if (!G.paused) { G.step(dt); const gd = dt * G.slow; if (draw) flows(gd); G.fx.step(gd); } if (!draw) return; G.body.frame(G.paused ? 0 : dt); lights(dt); hand(dt);
+  if(G.duel.step(G)) { r.info.reset(); G.duel.draw(post); }
+  else paint();
+  UI.frame(G.paused ? 0 : dt);
 }
 function tick(now) {
   requestAnimationFrame(tick);

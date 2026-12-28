@@ -403,7 +403,9 @@ test('沸点的增压跟渡鸦自己的最后一圈走，领先多少米都不�
 test('沸点从水箱破损追到罩内漏点，冲线前补缝只裂一次',()=>{
   const stage=ROAD[2], rows=stage.filter(a=>a[1]==='Core');
   assert.equal(rows.length,2);
-  assert.ok(rows[1][0]>3*LAP && rows[1][0]<4*LAP);
+  const laps=raceById(2).laps;
+  assert.equal(laps,3);
+  assert.ok(rows[1][0]>(laps-1)*LAP && rows[1][0]<laps*LAP);
   const covered=stage.find(a=>a[1]==='Duct')[0];
   assert.ok(covered>rows[0][0] && covered-rows[0][0]<1000);
   const s=new Sim(false,2), events=new Consequences(2);

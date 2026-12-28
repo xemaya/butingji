@@ -1,10 +1,10 @@
 // 第三章。每场独立发车，同一难度对手走同一条线。门槛按冲线差，单位米。
 export const RACES = [
-  { id:1, title:'八缸齐鸣', laps:3, brief:'小野替父复赛。渡鸦说，八号车根本撑不到终点。', goal:'入弯减速，出弯加速，拔断线防串火。', ending:'点火线是被剪断的。断口上有一层紫漆。', heat:1, pace:.843, hardPace:.846, medals:[20,54,115], hardMedals:[12,37,80] },
-  { id:2, title:'沸点', laps:4, brief:'水箱破了。飞来的碎片也沾着同样的紫漆。', goal:'减速泄压，趁停喷焊补。', ending:'紫漆来自渡鸦车检台。小野要看父亲的原始车检单。', heat:1.14, pace:.844, hardPace:.845, medals:[15,52,134], hardMedals:[10,36,82] },
-  { id:3, title:'死亡左弯', laps:4, brief:'车检单写着油路正常。每到左弯，指针却跌到底。', goal:'查油路，左弯稳油压。', ending:'挡片固定孔被锉长了。父亲当年也在这个弯失控。', heat:1.04, pace:.856, hardPace:.868, medals:[12,39,84], hardMedals:[9,26,53] },
-  { id:4, title:'移动维修站', laps:4, brief:'渡鸦封站，小野挂上维修车边拖边修。', goal:'熄火拆盖，点火追车。', ending:'被藏进缸里的渡鸦封签号，对上了父亲的车检单。', heat:1.08, pace:.849, hardPace:.857, medals:[12,38,80], hardMedals:[8,21,46], pit:true },
-  { id:5, title:'最后五圈', laps:5, brief:'渡鸦要收回证物。冠军可以在直播席当众申诉。', goal:'减速护带，紫锁一出优先拆。', ending:'小野亮出了封签。裁判重审旧案，父亲的成绩恢复了。', heat:1.09, pace:.833, hardPace:.838, medals:[8,32,82], hardMedals:[5,18,51] },
+  { id:1, title:'八缸齐鸣', laps:3, brief:'爸把八号车钥匙递给我，说他还欠这条赛道一圈。', goal:'先拔断线。弯里减速，出弯加速。', ending:'“爸，线头切得这么齐。还有一层紫漆，你看。”', heat:1, pace:.856, hardPace:.863, medals:[20,54,115], hardMedals:[12,37,80] },
+  { id:2, title:'沸点', laps:3, brief:'水管破了，我得先压着车速跑。把水泵里的气排干净，咱们再挂六挡追。', goal:'减速让水停喷，焊好再加速。', ending:'“车检台的紫漆怎么跑进了水箱？爸，当年的单子还在吗？”', heat:1.14, pace:.78, hardPace:.785, medals:[15,52,134], hardMedals:[10,36,82] },
+  { id:3, title:'死亡左弯', laps:4, brief:'我试了两次。往右拐没事，一往左拐就听见铁磨铁。', goal:'找出油压掉下去的原因，守住左弯。', ending:'“有人把挡片的螺丝孔锉长了。爸，你当年也是在这个弯出事的？”', heat:1.04, pace:.856, hardPace:.868, medals:[12,39,84], hardMedals:[9,26,53] },
+  { id:4, title:'移动维修站', laps:4, brief:'有人把气缸盖封死了。想拆开看，得先让维修车拖着咱们走。', goal:'选一圈进站，拆盖换阀，再追回来。', ending:'“封签上这个号我认得。爸，你把车检单翻到背面！”', heat:1.08, pace:.849, hardPace:.857, medals:[12,38,80], hardMedals:[8,21,46], pit:true },
+  { id:5, title:'最后五圈', laps:5, brief:'只有冠军能上直播。爸，把那张车检单攥紧了，等我回来。', goal:'减速拔销，加速敲锁，抢先冲线。', ending:'屏幕上，三年前被划掉的名字又亮了起来。父亲伸手接过车钥匙。', heat:1.09, pace:.833, hardPace:.838, medals:[8,32,82], hardMedals:[5,18,51] },
 ];
 export function raceById(id, hard=false) {
   const r=RACES.find(q=>q.id===Number(id))||RACES[0];
@@ -22,9 +22,14 @@ export function recordsFor(store, hard) {
   const last = store.get('v8.races.1.'+(hard?'h':'n'),null);
   const out = {};
   for (const race of RACES) {
-    const d = input?.[race.id]?.delta, old=last?.[race.id];
+    const saved=input?.[race.id], d = saved?.delta, old=last?.[race.id];
     if (Number.isFinite(old?.delta) && old.delta>0 && old.delta<20000)
       out[race.id]={rank:/^[SABC]$/.test(old.rank)?old.rank:podium(raceById(race.id,hard),old.delta),legacy:true};
+    // 旧「沸点」跑四圈。保留已经赢过的成绩和手记，不拿四圈的米数压过三圈的新纪录。
+    if(race.id===2 && saved?.laps!==race.laps) {
+      if(Number.isFinite(d) && d>0 && d<20000)out[2]={rank:podium(raceById(2,hard),d),legacy:true};
+      continue;
+    }
     if (Number.isFinite(d) && Math.abs(d) < 20000 && (d>0 || (!out[race.id] && input?.[race.id]?.finished === true)))
       out[race.id] = { delta: d, rank: podium(raceById(race.id,hard), d), finished:true };
   }
@@ -37,7 +42,9 @@ export function registerFinish(store, hard, race, delta) {
   const best = (!records[race.id]?.legacy || delta>0) && Number.isFinite(delta) && Math.abs(delta)<20000 && (previous===null || delta > previous);
   if (best) {
     records[race.id] = { delta, rank: podium(raceById(race.id,hard),delta), finished:true };
-    store.set(key(hard), records);
+    // 只改本场。重跑其他场次时，原档中的四圈纪录仍保持原样。
+    const saved=store.get(key(hard),null);
+    store.set(key(hard), {...saved,[race.id]:{...records[race.id],laps:race.laps}});
     if (first && delta>0 && !recordsFor(store,!hard)[race.id]?.rank)
       store.set('notes.new',{id:'v8',n:race.id});
   }

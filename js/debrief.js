@@ -1,7 +1,8 @@
-import { CHAPTERS, Shift, relic, capture, clock, pad } from './shift.js';
+import { CHAPTERS, Shift, relic, portrait, capture, clock, pad } from './shift.js';
 import { WORD } from './words.js';
 import { GUIDE, nextAction } from './guidance.js';
 import { openPractice, practiceMode } from './practice.js';
+import { fieldGuide } from './field-guide.js';
 
 // 在结算画面保留这一局的真实走势。横轴为操作时间，每格 0.6 秒。
 function line(samples) {
@@ -21,8 +22,18 @@ const turn = () => location.pathname.split('/').pop().split('.')[0];
 export class Debrief {
   constructor(h,store){
     this.h=h; this.store=store; this.id=turn(); this.chapter=CHAPTERS[this.id];
-    this.stats=document.createElement('div');this.stats.className='h-summary';
-    h.end.querySelector('.h-row').before(this.stats);
+    const top=h.end.querySelector('.h-top');
+    const summary=document.createElement('div');
+    summary.className='h-summary';
+    summary.innerHTML=`<section class="run-story">
+      <header><img alt=""><div><small></small><strong></strong></div></header>
+      <div class="run-msg"></div></section><section class="run-data"></section>`;
+    this.story=summary.querySelector('.run-story');
+    this.stats=summary.querySelector('.run-data');
+    h.end.querySelector('.h-row').before(summary);
+    this.story.querySelector('header').append(top);
+    this.story.append(h.end.querySelector('p'));
+    if(this.chapter)this.story.querySelector('img').src=portrait(this.chapter);
     this.rail=h.root.querySelector('.h-rail');
     this.breakdown=document.createElement('header');this.breakdown.className='h-reminder';
     h.pz.prepend(this.breakdown);
@@ -35,14 +46,37 @@ export class Debrief {
       openPractice(h.app,{tools:h.o.tools,slot,action:practiceMode(h.grip),
         feedback:done=>h.buzz(done?[12,35,16]:7)});
     });
-    h.pz.querySelector('.h-row:last-child').append(practice);
+    const help=this.help=document.createElement('button');
+    help.className='h-o read-instruments';help.type='button';
+    this.legend=document.createElement('dl');this.legend.className='h-legend';
+    this.legend.id='field-guide';
+    this.breakdown.after(this.legend);
+    help.setAttribute('aria-controls',this.legend.id);
+    help.addEventListener('click',()=>this.showLegend(this.legend.hidden));
+    h.pz.querySelector('.h-row:last-child').append(help,practice);
+    this.showLegend(false);
     this.ready();
   }
+  showLegend(open){
+    this.breakdown.hidden=open;this.legend.hidden=!open;
+    this.help.textContent=open?'返回目标':'看懂仪表';
+    this.help.setAttribute('aria-expanded',String(open));
+    if(!open)return;
+    const h=this.h, n=h.currentScene?.id??h.reading?.race?.id;
+    this.legend.replaceChildren();
+    for(const [key,info] of fieldGuide(this.id,n,h.reading?.shots?.n)){
+      const term=document.createElement('dt'),desc=document.createElement('dd');
+      term.textContent=key;desc.textContent=info;
+      this.legend.append(term,desc);
+    }
+  }
   remind() {
+    this.showLegend(false);
     const c=this.chapter;
     if(!c)return;
     const h=this.h, current=GUIDE[this.id];
-    const live=h.reading?.reminder || nextAction(h,h.reading);
+    const inHand=h.grip.t || h.reading?.part || h.reading?.hunt;
+    const live=(!inHand&&h.reading?.reminder) || nextAction(h,h.reading);
     const race=this.id==='v8' ? h.reading?.race : null;
     const stage=race||h.currentScene;
     const title=stage?c.code+'–'+stage.id+'　'+stage.title:c.title;
@@ -96,7 +130,7 @@ export class Debrief {
     if(!r.rate(q,tool,combo))return WORD[q]+(combo>1?' ×'+combo:'');
     r.cool=.42; h.root.classList.add('h-link');
     h.buzz([9,34,16]);
-    return this.id==='v8' || this.id==='engine' ? '连修 ×'+r.chain : '连修 +'+Math.min(200,40*r.chain);
+    return this.id==='v8' ? '换手连修' : '连修 +'+Math.min(200,40*r.chain);
   }
   show(win,score,rank,report){
     const {h,stats,id,run:r,chapter:c,store}=this;
@@ -110,12 +144,15 @@ export class Debrief {
     }
     const graph=line(r.series);
     const chapter=scene ? c.code+'–'+scene.id+'　'+scene.title : c.title;
-    const ending=scene ? win ? scene.ending : scene.hint||scene.goal : win ? c.proof : c.hint;
+    const ending=scene ? win ? scene.ending : h.reading?.failHint || scene.hint || scene.goal : win ? c.proof : c.hint;
+    this.story.querySelector('small').textContent=c.name+'　·　'+c.role;
+    this.story.querySelector('strong').textContent=chapter;
+    this.story.querySelector('.run-msg').textContent=ending;
     const meter=h.reading?.recordMeter || h.reading?.measure || c.meter;
-    const reading=meter==='封塔倒计时'?'封塔还剩':meter+'最低';
-    stats.innerHTML=`<section class="run-data"><header><strong>${chapter}</strong><b>${clock(data.time)}</b></header>
-      <div class="quality"><span>精准 <b>${data.perfect}</b> 次</span><span>最高连击 <b>${data.combo}</b></span><span>连修 <b>${data.links}</b> 次</span></div>
-      ${graph?`<div class="curve">${graph}<span>${reading}<br><b>${low}${h.reading?.recordUnit||''}</b></span></div>`:''}
-    </section><div class="run-msg">${ending}</div>`;
+    const reading=meter==='封塔倒计时'?'封塔还剩':meter==='距礁石'?'离礁最近':meter==='火距'?'山火最近':meter==='高度'?'最低高度':meter+'最低';
+    const unit=h.reading?.recordUnit ?? h.reading?.unit ?? h.o.unit ?? '';
+    stats.innerHTML=`<header><span>用时</span><b>${clock(data.time)}</b></header>
+      ${graph?`<div class="curve">${graph}<span>${reading}<b>${low}${unit}</b></span></div>`:''}
+      <div class="quality"><span>精准<b>${data.perfect}</b></span><span>最高连击<b>${data.combo}</b></span><span>换手连修<b>${data.links}</b></span></div>`;
   }
 }

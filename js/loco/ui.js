@@ -64,17 +64,20 @@ export const UI={
       return {t:f,x:a.x,y:a.y,r:G.cur?marks.R(a,f):22,top:f===top};
     });
     const drive=s.route.demand(s);
-    const bridge=s.lastSpan>0?(s.want?s.release?'点蓄汽，拉车尾过桥':'点放汽，别爆管':s.press<.46?'等汽压升起来':'整列过桥中'):'';
+    const bridge=s.lastSpan>0?(s.want?s.release?'点蓄汽，拉出车尾':'点放汽，别爆管':s.press<.53?'蓄汽冲过桥':s.release?'汽压正在降':s.lastSpan<2.3?'车尾快出来了':'让汽压留在绿格'):'';
+    const slope=s.dump?(s.crest>0?s.release&&s.want?'点蓄汽，上坡还得用力':'过坡顶再放空':s.release?'放光汽才能拆锁':'点放汽，让车往下滑'):'';
+    const gust=s.ep===4&&s.stage===3&&s.gust>0;
+    const command=s.dump&&s.crest<=0?'过坡顶':s.release&&s.want&&gust?'火追来了':undefined;
     const loose=G.offer,scan=G.scan,aid=shots.look(!off&&G.port);
     // 矮屏里高处的安全阀靠近顶牌。单牌移到空着的一侧，圈心与触摸坐标不变。
     const cards=G.hud.e.cards, box=G.hud.box.solid[1];
-    const high=!G.cur&&spots.find(f=>f.y-f.r<box.b+7&&Math.abs(f.x-G.w/2)<94);
+    const high=!G.cur&&spots.find(f=>f.y-f.r<box.b+13&&Math.abs(f.x-G.w/2)<94);
     cards.classList.toggle('clear-valve',!!high && high.x>=G.w*.47);
     G.hud.frame(dt,{
-      instruction:drive?.instruction||bridge||(s.dump?(s.crest>0?'先上坡，别提前放空':s.release?'等汽压归零，再拆主阀':'点放汽，排空才能拆阀'):''),
-      main:s.v,mile:s.stage,progress:s.progress,objective:status(s),rate:shots.still?0:s.rate,bar:s.ratio,low:s.ratio<.24,
+      instruction:drive?.instruction||bridge||slope,
+      main:s.v,mile:s.stage,progress:s.progress,objective:status(s,G.cur||G.scan||top),rate:shots.still?0:s.rate,bar:s.ratio,low:s.ratio<.24,
       drop:!shots.still&&s.rate<-5.65,mini:g=>this.mini(g),
-      act:off?null:drive||{busy:s.dump&&s.crest<=0&&s.release?'放空中':'',v:s.press,line:s.red,on:s.release,want:s.want,dump:s.dump,returnCue:true,stuck:s.empty?'已经放空了！':''},
+      act:off?null:drive||{advice:command,busy:s.dump&&s.crest<=0&&s.release?'放空中':'',v:s.press,line:s.dump&&s.crest>0||s.lastSpan!=null&&!s.want?1.01:s.red,on:s.release,want:s.want,dump:s.dump,returnCue:true,stuck:s.empty?'锅炉里没汽了！':''},
       part:loose&&!off?{icon:'assets/loco/valve.svg',name:'阀芯',t:loose.t,held:!!G.got}:null,
       cards:off?[]:G.faults.filter(f=>!f.done).map(f=>({text:f.label,w:G.gain(f),t:f})),
       spots,tip:tip(bit),shots:shots.pips(),aid,
@@ -111,18 +114,20 @@ export const UI={
     g.fillStyle='#ff6741';
     const tx=Math.min(x-9,fx);g.beginPath();g.moveTo(tx-4,fy-7);g.lineTo(tx+5,fy);g.lineTo(tx-5,fy+1);g.fill();
     dot(x,y,7,'#11242a');dot(x,y,5,'#faf8e2');
-    // 排汽一圈四拍，漏汽时第三拍缺席。关掉声音也能看到最低点那一下。
-    const missed=G.faults.some(f=>f.jet&&!f.done);
-    const stage=Math.floor(G.turn*4)%4;
-    for(let j=0;j<4;j++){
-      const beat=(j+1)%4,off=missed&&beat===3,hot=stage===beat&&!s.empty;
-      const x=11+j*8;
-      g.fillStyle=off?'#d15d3c':hot?(j===0?'#ffe394':'#e9f2ee'):'#54706c';
-      g.fillRect(x,off?15:hot?7:11,4,off?2:hot?10:6);
+    // 只画与换档有关的东西。火向车尾倒时，给小图画出同方向的风。
+    if(s.wind>.1){
+      g.globalAlpha=s.wind;
+      for(let i=0;i<2;i++){
+        const x=10+20*((G.now*.93+i*.36)%1),y=11+i*6;
+        line([[x-5,y],[x+4,y],[x+1,y-2]],1.8,'#ffb669');
+      }
+      g.globalAlpha=1;
     }
     const color=s.press>=s.red?'#ff6445':s.press<.27?'#a0cbd8':'#f1c779';
     g.fillStyle='#ece8da';g.font='bold 12px sans-serif';g.fillText('汽压',6,53);
-    line([[37,49],[109,49]],5,'#39484b');line([[37,49],[37+72*s.press,49]],5,color);
+    line([[37,49],[109,49]],5,'#39484b');
+    if(s.lastSpan!=null)line([[37+72*.53,49],[37+72*s.red,49]],11,'#198761');
+    line([[37,49],[37+72*s.press,49]],5,color);
     line([[37+72*s.red,43],[37+72*s.red,54]],2,'#ff6445');
   },
 };

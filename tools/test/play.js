@@ -51,7 +51,19 @@ export class Player {
   async until(f, s) { for (let i = 0; i < s * 60; i++) { if (f()) return true; await this.step(); } return false; }
 
   // ---- 点一下 ----
-  async tap(x, y) { this.taps++; this.thumb.down(x, y); await this.step(4); this.thumb.up(); await this.step(2); }
+  async tap(x, y) {
+    this.taps++;
+    // 单指咬着工具时，换档在抬手才触发。分别量两次派发，别把中间的剧情动作算给这次点击。
+    const h=this.hud, before=h.held;
+    this.thumb.down(x, y);
+    const down=h.held!==before;
+    await this.step(4);
+    const pressed=h.held;
+    this.thumb.up();
+    const up=h.held!==pressed;
+    await this.step(2);
+    return down||up;
+  }
   async tool(k) { const b = this.look.rect(this.hud.tools[k]); await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); }
   async blank() { const p = this.empty(this.bn = (this.bn || 0) + 1); if (p) await this.tap(p.x, p.y); await this.sec(.8); } // 点空白处：松开，或者退回全景
   async card() { const b = this.hud.e.cards.querySelector('button'); if (!b) return; const q = this.look.rect(b), t = b.t; await this.tap((q.l + q.r) / 2, (q.t + q.b) / 2); await this.sec(1.2); const s = (this.look.d.spots || []).find(s => s.t === t); if (s && !this.look.t && !this.clear(s)) this.look.worst('点了故障牌，转过去看不到那处的圈', 1, this.look.kind(t)); } // 点最前面的故障牌，镜头移过去
@@ -119,11 +131,13 @@ export class Player {
     return a.oilTurn || a.v>=a.line || a.bend && !a.exit && a.v>=.56 || ['减速泄压','减速护带','防串火','先降压'].includes(a.advice);
   }
   async story() {
-    const h = this.hud; if (await this.rising()) return true; if (h.one && !h.calling && !h.paused && h.host.live()) { await this.sec(.8 * this.slow); const o = h.one, b = o && this.look.rect(h.e.pal.querySelector('.ring')); if (b) { await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); if (h.one === o && h.host.live()) this.look.worst('左下角那个词点了没反应'); } return true; } if (h.calling) { await this.sec(.9 * this.slow); if (h.calling) await this.tap(h.W * .5, h.H * .5); return true; } if (h.les && h.P.flip) { await this.sec(.7 * this.slow); const l = h.les; if (l && (!h.held || l.st === 1)) await this.flip(); return true; } if (h.les && !h.held) { await this.sec(.6 * this.slow); await this.press(() => !h.les || h.les.st === 1); return true; }
+    const h = this.hud; if (await this.rising()) return true; if (h.one && !h.calling && !h.paused && h.host.live()) { await this.sec(.8 * this.slow); const o = h.one, b = o && this.look.rect(h.e.pal.querySelector('.ring')); if (b) { await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); if (h.one === o && h.host.live()) this.look.worst('左下角那个词点了没反应'); } return true; } if (h.calling) { await this.sec(.9 * this.slow); if (h.calling) await this.tap(h.W * .5, h.H * .5); return true; } if (h.les && h.P.flip) { await this.sec(.7 * this.slow); const l = h.les; if (l && (!!h.held!==l.target || l.st===1)) await this.flip(); return true; } if (h.les && !h.held) { await this.sec(.6 * this.slow); await this.press(() => !h.les || h.les.st === 1); return true; }
     if (this.look.d.hunt) { await this.hunt(); return true; } const fog = this.look.d.fog; if (fog && !this.look.t && h.host.ready() && !this.spot() && fog.at.some(p => p.v > .6)) { await this.wipe(fog, fog.at.find(p => p.v > .6)); return true; }
     const aid = this.look.d.aid, hot = this.look.d.act; if (aid && aid.n && !this.look.t && h.host.ready() && !this.aided && (this.look.d.cards || []).length > 1 && hot && hot.v > (hot.rise ? hot.line * .5 : .82) && this.clear(aid)) { this.aided = 1; await this.shoot(aid); return true; }
     if (h.P && h.P.flip && !h.held && !h.stuck && h.e.pal.classList.contains('ask')) { await this.sec(.3 * this.slow); await this.flip(); return true; } // 键闪了：手上这处正被带得拿不稳，换到后一档再接着修，修完再换回来
-    { const a = this.look.d.act; if (h.P && h.P.flip && a && a.want && !a.stuck && !h.stuck) { await this.sec(.4 * this.slow); const b = this.look.d.act; if (b && b.want && !b.stuck) await this.flip(); return true; } } // 机器说得清什么时候该换档的，在 act 里给 want：画面上已经看得出来该换了
+    // 油门指令由第二根手指负责时，不允许维修指也去点同一按钮。
+    // 否则第 0.4 秒启动的点击会和另一指 0.43 秒的反应重叠。
+    { const a = this.look.d.act; if (!(this.raceCrew && a?.command!=null) && h.P && h.P.flip && a && a.want && !a.stuck && !h.stuck) { await this.sec(.4 * this.slow); const b = this.look.d.act; if (b && b.want && !b.stuck) await this.flip(); return true; } } // 机器说得清什么时候该换档的，在 act 里给 want：画面上已经看得出来该换了
     // 单手也可以按赛道颜色提前收油，等本次手势结束后才有空换挡。
     if(!this.thumb.on && this.singleShift()) {
       await this.sec(.34*this.slow); if(this.singleShift())await this.flip(); return true;
@@ -139,7 +153,7 @@ export class Player {
   }
   // rev(t) 一秒画几圈，平常 1.6；快慢有讲究的机器（画快会冲）由子类给
   near() { const a = this.look.d.act; return !!(a && a.rise && a.v > a.line * .74); } // 快到线了，手上先停
-  async flip() { const h = this.hud, b = this.look.rect(h.e.pal.querySelector('.ring')), was = h.held; await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); if (h.held === was && !h.stuck && h.host.live()) this.look.worst('点左下角的键没反应'); } // 点一下换一档；键正锁着、这局刚结束，都不算没反应
+  async flip() { const h = this.hud, b = this.look.rect(h.e.pal.querySelector('.ring')), was = h.held; const changed=await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); if (!changed && h.held === was && !h.stuck && h.host.live()) this.look.worst('点左下角的键没反应'); } // 点一下换一档；键正锁着、这局刚结束，都不算没反应
   async grab() { const h = this.hud; await this.sec(.4 * this.slow); const b = this.look.rect(h.e.part.querySelector('.plate')); await this.tap((b.l + b.r) / 2, (b.t + b.b) / 2); if (!h.got && h.pt && h.host.live()) this.look.worst('点了新零件没拿到'); }
   // 坏在哪没有圈，要拿探针找：机器在这一帧的数据里给 hunt { a b 能滑的一段的两头, ox oy 看的地方离手指多远, see 窗里看得见的坏处在哪（没有就是空）, deaf 窗关着 }。一头滑到另一头，看见了就回去停住。竖着找的 kind 是 up；在一块面上找的多给 path 一行一行该经过的点、hand(点) 屏要在那儿时手指放哪
   async hunt() {

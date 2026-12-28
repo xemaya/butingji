@@ -97,14 +97,52 @@ export class Grip {
     const t = this.t, n = m === 'drag' ? Math.ceil(hyp(dx, dy) * g / 16) || 1 : 1, M = val(this.spec.max ?? 0); // 拖：甩得再快也一小步一小步走，不会从要对准的地方跳过去
     for (let i = 0; i < n && this.v && this.t === t; i++) { this.dx += dx * g / n; this.dy += dy * g / n; const l = hyp(this.dx, this.dy); if (M && l > M) { this.dx *= M / l; this.dy *= M / l; } this.feed(); }
   }
-  up() { const tap = this.mv < 10 && this.tt < .35; this.touch = false; this.wait = false; if (this.t && this.v && (this.spec.mode === 'hold' || this.spec.mode === 'paint' || this.spec.mode === 'trace' || this.spec.mode === 'pump')) { const t = this.t; this.v = null; this.h.lift(t); } return tap; } // 画圈和拖：抬手只是停下，进度和位置都留着
+  // 从托盘一笔落到孔位。和点接、再拖走同一个工件的判断，保留手指的实际落点。
+  fitAt(x,y) {
+    if(!this.t || this.t.s?.m!=='fit' || this.mode!=='drag' || this.touch || this.v)return;
+    const hole=this.h.at(this.t);
+    this.dx=x-hole.x;this.dy=y-hole.y;
+    this.start();
+    this.feed();
+  }
+
+  pumpTo(next) {
+    const t=this.t, old=this.k;
+    // 120px 行程只剩不到半个指尖时，圆头描边看起来已经闭合。活塞、黄圈和完成用同一个终点。
+    const span=this.spec.travel||120;
+    this.k=next>=.5 && (1-next)*span<=6.0001 ? 1 : Math.max(this.k,next);
+    if (this.k<=old) return;
+    const delta=this.k-old;
+    if ((this.notch+=delta)>.125) {
+      this.notch=0;
+      this.h.notch?.(t);
+    }
+    if (this.t===t) this.h.stroke?.(t,this.k,delta);
+  }
+  up(cancel=false) {
+    const tap=this.mv<10 && this.tt<.35 && !(this.v && this.mode==='pump');
+    this.touch=false;this.wait=false;
+    const t=this.t, mode=this.mode;
+    // 手已经拉到头而动画还在跟随时，按实际手势结算。切后台或中断不能替人完成。
+    if (!cancel && this.v && mode==='pump' && !tap && this.kw>this.k) this.pumpTo(this.kw);
+    if (this.t===t && this.v && (mode==='hold'||mode==='paint'||mode==='trace'||mode==='pump')) {
+      this.v=null;
+      this.h.lift(t);
+    }
+    return tap;
+  }
 
   step(dt) {
     this.tt += dt; this.q = Math.min(1.2, this.q + SPIN * dt); if (!this.t) return; const m = this.spec.mode;
     if(m==='paint')this.spec.patch.burst=Math.max(0,this.spec.patch.burst-dt);
     if (this.cool > 0) { if ((this.cool -= dt) <= 0) { this.cool = 0; if (this.touch && m === 'trace') this.start(); } return; }
     if (this.wait && this.touch && m === 'hold' && this.tt > .2) this.start(); // 点零件的那一下没有抬手：按稳了就开始
-    if (m === 'pump') { if (!this.v) { this.kw = this.k; return; } const o = this.k; this.k = Math.min(this.kw, this.k + dt * 3); if (this.k > o) { const t = this.t; if ((this.notch += this.k - o) > .125) { this.notch = 0; this.h.notch && this.h.notch(t); } this.h.stroke && this.h.stroke(t, this.k, this.k - o); if (this.t !== t || !this.v) return; } }
+    if (m==='pump') {
+      if (!this.v) { this.kw=this.k; return; }
+      const t=this.t;
+      this.pumpTo(Math.min(this.kw,this.k+dt*3));
+      if(this.t!==t || !this.v)return;
+    }
     if (!this.v) return; this.v = this.spot(); if (m === 'hold' && this.touch) this.h.drag(this.t, this.v.x, this.v.y); else this.h.place(this.t, this.v.x, this.v.y);
   }
 }

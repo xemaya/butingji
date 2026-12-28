@@ -26,7 +26,7 @@ export const UI = {
     this.st('play');
     // 按钮写点下去的结果。风吹右侧时，左侧得到遮护；降温则是迎风那一侧。
     this.hud.P.flip = G.ep.id === 1 ? ['护住右侧','护住左侧'] :
-      G.ep.id === 2 ? ['向左倾','向右倾'] : ['冷却左侧','冷却右侧'];
+      G.ep.id === 2 ? ['向左倾','向右倾'] : G.ep.id===3 ? ['给左边降温','给右边降温'] : ['冷却左侧','冷却右侧'];
     this.hud.start(G.hard);
     this.hud.palText();
   }, win() { this.st('win'); }, quit(m = 'exit') { const hard = G.hard; this.st('title'); this.hud.stop(); G.title(); home.send(m, { hard }); }, // 回到标题画面，不重新载入
@@ -47,11 +47,13 @@ export const UI = {
     const hud = this.hud; if (G.state !== 'play') { hud.frame(dt, {}); return; } const s = G.sim, q = G.gauge || {}, dark = G.dark, f = G.cur, near = !!f, see = dark || G.over ? [] : G.shown_(), top = dark ? null : G.lead(), bit = grip.t, k = G.offer, sc = G.scan;
     const spots = see.filter(x => (x !== f || !bit) && G.fog.of(x) < .6).map(x => { const p = O.at(x); return { t: x, x: p.x, y: p.y, r: G.view === 'all' && !near ? 20 : O.R(p, x), top: x === top }; }), aid = shots.look(!dark && !G.over && G.view === 'all' && !!G.aid); // 油雾盖住的坏处不画圈，照样点得中
     if (bit && hud.H < 330 && !hud.pals) hud.sayT = 0; // 矮屏放不下两块：咬住以后有提示牌，小机器人那句先收起来
+    const liveTip=G.ep?.film ? null : tip(bit);
+    if (bit?.force && bit.s?.m==='tap' && liveTip) liveTip.text='敲九下，冻后只敲三下';
     hud.frame(dt, {
       main: q.v ?? G.alt, record:q.record, instruction:G.ep?.instruction, reminder:G.ep?.reminder, stageGoal:G.ep?.film?G.goal:undefined, measure: q.name, unit: q.unit, objective: G.goal || undefined, progress: G.progress ?? undefined, mile: G.mile, rate: G.ep?.stop&&!G.cur||G.ep?.film?0:s.vs, bar: q.bar ?? G.alt / ALT, low: q.low ?? G.alt < 300, drop: q.drop ?? (!G.gearsIn || s.lag > 0), mini: g => { if (G.mini) G.mini(g); else { this.mini(g); G.miniMark && G.miniMark(g); } }, spots,
       act: G.over || G.shy ? null : { even: true, v: s.heat, line: WARN, on: s.side === 1, stuck: G.gearsIn ? '' : '停机中，先点火。', ...G.act }, // 头像那一圈是没风那边有多烫
       part: k && !G.over && !dark ? { icon: this.parts[k.k], name: NAME[k.k], t: k.t, held: !!G.got } : null, // 小机器人手里拿着的新零件；夹走以后 held 为真
-      cards: (G.noCards ? [] : G.open_()).map(x => ({ text: x.label, w: Math.max(1e-6, G.gain(x)), t: x })), tip: G.ep?.film ? null : tip(bit), shots: G.ep?.film ? [] : shots.pips(),
+      cards: (G.noCards ? [] : G.open_()).map(x => ({ text: x.label, w: Math.max(1e-6, G.gain(x)), t: x })), tip:liveTip, shots: G.ep?.film ? [] : shots.pips(),
       fog: G.fog.look(see), hunt: sc && sc.x.on ? sc.x.look : null, aid, // fog、hunt、aid 界面不用，自动测试看它们
       draw: p => {
         O.p = p; p.hot = undefined; if (sc && sc.x.on) sc.x.draw(p); if (aid && hud.tool === PU && !bit && !shots.still && !near && !G.air) shots.draw(p); if (!G.close) G.fog.mark(p, see); if (!G.over && !dark && !(G.endT > 0)) draw(p, bit);

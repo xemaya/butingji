@@ -16,7 +16,7 @@ const GO = '#ffe14d', STOP = '#ff4b2b', WAITS = '#f4efdc';
 
 export class Rescue extends Story {
   constructor() {
-    super({ id: 'e1', goal: '把两个人送进载人球' }); this.jam = new Set(); this.men = []; this.hold = HOLD[+G.hard]; this.pend = false; this.say_ = 0; this.zoom = 0; rails(this.root, -.18); this.seats = seats(this.root);
+    super({ id: 'e1', goal: '两人都进右边的球' }); this.jam = new Set(); this.men = []; this.hold = HOLD[+G.hard]; this.pend = false; this.say_ = 0; this.zoom = 0; rails(this.root, -.18); this.seats = seats(this.root);
     this.rover = new Rover(this.root); this.boat = new Dinghy(this.root, V(COMPS[ELEC].c[0] - 1.98, COMPS[ELEC].c[1], .05)); this.gauge = { v: 0, name: '已救', unit: '/ 2 人', bar: 1, low: false };
   }
   man(i, k) { const m = new Walker(i, k, this.root, this.seats[i]); this.men.push(m); return m; }
@@ -43,7 +43,18 @@ export class Rescue extends Story {
     this.rover.step(dt); this.boat.step(dt); for (const m of this.men) m.draw(dt);
     const L_ = this.out, air = Math.min(1, ...L_.map(m => m.wet > 0 ? 1 - m.wet / this.hold : 1)); this.gauge.bar = air; this.gauge.low = L_.some(m => m.wet > 0); this.progress = clamp(this.men.reduce((a, m) => a + (m.safe ? 1 : Math.min(.8, m.crossed * .27)), 0) / 2);
     if (this.rackf) this.rackf.pri = G.sim.lv[this.rackf.k] > .45 || this.men[0].safe ? 30 : .001; // 还没泡水、前面的人还没走，架子不急
-    if ((this.say_ -= gd) < 0 && G.sayT > 2) this.warn(s);
+    if ((this.say_ -= gd) < 0 && G.sayT > 2 && !this.solo) this.warn(s);
+    const first=this.men[0], pass=this.out.find(m=>m.going&&!m.safe);
+    this.goal=this.ended?'两人都到了':this.solo?'拧开舱门手轮':first?.safe?'再接第二个人':'接人到右边';
+    this.instruction='';
+    if(this.ended || G.cur || this.solo || !first)return;
+    if(this.pend)this.instruction='人过门就能关上';
+    else if(pass)this.instruction=pass.mid?'人正在过门':'让橙色救生舱过去';
+    else if(this.want()===1)this.instruction='关门，挡住漏进来的水';
+    else if(this.want()===2)this.instruction=s.air>=RED?'开门换口气':'开门，放人过来';
+    else if(!s.shut && this.out.some(m=>m.next&&!m.next.ok&&!m.waits))this.instruction='水退到黄线下，人就能过门';
+    if(!first.safe&&!first.going&&first.k===ELEC&&s.shut&&this.men.length===1)
+      this.instruction='开门能放人，也会放水';
   }
   // 收尾：退到能看清载人球里两个人的地方
   camera(Q) {
@@ -61,13 +72,13 @@ export class Rescue extends Story {
   closing(dt) { this.near(dt); this.rover.step(dt); for (const m of this.men) m.draw(dt); return false; }
   // 门放错了，喊一声
   warn(s) {
-    for (const m of this.out) { if (m.going && m.t >= HELD) continue; /* 已经在门洞里了，不用喊 */ if (!(m.wet > .1) && !(s.lv[m.k] > SILL && G.sim.net[m.k] > .02)) continue; this.say_ = 5; if (s.shut && m.state !== 'pin' && !(m.stun > 0) && m.next && m.next.ok) { this.shout('水没过他了，开门！', 'panic', 2); G.cue = 2; } else if (m.state === 'pin') { if (s.shut) this.shout('他被压着，先开门！', 'panic', 2); else this.shout('先把架子挪开！', 'panic', () => m.state === 'pin' && !(this.rackf && G.hud.grip.t === this.rackf)); if (s.shut) G.cue = 2; } else if (s.shut || !(m.next && m.next.ok)) this.shout('他憋不住了，快！', 'panic', () => !m.safe && (m.wet > 0 || s.lv[m.k] > SILL)); return; } // 门开着、前面也通，等他走就行，不喊
+    for (const m of this.out) { if (m.going && m.t >= HELD) continue; /* 已经在门洞里了，不用喊 */ if (!(m.wet > .1) && !(s.lv[m.k] > SILL && G.sim.net[m.k] > .02)) continue; this.say_ = 5; if (s.shut && m.state !== 'pin' && !(m.stun > 0) && m.next && m.next.ok) { this.shout('水没过他了，开门！', 'panic', 2); G.cue = 2; } else if (m.state === 'pin') { if (s.shut) this.shout('他被压着，先开门！', 'panic', 2); else this.shout('先把架子挪开！', 'panic', () => m.state === 'pin' && !(this.rackf && G.hud.grip.t === this.rackf)); if (s.shut) G.cue = 2; } else if (s.shut || !(m.next && m.next.ok)) this.shout('救生舱要淹了，先堵漏！', 'panic', () => !m.safe && (m.wet > 0 || s.lv[m.k] > SILL)); return; } // 门开着、前面也通，等他走就行，不喊
   }
   // 该换门了没有：人站的舱自己在漏，就开着门放人；人一过门洞，别处还在灌水，就关
   want() {
-    const s = G.sim, e = G.e, L_ = this.out; if (this.ended || L_.every(m => m.going && m.to === CREW)) return 0; const big = k => k >= 0 && e.leak[k] > .05, any = [0, 1, 2, 3].some(k => big(k) && s.lv[k] > .12), can = m => m.state !== 'pin' && !m.waits && !!m.next && m.next.ok, trap = L_.some(m => !m.going && (big(m.k) && (m.state === 'pin' || can(m)) || m.k !== PUMP && s.lv[m.k] > LINE - .04 && Math.min(...s.lv.slice(0, 4)) < SILL)); // 他那舱的水已经深了，关着退不掉（泵舱自己抽得动，不算）
+    const s = G.sim, e = G.e, L_ = this.out; if (this.pend || this.ended || L_.every(m => m.going && m.to === CREW)) return 0; const big = k => k >= 0 && e.leak[k] > .05, any = [0, 1, 2, 3].some(k => big(k) && s.lv[k] > .12), can = m => m.state !== 'pin' && !m.waits && !!m.next && m.next.ok, trap = L_.some(m => !m.going && (big(m.k) && (m.state === 'pin' || can(m)) || m.k !== PUMP && s.lv[m.k] > LINE - .04 && Math.min(...s.lv.slice(0, 4)) < SILL)); // 他那舱的水已经深了，关着退不掉（泵舱自己抽得动，不算）
     const ready = L_.some(m => can(m) && !m.going && !(m.stun > 0)); // 有人站着就等开门：放他过去要紧，别处的水等他过了再挡
-    if (this.calm || s.shut && this.solo) return 0; // 手轮要来了，或者正拧着：门就关着
+    if(this.solo)return this.wf&&!this.wf.done&&!s.shut&&this.later(this.wf)?1:0; // 手轮要来了，或者正拧着：门就关着
     if (s.shut) return s.air > .72 || trap || ready || !any && (L_.some(m => can(m) && !(m.stun > 0)) || s.shutT > 2 && (s.air > .3 || Math.max(...s.lv) > .3)) ? 2 : 0;
     return !trap && !ready && any && s.air < .5 && !L_.some(m => m.going && m.t < HELD) ? 1 : 0;
   }
@@ -76,31 +87,31 @@ export class Rescue extends Story {
   *run() {
     const s = G.sim, H = G.hard; s.lv[ELEC] = .24; s.lv[GAS] = .72; s.lv[MOTOR] = .84; s.lv[PUMP] = .10; s.shut = true; G.m.door = 1; const a = this.man(0, ELEC); yield () => !G.hud.stuck; G.hud.hold(true); /* 上一局刚完，键还锁着，等它松开再合上 */ yield 1.1;
     // 一、门关着，人过不去。开门，等前面的水退到黄线下，他自己走
-    this.shout('开门，放他过来！', 'alert', 2); G.cue = 2; yield () => !s.shut; yield () => a.going || a.k !== ELEC; this.tell('door');
+    this.shout('我在右边！开门接他。', 'alert', 2); G.cue = 2; yield () => !s.shut; yield () => a.going || a.k !== ELEC; this.tell('door');
     const f0 = G.add(new Flange(ELEC, true, { q0: .05, cause: '接口撕开了' })); A.burst(); yield .8; this.hint(IW);
     yield () => a.k === GAS; a.waits = true; yield () => !a.going; yield within(9, () => f0.done); yield .5; // 他在气舱里回头等同伴
     // 二、黑艇撞上来：气舱通载人球的门歪了，气舱裂开；后面那个人刚掉进来，救生舱就被倒下的架子压住。开门放前面的走，水也会漫到后面那个人那里
-    yield* this.ram(V(COMPS[ELEC].c[0] - 2.5, 1.35, .05)); this.boat.tear(); this.jam.add(4); s.cut.add(4); this.bent = jammed(this.root, P(GAS, 1.30, .42, .42)); a.waits = false; a.stun = 1.9; const c = G.add(new Crack(GAS, false)), b = this.b = this.man(1, ELEC); this.pin(b); this.free = this.turn2 = false; const go1 = this.first(a); c.later = () => !this.free && (a.k !== GAS || a.going && a.t >= HELD || go1()); /* 他没过去、门没关上，还轮不到裂缝 */
+    yield* this.ram(V(COMPS[ELEC].c[0] - 2.5, 1.35, .05)); this.boat.tear(); this.jam.add(4); s.cut.add(4); this.bent = jammed(this.root, P(GAS, 1.30, .42, .42)); a.waits = false; a.stun = 1.4; const c = G.add(new Crack(GAS, false)), b = this.b = this.man(1, ELEC); this.pin(b); this.free = this.turn2 = false; const go1 = this.first(a); c.later = () => !this.free && (a.k !== GAS || a.going && a.t >= HELD || go1()); /* 他没过去、门没关上，还轮不到裂缝 */
     yield .5; yield* this.through(a); yield* this.block(); this.free = true;
     // 三、泵舱通载人球的门也卡住了，门缝在灌水。先拧开手轮，再开门
     if (!a.safe) {
       this.jam.add(5); const w = P(PUMP, .66, .10, .43); this.wh = wheel(this.root, w); A.buckle(); yield () => !a.going; yield within(H ? 9 : 13, () => c.done); // 先把裂缝堵完，一次一件
       if (s.air > .45) { if (s.shut) { this.shout('先开门换口气！', 'alert', 2); G.cue = 2; } yield within(H ? 3 : 5, () => !s.shut && s.air < .35); } else { this.calm = 1; yield .45; this.calm = 0; } G.fog.clear(); s.stale = .6; // 手轮要关着门拧：先换好气，再轮到它
-      const f = this.wf = G.add(new Wheel(PUMP, w, this.wh, { q0: .12, pri: 20 })); A.burst(); if (!s.shut) yield* this.door1('门缝漏水，先关门！', f); yield () => f.t > .5; /* 圈亮了再喊 */ this.shout('舱门卡住了，拧手轮！', 'panic', toFix(f)); G.hud.flash(IW, 'ask'); yield () => f.done; s.stale = 1; this.jam.delete(5); A.door(false); if (s.shut) { yield .3; this.shout('手轮开了，放他过来！', 'alert', 2); G.cue = 2; }
+      const f = this.wf = G.add(new Wheel(PUMP, w, this.wh, { q0: .12, pri: 20 })); A.burst(); if (!s.shut) yield* this.door1('门缝漏水，先关门！', f); yield () => f.t > .5; /* 圈亮了再喊 */ this.shout('门卡住了！拿扳手拧手轮！', 'panic', toFix(f)); G.hud.flash(IW, 'ask'); yield () => f.done; s.stale = 1; this.jam.delete(5); A.door(false); if (s.shut) { yield .3; this.shout('拧开了！现在开门！', 'alert', 2); G.cue = 2; }
     }
-    yield () => a.safe; this.shout('到了一个！', 'joy'); s.stale = 1.15; yield 1.2; this.turn2 = true; // 轮到架子：门开着抽气舱里的水，正好抬架子
-    if (this.rackf) { this.shout('抬起架子，放他出来！', 'alert', toFix(this.rackf)); G.hud.flash(PU, 'ask'); } yield within(H ? 8 : 13, () => b.state !== 'pin'); yield within(5, () => s.lv[GAS] < .30 && clear());
+    yield () => a.safe; this.shout('第一个上来了！', 'joy'); s.stale = STALE; yield 1.2; this.turn2 = true; // 轮到架子：门开着抽气舱里的水，正好抬架子
+    if (this.rackf) { this.shout('架子压着人，先顶起来！', 'alert', toFix(this.rackf)); G.hud.flash(PU, 'ask'); } yield within(H ? 8 : 13, () => b.state !== 'pin'); yield within(2.1, () => s.lv[GAS] < .30 && clear());
     // 四、又撞一下，专挑后面那个人在的舱。还压着，就先抬架子；已经出来了，就是脚下裂开
     yield* this.ram(V(COMPS[ELEC].c[0] - 1.5, COMPS[ELEC].c[1], .05)); if (b.state === 'pin') { const e = G.add(new Flange(ELEC, false, { q0: .10 })); e.later = () => b.state === 'pin'; yield .4; this.shout('他被压着，先抬架子！', 'panic', toFix(this.rackf)); G.hud.flash(PU, 'ask'); yield () => b.state !== 'pin'; b.waits = false; yield .3; if (s.shut) { this.shout('能走了，开门！', 'alert', 2); G.cue = 2; } } else { b.waits = false; yield* this.under(b); }
     // 五、他进了下一个舱，前面的泵舱先漏了：关门、修好、抽下去，再放他走。多一个人喘气，吸收罐也提前用满，关不久
-    yield () => b.k !== ELEC; b.waits = true; yield () => !b.going; yield within(H ? 5 : 7, () => clear()); const f = G.add(new Flange(PUMP, true, { q0: .12, cause: '船撞到沟沿' })); s.lv[PUMP] = Math.max(s.lv[PUMP], .56); A.burst(); G.jolt(8); yield .4; if (!s.shut) yield* this.door1('前面漏了，先关门！', f); this.shout('堵上它，他才过得去！', 'panic', toFix(f)); yield () => f.done; b.waits = false; if (s.shut) { yield .3; this.shout('开门，抽下去他就走！', 'alert', 2); G.cue = 2; yield within(5, () => !s.shut); } const can = G.add(new Can());
+    yield () => b.k !== ELEC; b.waits = true; yield () => !b.going; yield within(H ? 5 : 7, () => clear()); const f = G.add(new Flange(PUMP, true, { q0: .12, cause: '船撞到沟沿' })); s.lv[PUMP] = Math.max(s.lv[PUMP], .56); A.burst(); G.jolt(8); yield .4; if (!s.shut) yield* this.door1('泵舱在漏，先关门！', f); this.shout('拧紧泵舱的接头，他才能走！', 'panic', toFix(f)); yield () => f.done; b.waits = false; if (s.shut) { yield .3; this.shout('开门抽水，他就能走了！', 'alert', 2); G.cue = 2; yield within(5, () => !s.shut); } const can = G.add(new Can());
     // 六、最后一道门，脚下又裂了
     yield () => b.k === PUMP; b.waits = true; yield () => !b.going; yield within(H ? 1 : 4, () => can.done); b.waits = false; yield* this.under(b); yield () => b.safe; yield* this.end();
   }
-  pin(m) { m.state = 'pin'; const p = P(m.k, -.22, -.56, .445), n = rack(this.root, p); n.rotation.z = -.16; const f = this.rackf = G.add(new Rack(m.k, p, n)), gone = f.gone.bind(f); f.later = () => !this.turn2 && G.sim.lv[f.k] < LINE; f.gone = () => { gone(); m.state = 'wait'; m.rest = .5; m.pace = 1.35; this.rackf = null; m.waits = true; /* 什么时候走由流程说：前面的人先走，漏口也先堵上 */ }; A.buckle(); }
-  *under(m) { A.bang(3); G.jolt(8); m.stun = 1.4; const c = G.add(new Crack(m.k, m.k !== PUMP)), k = m.k, go = this.first(m); let free = false; c.later = () => !free && (m.k !== k || m.going && m.t >= HELD || go()); yield .4; yield* this.through(m); yield* this.block(); free = m.to !== CREW && m.k !== CREW; }
+  pin(m) { m.state = 'pin'; const p = P(m.k, -.22, -.56, .445), n = rack(this.root, p); n.rotation.z = -.16; const f = this.rackf = G.add(new Rack(m.k, p, n)), gone = f.gone.bind(f); f.later = () => !this.turn2 && G.sim.lv[f.k] < LINE; f.gone = () => { gone(); m.state = 'wait'; m.rest = .5; m.pace = 1.18; this.rackf = null; m.waits = true; /* 什么时候走由流程说：前面的人先走，漏口也先堵上 */ }; A.buckle(); }
+  *under(m) { A.bang(3); G.jolt(8); m.stun = 1.05; const c = G.add(new Crack(m.k, m.k !== PUMP)), k = m.k, go = this.first(m); let free = false; c.later = () => !free && (m.k !== k || m.going && m.t >= HELD || go()); yield .4; yield* this.through(m); yield* this.block(); free = m.to !== CREW && m.k !== CREW; }
   *ram(p) { let hit = false; A.ping(1); this.rover.ram(p, () => { hit = true; G.jolt(14); G.flash = .3; A.bang(1); A.buckle(); G.fx.shards(V(p.x, p.y, .4), 20); G.fx.bubbles(V(p.x, p.y, .5), 16, 6, -1); }); yield () => hit; }
-  *end() { this.ended = 1; yield .4; G.cancel(); for (const f of G.faults) if (!f.done) f.done = f.dead = true; /* 人都到了，剩下的漏口不修了，镜头让给他们 */ G.go('all', .6); yield .3; for (const m of this.men) m.joy = 1; this.zin = 1; yield () => this.zoom >= 1; this.shout('都在，走！', 'joy'); yield .9; G.win(); }
+  *end() { this.ended = 1; yield .4; G.cancel(); for (const f of G.faults) if (!f.done) f.done = f.dead = true; /* 人都到了，剩下的漏口不修了，镜头让给他们 */ G.go('all', .6); yield .3; for (const m of this.men) m.joy = 1; this.zin = 1; yield () => this.zoom >= 1; this.shout('都上来了！你们说，海沟里有根管子？', 'joy'); yield 1.4; G.win(); }
   mark() { const t = Math.max(0, Math.min(...this.men.map(m => m.tight))); return { v: t / this.hold, note: t >= this.hold - .05 ? '没人呛水' : `最险还能撑 ${t.toFixed(1)} 秒`, miss: '别让水没过人' }; }
 
   // 头顶的三角、脚边的箭头：能走是黄的，门关着是白的，前面水深是红的

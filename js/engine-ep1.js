@@ -11,7 +11,7 @@ import { Fault } from './chain.js';
 import { Wet, Plug, Flood, Valve } from './faults.js';
 import { Ep, ALL, half, RAVEN } from './engine-ep.js';
 
-export const RULE = { rate: [-26, -16.5, -14, -11.5, -8.6, -6.8, -4.4, -2.4, -1.2, 8], hard: 1.03, near: [23, 18], far: [38, 29], light: .8, cold: [2.4, 1], rest: [3, 3], back: [85, 150], come: 2.85, wall: [10.5, 11.5], ember: 2.6, ridge: [111, 92] };
+export const RULE = { rate: [-26, -16.5, -14, -11.5, -8.6, -6.8, -4.4, -2.4, -1.2, 8], hard: 1.03, near: [23, 18], far: [38, 29], light: .8, cold: [2.4, 1], rest: [3, 3], back: [85, 150], come: 2.3, wall: [7.3, 8.3], ember: 2.6, ridge: [111, 92] };
 // rate 响几个缸时每秒涨跌几米，严苛掉得更快；near、far 几秒漫到隔壁、再隔壁；light 几秒点着；cold 修好了火传不过来，几秒又灌满；rest 雨墙里宽限几秒，等得到雨墙过去就不算白修；back 白修一趟掉多少
 // come 雨墙几秒压到；wall 压多久；ember 火种迎着雨墙几秒灭；ridge 几秒到山脊
 const on = (k, d) => (k + d + 72) % 9;
@@ -25,7 +25,7 @@ class Soak extends Fault { // 水泡松了火花塞：吹干，再拧紧
 const NEW = { Wet, Plug, Well, Valve, Soak };
 
 export class Ep1 extends Ep {
-  id = 1; goal = '到山脊'; fail = '点亮的气缸太少，飞不起来了'; warn = 90; sinking = '快掉下去了！'; good = [500, 310];
+  id = 1; goal = '九缸接力点火'; fail = '点亮的气缸太少，飞不起来了'; warn = 90; sinking = '快掉下去了！'; good = [500, 310];
   tune = { start: G.hard ? 480 : 515, top: 900, flip: [15, 17], T: [.3, .3], heat: [0, 0], late: 0, low: 0 }; look = { alt: .6 };
   lit = Array(9).fill(true); age = Array(9).fill(0); cold = Array(9).fill(0); ig = Array(9).fill(0); wet = Array(9).fill(0); last = Array(9).fill(''); glow = Array(9).fill(1); rv = Array(9).fill(-1);
   live = false; n = 9; held = 0; wind = 0; ease = 1; come = 0; wall = 0; seed = -1; dying = 0; gone = 0; miss = 0; veil = 0; up = 0; crest = -1.5; self = true; // ease 头一回玩、还没教完键的时候掉得慢些；seed 火种是几号；self 1 号自己点得着
@@ -51,14 +51,14 @@ export class Ep1 extends Ep {
     for (const k of ALL) { const f = this.bad(k); if (f) { this.lit[k] = false; this.age[k] += gd; } else if (this.age[k]) { this.age[k] = 0; this.cold[k] = .01; } } // 修好了，水马上退
     for (const k of ALL) {
       if (this.bad(k)) continue; const wet = this.drowned(k);
-      if (wet && this.lit[k]) { this.lit[k] = false; A.slip(); G.fx.steam(P(k, 0, 3.2, .8), 8, { a: .4, s1: 1 }); this.yell(`${k + 1} 号缸淹灭了！`, 'panic', () => !this.lit[k]); }
+      if (wet && this.lit[k]) { this.lit[k] = false; A.slip(); G.fx.steam(P(k, 0, 3.2, .8), 8, { a: .4, s1: 1 }); this.yell(`隔壁漏水，淹灭了 ${k + 1} 号缸！`, 'panic', () => !this.lit[k]); }
       if (this.lit[k]) { this.cold[k] = 0; continue; }
       if (!wet && (!k && this.self || this.near(k) && !this.blown(k))) { this.ig[k] += gd; if (this.ig[k] > r.light) this.fire(k); continue; }
       this.ig[k] = 0; if (!(this.cold[k] > 0)) continue; const way = this.reach(k); if (way) this.cold[k] = .01; else { if (this.cold[k] < .02) G.words = []; if ((this.cold[k] += gd) > (this.wall > 0 ? r.rest[h] : r.cold[h])) this.waste(k); }
     }
     const n = this.n = this.lit.filter(x => x).length; G.progress = this.up ? lerp(this.p0, 1, clamp(this.up / 1.6)) : Math.min(1, this.t / r.ridge[h]); this.held = n === 9 ? this.held + gd : 0;
     const hand = G.cur && !G.cur.done, windy = !this.dying && !(this.wall > 0) && !hand && ALL.some(k => this.waits(k)) && !ALL.some(k => this.bad(k) && this.near(k) && !this.blown(k)); // 手上有活、没风这边还有该修的，都不催换边；火种要灭了才催
-    G.act = { v: this.dying ? 1 : 0, line: this.dying ? .5 : null, want: false, even: !windy, advice: windy ? '雨水挡住了火' : '' };
+    G.act = { v: this.dying ? 1 : 0, line: this.dying ? .5 : null, want: false, even: !windy, advice: windy || this.dying ? G.sim.side ? '右边淋雨' : '左边淋雨' : '' };
     this.look.alt = this.up ? 1 : .62 - .3 * G.progress; if (this.left < 20 && !this.near0 && !this.up) { this.near0 = 1; this.yell('山脊快到了！', 'panic', () => this.n < 9, true); A.alarm(); }
     G.failText = n ? this.fail : '火全灭了'; this.gone = n ? 0 : this.gone + gd; if (this.gone > 1.6 && !this.self) { G.lose(); return; } // 火种没了，再也点不着
     if (this.left <= 0 && n < 9 && !this.up) { G.failText = '撞上山脊了'; G.shake = 30; G.lose(); }
@@ -67,9 +67,10 @@ export class Ep1 extends Ep {
   out(k) { if (!this.lit[k]) return; this.lit[k] = false; this.wet[k] = 0; G.fx.smoke(P(k, 0, 3.2, .8), 3, .05, { s1: .9, life: 1 }); A.miss(); }
   // 白修：两边的水漫回来，又灌满，还把隔壁一起淹了
   waste(k) { const m = RULE.back[this.h]; this.miss++; if (G.cur) G.go('all', .4); this.put(this.last[k], k); this.age[k] = RULE.near[this.h] + .1; G.sink(m); G.word(`火没传过来 -${m} 米`, 0); this.yell('旁边没亮，火传不过来！', 'alert', () => !!this.bad(k) && this.age[k] < RULE.near[this.h] + 4); G.fx.steam(P(k, 0, 3.4, .8), 12, { a: .4, s1: 1.2 }); A.clang(.8); G.shake = 12; G.hud.buzz([40, 30, 60]); this.surge = { k, t: 0 }; }
-  // 雨墙：吹着的那半边和最上面的全灭，背风这边只剩最里头那个。三处坏一处挨着火种，两处在雨里
+  // 雨墙：吹着的那半边和最上面的全灭，背风这边能留住火种和紧挨着的一缸。三处坏一处挨着火种，两处在雨里
   hit() {
-    const R = !G.sim.side, seed = this.seed = R ? 2 : 7; this.wall = RULE.wall[this.h]; this.self = false; G.strike(); A.gust(G.sim.side); ALL.forEach(k => { if (k !== seed) this.out(k); });
+    const R = !G.sim.side, seed = this.seed = R ? 2 : 7; this.wall = RULE.wall[this.h]; this.self = false; G.strike(); A.gust(G.sim.side); const dry = R ? 3 : 6;
+    ALL.forEach(k => { if (k !== seed && (k !== dry || G.sim.lag > 0)) this.out(k); });
     (R ? [['Valve', 4], ['Soak', 6], ['Plug', 8]] : [['Valve', 5], ['Soak', 3], ['Plug', 1]]).forEach(([n, k]) => this.put(n, k)); G.hud.buzz([60, 40, 60]);
   }
   storm(gd) {
@@ -94,20 +95,20 @@ export class Ep1 extends Ep {
 
   *run() {
     const s = G.sim, go = this.first('s1'), yell = (...a) => this.yell(...a), idle = () => !G.cur; G.hush = true; s.breed = false; G.shy = !G.hard; this.ease = .7;
-    if (go) { G.hud.call([{ name: '渡鸦', face: RAVEN, text: '停航令在这儿，你的飞机太旧。', mood: 'calm' }, { who: 'partner', text: '药等不了，我先飞！', mood: 'alert' }], () => { }); this.tell('s1'); yield .1; } else { yield .7; yell('药等不了，我先飞！', 'alert'); }
-    yield .75; for (const L of [[4, 5], [3, 6], [2, 7], [1, 8]]) { L.forEach(k => this.out(k)); if (L[0] === 3) yell('看火光，先救旁边的缸！', 'panic', () => !this.live); yield .71; }
-    this.live = true; const a = this.put('Wet', 1), more = () => [this.put('Plug', 3), this.put('Well', 5), this.put('Valve', 7)]; if (G.hard) more(); yield .5; yell('先用气压枪吹干邻缸！', 'panic', () => this.n < 2);
+    if (go) { G.hud.call([{ name: '渡鸦', face: RAVEN, text: '停航令下来了！这老飞机不准飞。', mood: 'calm' }, { who: 'partner', text: '村里等着药呢，我得飞！', mood: 'alert' }], () => { }); this.tell('s1'); yield .1; } else { yield .7; yell('村里等着药呢，我得飞！', 'alert'); }
+    yield .75; for (const L of [[4, 5], [3, 6], [2, 7], [1, 8]]) { L.forEach(k => this.out(k)); if (L[0] === 3) yell('就剩这点火了！先救它旁边的缸！', 'panic', () => !this.live); yield .71; }
+    this.live = true; const a = this.put('Wet', 1), more = () => [this.put('Plug', 3), this.put('Well', 5), this.put('Valve', 7)]; if (G.hard) more(); yield .5; yell('旁边这个缸进水了！', 'panic', () => this.n < 2);
     if (this.first('blow')) { yield* this.hand(a, PU, '选气压枪，点冒水的缸。'); this.tell('blow'); }
-    if (!G.hard) { yield () => a.done && this.lit[2] && !G.cur; yield .5; const L = more(); G.shy = go; if (go) this.mate('先修亮缸旁边的！', 'alert', () => !L.some(f => f.touched)); }
+    if (!G.hard) { yield () => a.done && this.lit[2] && !G.cur; yield .5; const L = more(); G.shy = go; if (go) this.mate('先修亮缸旁边，火会自己传过去。', 'alert', () => !L.some(f => f.touched)); }
     // 头一次被风挡住：手上没活的时候停下来，只教点一下键
-    if (go) { let t = 0; yield d => s.side === 1 || idle() && half(1).every(k => this.lit[k] || (t += d) > 30 && this.bad(k)); if (s.side === 0 && this.near(8)) { yield* this.key('点「护住左侧」挡雨，换边会掉一点高度。'); yield () => s.side === 1; G.hud.les = null; } G.shy = false; }
+    if (go) { let t = 0; yield d => s.side === 1 || idle() && half(1).every(k => this.lit[k] || (t += d) > 30 && this.bad(k)); if (s.side === 0 && this.near(8)) { yield* this.key('左缸淋雨了，点「护住左侧」。换边会掉高度。',1); yield () => s.side === 1; G.hud.les = null; } G.shy = false; }
     this.ease = .9;
     yield () => this.n === 9 && idle(); yield .7;
     // 九个缸全部复燃时，趁雨墙抵达前爬升。重试依旧先救一个缸，教学不重复。
     // 反转：雨墙。这回不能换边，得护住背风那个火种，先修挨着它的
-    this.come = RULE.come; A.thunder(); yell('雨墙来了，等它冲过去！', 'alert', () => this.come > 0); yield () => this.wall > 0; yield .35;
-    (go ? (t, ...a) => this.mate(t, ...a) : yell)('先别换边，护住这团火！', 'alert', () => this.wall > 0 && !this.dying); const use = () => ALL.some(k => this.bad(k) && this.near(k) && !this.blown(k)); yield () => !(this.wall > 2.5) || !use() && idle() && !this.dying; if (this.wall > 2.5) yell('剩下的，雨停再修。', 'alert', () => this.wall > 0 && !this.dying); yield () => !(this.wall > 0); if (this.n) yell('雨停了，换边护住另一侧！', 'joy', () => ALL.some(k => this.waits(k)));
-    yield () => this.held > 1.6; yell('九个缸都亮了！', 'joy'); this.up = .01; this.p0 = G.progress; A.gust(0); yield 2.8; G.win(); // 九个缸一起使劲，从山脊上头翻过去
+    this.come = RULE.come; A.thunder(); yell('暴雨来了！得保住一边的火！', 'alert', () => this.come > 0); yield () => this.wall > 0; yield .35;
+    (go ? (t, ...a) => this.mate(t, ...a) : yell)('别换边，先修火种旁边的缸！', 'alert', () => this.wall > 0 && !this.dying); const use = () => ALL.some(k => this.bad(k) && this.near(k) && !this.blown(k)); yield () => !(this.wall > 2.5) || !use() && idle() && !this.dying; if (this.wall > 2.5) yell('这边点着了，别让火种淋雨！', 'alert', () => this.wall > 0 && !this.dying); yield () => !(this.wall > 0); if (this.n) yell('雨小了，换边让火传过去！', 'joy', () => ALL.some(k => this.waits(k)));
+    yield () => this.held > 1.6; yell('九缸都响了！能翻过去了！', 'joy'); this.up = .01; this.p0 = G.progress; A.gust(0); yield 2.8; G.win(); // 九个缸一起使劲，从山脊上头翻过去
   }
 
   // ---- 画面：响着的缸窗口长亮，灭的整缸压黑，外面盖一层火舌和水 ----

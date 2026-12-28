@@ -13,6 +13,27 @@ import { grip } from './bite.js';
 const NEW = { fuse: '保险', can: '吸收罐' }, FACE = 'assets/sub/zhou-', el = id => document.getElementById(id), MW = 118, MH = 78, MX = x => 7 + (x + 4.22) * 12, MY = y => MH / 2 - y * 12.4; // 小图：世界坐标 → 画布
 export const home = link('sub', { start(hard, best) { const h = hard ? 'h' : 'n', o = UI.best[h]; if (best > (o ? o.score : 0)) UI.best[h] = { score: best }; UI.go(hard); }, show: () => G.show.start(), stop: () => G.show.stop(), mute: v => G.hud.setMute(v) }); // 主界面发来的消息
 
+// 同一场全程只采一种读数。第四场的上浮电池在抛载前尚未启动。
+const reading=s=>G.E?.id==='e4'?100*(s.up?.bat??1):100*(1-s.air);
+function failureHint(){
+  if(!G.over)return '';
+  const e=G.E;
+  switch(G.why){
+    case 'lost':return '开门让橙色救生舱先过，等人过了再关门挡水。';
+    case 'wash':return '堵住船尾，船头的水留着。爪子够到管口就往上提。';
+    case 'box':return e?.lure?'用抓钳把钩子从箱子上拖到锚上。':'灯下别拧、别焊。钩住箱子就横着割断缆绳。';
+    case 'tip':return '灯一走，先堵漏水最急的地方，别让样本箱滑下去。';
+    case 'crush':return '先点探针，按住左右扫。看见橙色钢球，停住别松手。';
+    case 'air':return '右上角看余氧。快憋不住就开门，换口气再关上。';
+    case 'crew':return e?.id==='e4'?'阀盖拧开就关门。要换气只开一会儿，马上关回去挡水。':
+      e?.id==='e2'?'漆皮到手就拧紧载人球的接头，别再放水进来。':'关门挡住海水，先堵靠近右边载人球的漏口。';
+    case 'ball':return '右边的载人球靠开门放气。黄弧退下去，再关门排水。';
+    case 'bat':return e.cut&&!e.cut.done?'拖缆在把船往下拽。趁还有电，用焊割枪横着割断它。':
+      e.grab&&!e.raised?'割断缆绳后，趁机械臂还有电，用抓钳向上提样本箱。':
+      '右上角看电量。关门排水才能快点上浮，放完气就关回去。';
+    default:return '';
+  }
+}
 export const UI = {
   best: scores('sub.best'), told: store.get('sub.told', {}), pt: {}, // told：开场 open、关门开门 door、点工具 fix、先关门 rift、续命针 shot、递零件 part、吸雾 fog，教过的就不再教
   tell(k) { this.told[k] = 1; if (!window.JH_BOT) store.set('sub.told', this.told); },
@@ -31,32 +52,42 @@ export const UI = {
     this.hud.win({rank,score,note});
     home.send('done',{hard:!!G.hard,rank,score});
   },
-  fail() { this.hud.fail(G.failText || (G.why === 'air' ? '门关得太久，老周闷倒了' : G.why === 'crew' ? '水漫进载人球，老周淹了' : '沉到了压溃深度')); },
+  fail() {
+    const why=G.failText || (G.why==='air'?'门关得太久，老周闷倒了':G.why==='crew'?'水漫进载人球，老周淹了':'沉到了压溃深度');
+    this.hud.fail(why,reading(G.sim));
+  },
   quit() { if (!home.inside && !window.JH_BOT) { location.href = 'index.html' + location.search; return; } this.lost(false); G.menu(true); this.st('menu'); this.hush(); home.send('exit'); },
 
   frame(dt) {
     this.hud.root.classList.toggle('breaking-surface',G.state==='play'&&G.E?.id==='e4'&&G.E.out>0);
     if (G.state !== 'play') { this.hud.frame(dt, {}); return; } const s = G.sim, off = G.over || !!G.rv, f = G.cur, near = !!f, see = off ? [] : G.shown_(), top = off ? null : G.lead(), bit = grip.t, ga = G.gauge;
-    const spots = see.filter(x => (x !== f || !bit) && G.fog.of(x) < .6).map(x => { const p = O.at(x); return { t: x, x: p.x, y: p.y, r: G.view === 'all' && !near ? 22 : O.R(p, x), top: x === top || !!(x.back && G.E?.tie) }; }); // 雾盖住的坏处不画圈，照样点得中
+    const gate=G.E?.gate, inspecting=!!G.rv;
+    const battery=s.up&&!G.E.afloat;
+    this.hud.e.num.classList.toggle('on-cell',!!battery);
+    const spots = gate ? [] : see.filter(x => (x !== f || !bit) && G.fog.of(x) < .6).map(x => { const p = O.at(x); return { t: x, x: p.x, y: p.y, r: G.view === 'all' && !near ? 22 : O.R(p, x), top: x === top || !!(x.back && G.E?.tie) }; }); // 雾盖住的坏处不画圈，照样点得中
     const k = G.offer, sc = G.scan, aid = shots.look(!off && G.port); this.hud.e.pal.classList.toggle('ask', !off && G.nag);
     // 主阀已断电，关门时仍要看得出闷度过线。只变环的颜色，不提前要求开门。
     this.hud.e.pal.classList.toggle('thin-air', !off && G.e.sea && s.shut && s.air >= RED);
     this.hud.frame(dt, {
-      record:100*(1-s.air), recordMeter:'余氧', recordUnit:'%', main: s.d, mile: G.act, objective: G.goal, progress: G.progress, measure: G.rise?'上浮':'距压溃', unit:'米', rate: s.still > 0 ? 0 : s.vs, bar: s.d / D0, low: s.d < 300 && !G.rise, drop: s.vs < -9 && !(s.still > 0) && !G.rise, ...(ga && { main: ga.v, measure: ga.name, unit: ga.unit, bar: ga.bar, low: !!ga.low, rate: s.still > 0 ? 0 : ga.rate || 0, drop: false }), mini: g => { this.mini(g); G.miniMark?.(g); }, spots,
-      act: off ? null : { v: s.air, line: RED, want: G.turn, advice: G.advice, on: s.shut, stuck: s.stuck > 0 ? '憋不住了，等等！' : '' }, // 头像那一圈就是舱里有多闷
+      rateLabel:battery?'电 '+Math.ceil(100*s.up.bat)+'%':undefined,
+      failHint:failureHint(), record:reading(s), recordMeter:G.E?.id==='e4'?'上浮电量':'余氧', recordUnit:'%', main: s.d, mile: G.act, objective: G.goal, instruction: G.E?.instruction, reminder: G.E?.reminder, progress: G.progress, measure: G.rise?'上浮':'距压溃', unit:'米', rate: s.still > 0 || inspecting ? 0 : s.vs, bar: s.d / D0, low: s.d < 300 && !G.rise, drop: s.vs < -9 && !(s.still > 0) && !G.rise, ...(ga && { main: ga.v, measure: ga.name, unit: ga.unit, bar: ga.bar, low: !!ga.low, rate: s.still > 0 ? 0 : ga.rate || 0, drop: false }), mini: g => { this.mini(g); G.miniMark?.(g); }, spots,
+      act: inspecting ? {v:s.air,line:null,on:s.shut,want:false,busy:'老周'} : off ? null : { v: s.air, line: RED, want: G.turn, advice: G.advice, on: s.shut, stuck: s.stuck > 0 ? '让我喘口气！' : '' }, // 头像那一圈就是舱里有多闷
       part: k && !off ? { icon: this.parts[k.k], name: NEW[k.k], t: k.t, held: !!G.got } : null, // 小机器人手里拿着的新零件；夹走以后 held 为真
-      cards: G.open_().filter(x => (!x.blind || x.x) && !x.keep && !G.E?.later(x) && !(x.back && G.E?.tie)).map(x => ({ text: x.label, w: Math.max(1e-6, G.gain(x) * (x.fx ? 1 : .01)), t: x })), tip: G.E?.tip(bit) || tip(bit), shots: shots.pips(),
+      cards: gate||inspecting ? [] : G.open_().filter(x => (!x.blind || x.x) && !x.keep && !G.E?.later(x) && !G.E?.mute(x) && !(x.back && G.E?.tie)).map(x => ({ text: x.label, w: Math.max(1e-6, G.gain(x) * (x.fx ? 1 : .01)), t: x })), tip: gate||inspecting ? null : G.E?.tip(bit) || tip(bit), shots: shots.pips(),
       fog: G.fog.look(see), hunt: sc && sc.x.on ? sc.x.look : null, aid, // fog、hunt、aid 界面不用，自动测试看它们
       draw: p => {
         if (sc && sc.x.on) sc.x.draw(p); const w = G.faults.find(x => x.x && x.x.found && x.x.win); if (w) w.x.frame(p);
         if (aid && G.tool === PU && !bit && !shots.still && !near && !G.air) shots.draw(p); if (!G.close) G.fog.mark(p, see);
-        if (!off) G.paint?.(p); if (!off && !(G.endT > 0) && !G.E?.tip(bit)) draw(p, bit);
+        if (!off) G.paint?.(p); if(!off && !(G.endT>0) && (!gate || G.held) && !G.E?.tip(bit))draw(p,bit);
       },
     });
   },
   // 小图：五只圆就是五个舱，里面的水就是真实水位，虚线是漫到隔壁的门槛；红圈是出事的。关门以后，舱与舱之间横着一道
   mini(g) {
     const s = G.sim, t = G.now, hit = G.open_().filter(f => !f.blind && !(s.up && f.keep)).map(f => f.k), run = [s.power, true, s.motorEff > .6, s.pumpEff > .5, true]; g.fillStyle = 'rgba(12,20,19,.62)'; g.beginPath(); g.roundRect(0, 0, MW, MH, 6); g.fill();
+    // 头像外圈是憋气的程度。小图空角给出同一变量的余量，数值与结算页一致。
+    g.save();g.fillStyle=s.air>RED?'#ff9d74':'#cbefe9';g.font='700 11px sans-serif';
+    g.textAlign='center';g.fillText('氧 '+Math.round(100*(1-s.air))+'%',88,s.up?12:73);g.restore();
     L.links.forEach(([a, b], i) => {
       const A_ = [MX(COMPS[a].c[0]), MY(COMPS[a].c[1])], B_ = [MX(COMPS[b].c[0]), MY(COMPS[b].c[1])], q = Math.abs(s.flow[i]) > .002; g.strokeStyle = q ? '#58c8ea' : '#4a5a5a'; g.lineWidth = q ? 5 : 3; g.beginPath(); g.moveTo(...A_); g.lineTo(...B_); g.stroke(); if (!s.shut) return;
       const dx = B_[0] - A_[0], dy = B_[1] - A_[1], l = Math.hypot(dx, dy), ra = COMPS[a].r * 12.2, k = (ra + (l - ra - COMPS[b].r * 12.2) / 2) / l, x = A_[0] + dx * k, y = A_[1] + dy * k, ux = -dy / l * 5, uy = dx / l * 5; g.strokeStyle = '#fff4d2'; g.lineWidth = 3; g.beginPath(); g.moveTo(x - ux, y - uy); g.lineTo(x + ux, y + uy); g.stroke();

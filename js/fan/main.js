@@ -18,6 +18,8 @@ import { grip, pose } from './bite.js';
 import { Body } from './body.js';
 import { Show } from './show.js';
 import { cue } from './cue.js';
+import { camp, loadHorizon } from './camp.js';
+let runway;
 const el = id => document.getElementById(id), cv = el('gl'); let r, scene, hand, tools, probe, last = 0, gone = false;
 
 let quality=1, slow=0, fast=0;
@@ -92,6 +94,8 @@ function hold(dt){
 }
 
 function frame(dt, draw = true) { // 测试用它手动走一帧；draw 为假只算不画
+  if(runway&&G.state!=='win'){runway.dispose();runway=null;}
+  if(G.ep===4&&G.state==='play'&&!G.airfieldReady){G.airfieldReady=true;loadHorizon();}
   if(G.state==='menu'){
     if(!G.show.entered)probe.step(0,[],false);
     if(G.show.active)G.show.step(dt);
@@ -103,6 +107,10 @@ function frame(dt, draw = true) { // 测试用它手动走一帧；draw 为假�
   G.show.leave();
   if(!G.paused)G.step(dt);
   if(!draw)return;
+  if(G.state==='win'&&G.ep===4&&G.finishTime>.18){
+    runway??=camp();
+    runway(r,G);UI.frame(dt);return;
+  }
   const d=G.paused?0:dt;
   G.body.frame(G,d);hold(d);G.fog.draw();G.fx.step(d);G.fx.flush();
   r.render(scene,G.cam);UI.frame(d);cue.frame(G);

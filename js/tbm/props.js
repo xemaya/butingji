@@ -100,7 +100,12 @@ export class Props{
   // 门栓在世界里的位置，给镜头和手势用
   latch(i){this.bay.updateWorldMatrix(true,true);return this.bars[i].userData.at.clone().applyMatrix4(this.bay.matrixWorld);}
   slide(i,p){const o=this.bars[i];o.position.copy(p?this.bay.worldToLocal(p.clone()):o.userData.at);}
+  relock(now){
+    this.lockAt=now;
+    this.bars.slice(0,2).forEach(o=>{o.visible=true;o.rotation.z=0;});
+  }
   reset(ep){
+    this.lockAt=null;
     this.ep=ep;this.home.visible=ep===2;this.caps.visible=ep===1||ep===4;
     this.leaf.visible=ep===3;this.swing=0;this.tilt=0;
     this.bay.scale.setScalar(ep===3?1.36:1);
@@ -131,6 +136,14 @@ export class Props{
       this.slab.rotation.z=Math.atan2(b.y-a.y,k)*1.35;
     }
     if(this.ep===3){
+      if(this.lockAt!=null){
+        for(let i=0;i<2;i++){
+          const bolt=this.bars[i],q=clamp((t-this.lockAt-.16*i)/.42);
+          bolt.position.copy(bolt.userData.at);bolt.position.x+=.96*(1-q)**2;
+          bolt.material.emissive.setRGB(.85*Math.sin(q*Math.PI),.05,0);
+        }
+        if(t-this.lockAt>.59)this.lockAt=null;
+      }
       const w=this.walls,show=live;
       this.bay.visible=show;
       if(show)w.forEach((o,j)=>{

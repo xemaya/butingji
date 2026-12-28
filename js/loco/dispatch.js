@@ -6,7 +6,7 @@ const slide=(a,b,v)=>cap((v-a)/(b-a));
 const BENDS=[
   {dir:1,start:3.3,length:2.0,lean:.85,zones:[[0,.72]]},
   {dir:-1,start:3.2,length:3.4,lean:1.05,zones:[[0,.70],[1.7,.55]]},
-  {dir:1,start:6.4,length:3.3,lean:1.25,zones:[[0,.62],[1.55,.51]]},
+  {dir:1,start:7.07,length:3.4,lean:1.25,zones:[[0,.635],[1.62,.50]]},
 ];
 export class Dispatch {
   constructor(ep) {
@@ -22,14 +22,15 @@ export class Dispatch {
   }
   signal(s){
     this.job='signal';this.phaseAt('charge');this.at=.68;
-    s.press=Math.min(.38,s.press);this.distance=0;
+    // 灯亮前留够蓄汽时间。修完汽路、前一响攒下的汽也能算数。
+    s.press=Math.min(.50,s.press);this.distance=0;
   }
   whistleStep(s,dt){
     this.distance+=dt;
     const on=s.release;
     this.whistle=Math.max(0,this.whistle-dt);
     if(this.phase==='charge'){
-      s.press=cap(s.press+dt*(on?-.24:.119),.18,.84);
+      s.press=cap(s.press+dt*(on?-.24:.158),.24,.84);
       if(!on&&s.press>=this.at){
         this.phaseAt('lit');this.until=s.hard?1.53:2.47;
         this.event('light');
@@ -56,37 +57,44 @@ export class Dispatch {
     this.job='bend';this.phaseAt('straight');
     this.zones=b.zones;this.start=b.start;this.end=b.start+b.length;this.dir=b.dir;this.lean=b.lean;
     this.distance=0;this.from=this.start;this.over=0;this.skid=this.slipped=false;this.rung=-1;this.bank=0;this.recovered=0;
-    this.react=s.hard?.95:1.12;
+    this.zone=null;
+    this.react=(s.hard?.535:.68)+(this.turns===2?.226:0);
     s.press=cap(s.press,.53,.70);this.look(s);
   }
-  // 安全阀没修好时放汽只有一半力气，修一点回一点，黄标跟着挪。
+  // 卡住的阀只能放出一半的汽，修好后恢复。
   get bite(){
     const f=this.valve;
     return !f||f.done?1:.5+.5*(f.st+f.p)/f.steps.length;
   }
-  // 现在压着哪条限速、下一次该在哪收汽。小图、提示和判定读同一份结果。
+  // 黄线是固定的路牌。进弯时按坡度和下一个弯的半径放好，维修和收汽都不会让它跑走。
+  // 过黄线以后才提示下一段限速。红线、按钮和口令都读这里的判断。
   look(s){
     const x=this.distance-this.start,v=s.rpm,Z=this.zones;
     let k=-1;while(k+1<Z.length&&x>=Z[k+1][0])++k;
-    this.zone=k;this.need=k>=0&&v>Z[k][1]-.12;
     const n=Z[k+1];
-    this.brakeAt=n?this.start+n[0]-v*this.react-Math.max(0,v*v-n[1]*n[1])/((k<0?.80:.46)*this.bite):null;
-    const due=!!n&&this.distance>=this.brakeAt&&v>n[1]-.15;
-    this.need||=due;
-    // 过了黄标，红线先换成下一段的，收汽要收到哪里一眼能看见。
-    if(n&&(due||this.rung>k))this.limit=n[1];
-    else this.limit=(Z[k]||n)[1];
-    const near=k>=0||n&&x>n[0]-1.35;
-    this.slow=near?v<Math.max(.35,this.limit-.24):v<.80;
+    if(k!==this.zone){
+      this.zone=k;
+      const top=k<0?1.02:Z[k][1],brake=k<0?.41:.228;
+      const lead=n?top*this.react+(top*top-n[1]*n[1])/(2*brake):0;
+      this.brakeAt=n?Math.max((k<0?0:this.start+Z[k][0])+.35,this.start+n[0]-lead):null;
+    }
+    const due=!!n&&this.distance>=this.brakeAt;
+    this.limit=(due||k<0?n:Z[k])[1];
+    this.need=(k>=0||due)&&v>=this.limit-(k<0?.036:.052);
+    const next=Z[k+1];
+    const corner=k>=0&&next?Math.min(this.limit,next[1]):this.limit;
+    this.slow=v<Math.max(.342,corner-.229);
     return due;
   }
   curveStep(s,dt){
     const on=s.release,inside=this.phase==='inside';
     const steam=cap((s.press-.17)/.22,.32,1);
-    // 弯里回汽慢，一次放到底会掉得很慢，火就贴上来。
-    s.press=cap(s.press+dt*(on?-.133:.066),.20,.74);
-    s.rpm=on?Math.max(Math.min(s.rpm,.30),s.rpm-dt*(inside?.23:.407)*this.bite)
-      :Math.min(1.02,s.rpm+dt*(inside?.17:.41)*steam);
+    // 先收汽制动，再靠轮对惯性滑过弯。越慢减速越缓，避免每秒来回换档。
+    s.press=cap(s.press+dt*(on?-.102:.063),.20,.74);
+    const brake=inside?.057+.195*slide(.41,.67,s.rpm):.092+.335*slide(.53,.77,s.rpm);
+    const power=inside?.08:this.phase==='brake'?.118:.41;
+    s.rpm=on?Math.max(Math.min(s.rpm,.30),s.rpm-dt*brake*this.bite)
+      :Math.min(1.02,s.rpm+dt*power*steam);
     this.distance+=dt*s.rpm;
     const x=this.distance,due=this.look(s);
     const deep=this.zones.length>1?slide(this.start+this.zones[1][0]-.5,this.start+this.zones[1][0]+.35,x):1;
@@ -208,27 +216,37 @@ export class Dispatch {
       advice:want?advice:'',instruction:text,busy,
     });
     if(this.job==='signal'){
-      if(this.phase==='charge')return call(on,'备汽',on?'点蓄汽，等绿灯':'等绿灯亮起');
-      if(this.phase==='lit')return call(!on,'应笛','灯亮了，点放汽');
-      if(this.phase==='sound')return call(false,'','汽笛应答中','鸣笛');
-      return call(on,'收笛','点蓄汽，关汽笛');
+      if(this.phase==='charge')return call(on,'备汽',on?'点蓄汽，准备回笛':'看右上的绿灯');
+      if(this.phase==='lit')return call(!on,'灯亮了','绿灯亮了，点放汽');
+      if(this.phase==='sound')return call(false,'','汽笛响了','鸣笛');
+      return call(on,'收笛','点蓄汽，收笛');
     }
     if(this.job==='bend'){
-      if(this.phase==='exit')return call(on,'出弯',on?'点蓄汽，出弯':'提速出弯');
-      if(this.phase==='escape')return call(!on,'打滑','点放汽，稳住车');
-      if(on)return call(this.slow,'太慢',this.slow?'车慢了，点蓄汽':'压到红线下面');
-      if(this.phase==='straight')return call(this.need,'进弯','黄标前保持蓄汽');
-      return call(this.need,this.zone<0?'进弯':this.rung>this.zone?'弯更急':'太快',
-        this.rung>this.zone?'到黄标了，点放汽':this.need?'快超速了，点放汽':'贴着红线走');
+      const steer=(ask,reason,line)=>({
+        ...call(ask,reason,line),v:s.rpm/1.1,
+        line:this.need&&this.phase!=='exit'?this.limit/1.1:1.01,
+      });
+      if(this.phase==='exit')return steer(on,'出弯',on?'点蓄汽，出弯':'加速出弯');
+      if(this.phase==='escape')return steer(!on,'打滑',on?'稳住车轮':'点放汽，稳住车');
+      if(on){
+        if(this.slow||this.phase==='straight'&&this.distance<this.brakeAt-.62&&s.rpm<this.limit)return steer(true,'太慢','车慢了，点蓄汽');
+        return steer(false,'',s.rpm>this.limit?'把车速压到红线下':'顺着弯滑过去');
+      }
+      if(this.need){
+        const ahead=this.rung>this.zone;
+        return steer(true,ahead?this.zone<0?'进弯':'弯更急':'车太快',
+          ahead?'过黄线了，点放汽':s.rpm>this.limit?'超速了，点放汽':'快碰红线了，点放汽');
+      }
+      return steer(false,'',this.phase==='straight'?'右上白点到黄线时放汽':'顺着弯走');
     }
     if(this.job==='brake'){
       if(this.phase==='reverse')return call(false,'','越线了，退回重试','退车');
       if(this.phase==='depart')return call(on,'开车',on?'点蓄汽，开车':'正在起步');
       if(this.phase==='doors'||this.phase==='parked')return call(!on,'停车',
-        !on?'点放汽，别让车动':this.phase==='doors'?'等人上齐再开车':'停稳了');
-      if(this.short)return call(on,'挪车',on?'早了，点蓄汽前挪':'往黄标挪一点');
+        !on?'点放汽，停稳车':this.phase==='doors'?'等人上齐再开车':'停稳了');
+      if(this.short)return call(on,'挪车',on?'早了，点蓄汽往前挪':'往前挪一点');
       const want=on?false:this.ready;
-      return call(want,'停车',on?'保持放汽，等车停稳':this.ready?'到黄标了，点放汽':'到黄标再点放汽');
+      return call(want,'停车',on?'先别蓄汽，让车停稳':this.ready?'到黄线了，点放汽':'白点到黄线再放汽');
     }
     return null;
   }

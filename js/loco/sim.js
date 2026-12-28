@@ -1,9 +1,9 @@
 // 虚构的追车模型。只看离火线的距离，汽压可以换时间，也可能把下一处冲坏。
 // dt 是游戏内秒，v 以米计。所有数值都是关卡参数，不对应真实机车。
 import { Dispatch } from './dispatch.js';
-export const START=520, RED=.80, SLOPE=5.8;
+export const START=428, RED=.80, SLOPE=3.45;
 // 桥上火每秒扑近多少、满汽时车每秒能甩开多少，单位米。
-const CHASE=11.6,PULL=10.8;
+const CHASE=11.6,PULL=11.9;
 const cap=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 export class Sim {
   constructor(hard=false,ep=4) {
@@ -15,6 +15,7 @@ export class Sim {
     this.burst=0; this.boils=0; this.boost=0; this.gust=0; this.cuts=0;
     this.crest=null; this.coast=0; this.early=0; this.dump=false; this.empty=false;
     this.ventTime=0; this.risk=0;this.lastSpan=null; this.leaking=0;
+    this.crosswind=false;this.wind=0;this.relief=null;
   }
   enter(n) {
     this.stage=n; this.since=0;
@@ -22,16 +23,24 @@ export class Sim {
       if(n===3||n===5)this.gust=this.ep===3?2.91:3.1;
       return;
     }
-    if(n===3)this.gust=10; // 风向变了，火从山脊抄过来
+    if(n===3){this.gust=6.5;this.crosswind=false;} // 风向变了，火从山脊抄过来
     if(n===4) this.press=Math.max(.81,this.press);
-    if(n===5) { this.crest=SLOPE; this.dump=true; this.press=.62; }
+    if(n===5){
+      this.crest=SLOPE;this.dump=true;this.ventBeforeHill=this.release;
+    }
     if(n===6) this.empty=false;
   }
-  get red() { return this.dump && this.crest<=0 ? .145 : RED; }
+  get red(){return this.dump&&this.crest<=0?.145:this.lastSpan!=null?.755:RED;}
+  get outrunning(){return this.stage===3&&this.gust>0&&this.rate>0;}
+  get valveFlow(){const f=this.relief;return !f||f.done?1:.5+.5*(f.st+f.p)/f.steps.length;}
   get ratio() { return this.v/this.start; }
   get steamLoss() { return cap((this.leaking-12)/20); }
   get traction() { return cap((this.press-.09)/.45)*(1-.68*this.steamLoss); }
-  handle(on) { if (!this.release && on) this.cuts++; this.release=on && !this.empty; }
+  handle(on){
+    if(!this.release&&on)this.cuts++;
+    if(this.dump&&!on)this.ventBeforeHill=false;
+    this.release=on&&!this.empty;
+  }
   hurt(m) { this.v=Math.max(0,this.v-m);this.low=Math.min(this.v,this.low); }
   repair(q,jet=0) {
     if (jet && !this.empty) this.press=cap(this.press+jet,0,.99);
@@ -51,8 +60,11 @@ export class Sim {
   }
   fireUp() { this.empty=false; this.press=.28; }
   get want(){
-    if(this.lastSpan!=null&&this.release)return this.press<.56;
-    return this.dump?(this.crest<=0&&!this.release):this.release?this.press<.53:this.press>=this.red;
+    if(this.empty||this.lastSpan===0)return false;
+    if(this.lastSpan!=null&&this.lastSpan<2.3&&!this.release&&this.press<.855)return false;
+    if(this.dump)return this.crest<=0?!this.release:this.release&&this.crest>1.2;
+    const low=this.lastSpan!=null?.56:this.ep===4&&this.gust>0?.66:.53;
+    return this.release?this.press<low:this.press>=this.red;
   }
   // 这三段都在桥前。同一台车，为汽笛、过弯和停车临时改接汽路。
   approach(dt,load,leak){
@@ -74,9 +86,10 @@ export class Sim {
     const slow=work?Math.max(0,.88-this.rpm)*lag:(1-this.traction)*2.44+(this.release?1.16:0);
     const gust=7.04*Math.min(1,this.gust/dt);
     this.gust=Math.max(0,this.gust-dt);
-    const severity=this.hard?[0,1.22,.98,1.035][this.ep]:[0,.739,.694,.638][this.ep];
+    const severity=this.hard?[0,1.22,1.03,1.167][this.ep]:[0,.794,.742,.891][this.ep];
     const cost=(.98+Math.min(5.4,load)+slow+.72*this.burst+(work?.36:0))*severity;
-    this.rate=this.boost*1.26-cost-gust-this.chase;
+    const doors=this.ep===3&&(d.phase==='doors'||d.phase==='parked')&&d.stops===2;
+    this.rate=this.boost*1.26-cost-gust-this.chase-(doors?4.94:0);
     this.boost*=Math.exp(-1.25*dt);
     this.v=cap(this.v+dt*this.rate,0,this.start);
     this.low=Math.min(this.low,this.v);
@@ -86,24 +99,28 @@ export class Sim {
   get pull(){ return cap((this.press-.20)/.50)*(1-.68*this.steamLoss)*(this.release?.55:1)*(this.burst>0?.2:1); }
   bridge(load){
     // 离得远时火顺着整段桥面卷过来，贴到车尾后只能一节一节烧，所以落后的人仍有机会，但不会停。
-    const reach=.70+.62*this.ratio;
+    const reach=.636+.736*this.ratio;
     return PULL*this.pull-CHASE*reach*(this.hard?1.1:1)-(this.hard?.62:.50)*Math.min(6.2,load);
   }
   step(dt, load, leak) {
     this.elapsed+=dt;this.since+=dt;this.burst=Math.max(0,this.burst-dt);
     if(this.ep<4){this.approach(dt,load,leak);return;}
+    if(this.lastSpan===0){this.rate=0;return;}
     const hill=this.stage===4, climb=this.dump && this.crest>0, run=this.stage===6;
     if(this.dump) this.crest-=dt;
     if(this.empty) this.coast+=dt;
     else {
-      const vent=this.release?(this.dump?.362:.324*cap((this.press-.13)/.41)+.031):0, k=this.hard?1.15:1;
-      const heat=this.lastSpan!=null?.062:hill?.031:this.dump?(climb?.018:.074):run?.042:.012;
+      // 普通排汽阀不会自动变成放空阀。坡前已经点过放汽，可以先修完手里的活。
+      const full=this.dump&&(!this.ventBeforeHill||!climb);
+      const vent=this.release?(full?.39:(.292*cap((this.press-.13)/.41)+.031)*this.valveFlow):0;
+      const k=this.hard?1.15:1;
+      const heat=this.lastSpan!=null?.149:hill?.031:this.dump?(climb?.023*cap((.89-this.press)/.12):.074):run?.042:.023;
       // 桥上炉膛烧得最旺，放过了头也回得来，只是那几秒火会扑近。
-      const stabilizer=this.stage<4?.22*(.50-this.press):run?.15*Math.max(0,.62-this.press):0;
-      this.press=cap(this.press+dt*(heat*k+stabilizer-leak-vent));
+      const stabilizer=this.stage<4?.147*(.668-this.press):run?.15*Math.max(0,.62-this.press):0;
+      this.press=cap(this.press+dt*(heat*k*(this.lastSpan!=null&&this.release?.32:1)+stabilizer-leak-vent));
       if(this.release) this.ventTime+=dt;
       if(this.press>=RED) this.risk+=dt;
-      if(this.dump&&this.release&&this.press<.062)this.unload();
+      if(full&&this.release&&this.press<.062)this.unload();
       else if(this.press>=1) this.blow();
     }
     // 满载时持续漏汽越久，送到动轮的推力越小。放汽能暂时卸载，
@@ -117,16 +134,19 @@ export class Sim {
     const gas=this.empty?Math.min(6,.9+.17*this.coast)+.52*this.early:(1-traction)*(hill||climb?5.4:3.8);
     const force=this.release?(hill||climb?4.25:2.85):0;
     const cost=(.81+Math.min(6.2,load)+gas+force+.97*this.burst+(high?1.05:0)+(hill?.72:0))*hard;
-    // 满载起步慢，头两段火一直咬着车尾，修得快才拉得开。
-    const wind=this.stage<3?this.hard?1.7:1.5:0;
-    const gust=dt>0?9.1*Math.min(1,this.gust/dt):0;
-    this.gust=Math.max(0,this.gust-dt);
-    this.rate=this.boost*1.26+(run?this.bridge(load):-cost-wind-gust-4.65*this.steamLoss);
+    // 满载车起步时风顺山谷灌进来。火势逼近时仍能靠着牵引甩开一段。
+    const wind=this.stage<3?1.16+3.72*this.ratio:this.stage===3?1.83:0;
+    const gust=this.stage===3&&this.gust>0;
+    this.wind+=cap((this.crosswind||gust?1:0)-this.wind,-dt*.72,dt*.59);
+    const draft=gust?cap((this.press-.325)/.31)*traction*(this.release?.36:1):0;
+    const headway=gust?14.6*draft-9.7:0;
+    if(gust)this.gust=Math.max(0,this.gust-dt*(.4+.6*draft));
+    this.rate=this.boost*1.26+(run?this.bridge(load):-cost-wind+headway-4.65*this.steamLoss);
     // 末节车厢也必须离开桥面。坡后低压只能空转，放着汽等时间不算通过。
     if(this.lastSpan!=null){
       const grip=cap((this.press-.266)/.248);
       // 汽越足过得越快。贴着红线最快，过线就爆管。
-      this.lastSpan=Math.max(0,this.lastSpan-dt*(1.1*grip+2.3*this.pull));
+      this.lastSpan=Math.max(0,this.lastSpan-dt*(1.23*grip+3.72*this.pull));
       this.rpm+=(.95*grip-this.rpm)*(1-Math.exp(-dt*4));
     }
     this.boost*=Math.exp(-1.25*dt);

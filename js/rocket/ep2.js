@@ -59,17 +59,17 @@ class Split extends Weld { // 管子震裂了，焊上
 // ---- 振子：探针找到，切开泵壳，夹出来。夹出来的那一下它滑掉、跑了 ----
 class Shaker extends F.Pump {
   get kin() { return 'Pump'; } get pr() { return this.E.trapped ? 40 : 1; } // 困住了它的牌排第一；没困住，先去挡
-  constructor(E) { super(0, [0, 4, 5, 6, 7][Math.floor(Math.random() * 5)]); /* 不放在上半边：那里的圈会被故障牌盖住 */ this.E = E; this.alien = 1; this.w = 2; this.label = '上泵里有振子'; this.x.hint = '拿X光探针，在上泵上找振子。'; this.x.hint2 = '找叶片中间那只盒子。'; this.steps[1].h = '顺着虚线切开'; this.steps[2].h = '夹出来'; any(this.steps[2], E.G); }
+  constructor(E) { super(0, [0, 4, 5, 6, 7][Math.floor(Math.random() * 5)]); /* 不放在上半边：那里的圈会被故障牌盖住 */ this.E = E; this.alien = 1; this.w = 2; this.label = '上泵藏了黑盒'; this.x.hint = '用探针照上面的泵，找黑盒子。'; this.x.hint2 = '找叶片中间那只盒子。'; this.steps[1].h = '顺着虚线切开'; this.steps[2].h = '夹出来'; any(this.steps[2], E.G); }
   fx() { } born() { } put(p) { this.jaw_ = p || null; } left(i) { super.left(i); M.body.bits.half.visible = false; if (i === 1) this.E.wake = 1; } gone() { super.gone(); if (this.done) M.body.bits.flap(this, 1); } // 壳子切开就一直开着
 }
 class Grab extends Fault { // 夹座夹着它：冻僵，拔下来
-  get kin() { return 'Bent'; } constructor(E, i) { super({ E, nd: i, pr: 60, w: 1.6, t: 1, label: '拔掉振子', pos: V(...NODE[i].p).setZ(NODE[i].p[2] + .16), steps: [{ k: LN, m: 'paint', v: .95, h: '先冻僵它' }, any({ k: GR, m: 'pull', d: 96, h: '夹住，拔下来' }, E.G)] }); }
+  get kin() { return 'Bent'; } constructor(E, i) { super({ E, nd: i, pr: 60, w: 1.6, t: 1, label: '拔掉振子', pos: V(...NODE[i].p).setZ(NODE[i].p[2] + .16), steps: [{ k: LN, m: 'paint', v: .95, h: '先把它冻住' }, any({ k: GR, m: 'pull', d: 96, h: '夹住，拔下来' }, E.G)] }); }
   put(p) { this.jaw_ = p || null; if (p) this.jl = p.clone(); } gone() { if (this.done) { this.E.out = true; this.E.toss(this.jl || this.hole()); } } jet() { return null; }
 }
 
 export class Ep2 extends Ep {
   constructor(G, id) {
-    super(G, id); const h = +this.hard; Object.assign(this, { keys: ['省油', '降温'], h, on: false, forced: 0, heat: K.start, pump: 1, low: 1, w: null, amp: 0, ask: 'fix', again: false, bites: 0, hits: 0, wins: 0, n: 0, tq: 0, rec: null, more: '下泵少挨几下', wait: 4.8 });
+    super(G, id); const h = +this.hard; Object.assign(this, { keys: ['减震', '降温'], h, on: false, forced: 0, heat: K.start, pump: 1, low: 1, w: null, amp: 0, ask: 'fix', again: false, bites: 0, hits: 0, wins: 0, n: 0, tq: 0, rec: null, more: '早点把它堵在管子里', wait: 4.8 });
     this.node = NODE.map((n, i) => ({ i, bad: null, clamp: null, ice: 0, seat: null, frost: null, tight: null })); const s = this.s; s.fuel = 176; this.goal_ = '守住下泵';
     // 夹座：两片半圆的抱箍，张开的时候中间有一条缝
     const m = this.cm = new THREE.MeshStandardMaterial({ color: 0x35c08c, metalness: .25, roughness: .42, emissive: 0x1d8f63, emissiveIntensity: .35, side: THREE.DoubleSide }), d = new THREE.MeshStandardMaterial({ color: 0x2a3234, metalness: .9, roughness: .4 });
@@ -83,19 +83,23 @@ export class Ep2 extends Ep {
 
   // ================= 按顺序出什么事 =================
   *flow() {
-    const G = this.G; yield .9; this.bot('唐工，上泵里多了一个振子。', 'alert'); yield 2.3; this.yell('渡鸦装的！别让它震到下泵！', 'panic', () => !!G.cur); this.w = { x: .30, d: 1, at: false }; A.alarm();
-    yield () => this.node.some(n => n.bad); this.crawl = !this.hard; this.goal_ = '夹住前面'; yield .5; this.yell('别追着修，去前面夹！', 'alert', () => !!G.cur);
-    yield () => this.n > 0; this.crawl = false; this.say('夹好一头，等它撞上来。', 'alert', () => this.hits > 0 || !!G.cur);
+    const G = this.G; yield .5; this.bot('唐工，有个黑盒子在震！', 'alert'); yield 1.55; this.yell('别让那东西钻进下面的泵！', 'panic', () => !!G.cur); this.w = { x: .62, d: 1, at: false }; A.alarm();
+    yield () => this.node.some(n => n.bad); this.crawl = !this.hard; this.goal_ = '夹住前面'; yield .5; this.yell('夹住它前面的管子，别在后面追！', 'alert', () => !!G.cur);
+    yield () => this.n > 0; this.crawl = false; this.say('这头夹好了，它撞上来就会掉头。', 'alert', () => this.hits > 0 || !!G.cur);
     yield () => this.hits > 0; if (!this.trapped) { yield .5; const p = this.plan(); if (this.rec instanceof Seat && !G.cur) this.yell(p.left ? '它往左绕了，那头也夹住！' : '它掉头了，那头也夹住！', 'alert', () => !!G.cur || !(this.rec instanceof Seat)); }
-    yield () => this.trapped; this.goal_ = '找出振子'; yield .5; this.yell('出不去了，找出振子！', 'alert', () => G.view !== 'all' || !!G.cur); const f = this.shaker = this.add(new Shaker(this));
-    yield () => f.done; this.tag('滑掉了！', V(.75, .1, .3), 0, -1); /* 放中间，别盖住下泵的圈 */ A.slip(); yield .25; this.wake = 0; this.leap(); this.goal_ = '冻住下泵'; const h = this.hits; yield .5; this.yell('它自己跑出来了！', 'panic', () => !!G.cur || this.hits > h); yield () => this.hits > h || this.out;
-    this.goal_ = '夹住它'; const go = () => !!G.cur || !(this.rec instanceof Seat); yield .8; if (!go()) this.say('它会掉头，两头都要夹！', 'alert', go);
+    yield () => this.trapped; this.goal_ = '找出振子'; yield .5; this.yell('困住它了！用探针找黑盒子。', 'alert', () => G.view !== 'all' || !!G.cur); const f = this.shaker = this.add(new Shaker(this));
+    yield () => f.done; this.tag('它溜了！', V(.75, .1, .3), 0, -1); /* 放中间，别盖住下泵的圈 */ A.slip(); yield .25; this.wake = 0; this.leap(); this.goal_ = '冻住下泵'; const h = this.hits; yield .5; this.yell('它在咬下泵，先冻住！', 'panic', () => !!G.cur || this.hits > h); yield () => this.hits > h || this.out;
+    this.goal_ = '夹住它'; const go = () => !!G.cur || !(this.rec instanceof Seat); yield .8; if (!go()) this.say('它会掉头，两头都得夹！', 'alert', go);
     yield () => this.again || this.out; if (!this.out) { yield () => this.out || !this.dash && !this.w.at; yield .8; if (!this.out && !go()) this.say('还差一头，快夹住！', 'alert', go); }
-    yield () => this.out; this.w = null; this.goal_ = '稳住'; this.clean(); A.kill && A.kill(); G.flash = .3; this.yell('拔掉了，稳了！', 'joy', () => false); yield 1.3; this.end = 'win'; // 收尾在 after() 里：盒子飞进尾焰烧掉，洞盖回去，火退红，一道亮沿着整圈管子走一遍
+    yield () => this.out; this.w = null; this.goal_ = '稳住'; this.clean(); A.kill && A.kill(); G.flash = .3; this.yell('停了！这下耳朵总算清静了。', 'joy', () => false); yield 1.3; this.end = 'win'; // 收尾在 after() 里：盒子飞进尾焰烧掉，洞盖回去，火退红，一道亮沿着整圈管子走一遍
   }
 
   // ================= 震动怎么走 =================
-  get speed() { return (this.crawl ? K.crawl : 1) * (this.on ? K.cool : 1) * (this.w && this.w.bug ? this.trapped_ ? 1.9 : K.run : 1) * (this.dash ? K.dash : 1) / K.hop; } // 一秒走几节
+  get speed() {
+    // 夹子已在路径上、这一程没有可抢的目标。振子顺管加速撞上夹子；
+    // 玩家仍要瞄准或准备冻泵时，绝不缩短反应时间。
+    const returning=this.w?.bug && !this.again && !this.dash && !this.w.at && !this.w.stop && this.ahead;
+    return (returning ? 2.15 : 1) * (this.crawl ? K.crawl : 1) * (this.on ? K.cool : 1) * (this.w && this.w.bug ? this.trapped_ ? 1.9 : K.run : 1) * (this.dash ? K.dash : 1) / K.hop; } // 一秒走几节
   // 照现在的样子往前推：先后碰到哪些还好着的节、几秒后到；几秒后震到下泵（困住了就是没有）。给了 clamp、ice，就当那一节已经夹上、冻上了
   plan(clamp_ = -1, ice_ = -1, from = 0) { // from：几秒以后才夹得上
     const w = this.w; if (!w || w.stop) return { list: [], bad: [], hit: Infinity }; if (w.at) return { list: [], bad: [], hit: 0 }; let d = w.d, x = w.x, t = 0, i = d > 0 ? Math.floor(x + 1e-6) + 1 : Math.ceil(x - 1e-6) - 1; const v = this.speed, ice = new Set(this.node.filter(n => n.ice || n.i === ice_).map(n => n.i)), out = [], bad = []; t = Math.abs(i - x) / v; const left = d < 0 || !!this.node[mod(i)].clamp;
@@ -142,19 +146,19 @@ export class Ep2 extends Ep {
 
   step(dt) {
     const G = this.G, s = this.s, w = this.w; if (!dt) return; const bad = this.node.filter(n => n.bad).length;
-    // 热：省油时涨，坏得越多涨得越快；烧到头就自己降温
+    // 热：减震时涨，坏得越多涨得越快；烧到头就自己降温
     this.heat = this.out ? damp(this.heat, .30, 1.4, dt) : clamp(this.heat + (this.on ? -K.down : K.heat[this.h] * (1 + K.extra * bad) * (w && w.bug ? .5 : 1)) * dt, .30, 1); /* 振子离开了上泵，喷管热得慢一半：追它的时候不用管降温 */ s.T = [this.heat * .86, this.heat, this.heat * .92]; s.cool = +this.on; s.fuel = Math.max(60, s.fuel - dt * (this.on ? 1.2 : .4));
-    if (this.heat >= 1 && !this.forced) { this.forced = K.force; this.on = true; G.hud.hold(true); this.yell('太烫了，强制降温！', 'panic', () => !this.forced); A.alarm(); this.dirty(); } if (this.forced > 0 && (this.forced -= dt) <= 0) { this.forced = 0; this.on = false; G.hud.hold(false); this.dirty(); }
+    if (this.heat >= 1 && !this.forced) { this.forced = K.force; this.on = true; G.hud.hold(true); this.yell('喷管快烧穿了！我来降温！', 'panic', () => !this.forced); A.alarm(); this.dirty(); } if (this.forced > 0 && (this.forced -= dt) <= 0) { this.forced = 0; this.on = false; G.hud.hold(false); this.dirty(); }
     if (this.dash && (!w || w.at || (w.x - (this.to === Infinity ? w.d * Infinity : this.to)) * w.d >= 0)) { this.dash = false; this.dirty(); }
     if (w && !w.at && !w.stop) { const x0 = w.x, x1 = x0 + w.d * this.speed * dt, i = w.d > 0 ? Math.floor(x0 + 1e-6) + 1 : Math.ceil(x0 - 1e-6) - 1; w.x = x1; /* 差一点点也算到了：不然正好停在边上，这一节就被跳过去 */ if ((x1 - i) * w.d >= -1e-6) { w.x = i; this.arrive(i); if (this.w && !w.at && Math.abs(w.x - i) < 1e-6) w.x = i + w.d * 1e-4; } }
-    if (w && w.at) { this.pump = Math.max(0, this.pump - (w.bug ? K.bite[this.h] * (.3 + .7 * this.pump) : K.pump[this.h]) * dt * (this.on ? 1.3 : 1)); G.shake = Math.max(G.shake, 7); if (this.pump <= (w.bug ? .08 : 0)) { G.fx.fire(V(...L.pumps[1]), 16, 1.4); A.burst(); this.end = '震动传到下泵了'; return; } }
+    if (w && w.at) { this.pump = Math.max(0, this.pump - (w.bug ? K.bite[this.h] * (.3 + .7 * this.pump) : K.pump[this.h]) * dt * (this.on ? 1.3 : 1)); G.shake = Math.max(G.shake, 7); if (this.pump <= (w.bug ? .08 : 0)) { G.fx.fire(V(...L.pumps[1]), 16, 1.4); A.burst(); this.end = '下泵被震坏了'; return; } }
     else this.pump = Math.min(1, this.pump + K.back[this.h] * dt); // 不震了，泵自己慢慢缓回来
     if (this.held_ && !this.out && (this.held_.t -= dt * (this.grab && this.grab.st ? .5 : 1) * (G.cur === this.grab && G.held ? .25 : 1)) <= 0) this.slip();
     // 困住以后，它一直在撞两边的夹座
     if (this.trapped && !(w && w.bug) && !this.wake) for (const n of this.node) if (n.clamp) { n.clamp.life -= dt / K.wear[this.h] * (this.on ? 1.4 : 1) * (G.cur === n.tight && n.tight ? .3 : 1); if (n.clamp.life <= 0) { this.fly(n.i); this.yell('夹座震掉了，再夹！', 'panic', () => !!G.cur); } else if (n.clamp.life < .45 && !(n.tight && !n.tight.done)) n.tight = new Tight(this, n.i); }
     this.trapped_ = this.trapped; this.rec = this.w ? this.pick() : null; this.judge(); this.amp = damp(this.amp, w ? w.at ? 1.5 : 1 : 0, 6, dt); s.spd[0] = damp(s.spd[0], w ? .8 + .3 * Math.sin(this.t * 9) : 1, 4, dt); s.spd[1] = damp(s.spd[1], .35 + .65 * this.pump, 3, dt);
     if (w && (this.tq -= dt) <= 0) { const P = this.plan_, near = P.hit === Infinity ? .2 : clamp(1 - P.hit / 30); this.tq = .52 - .3 * near; A.tn(52 + 46 * near, .13, .34 + .4 * near, 'sine', 36, 0, 0, 1); }
-    this.low = Math.min(this.low, this.pump); this.score = .55 * clamp((this.low - .15) / .45) + .45 * clamp((112 + 15 * this.h - this.t) / 45); this.tail = `下泵还剩 ${Math.round(this.pump * 100)}%`; this.more = this.low < .5 ? '下泵少挨几下' : '再快些';
+    this.low = Math.min(this.low, this.pump); this.score = .55 * clamp((this.low - .15) / .45) + .45 * clamp((112 + 15 * this.h - this.t) / 45); this.tail = `下泵还剩 ${Math.round(this.pump * 100)}%`; this.more = this.low < .5 ? '早点把它堵在管子里' : '再快些';
   }
   // 现在催哪一件：'fix' 请你去夹、去冻、去修；'key' 请你换档。只催一件，另一件先不说
   judge() {
@@ -171,10 +175,10 @@ export class Ep2 extends Ep {
   eye(v) { // 九节都离工具栏和故障牌远一点，震起来也压不住
     const h = this.G.hud, id = h.box && h.box.id; if (v === 'done' && id) { const t = this.G.wt || 0, s = Math.min(h.H / 3.5, h.W / 8.0) * (1 + .012 * t); return { s, look: [.95, .02, 0], x: h.W * (.5 - .09 * sm(2.2, 3.8, t)), y: h.H * (.5 + .05 * sm(2.2, 3.8, t)), n: [.20 - .015 * t, .10, 1] }; } if (!id || v !== 'all') return null; /* 赢了：两只泵、燃烧室、尾焰一起看 */ if (this.eid !== id) { this.eid = id; const low = h.H < 330, b = { ...h.box, solid: h.box.solid.map((q, i) => i === 1 && low ? { ...q, b: q.b + 10 } : q) }; /* 矮屏上再离故障牌远一点：牌子底下看不见的可点范围不压着上排的圈 */ this.ea = { ...fit({ box: b }, NODE.map(q => [q.p[0], q.p[1], q.r, q.p[2]]), [-.3, 0], low ? 25 : 38), look: [-.3, 0, 0] }; } return this.ea;
   }
-  get gauge() { return { v: Math.round(this.pump * 100), name: '下泵', unit: '%', bar: this.pump, low: this.pump < .5 || !!this.w && this.w.at }; } get goal() { const r = this.rec, g = this.goal_; return this.ask === 'key' && !(this.w && this.w.bug) ? this.on ? '换回省油' : '给喷管降温' : g === '夹住前面' || g === '夹住它' || g === '冻住下泵' ? this.grab ? '拔掉振子' : this.trapped || this.w && this.w.bug && !r && !this.dash ? '等它撞上来' : r instanceof Frost ? '冻住' + NODE[r.nd].name : r instanceof Seat ? this.verb + NODE[r.nd].name : g : g; }
+  get gauge() { return { v: Math.round(this.pump * 100), name: '下泵完好', unit: '%', bar: this.pump, low: this.pump < .5 || !!this.w && this.w.at }; } get goal() { const r = this.rec, g = this.goal_; return this.ask === 'key' && !(this.w && this.w.bug) ? this.on ? '减慢震动' : '给喷管降温' : g === '夹住前面' || g === '夹住它' || g === '冻住下泵' ? this.grab ? '拔掉振子' : this.trapped || this.w && this.w.bug && !r && !this.dash ? '守住夹子' : r instanceof Frost ? '冻住' + NODE[r.nd].name : r instanceof Seat ? this.verb + NODE[r.nd].name : g : g; }
   get verb() { return this.w && this.w.bug ? this.again && this.node.some(n => n.clamp) ? '再夹' : '先夹' : '夹住'; } // 振子要两头都夹：先夹、再夹
   get progress() { const f = this.shaker, g = this.grab, v = this.out ? 1 : (this.n ? .15 : 0) + (f ? .15 + .08 * Math.min(3, f.st) : 0) + (f && f.done ? .11 + (this.again ? .1 : 0) + (this.trapped ? .1 : 0) + (g ? .05 + .05 * (g.st + g.p) : 0) : 0); return this.pm = Math.max(this.pm || 0, Math.min(1, v)); } // 只往前走，拔掉才满
-  act() { return { v: Math.min(1, this.heat), line: K.line, on: this.on, busy: this.forced > 0 ? '太烫了' : '', stuck: '', advice: this.ask === 'key' ? this.on ? '够凉了' : '该降温了' : '' }; }
+  act() { return { v: Math.min(1, this.heat), line: K.line, on: this.on, busy: this.forced > 0 ? '太烫了' : '', stuck: '', advice: this.ask === 'key' ? this.on ? '可以减震' : '喷管发烫' : '' }; }
   // 右上小图：一圈九节，亮点是震动到哪、往哪走
   get mini() {
     return g => {

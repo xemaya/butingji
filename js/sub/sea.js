@@ -72,7 +72,10 @@ export class Crate {
   constructor(root, p, slide = true) {
     this.p0 = p.clone(); if (slide) { const rail = add(root, mg([at(box(1.9, .05, .07, .01), .42, -.30, -.10), at(box(1.9, .05, .07, .01), .42, -.30, .14), at(box(.06, .62, .10, .01), -.74, -.52, .02, 0, 0, -.75), at(box(.07, .12, .34, .01), 1.34, -.26, .02)]), std(0x9aa4a6, .8, .35)); rail.position.copy(p); }
     const o = this.o = new THREE.Group(); o.position.copy(p); root.add(o); add(o, mg([at(box(.66, .42, .34, .05), 0, 0, 0)]), std(0xff6a14, .1, .5, { emissive: 0x6a2000, emissiveIntensity: .5 })); add(o, mg([at(box(.70, .05, .38, .01), 0, .13, 0), at(box(.70, .05, .38, .01), 0, -.17, 0), at(new THREE.TorusGeometry(.10, .022, 5, 10, Math.PI), 0, .21, 0)]), std(0xeae6d8, .2, .45));
-    add(o, box(.40, .19, .02, .01), std(0x0c1412, .2, .4)).position.z = .175; add(o, mg([-1, 0, 1].map(k => at(cyl(.036, .15, 8), k * .12, -.02, .19))), glow(.25, 2.3, .2)); this.clip = [-.24, 0, .24].map(x => { const q = add(o, mg([at(box(.09, .13, .05, .01), 0, 0, 0), at(box(.05, .05, .08, .01), 0, -.02, 0)]), std(0xffc21a, .4, .35, { emissive: 0x6a4200, emissiveIntensity: .8 })); q.position.set(x, .15, .21); return q; }); this.v = []; this.x = 0;
+    add(o, box(.40, .19, .02, .01), std(0x0c1412, .2, .4)).position.z = .175; add(o, mg([-.14,-.038].map(x=>at(cyl(.036,.15,8),x,-.02,.19))),glow(.25,2.3,.2));
+    // 样本箱里带的是前一场取出的两管绿水，以及撕下的双层漆标。
+    const sample=flake(o);sample.position.set(.116,-.013,.203);sample.scale.setScalar(.29);sample.visible=true;
+    this.clip = [-.24, 0, .24].map(x => { const q = add(o, mg([at(box(.09, .13, .05, .01), 0, 0, 0), at(box(.05, .05, .08, .01), 0, -.02, 0)]), std(0xffc21a, .4, .35, { emissive: 0x6a4200, emissiveIntensity: .8 })); q.position.set(x, .15, .21); return q; }); this.v = []; this.x = 0;
   }
   get top() { return this.o.position.clone().add(V(.02, .33, .04)); }
   pop(i) { const q = this.clip[i]; if (q) this.v[i] = V(rnd(-.8, .2), rnd(1.6, 2.2), rnd(.8, 1.4)); } // 崩掉一个锁扣
@@ -127,7 +130,16 @@ export class Surface {
       f.position.set(.69,2.01,.08);this.flag=f;
       this.bulb=[-.92,-.64,.46].map(i=>{
         const b=add(o,new THREE.SphereGeometry(.061,10,8),glow(13,11,7));
-        b.position.set(i,1.081,.68);b.visible=false;return b;
+        b.position.set(i,1.081,.68);b.visible=false;
+        // 带取景筒的摄像机架在记者船栏杆上。闪灯与镜头在同一机位。
+        const lens=add(o,mg([at(box(.22,.135,.12,.015),0,0,0),
+          at(cyl(.062,.135,12),-.104,0,.028,.91,0,1.1),at(cyl(.022,.24,6),0,-.14,0)]),std(0x18242b,.5,.45));
+        lens.position.set(i,1.008,.61);
+        const flare=add(b,new THREE.PlaneGeometry(.92,.92),new THREE.ShaderMaterial({
+          transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+          vertexShader:'varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+          fragmentShader:'varying vec2 p;void main(){float d=dot(p,p);float r=exp(-8.*d)+.4*exp(-35.*min(abs(p.x),abs(p.y))-4.*d);gl_FragColor=vec4(.78,.88,1.,r);}',
+        }));flare.position.z=.06;return b;
       });
     }
     o.position.set(x, 0, z); o.scale.setScalar(s); o.userData.s = x; this.fleet.add(o); return o;
@@ -140,5 +152,9 @@ export class Surface {
         q.setZ(j,.094*u*Math.sin(9*u-t*6.1+q.getY(j)));
       }
       q.needsUpdate=true;
-    } for (const b of this.bulb) b.visible = !!pop && Math.random() < .13; }
+    } this.bulb.forEach((b,i)=>{
+      const flash=(u.t.value+i*.36)%1.47;
+      b.visible=!!pop && flash<.18;
+      if(b.visible)b.scale.setScalar(1+1.7*(1-flash/.18));
+    }); }
 }

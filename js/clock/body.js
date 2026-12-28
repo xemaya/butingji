@@ -2,6 +2,7 @@
 import { THREE as T, TAU, V, box, cyl, at, mg, mesh, grp, lathe, hole, ext, gearPts, tube, clamp, cvTex } from '../kit.js';
 import { L } from './layout.js';
 import {bridgeView} from './harbour.js';
+import {Strait} from './strait.js';
 import { Seams } from '../chain.js';
 import { shell, inner, plate } from '../xray.js';
 import { makeRing, CROW } from '../ring.js';
@@ -507,7 +508,7 @@ export class Body {
     );
     this.guides = L.clutch.map(([x, y, z]) => {
       const arm = put(gear(0.254, 18, 0.063, 4, 0.24), goldM, x, y, z, inside, true);
-      add(at(boxG(0.029, 0.16, 0.019), 0, 0.13, 0.065), M.ceramic, arm);
+      add(at(boxG(0.044, 0.178, 0.019), 0, 0.13, 0.065), M.ceramic, arm);
       add(circle(0.05, 0.07, 0.07, 18), cherry, arm);
       return arm;
     });
@@ -569,6 +570,10 @@ export class Body {
     inside.add(back);
     this.seams = new Seams(root, { r: 0.019, max: 300 });
     shell(this.seams.b.material);
+    // 拉缆时切到绞盘，避免把船外的挂钩和铅封安在钟的摆轮上。
+    this.instrument=root;
+    this.root=grp();
+    this.root.add(root,this.Catch,this.receipt);
     this.reset();
   }
   // 给工具脚本重拍发条轴图标。运行时直接使用已生成的 WebP。
@@ -594,6 +599,8 @@ export class Body {
     this.fill.material.color.set(dirty ? 0x130b09 : p < 0.08 ? 0x514539 : 0x087393);
   }
   reset() {
+    this.instrument.visible=true;
+    if(this.strait)this.strait.root.visible=false;
     for (const key of ['Nut', 'Stop', 'Pin', 'Cup', 'Cart', 'Dust', 'Block']) {
       const o = this[key];
       o.position.set(...L[key]);
@@ -607,6 +614,16 @@ export class Body {
     this.oil(1);
   }
   frame(G) {
+    const tow=G.state==='play'&&G.towing;
+    const outside=tow||G.state==='play'&&G.sim.nav?.fleet;
+    this.instrument.visible=!outside;
+    if(outside){
+      if(!this.strait){this.strait=new Strait();this.root.add(this.strait.root);}
+      this.strait.root.visible=true;
+      this.strait.frame(G,tow);
+      return;
+    }
+    if(this.strait)this.strait.root.visible=false;
     const t = G.now,
       u = G.silent ? G.lastTurn : G.turn,
       phase = u * TAU,
@@ -625,7 +642,7 @@ export class Body {
     this.coil.rotation.z = -u * 0.14 - (G.wind || 0) * TAU;
     this.seconds.rotation.z = -(0.227 + step / 120) * TAU;
     this.needle.rotation.z = -clamp(r.delta || 0, -1, 1) * 2.64;
-    const signal = r.nav.light ? flashAt(u) : null;
+    const signal = r.nav.light ? flashAt(u) : G.bit?.halfTime ? {slot:1,late:((u+2.5)%2)-1} : null;
     const pulse = signal ? Math.pow(Math.max(0, 1 - Math.abs(signal.late) / (r.pace * r.tapWindow)), .71)
       : Math.pow(Math.abs(cos(phase)),16);
     for (const [i, lamp] of this.pulses.entries()) {
@@ -641,6 +658,7 @@ export class Body {
     if (occ) {
       this.guides.forEach((arm, i) => {
         const odd = i === occ.slot;
+        arm.children[0].material.color.setHex(odd?0xff4728:0xe9f1dc);
         arm.rotation.z = odd && occ.key === 'Jam' ? 0 : (odd ? -1 : 1) * u * 2.34;
       });
     }

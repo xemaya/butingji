@@ -1,4 +1,4 @@
-// 阿澈独立完成四次引航。每场从选择的航段开始，不依赖前一场的存档。
+// 阿澈独自引航。四次出航可以分别开始，航行目标和故障共用当前这张航图。
 import { G } from './game.js';
 import { S as A } from './audio.js';
 import { Nut, Pin, Dust, Cup, Cart, Block, Jam, Seam, Stop, Counter, Flux, Ring, Prime, Signal, Inrush, Tow } from './faults.js';
@@ -7,246 +7,207 @@ const idle=()=>!G.faults.length&&!G.cur&&!G.leave&&!G.rv;
 const say=(text,mood)=>G.yell(text,mood);
 const one=(K,arg)=>G.add(new K(arg));
 const slot=()=>Math.floor(Math.random()*4);
-function* single(K,seconds=1.18,arg){
+function* single(K,seconds=.63,arg){
   one(K,arg);
   yield idle;
-  yield seconds;
+  if(seconds)yield seconds;
 }
 
 export const trips=[
   null,
-  {jobs:9, pace:111, aim:'核对塔灯',
-    opening:['我是引航员阿澈。','渡鸦集团说无人灯塔慢了，让船队去废港。','先校钟对灯，看浮标有没有被调包。'],
-    ending:'钟和塔灯分秒不差，错的是浮标。'},
-  {jobs:10, pace:122, aim:'核对潮汐',
-    opening:['渡鸦说浮标被潮水冲走了。','潮正往东涨，那枚标却往西走。','水进钟箱了！赶快排水。'],
-    ending:'潮水退了，浮标还在动。下面有拖索！'},
-  {jobs:10, pace:124, aim:'追查拖索',
-    opening:['渡鸦的拖船正驶向废港 17 号泊位。','追上拖船，扯掉挂钩，拿到浮标上的编号。'],
-    ending:'铅封上的鸦印和废港编号对上了。'},
-  {jobs:22, pace:274, aim:'接通塔灯',
-    opening:['三艘船正跟着假浮标驶向废港！','渡鸦还动过我的航海钟。','抢回灯号，我带他们过礁。'],
-    ending:'三船入港，伪标被扣。无人灯塔的灯一秒也没错。'},
+  {jobs:9,pace:108,aim:'核对塔灯',
+    opening:['我是引航员阿澈。渡鸦让船队跟着红浮标，改道去废港。',
+      '他们说塔灯每次都晚闪一拍。可这枚浮标，昨天还不在这儿。',
+      '把船上的钟修准，我来对灯。']},
+  {jobs:9,pace:111,aim:'核对潮向',
+    opening:['渡鸦说，是潮水把浮标冲走的。','你看，潮水往东，红浮标却在往西走。','糟了，浪打进钟箱了！']},
+  {jobs:7,pace:95,aim:'追上拖船',
+    opening:['看，拖船在拉那枚红浮标！','绳头上挂着块铅牌。拿到它，就知道这船从哪儿来的。']},
+  {jobs:17,pace:222,aim:'叫住船队',
+    opening:['三艘船都跟着红浮标走了。再往前就是暗礁！','我的钟也乱了。帮我对上塔灯，我得把他们带回来。']},
 ];
 
-// 一、灯号的空拍也属于信号。第一个双闪建立记忆，最后再用两组双闪校核。
+// 先接一组双闪，第二次要跨过空拍听完两组。拐弯和工具提示不同时抢第一句话。
 function* timing(s){
-  yield* single(Nut);
+  one(Nut);
+  say('左轴松了！拧紧它，船还在往前走。');
+  yield idle;
+  yield .68;
   yield* single(Dust);
-  G.objective='对准双闪';
-  say('圈合拢就敲。敲两次，停一拍。');
-  yield* single(Signal,1.3,4);
+  G.objective='对第一组灯';
+  say('灯闪两下就停一拍。听，钟走快了。');
+  yield* single(Signal,.66,2);
+
   G.leg=2;
-  G.objective='排查走慢';
-  s.waveHit(.62);
-  say('发条轴被剪断了。');
+  G.objective='修发条';
+  s.waveHit(.58);
+  s.narrows(181);
+  say('礁石就在弯后面。发条轴让人剪断了！','panic');
   yield* single(Cart);
   yield* single(Cup);
-  say('探针找不转的轮。');
-  yield* single(Jam,1.25,slot());
+  G.objective='找停住的轮';
+  say('有个轮子没跟上。拿探针看看。');
+  yield* single(Jam,.55,slot());
+
   G.leg=3;
-  say('前面礁缝变窄，守住航道中线！','panic');
-  yield .63;
-  s.narrows(103);
-  G.objective='校准航钟';
+  G.objective='补好钟架';
+  say('前面两块礁快挤到一块了，走中间！','panic');
+  s.narrows(108);
   yield* single(Seam);
   yield* single(Stop);
   G.leg=4;
-  G.objective='复核灯闪';
-  s.waveHit(-.68);
-  say('再看塔灯，连闪两组。');
-  yield* single(Signal,.74,4);
+  G.objective='对两组灯';
+  s.waveHit(-.76);
+  say('这次听两组。中间那一拍，别敲。');
+  yield* single(Signal,.24,4);
 }
 
-// 二、第一处单独教排水，随后故障和潮水撞在一起。及早排水可完全避免盐垢。
 function* tide(s){
-  G.objective='抢排积水';
-  say('水到红线，右轴会结盐。');
+  G.objective='抽干积水';
+  say('快抽水，别让它淹到右轴。');
   yield* single(Inrush);
-  yield* single(Cup);
+  yield* single(Flux);
   yield* single(Stop);
-  yield* single(Cart);
   G.leg=2;
   G.objective='堵漏排水';
   s.waveHit(.62);
   one(Seam);
-  yield 1.1;
-  if(!G.hard)yield ()=>G.time>=30;
-  say('潮水倒灌，先抽水！','panic');
+  yield 1.25;
+  say('又进水了！钟架能等，右轴等不了。','panic');
   one(Inrush);
   yield idle;
-  yield 1.08;
+  yield .55;
   G.leg=3;
   G.objective='核对退潮';
-  s.narrows(135);
-  say('潮位在降。查查潮汐轮。');
-  yield* single(Jam,1.22,slot());
-  yield* single(Flux);
+  say('水退了，礁石都露出来了。','panic');
+  s.narrows(126);
+  yield* single(Jam,.63,slot());
+  yield* single(Cup);
   G.leg=4;
-  G.objective='追踪逆流';
+  G.objective='跟紧红浮标';
   s.waveHit(-.71);
   one(Inrush);
   yield 1.24;
   one(Counter);
+  say('钟跑快了，隔一拍再敲。');
   yield idle;
-  yield .8;
 }
 
-// 三、先解掉拖索上的钩，再贴近另一枚标。标门变绿时拖动，错过可续夹。
+// 扯开挂钩之后仍要追船。贴近航线才能在拖船带着假标进废港之前靠拢。
 function* chase(s){
-  // 第一件事就是追拖船。先熟悉转舵和拖钩一起做，之后才有钟里的故障。
   G.objective='追上拖船';
   s.waveHit(.41);
-  say('先跟上拖船，船到两标之间再拉！');
-  yield* single(Tow,1.24,'line');
+  yield* single(Tow,.45,'line');
+  s.nav.trackTug();
   G.leg=2;
-  G.objective='追上假标';
-  say('钩松了！回弹的钢索撞停了钟。','panic');
-  yield* single(Stop);
+  G.objective='紧跟船尾';
+  say('缆绳打裂了钟架！我得靠这只钟算转弯的时机。','panic');
+  s.waveHit(-.57);
+  s.narrows(178);
   yield* single(Seam);
-  yield* single(Jam,1.22,slot());
-  yield* single(Cup);
-  yield* single(Cart);
+  yield* single(Stop);
+  say('这轮子卡住了。转晚一步，咱们就撞礁了。');
+  yield* single(Jam,.51,slot());
   G.leg=3;
-  s.narrows(136);
-  s.waveHit(-.68);
+  s.waveHit(.64);
+  say('拖船绕过礁了，快躲开它的浪！','panic');
+  s.narrows(103);
   one(Dust);
   yield 1.12;
   one(Pin);
   yield idle;
-  yield 1.25;
-  yield* single(Flux);
+  // 钟一恢复就回甲板，追到船尾立刻取证。没贴近时转回航道，比拖着修钟更有效。
   G.leg=4;
-  G.objective='取下铅封';
-  say('先冻脆铅封，再进两标之间拉下来。');
-  yield* single(Tow,.85,'seal');
+  G.objective='贴近船尾';
+  G.hud.pops.length=0;
+  s.nav.tug.final=true;
+  G.go(.38);
+  if(s.nav.tug.gap>12){
+    G.instruction='沿虚线追上拖船';
+    yield ()=>s.nav.tug.gap<=12;
+    G.instruction='';
+  }
+  s.nav.tug=null;
+  G.objective='冻脆封蜡';
+  say('铅牌上有蜡。用液氮冻脆它，别用火。');
+  yield* single(Tow,0,'seal');
 }
 
-// 四、三种异常都要应对。取下干扰机芯的封箍，重新上弦，带三艘船走完最后三道弯。
+// 危险按三段礁带逐步逼近。缆绳、发条和机芯各修一次，最后只留掌舵。
 function* lead(s){
-  const hard=G.hard;
-  one(Nut);
-  say('左轴松了。');
-  yield idle;
-  yield 1.15;
-  one(Dust);
-  say('浪打进来了，拿气压枪吸水！', 'panic');
-  yield idle;
-  yield 1.2;
-  one(Pin);
-  say('一拍一下，共三拍。');
-  yield idle;
-  yield 1.38;
-  s.waveHit(0.72);
-  one(Cup);
-  say('右轴烫手！');
-  yield idle;
-  yield 1.3;
+  G.objective='叫住船队';
+  say('前面的船，回话！你们走错了！','panic');
+  yield* single(Signal,.6,2);
+  s.waveHit(.74);
+  say('他们没听见。浪倒是先到了。');
+  yield* single(Dust);
+  yield* single(Pin);
+  G.leg=2;
+  G.objective='恢复走时';
+  say('要进浅滩了！发条也绷断了。','panic');
+  s.narrows(323);
+  yield* single(Cart);
+  s.waveHit(-.66);
+  yield* single(Block);
+  const odd=slot();
+  say('齿缝里也进盐了。');
+  yield* single(Jam,.45,odd);
 
-  // 水退，盐留在齿间。冻脆敲净后仍然慢，探针里真正停住的轮才是根因。
-  G.leg = 2;
-  G.objective = '恢复走时';
-  s.narrows(385);
-  one(Cart);
-  say('发条绷断了！', 'panic');
-  yield idle;
-  yield 1.5;
-  one(Block);
-  s.waveHit(-0.65);
-  say('右轴上全是盐。');
-  yield idle;
-  yield 1.45;
-  say('探针找不转的轮！');
-  const odd = Math.floor(Math.random() * 4);
-  G.add(new Jam(odd));
-  yield idle;
-  yield 1.15;
-  say('碎屑刮干了油！');
-  one(Cup);
-  yield idle;
-  yield 1.25;
-  say('前面就是礁缝。', 'joy');
-  yield 1.55;
-
-  // 罗盘砸裂钟桥。修好后，拨齿改听相反的低声。
-  G.leg = 3;
-  G.objective = '抢排潮水';
-  yield () => hard || G.time >= 30;
+  G.leg=3;
+  G.objective='抢排海水';
+  s.narrows(257);
+  s.waveHit(.66);
+  say('又一个浪头，钟架撑不住了！','panic');
   one(Seam);
-  s.waveHit(0.66);
-  say('罗盘砸裂了钟架，焊住裂缝！', 'panic');
-  yield 2.25;
+  yield 1.9;
   one(Inrush);
   yield idle;
-  yield 1.1;
-  one(Stop);
-  say('右轴锈住了。先加热。');
-  yield idle;
-  yield 1.18;
-  one(Counter);
-  say('换拍了！看圈敲。');
-  yield idle;
-  yield 1.45;
-  one(Flux);
-  say('油封开裂了。');
-  yield idle;
-  yield 1.32;
+  yield .52;
+  yield* single(Stop);
+  say('走快了！隔一拍再敲。');
+  yield* single(Counter,.44);
 
-  // 三处一起来，右手接着修，左手随弯道打舵。
-  G.leg = 4;
-  G.objective = '对准双闪';
-  s.narrows(255);
-  s.waveHit(-0.92);
+  G.leg=4;
+  G.objective='接回灯号';
+  s.narrows(208);
+  s.waveHit(-.92);
   A.rocks();
-  say('礁缝里有横浪！', 'panic');
+  say('小心横浪！稳住，再接两组灯。','panic');
   one(Nut);
-  yield 1.48;
+  yield 1.54;
   one(Cup);
-  yield 1.56;
+  yield 1.62;
   one(Signal,4);
   yield idle;
-  yield 1.65;
-  say('浪打回来，轴又卡了！');
-  s.waveHit(0.88);
-  one(Stop);
-  yield 1.45;
-  one(Cart);
-  yield 1.75;
-  one(Seam);
-  yield idle;
-  yield 1.69;
+  yield .55;
+  G.objective='堵住漏油';
+  yield* single(Flux);
+  say('拖索横在航道上，得把它解开！','panic');
+  yield* single(Tow,.28,'line');
 
-  one(Tow,'line');
-  yield idle;
-  yield 1.48;
-  // 两声低响，离合轮里的旧销被人套了铜圈。顺着假拍查到它，拔掉，机芯骤停。
-  G.leg = 5;
-  G.objective = '找出干扰';
-  G.finale = true;
-  s.narrows();
-  say('礁缝只能逐艘过！', 'panic');
+  G.leg=5;
+  G.objective='查找倒转轮';
+  G.finale=true;
+  s.narrows(172);
+  say('前面只能一艘艘过。偏偏这只轮子还在倒转！','panic');
   A.rocks();
-  yield 2.1;
-  say('有个齿轮在倒转！', 'panic');
-  G.add(new Ring((odd + 1 + Math.floor(Math.random() * 3)) % 4));
-  yield idle;
-  say('钟停了！快上弦。', 'panic');
-  G.objective = '重接灯号';
-  one(Prime);
-  yield idle;
+  yield* single(Ring,0,(odd+1+Math.floor(Math.random()*3))%4);
+  say('钟停了！上紧发条，我来接灯号。','panic');
+  G.objective='重接灯号';
+  yield* single(Prime,0);
 
   G.leg=6;
   s.nav.startFleet(s);
+  G.go(.48);
   A.clearWater();
-  say('塔灯对上了。三船跟我走！','joy');
+  const replies=['收到，第一艘跟我走！','第二艘吃水深，贴紧中线！','最后一艘，留神第二道弯！'];
   while(s.nav.fleet.ships<3){
     const passed=s.nav.fleet.ships;
     G.objective='领航 '+passed+'/3';
-    G.instruction='驶入两标之间，守住绿线';
+    say(replies[passed],passed===2?'alert':'joy');
+    G.instruction='把船开进两盏灯之间';
     yield ()=>s.nav.fleet.ships>passed;
-    G.hud.buzz([16,35,20]);
-    A.click(.8);
-    if(passed<2)say(passed===0?'第一艘过了！':'第二艘过了，接最后一艘！','joy');
+    G.hud.buzz([16,35,20]);A.salute(passed);
   }
   G.instruction='';
 }
@@ -254,8 +215,7 @@ function* lead(s){
 const scripts=[null,timing,tide,chase,lead];
 export function* mission(){
   const s=G.sim,entry=trips[G.episode],key='pilot'+G.episode;
-  G.leg=1;
-  G.objective=entry.aim;
+  G.leg=1;G.objective=entry.aim;
   if(!G.ui.told[key]){
     G.hud.call(entry.opening.map((text,i)=>({who:'partner',text,mood:i?'alert':'calm'})),()=>{});
     G.ui.tell(key);
@@ -266,17 +226,15 @@ export function* mission(){
     s.teach();
     yield ()=>!s.lesson;
     G.ui.tell('helm');
-    say('一边修钟，一边转舵。','joy');
   }
-  yield 1.1;
+  yield .32;
   yield* scripts[G.episode](s);
   G.hud.clearHelm();
-  G.steer=false;
-  s.clear=true;
-  s.recover(G.episode===4?22:9);
-  G.objective=G.episode===4?'全船过礁':'核验完成';
+  G.steer=false;s.clear=true;
+  s.recover(G.episode===4?18:9);
+  G.objective=['','塔灯准点','发现拖索','拿到铅封','三船过礁'][G.episode];
   G.progress=1;
   A.clearWater();
-  yield .8;
+  if(G.episode!==3)yield .35;
   G.win();
 }

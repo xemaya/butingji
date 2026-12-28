@@ -136,8 +136,7 @@ export const G = {
   },
   hints() { // 每场自己教自己的，记在这一场名下
     const E = this.ep, free = this.sayT > 2.5 && !this.hud.les && !grip.t; if (this.hard) return;
-    if (E.tight && this.doses === SHOTS && free && !this.cur && this.view === 'all' && E.first('shot')) { E.say('撑不住就打一针。', 'alert', () => this.doses < SHOTS || !E.tight); this.hud.flash(PU, 'ask'); } // 头一回快撑不住的时候，指一下总加注口
-    if (!this.got && !grip.t && this.sayT > 1.2 && this.offer && (this.cur ? this.cur.want : 1) && E.first('part')) E.say('用抓钳点助手递来的新件。', 'alert', () => !!this.got || !this.offer);
+    if (!this.got && !grip.t && this.sayT > 1.2 && this.offer && (this.cur ? this.cur.want : 1) && E.first('part')) E.say('用抓钳接住，直接拖进圈里。', 'alert', () => !!this.got || !this.offer);
   },
 
   lose() { this.over = true; this.got = null; this.ot = 0; this.shown = 0; this.cancel(); this.hud.once(); this.hud.mood('panic'); this.ui.lost(true); this.go('all', .5); A.quiet(); if (this.m.flame > .1) A.cut(); },

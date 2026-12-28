@@ -19,14 +19,14 @@ export const TUNE = {
   dense: [.10, 1.85], hardDense: [.12, 1.75], // 快到底时和刚开局时，下沉各乘多少：给落后的人留余地
   trap: .68,                       // 关着门，空气压在舱顶，水灌到这里就进不去了
   seepTo: .5, seepShut: 1.6, sea: .13, hardSea: .15, // 倒灌：灌到这里就和外面平了；关着门灌得快这么多倍；阀盖拆开又开着门，每舱进多少
-  coreJet: .25, coreStale: [.078, .076], coreVent: .205, // 主阀盖揭开后，两个门道各自的倒灌、关门闷度增量、开门换气
+  coreJet: .25, bail: .164, coreStale: [.078, .076], coreVent: .205, // 主阀盖揭开后，两个门道各自的倒灌、关门闷度增量、开门换气
   shut: 1 / 20, vent: 1 / 8,       // 关着门每秒闷多少，开着每秒散多少
   still: 1.15, hardStill: 1.4, fire: .03, can: .015, thin: .015, hardAir: 1.12, // 断电没风机、着火、吸收罐满了、气舱漏气，关着门各闷快多少
   thinVent: .12, canVent: .5, wetVent: .5, fireVent: .3,       // 开着门换气剩几成
   stuck: 8, faint: 3,              // 闷满了老周自己开门，几秒按不动；几次就输
   drown: 3,                        // 载人球过设备线撑几秒
   hit: 4, wash: .12,               // 一个舱泡过设备线几秒、或者从门洞冲进来多少水，设备就坏
-  float: { kick: [9, 7], from: 520, max: 640, rise: 20, weight: 7.6, lose: 5, fill: .034, push: .070, swell: 1 / 16, ball: 1 / 21, sigh: 1 / 2.6, gust: .12, thin: .9, bat: [56, 52], hard: 1.1 }, // 往上浮：铁一掉往上窜多快、几秒退完，离水面多远、沉回多深算输、空船多快、水多重、开着门气跑了慢多少；开门灌、关门顶，每秒几成；没口子的舱、载人球几秒胀满，开门几秒消下去；开着门另外多散多少闷；到水面时胀得快这么多倍；电池几秒
+  float: { kick: [14, 8], crush: 935, rise: 20, weight: 6.6, tow: 23, lose: 5, fill: .034, push: .070, swell: 1 / 16, ball: 1 / 21, sigh: 1 / 2.6, gust: .12, thin: .9, bat: [54, 51], hard: 1.1 }, // 往上浮：铁一掉往上窜多快、几秒退完，压溃深度、空船多快、水和拖缆多重、开着门气跑了慢多少；开门灌、关门顶，每秒几成；没口子的舱、载人球几秒胀满，开门几秒消下去；开着门另外多散多少闷；到水面时胀得快这么多倍；电池几秒
   lurch: 85,                       // 冲进来这么多水的那一下，船猛地一沉：多掉六十米上下
 };
 
@@ -41,18 +41,41 @@ export class Sim {
   // 换档：真是关门。按不动的那几秒返回 false
   set(on) { if (this.stuck > 0 || on === this.shut) return false; this.shut = on; this.flips++; return true; }
   get press() { return 1 + TUNE.press * (1 - clamp(this.d / D0)); }
+  // 关门截住两侧来水，载人球底部的单向排水口才压得开。水越深排得越快。
+  // 只排球里的积水，不替玩家堵漏。越晚关，越可能在水退到警戒线前淹没。
+  bail(dt) {
+    const excess = Math.max(0,this.lv[CREW]-.18);
+    const drained = Math.min(excess,TUNE.bail * ease(.18,.56,this.lv[CREW]) * dt);
+    this.lv[CREW]-=drained;
+    this.out[CREW]=drained/Math.max(dt,1e-5);
+  }
   // 抛了压载铁往上浮，泵坏了，全靠气。越往上外面压力越小，舱里的气越胀：关着门，气把水从漏口顶出去；门一开气就跑了，海水灌回来
   // 里面有水又没有口子的舱，气没处去，玻璃往外鼓，鼓到头就崩；载人球没有口子，只能开门泄
-  lift() { this.up = { h: TUNE.float.from, bat: 1, gas: [0, 0, 0, 0, 0], broken: [0, 0, 0, 0], slow: [1, 1, 1, 1], kick: 1, pop: -1, x: 1 }; this.vs = 0; this.hang = true; } // slow：这个舱鼓得慢几成，轮到它才放开；kick：压载铁刚掉，船往上窜的那一下还剩几成
+  lift() { const start = TUNE.float.crush - this.d; this.up = { h:start, start, drag:0, bat: 1, jet: 0, jetSpent: false, gas: [0, 0, 0, 0, 0], broken: [0, 0, 0, 0], slow: [1, 1, 1, 1], kick: 1, pop: -1, x: 1 }; this.vs = 0; this.hang = true; } // slow：这个舱鼓得慢几成，轮到它才放开；kick：压载铁刚掉，船往上窜的那一下还剩几成
   float(dt, e) {
-    const T = TUNE, F = T.float, u = this.up, lv = this.lv, was = lv.slice(), open = !this.shut, held = this.still > 0, H = this.hard ? F.hard : 1, x = u.x = 1 + (1 - clamp(u.h / F.from)) ** 2 * F.thin; this.t += dt; this.still = Math.max(0, this.still - dt); this.ev = null; u.pop = -1; this.power = true; this.motorEff = this.pumpEff = .7;
+    const T = TUNE, F = T.float, u = this.up, lv = this.lv, was = lv.slice(), open = !this.shut, held = this.still > 0, H = this.hard ? F.hard : 1, x = u.x = 1 + (1 - clamp(u.h / u.start)) ** 2 * F.thin; this.t += dt; this.still = Math.max(0, this.still - dt); this.ev = null; u.pop = -1; this.power = true; this.motorEff = this.pumpEff = .7;
     for (let k = 0; k < CREW && !held; k++) {
       const b = u.broken[k], q = b ? 1 : Math.min(1, e.leak[k] / .06), o = open ? F.fill * q * (b ? 2.2 : 1) * (1 - ease(.55, .80, lv[k])) : -F.push * q * (b ? .6 : 1) * x; lv[k] += o * dt; this.out[k] = Math.max(0, -o);
       if (q >= .15) u.gas[k] = Math.max(0, u.gas[k] - dt * .5); else if (!open && lv[k] > .04) u.gas[k] += F.swell * H * u.slow[k] * x * dt; if (u.gas[k] >= 1) { u.gas[k] = 0; u.broken[k] = 1; u.pop = k; lv[k] = .95; this.ev = 'pop'; }
     }
+    this.out[CREW]=0; if(!open)this.bail(dt);
     if (!held) u.gas[CREW] = clamp(u.gas[CREW] + (open ? -F.sigh : F.ball * H * x) * dt); lv[CREW] -= .02 * dt; this.spill(dt, held, false);
     let W = 0; for (let k = 0; k < NC; k++) { lv[k] = clamp(lv[k]); W += lv[k] * VOL[k]; this.net[k] = open ? 0 : ((lv[k] - was[k]) / dt); }
-    u.kick = Math.max(0, u.kick - dt / F.kick[1]); this.want = F.rise - F.weight * W + F.kick[0] * u.kick - (open ? F.lose : 0); this.vs += (this.want - this.vs) * (1 - Math.exp(-dt * 1.2)); u.h -= this.vs * dt; this.d = clamp(this.d + this.vs * dt, 0, D0 * 1.4); if (!held) u.bat = Math.max(0, u.bat - dt / F.bat[+this.hard]); this.breathe(dt, e, open); if (open) this.air = Math.max(0, this.air - F.gust * dt); this.crewT = lv[CREW] > LINE ? this.crewT + dt : 0;
+    // 距压溃深度和离水面深度始终相加为实际耐压深度。拖缆是额外下拉力，割断才去掉。
+    u.kick = Math.max(0, u.kick - dt / F.kick[1]);
+    // 第一次拧松泵舱，压缩空气从下方推出积水。趁关着门借这股力上浮，开门会泄掉余压。
+    if(!u.jetSpent && !u.broken[PUMP] && e.leak[PUMP]>.01 && u.gas[PUMP]>.1){
+      u.jet=1;
+      u.jetSpent=true;
+    }
+    u.jet=Math.max(0,u.jet-dt*(open?.55:.102));
+    this.want = F.rise - F.weight * W + F.kick[0] * u.kick - (open ? F.lose : 0) - F.tow * u.drag +
+      (open ? 0 : 17*u.jet);
+    this.vs += (this.want - this.vs) * (1 - Math.exp(-dt * 1.2));
+    u.h = Math.max(0,u.h-this.vs*dt);
+    if(u.h===0)this.vs=0;
+    this.d = clamp(F.crush - u.h, 0, F.crush);
+    if (!held) u.bat = Math.max(0, u.bat - dt / F.bat[+this.hard]); this.breathe(dt, e, open); if (open) this.air = Math.max(0, this.air - F.gust * dt); this.crewT = lv[CREW] > LINE ? this.crewT + dt : 0;
   }
   step(dt, e) {
     if (this.up) return this.float(dt, e); const T = TUNE, lv = this.lv, was = lv.slice(), H = this.hard, open = !this.shut, held = this.still > 0; this.t += dt; this.still = Math.max(0, this.still - dt); this.ev = null;
@@ -68,6 +91,7 @@ export class Sim {
     const rush = !e.sea && !e.seep && Math.max(...e.leak) > .08; // 裂缝还在往里灌、门又开着，才会冲得船往下坠；堵住以后开门放水不算
     this.spill(dt, held, rush);
     // 只有揭开主阀时，海水会沿两条开着的通道直接冲向载人球；水位接近 38% 时这股水自行减弱。
+    if(e.sea && !open)this.bail(dt);
     if (e.sea && open && !held) {
       const jet = T.coreJet * pm * (1 - ease(.23, .38, lv[CREW]));
       for (let i = 0; i < LINKS.length; i++) if (LINKS[i][1] === CREW) {

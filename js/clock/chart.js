@@ -165,7 +165,7 @@ export function chart(g, s) {
 // 特殊规则只占航图顶沿，不动方向键。标门与船使用同一投影。
 function signals(g, s, center) {
   const nav=s.nav;
-  if (!nav.light && !nav.flood && !nav.gate && nav.id!==2) return;
+  if (!nav.light && !nav.flood && !nav.gate && !nav.tug && nav.id!==2 && nav.bonus<=0) return;
   const label=(word,x,y,col='#fff4ce')=>{
     g.fillStyle=col;
     g.font='800 13px "PingFang SC","Noto Sans SC",sans-serif';
@@ -179,7 +179,7 @@ function signals(g, s, center) {
   if(nav.gate) {
     const q=nav.gate,f=nav.fleet,r=q.width*k;
     const col=q.open?'#7affa7':'#ffac51';
-    const text=q.open ? f?'跟航':q.kind==='line'?'拖挂钩':'取铅封' : '对准标门';
+    const text=q.open ? f?'跟紧了':q.kind==='line'?'拉挂钩':'取铅封' : '对准两标';
     label(text,f?32:66,11,col);
     if(f){
       for(let i=0;i<3;i++){
@@ -211,6 +211,24 @@ function signals(g, s, center) {
       g.beginPath();g.moveTo(x,y-17);g.lineTo(x,y+19);g.stroke();
       dot(g,x,y,6,'#09212b');dot(g,x,y,4,col);dot(g,x-1,y-1,1.5,'white');
     }
+  } else if(nav.tug){
+    const {gap,opening}=nav.tug;
+    label('拖船 '+Math.ceil(gap)+' 米',66,11,opening?'#ffa486':'#ffebbb');
+    const approach=Math.max(0,Math.min(1,(45-gap)/35));
+    const y=34+5*approach,x=mid+k*s.channel(s.travel+(at-y)/speed);
+    g.save();g.translate(x,y);
+    g.scale(.78+.46*approach,.78+.46*approach);
+    // 红色拖船有驾驶舱、拖索和双尾流，靠近时放大；本船仍是下方白船。
+    g.strokeStyle='#b4e7eb';g.lineWidth=1.35;
+    g.beginPath();g.moveTo(-8,11);g.lineTo(-3,5);g.lineTo(3,5);g.lineTo(8,11);g.stroke();
+    g.fillStyle='#ff6537';g.strokeStyle='#420e06';
+    g.beginPath();g.moveTo(0,-11);g.lineTo(7,-4);g.lineTo(6,7);g.lineTo(-6,7);g.lineTo(-7,-4);g.closePath();g.fill();g.stroke();
+    g.fillStyle='#fff4ce';g.fillRect(-4,-4,8,6);g.fillStyle='#241a12';g.fillRect(-3,-3,6,2);
+    dot(g,0,4,1.6,'#28232b');
+    g.strokeStyle='#ffdb86';g.lineWidth=1;
+    g.beginPath();g.moveTo(0,4);g.lineTo(9,8);g.stroke();
+    dot(g,9,8,2.3,'#ff5940');
+    g.restore();
   } else if(nav.light) {
     const {slot,late}=flashAt(s.turn),lit=Math.abs(late)/s.pace<=s.tapWindow;
     // 塔灯两闪，第三格留空。光束只在可敲的真实灯拍上扫出。
@@ -237,7 +255,9 @@ function signals(g, s, center) {
       g.fillStyle=wet.level>=.72?'#ff7747':'#56dbff';
       g.fillRect(42,8,80*wet.level,8);
       g.fillStyle='#ff6945';g.fillRect(120,5,3,14);
-    }else label(nav.tide(s.travel)>0?'涨潮 →':'← 退潮',66,11);
+    }else if(nav.bonus>0)label('排水 +500 分',66,11,'#96ffc5');
+    else label(nav.tide(s.travel)>0?'涨潮 →':'← 退潮',66,11);
+    if(nav.id!==2){g.restore();return;}
     // 唯一逆着潮水移动的红色假标。
     const by=34+2.1*Math.cos(s.travel*2.6);
     const bx=mid+28*Math.cos(s.travel*.49);

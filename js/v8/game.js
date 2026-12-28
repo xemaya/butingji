@@ -4,6 +4,7 @@ import { podium, raceById } from './races.js';
 import { S as A } from './audio.js';
 import L from './layout.js';
 import { Sim, D0, WARN, blank, ahead } from './sim.js';
+import { onAir } from './appeal.js';
 import { mission, grid, launch, dispatch, raceFeedback } from './mission.js';
 import { grip, close, size, buzz, flat, PUMP } from './bite.js';
 import { wire, fits, begin, offer, takePart, givePart, shots, far, lit, HALT } from '../chain.js';
@@ -72,6 +73,7 @@ export const G = {
     const record = this.cur?.raceEntry;
     if (record && this.cur.done) {
       record.fixed = Math.round(this.sim.distance);
+      if (record.fault==='Duct'||record.fault==='Belt')this.sim.primePump();
       if (record.fault==='Oil') this.oilCheck = this.sim.distance + 330;
       if (record.fault==='Lead' && !this.open_().some(f=>f.cyl)) {
         this.cleanCheck=this.sim.t+1.14;
@@ -88,7 +90,7 @@ export const G = {
     this.hud.start(hard); this.cancel(); this.state = 'menu'; this.faults.forEach(f => f.gone && f.gone()); this.fx.a.length = 0; this.fog.clear();
     Object.assign(this, { state: 'play', hard: !!hard, sim: new Sim(hard, this.raceId), e: blank(), faults: [], tweens: [], flash: 0, shake: 0, rv: null, calm: false, got: null, count: {}, last: null, combo: 0, maxC: 0, score: 0, qs: [], tally: [0, 0, 0, 0, 0], time: 0, age: 0, over: false, paused: false, wait: null, sayT: 9, held: null, weld: null, cur: null, was: null, bk: null, fl: 1, endT: 0, bends: 0, near2: 0, unlit: false, low: D0, warned: 0, shown: 0, plan: null, planT: 0, headOpen: false, done: false, burnt: false, shy: false, hush: false, found: null, fire: false, kick: 0, mo: 0 });
     Object.assign(this.m, { lever: 0, open: 0, nut0: 0, nut1: 0, slack: 0, snap: 0, ram: 1 }); this.body.reset(); shots.start(V(...L.oil).add(V(0, .10, .02)), SHOTS, {
-      steps:[{k:PU,m:'pump',dir:-1,oil:'new',h:this.raceId===3?'推入，补机油并缓冲 5 秒':'推入，防过热 5 秒'}],
+      steps:[{k:PU,m:'pump',dir:-1,oil:'new',h:this.raceId===3?'左上推，补满机油':'左上推，防过热 5 秒'}],
     }); this.body.p.jk = this.hard ? 2 : 1;
     this.run = mission();
     if (!menu) grid();
@@ -150,10 +152,8 @@ export const G = {
         this.wt += dt; this.az = Math.sin(this.wt * .25) * .25;
         if (this.wt > 1.5 && !this.shown) {
           this.shown = 1;
-          if (this.ui.chapterFinish && !this.ui.told.ravenWin) {
-            H.call([{ who:'partner', text:'爸，八号车赢了。现在，轮到我拿话筒。', mood:'joy' },
-              { who:'mate', text:'封签和车检单都上了直播。渡鸦被取消资格，旧案改判！', mood:'panic' }],
-              () => { this.ui.tell('ravenWin'); this.ui.result(this.res); });
+          if (this.raceId===5 && !this.ui.told.liveAppeal) {
+            onAir(H,()=>{this.ui.tell('liveAppeal');this.ui.result(this.res);});
           } else this.ui.result(this.res);
         }
       }
@@ -188,18 +188,26 @@ export const G = {
     }
     if (s.ev === 'boil') {
       this.shake = 16; this.flash = .2; A.boil();
-      this.yell(s.boils > 1 ? '再开一次锅就烧坏了！' : '水开了，保护断油！', 'panic');
+      this.yell(s.boils > 1 ? '再开一次锅就烧坏了！' : '水烧开了！发动机断油了！', 'panic');
     }
     raceFeedback(previous, gd); dispatch(gd);
     this.grips(dt); this.steam(dt, gd);
     if (this.held && this.held.hold && grip.touch) this.held.hold(gd, this.vp.x, this.vp.y, dt);
     this.think(gd);
-    const c = s.next < 0; if (c && !this.inb && !this.hard && !s.slow && s.T > .66 && this.ease() && this.bends < 3 && this.sayT > 2.5 && !this.calm && !this.hush) { this.bends++; this.yell('进弯了，减速不亏！'); } this.inb = c; // 弯里减速丢得最少，前几次提醒一声
-    if (!this.hard && !this.ui.told.shot && this.doses === SHOTS && this.sayT > 2.5 && !this.hush && !this.calm && !grip.t && this.view === 'all' && !this.cur && (s.T > .92 || this.open_().length > 1 && s.vs < -2.5 && s.d < 60)) { this.ui.tell('shot'); this.say(this.raceId===3?'气压枪能补机油。':'气压枪能缓冲五秒，不会提速。','alert'); this.hud.flash(PU, 'ask'); } // 头一回快撑不住的时候，指一下总注油口
-    if (!this.hard && !this.ui.told.part && !this.got && !grip.t && this.sayT > 1.2 && this.offer && (this.cur ? this.cur.want : 1)) { this.ui.tell('part'); this.say('用抓钳点助手递来的新件。', 'alert'); } // 第一次递件时提醒玩家看右上方。
-    if (s.d > 0 && s.d < 15 && !this.warned && s.vs < -2 && s.t > 10 && this.sayT > 3 && !s.stopped) {
-      this.warned = 1; this.yell('渡鸦贴上来了！', 'panic');
+    const c = s.next < 0; if (c && !this.inb && !s.wetTurn && !s.venting && !this.hard && !s.slow && s.T > .66 && this.ease() && this.bends < 3 && this.sayT > 2.5 && !this.calm && !this.hush) { this.bends++; this.yell('趁这个弯，把水温压下来。'); } this.inb = c; // 弯里减速丢得最少，前几次提醒一声
+    if (!this.hard && !this.ui.told.part && !this.got && !grip.t && this.sayT > 1.2 && this.offer && (this.cur ? this.cur.want : 1)) { this.ui.tell('part'); this.say('用抓钳接住，直接拖进圈里。', 'alert'); } // 第一次递件时提醒玩家看右上方。
+    if (!this.cur && !this.scan && s.d > 0 && s.d < 15 && !this.warned && s.vs < -2 && s.t > 10 && this.sayT > 3 && !s.stopped) {
+      this.warned = 1; this.yell('十七号追到车尾了！', 'panic');
     }
+    // 对手换了位置，老一句“守住”不能悬到落后时。限时小字和喊话同时撤。
+    if(H.sayT>0 && H.pals){
+      if(this.cur?.pressureWeld)H.sayT=0;
+      const line=H.e.say.textContent;
+      if ((s.d<=0 && /最后一圈，守住|十七号追到车尾|趁直道甩开/.test(line)) ||
+          (s.d>=0 && /还有一圈，追得上|追上十七号|找机会超他/.test(line)) ||
+          (this.cur && /十七号追到车尾|趁这个弯/.test(line))) H.sayT=0;
+    }
+    if ((s.d<=0 && this.cue==='反超') || (s.d>=0 && this.cue==='渡鸦领先')) this.cueUntil=0;
     if (s.d > 35) this.warned = 0;
     this.loops(dt);
   },
@@ -218,20 +226,23 @@ export const G = {
   think(gd) { if ((this.planT -= gd) <= 0 || !this.plan) { this.planT = .6; const L = this.open_().filter(f => f.fx); this.plan = { base: ahead(this.sim, this.gather()), q: L.slice() }; } const f = this.plan.q.pop(); if (f) f.save = this.saves(f, this.plan.base); },
   saves(f, b) { if (f.boss) return 14; return Math.max(.1, b.loss - ahead(this.sim, this.gather(f)).loss + (f.constructor.name === 'Spring' ? clamp((this.sim.T - .5) * 24, 1, 14) : f.fire > 0 ? 16 : f.st && f.hot > 0 ? 12 : 0)); }, // 弹簧的坏处看水温；还红着的（焊道、烧红的螺栓）先做完
   forecast() { const b = ahead(this.sim, this.gather()); this.plan = { base: b, q: [] }; for (const f of this.open_().filter(f => f.fx)) f.save = this.saves(f, b); },
-  gain(f) { if (f.arc && !f.st) return 90; return (f.save || .1) / (f.fix || 3); }, // 每花一秒能少掉多少，越大越该先救
+  gain(f) {
+    // 同一块缸盖有油时不能引导点火。保留玩家自己选择冒险的空间。
+    if(f.constructor.name==='Grease' && !f.st && this.faults.some(q=>q.constructor.name==='Header'&&!q.done))return 120;
+    if (f.arc && !f.st) return 90; return (f.save || .1) / (f.fix || 3); }, // 每花一秒能少掉多少，越大越该先救
 
   finish(won) {
     const s = this.sim;
     const delta = s.d === 0 ? 0 : Math.sign(s.d) * Math.max(.1, Math.round(Math.abs(s.d) * 10) / 10);
     const rank = won ? podium(s.race, delta) : '';
     const last = this.open_().find(f => f.fx);
-    const reason = s.broken ? '三次开锅，发动机损毁' : s.stopped ? '没能及时点火脱钩' :
-      s.d === 0 ? '两车同时过线，再决胜负' : s.boils ? '开锅断油，渡鸦先到终点' : last ? last.label + '，渡鸦先到终点' : '渡鸦先到终点';
-    const highlight = s.broken ? '水温快到红线时，入弯提前减速' : !won && s.boils ? '保护断油 '+s.boils+' 次，入弯提前减速' :
+    const reason = s.broken ? '水烧开三回，发动机撑不住了' : s.stopped ? '还没重新点火，十七号就到终点了' :
+      s.d === 0 ? '两辆车一起压线了，再来一场' : s.boils ? '水温太高，断油时丢了车速' : last ? last.label + '，渡鸦先到终点' : '渡鸦先到终点';
+    const highlight = s.broken ? '水温快到红线时，入弯提前减速' : !won && s.boils ? '过热断油 '+s.boils+' 次，下次进弯就减速' :
       s.race.pit && s.serviced ? '牵引 '+s.pitTime.toFixed(1)+' 秒　'+(s.towIn.d>=0?'+':'')+Math.round(s.towIn.d)+' → '+(s.release.d>=0?'+':'')+Math.round(s.release.d)+' 米' :
-      !won && s.limitedFor > 1 ? '散热受阻，限功率 '+s.limitedFor.toFixed(1)+' 秒' :
-      !won && s.retreat>=8 && s.lossLabel ? s.lossLabel+'时丢过距离，最大回落 '+Math.round(s.retreat)+' 米' :
-      !won && s.coastTime>=6 ? '低温直道收油 '+Math.round(s.coastTime)+' 秒，出弯早点加速' :
+      !won && s.limitedFor > 1 ? '散热跟不上，少了 '+s.limitedFor.toFixed(1)+' 秒动力' :
+      !won && s.retreat>=8 && s.lossLabel ? s.lossLabel+'时最多丢了 '+Math.round(s.retreat)+' 米' :
+      !won && s.coastTime>=6 ? '直道多减了 '+Math.round(s.coastTime)+' 秒，下次出弯早点加速' :
       won && s.minimum < -3 ? '从落后 ' + Math.round(-s.minimum) + ' 米追回' :
       won && last ? '带伤冲线 · ' + last.label :
       !won && this.raceId===3 ? '左弯前先减速，直道再补油和加速' :
@@ -292,7 +303,7 @@ export const G = {
   // ---- 铜圈夹出来以后，飞到镜头前转一圈，看清刻的是什么 ----
   reveal() { const n = this.body.p.ring; this.rv = { t: 0, p: n.position.clone(), q: n.quaternion.clone(), k: 0 }; this.go(this.view, .8); A.ringOut(); },
   show_(dt) {
-    const r = this.rv, n = this.body.p.ring, c = this.cam, D = 1.3; n.visible = true; r.t += dt; this.hud.pops = []; if (r.t > 1.5 && !r.said) { r.said = 1; this.hud.call([{ who: 'mate', text: '这只铜圈是车检封签！', mood: 'alert' }, { who: 'mate', text: '紫漆，编号 K。你父亲那张单上也有。', mood: 'panic' }, { who: 'partner', text: '装进气缸就能让车报废。录下来！', mood: 'panic' }], () => { r.end = r.t; }); }
+    const r = this.rv, n = this.body.p.ring, c = this.cam, D = 1.3; n.visible = true; r.t += dt; this.hud.pops = []; if (r.t > 1.5 && !r.said) { r.said = 1; this.hud.call([{ who: 'mate', text: '缸里怎么会有车检封签？', mood: 'alert' }, { who: 'mate', text: '上面刻了个 K。你爸的车检单上也有！', mood: 'alert' }, { who: 'partner', text: '把它收好，别让渡鸦拿回去！', mood: 'panic' }], () => { r.end = r.t; }); }
     const a = sm(0, 1, clamp(r.t / 1.1)), z = r.end ? sm(0, 1, clamp((r.t - r.end) / .45)) : 0, p = this.wld(this.w / 2, this.h * lerp(.39, -.6, z), D), q = c.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.16 + Math.sin(r.t * .9) * .10, (1 - a) * -TAU - .17 + .09 * Math.sin(r.t * 1.25), 0))); n.position.lerpVectors(r.p, p, a); n.quaternion.slerpQuaternions(r.q, q, a); n.scale.setScalar(lerp(1, 2 * D * TN * .315 / .15, a));
     if (z >= 1) { n.visible = false; n.scale.setScalar(1); this.rv = null; }
   },

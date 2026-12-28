@@ -15,3 +15,7 @@ body{font:700 17px/1.4 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif
 
 /* 破水后不再需要修理，让开艇体与样本箱。保留语音与暂停。 */
 .hud.breaking-surface :is(.h-rail,.h-pal,.h-mini,.h-cards,.h-tip,.h-ask,.h-mate,.h-part,.h-gas,.h-num){visibility:hidden!important;pointer-events:none!important}
+.hud .h-num.on-cell:not(.restored)>em{color:#ffcf7c;white-space:nowrap}
+.hud .h-num.on-cell.low:not(.restored)>em{color:#ffe1c3;background:#922d17;border-radius:3px;padding:1px 3px}
+.hud .h-num.on-cell.low>b{color:var(--bone);animation:none}
+.hud .h-num.on-cell.low:not(.restored)>em{box-shadow:0 0 9px #ff64294d}
