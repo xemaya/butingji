@@ -255,7 +255,13 @@ def run(b,m,n):
         (directory/'report.json').write_text(json.dumps(dict(build=opt.apk.name if opt.apk else 'source',size=[w,h],side='L' if opt.left else 'R',
                 hard=opt.hard,seed=opt.seed,strategy='idle' if opt.idle else opt.strategy,think=opt.think,
                 transport='cdp' if opt.touch else 'pointer',slow=opt.slow,runs=runs,issues=issues),ensure_ascii=False,indent=2))
-        c.close()
+        # Run the chapter's pagehide handler while its render context still exists.
+        # This releases WebGL and audio before the next browser context starts.
+        try:
+            if not p.is_closed():
+                p.goto('about:blank',wait_until='commit',timeout=5000)
+        finally:
+            c.close()
 with sync_playwright() as pw:
     b=pw.chromium.launch(channel='chrome',headless=True,args=['--mute-audio','--enable-unsafe-swiftshader','--disable-background-timer-throttling'])
     for m in opt.ids:
